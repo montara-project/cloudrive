@@ -6,6 +6,7 @@ import (
 	"cloudrive/server/internal/handlers"
 	"cloudrive/server/internal/handlers/s3gateway"
 	"cloudrive/server/internal/middlewares"
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -169,12 +170,18 @@ func serve(app *app.Application) error {
 		server.Use(spa)
 	}
 
+	// The signal context closes both listeners on SIGINT/SIGTERM and lets
+	// in-flight requests drain before the shutdown completes.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	// S3-compatible gateway: a separate Fiber app with its own listener —
 	// different dialect (XML, path-style, SigV4) from the JSON REST API, so
 	// middlewares like CORS/limiter/compress must not apply. Disabled when
 	// S3_API_PORT is 0.
+	var gateway *fiber.App
 	if app.Config.S3.APIPort != 0 {
-		gateway := fiber.New(fiber.Config{
+		gateway = fiber.New(fiber.Config{
 			BodyLimit: 5 * 1024 * 1024 * 1024, // 5GB: object PUT streams through
 			// Body must be a stream, not a buffered copy: object PUTs are
 			// proxied to the backing store as they arrive.
@@ -235,44 +242,28 @@ func serve(app *app.Application) error {
 
 		go func() {
 			app.Logger.Info("s3 gateway started", "addr", app.Config.S3.APIPort)
-			listenPort := fmt.Sprintf(":%d", app.Config.S3.APIPort)
-
-			if err := gateway.Listen(listenPort); err != nil {
+			if err := gateway.Listen(fmt.Sprintf(":%d", app.Config.S3.APIPort), fiber.ListenConfig{GracefulContext: ctx}); err != nil {
 				app.Logger.Error("failed to start s3 gateway", "error", err)
 			}
 		}()
-
-		defer func() {
-			if err := gateway.Shutdown(); err != nil {
-				app.Logger.Error("failed to stop s3 gateway", "error", err)
-			}
-		}()
 	}
 
-	// Create channel to listen for interrupt signals
-	c := make(chan os.Signal, 1)
-	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
+	// The API listens in the foreground: GracefulContext closes the
+	// listeners on the signal and drains in-flight requests before Listen
+	// returns.
+	app.Logger.Info("server started on port", "port", app.Config.App.Port)
+	err = server.Listen(fmt.Sprintf(":%d", app.Config.App.Port), fiber.ListenConfig{GracefulContext: ctx})
 
-	// Start server in a goroutine
-	go func() {
-		app.Logger.Info("server started on port", "port", app.Config.App.Port)
-		listenPort := fmt.Sprintf(":%d", app.Config.App.Port)
-
-		if err := server.Listen(listenPort); err != nil {
-			app.Logger.Error("failed to start server", "error", err)
+	// The gateway shares the graceful context, so its listener is already
+	// closed when we get here; Shutdown only waits out its in-flight
+	// requests.
+	if gateway != nil {
+		if err := gateway.Shutdown(); err != nil {
+			app.Logger.Error("failed to stop s3 gateway", "error", err)
 		}
-	}()
-
-	// Wait for interrupt signal
-	<-c
-	app.Logger.Info("Received interrupt signal, shutting down...")
-
-	// Stop server
-	if err := server.Shutdown(); err != nil {
-		app.Logger.Error("failed to stop server", "error", err)
 	}
 
-	return nil
+	return err
 }
 
 // skipRateLimit reports which requests bypass the global limiter: the SPA's
