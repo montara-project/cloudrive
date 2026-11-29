@@ -524,8 +524,19 @@ func (f *DropboxFlow) Profile(ctx context.Context, creds Credentials) (Profile, 
 	return f.fetchProfile(ctx, tok.AccessToken)
 }
 
+// TokenRefresher is optionally implemented by flows that can renew stored
+// credentials without a wire round-trip through the stdlib token source;
+// Refresh prefers it so test doubles can stand in for provider endpoints.
+type TokenRefresher interface {
+	RefreshToken(ctx context.Context, creds Credentials) (Credentials, error)
+}
+
 // Refresh renews the stored credentials for any provider flow.
 func Refresh(ctx context.Context, flow Flow, creds Credentials) (Credentials, error) {
+	if refresher, ok := flow.(TokenRefresher); ok {
+		return refresher.RefreshToken(ctx, creds)
+	}
+
 	tok, err := flowTokenSource(ctx, flow, creds)
 	if err != nil {
 		return Credentials{}, err
@@ -542,6 +553,21 @@ func Refresh(ctx context.Context, flow Flow, creds Credentials) (Credentials, er
 	}
 
 	return renewed, nil
+}
+
+// IsPermanentRefresh reports whether a refresh error means the stored
+// refresh token is dead (invalid_grant, rejected client credentials): the
+// account needs reconnection, so the token manager marks it expired rather
+// than leaving callers to retry a lost cause.
+func IsPermanentRefresh(err error) bool {
+	var retrieve *oauth2.RetrieveError
+	if errors.As(err, &retrieve) {
+		if retrieve.Response != nil && (retrieve.Response.StatusCode == 400 || retrieve.Response.StatusCode == 401) {
+			return true
+		}
+		return retrieve.ErrorCode == "invalid_grant"
+	}
+	return false
 }
 
 func flowTokenSource(ctx context.Context, flow Flow, creds Credentials) (*oauth2.Token, error) {
