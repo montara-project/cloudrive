@@ -160,7 +160,7 @@ func (r *OrganizationRepository) CreateWithOwner(ctx context.Context, o models.O
 		return err
 	}
 	return lib.WithTransaction(ctx, db, func(tx *sql.Tx) error {
-		txRepo := OrganizationRepository{BaseRepository{DB: tx}}
+		txRepo := OrganizationRepository{BaseRepository: BaseRepository{cfg: r.cfg, DB: tx}}
 		if err := txRepo.Insert(ctx, o); err != nil {
 			return err
 		}

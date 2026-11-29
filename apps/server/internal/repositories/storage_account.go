@@ -67,7 +67,7 @@ func (r *StorageAccountRepository) Create(ctx context.Context, account models.St
 	}
 
 	return lib.WithTransaction(ctx, db, func(tx *sql.Tx) error {
-		txRepo := StorageAccountRepository{BaseRepository: BaseRepository{DB: tx}, Box: box}
+		txRepo := StorageAccountRepository{BaseRepository: BaseRepository{cfg: r.cfg, DB: tx}, Box: box}
 
 		// pgx encodes []byte as a bytea literal, which jsonb rejects; jsonb
 		// columns are sent as their JSON text instead.
@@ -124,7 +124,7 @@ func (r *StorageAccountRepository) GetWithProvider(ctx context.Context, id uuid.
 		SELECT a.id, a.organization_id, a.workspace_id, a.provider_id, a.owner_user_id,
 		       a.display_name, a.account_email, a.external_account_id, COALESCE(a.settings, '{}'::jsonb) AS settings,
 		       a.status, a.last_synced_at, a.deleted_at, a.created_at, a.updated_at,
-		       p.id, p.slug, p.name, p.protocol, p.auth_type, p.capabilities,
+		       p.id, p.slug, p.name, p.protocol, p.auth_type, COALESCE(p.capabilities, '{}'::jsonb) AS capabilities,
 		       p.is_active, p.deleted_at, p.created_at, p.updated_at
 		FROM storage_accounts a
 		JOIN providers p ON p.id = a.provider_id
@@ -233,7 +233,7 @@ func (r *StorageAccountRepository) UpdateCredentials(ctx context.Context, id uui
 	}
 
 	return lib.WithTransaction(ctx, db, func(tx *sql.Tx) error {
-		txRepo := StorageAccountRepository{BaseRepository: BaseRepository{DB: tx}, Box: box}
+		txRepo := StorageAccountRepository{BaseRepository: BaseRepository{cfg: r.cfg, DB: tx}, Box: box}
 		if err := txRepo.upsertSecret(ctx, box, id, credentials); err != nil {
 			return err
 		}
