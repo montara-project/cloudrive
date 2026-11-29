@@ -11,7 +11,10 @@ authentication.
 - `cmd/migrate` — migration runner
 - `internal/handlers` — JSON REST handlers (management API)
 - `internal/handlers/s3gateway` — S3-compatible gateway (XML, path-style, SigV4)
-- `internal/lib/connectors` — storage provider connectors
+- `internal/lib/connectors` — storage provider connectors (cached per account by
+  `internal/lib/connectors.Registry.For`; `app.Application.AccountsChanged` invalidates)
+- `internal/oauth` — just-in-time OAuth token refresh for connected accounts
+  (per-account singleflight, rotates tokens back into the vault)
 - `internal/lib` — cross-layer utilities (`apperr`, `validator`, `secretbox`, `sigv4`, `provideroauth`, `email`)
 - `internal/repositories`, `internal/models`, `internal/dtos` — data layer
 - `migrations` — SQL migrations (golang-migrate format)
