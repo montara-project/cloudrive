@@ -91,22 +91,11 @@ func memberHasRole(member models.OrganizationMember, roles []string) bool {
 	return false
 }
 
-// ConnectorRegistry builds the storage connector registry from config. The
-// registry is stateless (connectors are created per request), so building it
-// on demand keeps integrations out of the Application container.
-func ConnectorRegistry(app *app.Application) connectors.Registry {
-	cfg := app.Config
-	return connectors.Registry{
-		GoogleClientID:       cfg.Google.ClientID,
-		GoogleClientSecret:   cfg.Google.ClientSecret,
-		OneDriveClientID:     cfg.OneDrive.ClientID,
-		OneDriveClientSecret: cfg.OneDrive.ClientSecret,
-		OneDriveTenant:       cfg.OneDrive.Tenant,
-		DropboxClientID:      cfg.Dropbox.ClientID,
-		DropboxClientSecret:  cfg.Dropbox.ClientSecret,
-		ServerURL:            cfg.App.ServerURL,
-		StagingDir:           cfg.S3.StagingDir,
-	}
+// ConnectorRegistry returns the application's cached connector registry.
+// The registry decrypts vault credentials only on cache misses and rebuilds
+// a connector lazily when its account row changes (see app.AccountsChanged).
+func ConnectorRegistry(app *app.Application) *connectors.Registry {
+	return app.Connectors
 }
 
 // oauthSession signs and verifies the provider OAuth state with APP_SECRET.

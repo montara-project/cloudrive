@@ -99,6 +99,7 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 	if err := h.repo().Create(c.Context(), account, req.Credentials); err != nil {
 		return err
 	}
+	h.app.AccountsChanged()
 
 	// Re-read so the response carries the DB-set timestamps.
 	account, err = h.repo().Get(c.Context(), account.ID)
@@ -210,6 +211,7 @@ func (h *storageAccountHandler) Update(c fiber.Ctx) error {
 	if err := h.repo().Update(c.Context(), account); err != nil {
 		return err
 	}
+	h.app.AccountsChanged()
 
 	account, err = h.repo().Get(c.Context(), accountID)
 	if err != nil {
@@ -243,6 +245,7 @@ func (h *storageAccountHandler) Rotate(c fiber.Ctx) error {
 	if err := h.repo().UpdateCredentials(c.Context(), accountID, req.Credentials); err != nil {
 		return err
 	}
+	h.app.AccountsChanged()
 
 	return dtos.Message(c, fiber.StatusOK, "Credentials updated")
 }
@@ -267,6 +270,7 @@ func (h *storageAccountHandler) Disconnect(c fiber.Ctx) error {
 	if err := h.repo().Delete(c.Context(), accountID); err != nil {
 		return err
 	}
+	h.app.AccountsChanged()
 
 	return dtos.Message(c, fiber.StatusOK, "Storage account disconnected")
 }

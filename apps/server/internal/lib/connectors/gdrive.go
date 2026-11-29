@@ -42,7 +42,7 @@ const driveAPI = "https://www.googleapis.com/drive/v3"
 // tree, so the connector keeps an in-memory path → file-id cache built lazily
 // from Drive's name-based search.
 type gdriveConnector struct {
-	reg        Registry
+	reg        *Registry
 	accountID  string
 	rootFolder string // Drive folder id acting as the bucket root
 	tokenSrc   oauth2.TokenSource
@@ -59,7 +59,7 @@ type driveFile struct {
 	ModTime  time.Time `json:"modifiedTime,omitempty"`
 }
 
-func newGoogleDriveConnector(reg Registry, account AccountInput, creds Credentials) (*gdriveConnector, error) {
+func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credentials) (*gdriveConnector, error) {
 	refreshToken := creds.string("refresh_token")
 	if refreshToken == "" {
 		return nil, fmt.Errorf("google_drive account %s requires refresh_token credentials", account.ID)
@@ -84,13 +84,11 @@ func newGoogleDriveConnector(reg Registry, account AccountInput, creds Credentia
 		Endpoint:     google.Endpoint,
 	}
 
-	token := &oauth2.Token{RefreshToken: refreshToken, Expiry: time.Now().Add(-time.Minute)}
-
 	return &gdriveConnector{
 		reg:        reg,
 		accountID:  account.ID.String(),
 		rootFolder: rootFolder,
-		tokenSrc:   conf.TokenSource(context.Background(), token),
+		tokenSrc:   reg.tokenSource(account.ID, "google_drive", creds.OAuth(), conf),
 		paths:      map[string]driveFile{},
 	}, nil
 }

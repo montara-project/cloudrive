@@ -1,13 +1,18 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
 
 	"cloudrive/server/internal/app"
 	"cloudrive/server/internal/config"
+	"cloudrive/server/internal/lib/connectors"
 	"cloudrive/server/internal/lib/secretbox"
+	"cloudrive/server/internal/oauth"
 	"cloudrive/server/internal/repositories"
+
+	"github.com/google/uuid"
 )
 
 func main() {
@@ -55,6 +60,30 @@ func main() {
 		DB:           db,
 		Repositories: repositories.New(cfg.App, db, box),
 	}
+
+	// The connector registry caches one connector per storage account and
+	// decrypts vault credentials only on cache misses; the OAuth manager
+	// refreshes expiring tokens just-in-time and persists rotated tokens
+	// back into the vault. Tokens is wired after the manager exists, because
+	// the registry resolves the provider flows refreshes go through.
+	application.Connectors = &connectors.Registry{
+		GoogleClientID:       cfg.Google.ClientID,
+		GoogleClientSecret:   cfg.Google.ClientSecret,
+		OneDriveClientID:     cfg.OneDrive.ClientID,
+		OneDriveClientSecret: cfg.OneDrive.ClientSecret,
+		OneDriveTenant:       cfg.OneDrive.Tenant,
+		DropboxClientID:      cfg.Dropbox.ClientID,
+		DropboxClientSecret:  cfg.Dropbox.ClientSecret,
+		ServerURL:            cfg.App.ServerURL,
+		StagingDir:           cfg.S3.StagingDir,
+		Credentials: func(ctx context.Context, accountID uuid.UUID) ([]byte, error) {
+			return application.Repositories.StorageAccount.Credentials(ctx, accountID)
+		},
+		Version: application.AccountsVersion,
+	}
+	application.OAuth = oauth.NewManager(&application.Repositories.StorageAccount, application.Connectors.Flow, logger)
+	application.Connectors.Tokens = application.OAuth
+
 	// MIGRATE_ON_BOOT applies application migrations before anything reads or
 	// writes the schema — including the super-user seed below, which would
 	// otherwise be guaranteed to fail on a fresh database and only recover
@@ -81,6 +110,8 @@ func main() {
 			os.Exit(1)
 		}
 	}
+
+	logger.Info("starting cloudrive api", "version", app.Version)
 
 	if err := serve(application); err != nil {
 		logger.Error("failed to start server", "error", err.Error())

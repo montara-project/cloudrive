@@ -53,7 +53,7 @@ func TestGdriveStagingDirRejectsTraversal(t *testing.T) {
 }
 
 func TestGdriveStagingDirAcceptsIssuedID(t *testing.T) {
-	c := &gdriveConnector{}
+	c := &gdriveConnector{reg: &Registry{}}
 
 	id, err := newUploadID()
 	if err != nil {

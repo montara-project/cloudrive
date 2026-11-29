@@ -25,7 +25,7 @@ import (
 // Service wires the gateway to the repositories and connector registry.
 type Service struct {
 	Repos    Repos
-	Registry connectors.Registry
+	Registry *connectors.Registry
 	// Logger receives internal errors before they are collapsed into the
 	// generic XML response; nil disables logging.
 	Logger *slog.Logger
@@ -42,9 +42,9 @@ type Repos interface {
 	BucketByName(ctx context.Context, name string) (*models.S3Bucket, error)
 	// BucketsByWorkspace lists the bucket mappings of one workspace.
 	BucketsByWorkspace(ctx context.Context, workspaceID uuid.UUID) ([]*models.S3Bucket, error)
-	// StorageAccountWithProvider loads the account, its provider catalog row,
-	// and the decrypted credentials JSON for connector construction.
-	StorageAccountWithProvider(ctx context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, string, error)
+	// StorageAccountWithProvider loads the account and its provider catalog
+	// row for connector construction.
+	StorageAccountWithProvider(ctx context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, error)
 }
 
 type handler struct {
@@ -185,7 +185,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		return nil, nil, errAccessDenied
 	}
 
-	account, provider, credsJSON, err := h.service.Repos.StorageAccountWithProvider(ctx, bucket.StorageAccountID)
+	account, provider, err := h.service.Repos.StorageAccountWithProvider(ctx, bucket.StorageAccountID)
 	if err != nil {
 		return nil, nil, errAccessDenied
 	}
@@ -194,10 +194,10 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		return nil, nil, errAccessDenied
 	}
 
-	conn, err := h.service.Registry.New(
+	conn, err := h.service.Registry.For(
+		ctx,
 		connectors.AccountInput{ID: account.ID, Settings: account.Settings},
 		provider.Protocol, provider.Slug,
-		credsJSON,
 	)
 	if err != nil {
 		return nil, nil, errAccessDenied

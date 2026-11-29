@@ -77,16 +77,12 @@ func (a RepoAdapter) BucketsByWorkspace(ctx context.Context, workspaceID uuid.UU
 	return out, nil
 }
 
-func (a RepoAdapter) StorageAccountWithProvider(ctx context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, string, error) {
+// StorageAccountWithProvider loads the account and its provider catalog row;
+// vault credentials are fetched by the connector registry on cache misses.
+func (a RepoAdapter) StorageAccountWithProvider(ctx context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, error) {
 	account, provider, err := a.StorageAccount.GetWithProvider(ctx, id)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, err
 	}
-
-	credsJSON, err := a.StorageAccount.Credentials(ctx, id)
-	if err != nil {
-		return nil, nil, "", err
-	}
-
-	return &account, &provider, string(credsJSON), nil
+	return &account, &provider, nil
 }

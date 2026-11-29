@@ -434,15 +434,10 @@ func (h *s3GatewayHandler) recentFilesForBucket(
 		return nil, errors.New("storage account is not active")
 	}
 
-	credsJSON, err := h.app.Repositories.StorageAccount.Credentials(ctx, bucket.StorageAccountID)
-	if err != nil {
-		return nil, err
-	}
-
-	conn, err := ConnectorRegistry(h.app).New(
+	conn, err := ConnectorRegistry(h.app).For(
+		ctx,
 		connectors.AccountInput{ID: account.ID, Settings: account.Settings},
 		provider.Protocol, provider.Slug,
-		string(credsJSON),
 	)
 	if err != nil {
 		return nil, err
@@ -611,15 +606,10 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 		return nil, err
 	}
 
-	credsJSON, err := h.app.Repositories.StorageAccount.Credentials(ctx, account.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	conn, err := ConnectorRegistry(h.app).New(
+	conn, err := ConnectorRegistry(h.app).For(
+		ctx,
 		connectors.AccountInput{ID: account.ID, Settings: account.Settings},
 		provider.Protocol, provider.Slug,
-		string(credsJSON),
 	)
 	if err != nil {
 		return nil, err

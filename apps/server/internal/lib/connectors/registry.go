@@ -1,13 +1,17 @@
 package connectors
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"cloudrive/server/internal/lib/provideroauth"
+	"cloudrive/server/internal/oauth"
 
 	"github.com/google/uuid"
+	"golang.org/x/oauth2"
 )
 
 // Credentials is the decrypted content of a storage account's vault row,
@@ -75,10 +79,19 @@ type AccountInput struct {
 	Settings json.RawMessage
 }
 
-// Registry builds connectors for connected storage accounts. It is
-// stateless: connectors are created per request from the account's settings
-// and freshly decrypted credentials, so rotated keys and status changes take
-// effect immediately without cache invalidation.
+// entry ties one cached connector to the accountsVersion generation it was
+// built from; a mismatch on lookup rebuilds the connector.
+type entry struct {
+	version int64
+	conn    Connector
+}
+
+// Registry builds and caches connectors for connected storage accounts. One
+// connector serves every request for its account — implementations are safe
+// for concurrent use, and token refresh is serialised per account by the
+// OAuth manager — so vault credentials are decrypted only on cache misses.
+// It is a factory, not a lookup table, because protocol and slug come from
+// the provider catalog at call time.
 type Registry struct {
 	// GoogleClientID/Secret are the OAuth client credentials used to refresh
 	// Google Drive access tokens.
@@ -95,58 +108,120 @@ type Registry struct {
 	// StagingDir is where multipart parts for non-passthrough backends are
 	// buffered before being joined on complete.
 	StagingDir string
+
+	// Credentials fetches the decrypted vault credentials JSON of one
+	// account; called only on connector cache misses.
+	Credentials func(ctx context.Context, accountID uuid.UUID) ([]byte, error)
+	// Version reports the storage-account generation; a cached connector
+	// whose entry no longer matches is rebuilt from the current vault row.
+	Version func() int64
+	// Tokens keeps OAuth access tokens valid and persists rotations; nil in
+	// unit tests, where connectors refresh in memory only.
+	Tokens *oauth.Manager
+
+	mu    sync.RWMutex
+	cache map[uuid.UUID]entry
 }
 
-// Flow returns the OAuth flow for an oauth2_cloud provider slug, or nil when
-// the provider is not an OAuth provider or its client credentials are unset.
-func (reg Registry) Flow(slug string) provideroauth.Flow {
-	switch slug {
-	case "google_drive":
-		return provideroauth.NewGoogleDriveFlow(
-			provideroauth.Client{ClientID: reg.GoogleClientID, ClientSecret: reg.GoogleClientSecret},
-			reg.ServerURL, http.DefaultClient,
-		)
-	case "onedrive":
-		return provideroauth.NewOneDriveFlow(
-			provideroauth.Client{ClientID: reg.OneDriveClientID, ClientSecret: reg.OneDriveClientSecret, Tenant: reg.OneDriveTenant},
-			reg.ServerURL,
-		)
-	case "dropbox":
-		return provideroauth.NewDropboxFlow(
-			provideroauth.Client{ClientID: reg.DropboxClientID, ClientSecret: reg.DropboxClientSecret},
-			reg.ServerURL, http.DefaultClient,
-		)
-	default:
-		return nil
+// For returns a cached connector for the account, building it from freshly
+// decrypted vault credentials on a miss. The version check invalidates
+// lazily per account: when any account row changes, the next lookup of an
+// account rebuilds its connector from the current vault row, so a mutation
+// can never keep serving a stale connector.
+func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug string) (Connector, error) {
+	var version int64
+	if r.Version != nil {
+		version = r.Version()
 	}
-}
 
-// New returns a Connector for the account based on its provider protocol.
-// credentialsJSON must be the decrypted credentials JSON for the account.
-// protocol and slug come from the account's provider row.
-func (reg Registry) New(account AccountInput, protocol, slug string, credentialsJSON string) (Connector, error) {
-	creds, err := parseCredentials(account.ID.String(), credentialsJSON)
+	r.mu.RLock()
+	e, ok := r.cache[account.ID]
+	r.mu.RUnlock()
+	if ok && e.version == version {
+		return e.conn, nil
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e, ok := r.cache[account.ID]; ok && e.version == version {
+		return e.conn, nil
+	}
+
+	if r.Credentials == nil {
+		return nil, fmt.Errorf("connectors: registry has no credentials loader for account %s", account.ID)
+	}
+	raw, err := r.Credentials(ctx, account.ID)
+	if err != nil {
+		return nil, fmt.Errorf("connectors: load credentials for account %s: %w", account.ID, err)
+	}
+
+	creds, err := parseCredentials(account.ID.String(), string(raw))
 	if err != nil {
 		return nil, err
 	}
 
+	var conn Connector
 	switch protocol {
 	case "s3_compatible":
-		return newS3Connector(account, creds)
+		conn, err = newS3Connector(account, creds)
 	case "smb":
-		return newSMBConnector(account, creds, reg.StagingDir)
+		conn, err = newSMBConnector(account, creds, r.StagingDir)
 	case "oauth2_cloud":
 		switch slug {
 		case "google_drive":
-			return newGoogleDriveConnector(reg, account, creds)
+			conn, err = newGoogleDriveConnector(r, account, creds)
 		case "dropbox":
-			return newDropboxConnector(reg, account, creds)
+			conn, err = newDropboxConnector(r, account, creds)
 		case "onedrive":
-			return newOneDriveConnector(reg, account, creds)
+			conn, err = newOneDriveConnector(r, account, creds)
 		default:
 			return nil, fmt.Errorf("provider %q is not supported by the S3 gateway", slug)
 		}
 	default:
 		return nil, fmt.Errorf("protocol %q is not supported by the S3 gateway", protocol)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	if r.cache == nil {
+		r.cache = map[uuid.UUID]entry{}
+	}
+	r.cache[account.ID] = entry{version: version, conn: conn}
+	return conn, nil
+}
+
+// tokenSource returns the OAuth manager's managed token source when wired,
+// falling back to the provider config's in-memory source (unit tests). The
+// managed source refreshes just-in-time under the account's singleflight and
+// persists rotated tokens back into the vault.
+func (r *Registry) tokenSource(accountID uuid.UUID, slug string, creds provideroauth.Credentials, conf *oauth2.Config) oauth2.TokenSource {
+	if r.Tokens != nil {
+		return r.Tokens.TokenSource(accountID, slug, creds)
+	}
+	return conf.TokenSource(context.Background(), creds.ToOAuth2Token())
+}
+
+// Flow returns the OAuth flow for an oauth2_cloud provider slug, or nil when
+// the provider is not an OAuth provider or its client credentials are unset.
+func (r *Registry) Flow(slug string) provideroauth.Flow {
+	switch slug {
+	case "google_drive":
+		return provideroauth.NewGoogleDriveFlow(
+			provideroauth.Client{ClientID: r.GoogleClientID, ClientSecret: r.GoogleClientSecret},
+			r.ServerURL, http.DefaultClient,
+		)
+	case "onedrive":
+		return provideroauth.NewOneDriveFlow(
+			provideroauth.Client{ClientID: r.OneDriveClientID, ClientSecret: r.OneDriveClientSecret, Tenant: r.OneDriveTenant},
+			r.ServerURL,
+		)
+	case "dropbox":
+		return provideroauth.NewDropboxFlow(
+			provideroauth.Client{ClientID: r.DropboxClientID, ClientSecret: r.DropboxClientSecret},
+			r.ServerURL, http.DefaultClient,
+		)
+	default:
+		return nil
 	}
 }

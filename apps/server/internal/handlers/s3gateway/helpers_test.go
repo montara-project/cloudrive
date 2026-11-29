@@ -83,14 +83,14 @@ func (f *fakeRepos) BucketsByWorkspace(_ context.Context, wsID uuid.UUID) ([]*mo
 	return out, nil
 }
 
-func (f *fakeRepos) StorageAccountWithProvider(_ context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, string, error) {
+func (f *fakeRepos) StorageAccountWithProvider(_ context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	a, ok := f.accounts[id]
 	if !ok {
-		return nil, nil, "", fmt.Errorf("not found")
+		return nil, nil, fmt.Errorf("not found")
 	}
-	return a, f.providers[a.ProviderID], f.credsJSON[a.ID], nil
+	return a, f.providers[a.ProviderID], nil
 }
 
 // randToken returns a URL-safe random string.
@@ -117,8 +117,13 @@ func startGateway(t *testing.T, repos *fakeRepos) string {
 	})
 	Register(app, &Service{
 		Repos: repos,
-		Registry: connectors.Registry{
+		Registry: &connectors.Registry{
 			StagingDir: t.TempDir(),
+			Credentials: func(_ context.Context, id uuid.UUID) ([]byte, error) {
+				repos.mu.Lock()
+				defer repos.mu.Unlock()
+				return []byte(repos.credsJSON[id]), nil
+			},
 		},
 		Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})

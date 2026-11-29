@@ -177,6 +177,7 @@ func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 		h.app.Logger.Error("provider oauth connect failed", "provider", slug, "error", err)
 		return redirectErr("persist_failed")
 	}
+	h.app.AccountsChanged()
 
 	c.Set(fiber.HeaderLocation, clientURL+"/storage?connected="+url.QueryEscape(slug)+"&status=ok")
 	return c.SendStatus(fiber.StatusFound)
@@ -260,17 +261,6 @@ func credentialsMap(c provideroauth.Credentials) connectors.Credentials {
 	return out
 }
 
-// credentialsFromMap parses vault credentials back into flow credentials.
-func credentialsFromMap(m connectors.Credentials) provideroauth.Credentials {
-	raw, err := json.Marshal(m)
-	if err != nil {
-		return provideroauth.Credentials{}
-	}
-	out := provideroauth.Credentials{}
-	_ = json.Unmarshal(raw, &out)
-	return out
-}
-
 // buildAccountSettings merges the profile extras (drive_id, display_name,
 // ...) into the account settings so connectors can resolve them without
 // decrypting credentials.
@@ -293,8 +283,9 @@ func displayName(providerName string, profile provideroauth.Profile) string {
 	return providerName
 }
 
-// Refresh re-fetches and re-seals the account's OAuth credentials (manual
-// maintenance path; connectors also refresh transparently via TokenSource).
+// Refresh forces a token refresh through the OAuth manager: the rotated
+// credentials are re-sealed into the vault, and the manager's per-account
+// singleflight keeps it from racing the gateway's just-in-time refreshes.
 func (h *storageAccountOAuthHandler) Refresh(c fiber.Ctx) error {
 	userID, err := currentUser(c)
 	if err != nil {
@@ -311,28 +302,24 @@ func (h *storageAccountOAuthHandler) Refresh(c fiber.Ctx) error {
 		return err
 	}
 
-	flow, creds, err := h.flowForAccount(c.Context(), account, slug)
+	renewed, err := h.app.OAuth.RefreshNow(c.Context(), account.ID, slug)
 	if err != nil {
-		return err
-	}
-
-	renewed, err := provideroauth.Refresh(c.Context(), flow, credentialsFromMap(creds))
-	if err != nil {
-		_ = h.app.Repositories.StorageAccount.UpdateStatus(c.Context(), account.ID, "expired")
 		h.app.Logger.Error("provider oauth refresh failed", "account", account.ID, "error", err)
-		return apperr.New(apperr.KindBadGateway, "Token refresh failed; account marked expired")
+		return apperr.New(apperr.KindBadGateway, "Token refresh failed; check the account's connection")
 	}
 
-	if err := h.app.Repositories.StorageAccount.UpdateCredentials(c.Context(), account.ID, marshalCredentials(renewed)); err != nil {
-		return err
-	}
+	// A manual refresh that succeeded re-activates an expired account: the
+	// operator just proved the stored refresh token still works.
 	if account.Status != "active" {
 		if err := h.app.Repositories.StorageAccount.UpdateStatus(c.Context(), account.ID, "active"); err != nil {
 			return err
 		}
 	}
 
-	return dtos.OK(c, fiber.Map{"status": "refreshed"})
+	return dtos.OK(c, fiber.Map{
+		"status":     "refreshed",
+		"expires_at": renewed.ExpiresAt,
+	})
 }
 
 // Quota returns the provider-reported storage quota for one account.
@@ -352,12 +339,19 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
-	flow, creds, err := h.flowForAccount(c.Context(), account, slug)
+	// The manager refreshes just-in-time, so the profile call always runs on
+	// a token that is fresh or impossible to refresh (no configured flow).
+	flow := ConnectorRegistry(h.app).Flow(slug)
+	if flow == nil || !flow.Configured() {
+		return apperr.New(apperr.KindBadRequest, "Provider OAuth is not configured on the server")
+	}
+	creds, err := h.app.OAuth.EnsureFresh(c.Context(), account.ID, slug)
 	if err != nil {
-		return err
+		h.app.Logger.Error("provider quota token refresh failed", "account", account.ID, "error", err)
+		return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
 	}
 
-	profile, err := flow.Profile(c.Context(), credentialsFromMap(creds))
+	profile, err := flow.Profile(c.Context(), creds)
 	if err != nil {
 		h.app.Logger.Error("provider quota fetch failed", "account", account.ID, "error", err)
 		return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
@@ -396,23 +390,4 @@ func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountI
 	}
 
 	return account, provider.Slug, nil
-}
-
-// flowForAccount resolves the provider flow and decrypts credentials.
-func (h *storageAccountOAuthHandler) flowForAccount(ctx context.Context, account models.StorageAccount, slug string) (provideroauth.Flow, connectors.Credentials, error) {
-	flow := ConnectorRegistry(h.app).Flow(slug)
-	if flow == nil || !flow.Configured() {
-		return nil, nil, apperr.New(apperr.KindBadRequest, "Provider OAuth is not configured on the server")
-	}
-
-	raw, err := h.app.Repositories.StorageAccount.Credentials(ctx, account.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var creds connectors.Credentials
-	if err := json.Unmarshal(raw, &creds); err != nil {
-		return nil, nil, err
-	}
-	return flow, creds, nil
 }

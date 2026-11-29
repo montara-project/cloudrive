@@ -55,7 +55,7 @@ type graphItem struct {
 
 func (i graphItem) isFolder() bool { return i.Folder != nil }
 
-func newOneDriveConnector(reg Registry, account AccountInput, creds Credentials) (*onedriveConnector, error) {
+func newOneDriveConnector(reg *Registry, account AccountInput, creds Credentials) (*onedriveConnector, error) {
 	oauthCreds := creds.OAuth()
 	if oauthCreds.RefreshToken == "" {
 		return nil, fmt.Errorf("onedrive account %s requires refresh_token credentials", account.ID)
@@ -86,7 +86,7 @@ func newOneDriveConnector(reg Registry, account AccountInput, creds Credentials)
 	}
 
 	return &onedriveConnector{
-		tokenSrc:  onedriveOAuthConfig(reg).TokenSource(context.Background(), oauthCreds.ToOAuth2Token()),
+		tokenSrc:  reg.tokenSource(account.ID, "onedrive", oauthCreds, onedriveOAuthConfig(reg)),
 		accountID: account.ID.String(),
 		driveID:   driveID,
 		rootItem:  rootItem,
@@ -94,7 +94,7 @@ func newOneDriveConnector(reg Registry, account AccountInput, creds Credentials)
 	}, nil
 }
 
-func onedriveOAuthConfig(reg Registry) *oauth2.Config {
+func onedriveOAuthConfig(reg *Registry) *oauth2.Config {
 	tenant := reg.OneDriveTenant
 	if tenant == "" {
 		tenant = "common"

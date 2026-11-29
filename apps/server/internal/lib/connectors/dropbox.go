@@ -47,7 +47,7 @@ type dropboxEntry struct {
 
 func (e dropboxEntry) isFolder() bool { return e.Tag == "folder" }
 
-func newDropboxConnector(reg Registry, account AccountInput, creds Credentials) (*dropboxConnector, error) {
+func newDropboxConnector(reg *Registry, account AccountInput, creds Credentials) (*dropboxConnector, error) {
 	oauthCreds := creds.OAuth()
 	if oauthCreds.RefreshToken == "" {
 		return nil, fmt.Errorf("dropbox account %s requires refresh_token credentials", account.ID)
@@ -67,14 +67,14 @@ func newDropboxConnector(reg Registry, account AccountInput, creds Credentials) 
 	}
 
 	return &dropboxConnector{
-		tokenSrc:  dropboxOAuthConfig(reg).TokenSource(context.Background(), oauthCreds.ToOAuth2Token()),
+		tokenSrc:  reg.tokenSource(account.ID, "dropbox", oauthCreds, dropboxOAuthConfig(reg)),
 		accountID: account.ID.String(),
 		rootPath:  rootPath,
 		paths:     map[string]dropboxEntry{},
 	}, nil
 }
 
-func dropboxOAuthConfig(reg Registry) *oauth2.Config {
+func dropboxOAuthConfig(reg *Registry) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:     reg.DropboxClientID,
 		ClientSecret: reg.DropboxClientSecret,
