@@ -70,12 +70,16 @@ db/migrations/force:
 # BUILD
 # ==================================================================================== #
 
+# VERSION feeds the link-time version injection; git describe keeps dev
+# builds identifiable without a release tag.
+VERSION ?= $(shell git describe --tags --always --dirty)
+
 ## build/api: build the cmd/api application
 .PHONY: build/api
 build/api:
 	@echo 'Building cmd/api...'
-	go build -ldflags="-s" -o=./bin/api ./cmd/api
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s" -o=./bin/linux_amd64/api ./cmd/api
+	go build -ldflags="-s -X cloudrive/server/internal/app.Version=$(VERSION)" -o=./bin/api ./cmd/api
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -X cloudrive/server/internal/app.Version=$(VERSION)" -o=./bin/linux_amd64/api ./cmd/api
 
 ## build/migrate: build the cmd/migrate application
 .PHONY: build/migrate

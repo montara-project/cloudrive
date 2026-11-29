@@ -39,7 +39,10 @@ COPY apps/server/ .
 # Build only the binaries the image ships. The make build/* targets also
 # cross-compile linux_amd64, which is wasted work inside the container —
 # the native-arch binary is the one copied below.
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s" -o=./bin/api ./cmd/api
+# VERSION comes from the build arg (--build-arg VERSION=...); "dev" otherwise.
+ARG VERSION=dev
+
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -X cloudrive/server/internal/app.Version=${VERSION}" -o=./bin/api ./cmd/api
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s" -o=./bin/migrate ./cmd/migrate
 
 # Create the final image
