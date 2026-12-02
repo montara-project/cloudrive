@@ -11,23 +11,23 @@ in kebab case (`DB_DSN` → `--db-dsn`).
 
 ## App
 
-| Variable                | Default       | Required | Notes                                                                                                               |
-| ----------------------- | ------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
-| `MACHINE_ID`            | `0`           | yes      | Non-zero, fits in uint16.                                                                                           |
-| `ENV`                   | `development` |          | `production` disables the localhost rate-limit exemption.                                                           |
-| `DEBUG`                 | `false`       |          | Debug log level for the app and Authula.                                                                            |
-| `PORT`                  | `8080`        |          | REST API listener.                                                                                                  |
-| `APP_NAME`              | `gofi`        |          | Shown in emails and Authula.                                                                                        |
-| `APP_SECRET`            |               | yes      | Authula signing secret; HMAC key for provider OAuth `state`.                                                        |
-| `CLIENT_URL`            |               | yes      | Where provider OAuth callbacks redirect back to (`/storage`).                                                       |
-| `SERVER_URL`            |               | yes      | Public API URL; OAuth redirect URIs are built from it.                                                              |
-| `CORS_ALLOWED_ORIGINS`  | `*`           |          | Comma-separated. Also Authula's trusted origins.                                                                    |
-| `TRUSTED_PROXIES`       |               |          | Comma-separated IPs/CIDRs whose `X-Forwarded-For` is trusted.                                                       |
-| `BLOCKED_IPS`           |               |          | Comma-separated IPs/CIDRs refused with 403 on the API and S3 gateway.                                               |
-| `IP_BLOCK_MAX_FAILURES` | `10`          |          | Failed password sign-ins (API) or 403s (S3 gateway) within `IP_BLOCK_DURATION` that auto-block an IP. `0` disables. |
-| `IP_BLOCK_DURATION`     | `15m`         |          | Failure counting window and auto-block length. Blocks live in memory, per replica.                                  |
-| `SPA_DIR`               |               |          | Built SPA served at `/`. The image sets `/app/web`.                                                                 |
-| `SUPER_USER`            |               |          | `email:password` (password ≥ 8 chars), seeded as a verified admin.                                                  |
+| Variable                | Default                   | Required | Notes                                                                                                               |
+| ----------------------- | ------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `MACHINE_ID`            | `0`                       | yes      | Non-zero, fits in uint16.                                                                                           |
+| `ENV`                   | `development`             |          | `production` disables the localhost rate-limit exemption.                                                           |
+| `DEBUG`                 | `false`                   |          | Debug log level for the app and Authula.                                                                            |
+| `PORT`                  | `8080`                    |          | REST API listener.                                                                                                  |
+| `APP_NAME`              | `gofi`                    |          | Shown in emails and Authula.                                                                                        |
+| `APP_SECRET`            |                           | yes      | Authula signing secret; HMAC key for provider OAuth `state`.                                                        |
+| `WEB_URL`               |                           | yes      | Where provider OAuth callbacks redirect back to (`/storage`).                                                       |
+| `AUTH_BASE_URL`         | `http://localhost:<PORT>` | no       | Public API URL used by Authula (email links & OAuth2 callbacks) and storage provider OAuth redirect URIs.           |
+| `CORS_ALLOWED_ORIGINS`  | `*`                       |          | Comma-separated. Also Authula's trusted origins.                                                                    |
+| `TRUSTED_PROXIES`       |                           |          | Comma-separated IPs/CIDRs whose `X-Forwarded-For` is trusted (validated at boot).                                   |
+| `RATE_LIMIT_EXEMPT_IPS` |                           |          | Comma-separated client IPs exempt from the API, auth, and S3 gateway rate limiters (validated at boot).             |
+| `BLOCKED_IPS`           |                           |          | Comma-separated IPs/CIDRs refused with 403 on the API and S3 gateway.                                               |
+| `IP_BLOCK_MAX_FAILURES` | `10`                      |          | Failed password sign-ins (API) or 403s (S3 gateway) within `IP_BLOCK_DURATION` that auto-block an IP. `0` disables. |
+| `IP_BLOCK_DURATION`     | `15m`                     |          | Failure counting window and auto-block length. Blocks live in memory, per replica.                                  |
+| `SUPER_USER`            |                           |          | `email:password` (8–128 chars), required when `SEED_ON_BOOT=true`; creates/updates a verified `super_user` account. |
 
 ## Database
 
@@ -55,9 +55,9 @@ in kebab case (`DB_DSN` → `--db-dsn`).
 | `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET`                         | Dropbox OAuth.                                                                                |
 | `STORAGE_CREDENTIALS_KEYS`                                           | **Required.** Vault keys, `key_id:base64(32 bytes)`, comma-separated; the first one encrypts. |
 
-Provider OAuth redirect URIs are `SERVER_URL + /v1/storage/oauth/<provider>/callback`;
+Provider OAuth redirect URIs are `AUTH_BASE_URL + /v1/storage/oauth/<provider>/callback`;
 register exactly that in each provider's console. Google sign-in uses
-`SERVER_URL + /v1/auth/oauth2/callback/google`.
+`AUTH_BASE_URL + /v1/auth/oauth2/callback/google`.
 
 ## S3 gateway
 
@@ -69,12 +69,38 @@ register exactly that in each provider's console. Google sign-in uses
 `S3_CLIENT_ID`, `S3_CLIENT_SECRET`, `S3_REGION`, `S3_ENDPOINT` and `S3_TOKEN` are parsed
 into the config but not used by the current handlers.
 
-## Boot
+## Cloudflare Turnstile
 
-| Variable                               | Default | Notes                                                                    |
-| -------------------------------------- | ------- | ------------------------------------------------------------------------ |
-| `MIGRATE_ON_BOOT`                      | `false` | Apply migrations at startup; recommended in containers (single replica). |
-| `TYPESAFE_API_KEY`, `TYPESAFE_API_URL` |         | Optional typed diagnosis of boot failures.                               |
+| Variable              | Default | Notes                                                                                                     |
+| --------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
+| `TURNSTILE_ENABLED`   | `false` | Require Cloudflare Turnstile tokens on magic-link sign-in, email/password sign-in/up, and password reset. |
+| `TURNSTILE_SECRET`    |         | **Required when `TURNSTILE_ENABLED=true`.** Turnstile secret key verified against Cloudflare Siteverify.  |
+| `TURNSTILE_HOSTNAMES` |         | Comma-separated allowed hostnames validated against Cloudflare's response (recommended in production).    |
+
+Pair with `VITE_TURNSTILE_SITE_KEY` in `apps/web-ui` so the login page renders the widget.
+
+## OIDC SSO
+
+| Variable                      | Default | Notes                                                                                               |
+| ----------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`                 |         | Discovery issuer URL (e.g. `https://idp.example.com/application/o/cloudrive/`).                     |
+| `OIDC_CLIENT_ID`              |         | OIDC client ID. Must be set together with `OIDC_ISSUER` and `OIDC_CLIENT_SECRET`.                   |
+| `OIDC_CLIENT_SECRET`          |         | OIDC client secret.                                                                                 |
+| `OIDC_PROVIDER_NAME`          | `SSO`   | Button label exposed by `GET /v1/auth/providers` (shown as `Continue with <name>`).                 |
+| `OIDC_REDIRECT_URL`           |         | Override callback URL (defaults to `AUTH_BASE_URL + /v1/auth/oauth2/callback/oidc`).                |
+| `OIDC_REQUIRE_EMAIL_VERIFIED` | `true`  | Require the IdP to return a verified email address before signing in.                               |
+| `OIDC_DISABLE_PASSWORD_LOGIN` | `false` | Disable `/v1/auth/email-password/*` when OIDC is enabled (fails closed with `404` if OIDC is down). |
+| `OIDC_LINK_EXISTING_ACCOUNTS` | `false` | Link an OIDC login to an existing user with the same email address.                                 |
+| `OIDC_AUTO_PROVISION`         | `false` | Automatically create a new `user` account on first OIDC login.                                      |
+
+## Boot & Observability
+
+| Variable                               | Default | Notes                                                                                            |
+| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `MIGRATE_ON_BOOT`                      | `false` | Apply embedded migrations at startup; recommended in containers (single replica).                |
+| `SEED_ON_BOOT`                         | `false` | Run the idempotent seeders (provider catalog + `SUPER_USER`) before serving; needs `SUPER_USER`. |
+| `SENTRY_DSN`                           |         | Optional Sentry DSN for panic and error tracking (`ENVIRONMENT` tags the Sentry environment).    |
+| `TYPESAFE_API_KEY`, `TYPESAFE_API_URL` |         | Optional typed diagnosis of boot failures.                                                       |
 
 ## Rotating the vault key
 

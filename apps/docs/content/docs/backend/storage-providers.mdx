@@ -16,7 +16,7 @@ SPA ── POST /v1/storage/oauth/:provider/authorize { workspace_id } ──▶
 SPA ── browser redirect ──▶ provider consent screen
 provider ── GET /v1/storage/oauth/:provider/callback?code&state ──▶ API
     API: verify state → exchange code → fetch profile + quota → upsert account + secret
-    ◀─ 302 CLIENT_URL/storage?connected=<provider>&status=ok|error&reason=…
+    ◀─ 302 WEB_URL/storage?connected=<provider>&status=ok|error&reason=…
 ```
 
 - `state` is an HMAC-SHA256 token signed with `APP_SECRET`, carrying the workspace, user

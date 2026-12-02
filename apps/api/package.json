@@ -1,0 +1,15 @@
+{
+  "name": "@cloudrive/api",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "make run",
+    "build": "make build/api && make build/migrate",
+    "build:api": "make build/api",
+    "build:migrate": "make build/migrate",
+    "install": "go mod tidy",
+    "test": "go test ./...",
+    "clean": "rm -rf bin tmp"
+  }
+}

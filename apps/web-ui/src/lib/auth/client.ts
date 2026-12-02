@@ -1,0 +1,87 @@
+import type { BetterAuthClientPlugin } from 'better-auth/client'
+
+import { createAuthClient } from 'better-auth/client'
+
+import { env } from '@/config/env'
+
+import type { MagicLinkDto, RefreshDto, SignInDto } from '../api/dtos/auth/schema'
+import type { TokenPairResponse } from '../api/dtos/auth/types'
+import type { Models } from '../api/models'
+
+import { getStoredAccessToken } from './token-storage'
+
+export type AuthProviders = {
+  email_password: boolean
+  magic_link: boolean
+  google: boolean
+  oidc: boolean
+  oidc_name: string
+  turnstile: boolean
+}
+
+function turnstileHeaders(token?: string): Record<string, string> | undefined {
+  return token ? { 'cf-turnstile-response': token } : undefined
+}
+
+/**
+ * Custom client plugin that maps Authula's endpoints onto the better-auth
+ * client. The backend is not a better-auth server, so the built-in
+ * signIn/signOut proxies can't be used — these actions give the same
+ * ergonomics (typed methods on `authClient`) against the real routes.
+ */
+const authulaClient = {
+  id: 'authula',
+  getActions: ($fetch) => ({
+    /**
+     * Application profile for the bearer token — the /v1/me session probe.
+     * The API wraps it in the {data} envelope; callers get the user itself.
+     */
+    me: async () => {
+      const res = await $fetch<{ data: Models.User }>('/v1/me')
+      return { ...res, data: res.data?.data ?? null }
+    },
+    authProviders: async () => {
+      const res = await $fetch<{ data: AuthProviders }>('/v1/auth/providers')
+      return { ...res, data: res.data?.data ?? null }
+    },
+    signInEmail: (body: SignInDto, turnstileToken?: string) =>
+      $fetch<TokenPairResponse>('/v1/auth/email-password/sign-in', {
+        method: 'POST',
+        body,
+        headers: turnstileHeaders(turnstileToken),
+      }),
+    magicLinkSignIn: (body: MagicLinkDto & { callback_url: string }, turnstileToken?: string) =>
+      $fetch<{ message?: string }>('/v1/auth/magic-link/sign-in', {
+        method: 'POST',
+        body,
+        headers: turnstileHeaders(turnstileToken),
+      }),
+    magicLinkExchange: (body: { token: string }) =>
+      $fetch<TokenPairResponse>('/v1/auth/magic-link/exchange', { method: 'POST', body }),
+    exchangeSessionToken: () =>
+      $fetch<TokenPairResponse>('/v1/auth/token', {
+        method: 'POST',
+        credentials: 'include',
+      }),
+    refreshTokenPair: (body: RefreshDto) =>
+      $fetch<TokenPairResponse>('/v1/auth/token/refresh', { method: 'POST', body }),
+    authSignOut: () => $fetch('/v1/auth/sign-out', { method: 'POST' }),
+  }),
+} satisfies BetterAuthClientPlugin
+
+/**
+ * better-auth client used as the app's auth transport. `basePath: '/'` keeps
+ * $fetch paths as real server routes (`/v1/me`, `/v1/auth/...`) instead of
+ * better-auth's default `/api/auth` prefix.
+ */
+export const authClient = createAuthClient({
+  baseURL: String(env.VITE_API_URL),
+  basePath: '/',
+  fetchOptions: {
+    auth: {
+      type: 'Bearer',
+      token: () => getStoredAccessToken() ?? undefined,
+    },
+  },
+  plugins: [authulaClient],
+})

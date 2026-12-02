@@ -18,5 +18,5 @@
     ],
     "newlinesBetween": true
   },
-  "ignorePatterns": ["tsconfig.tsbuildinfo", "dist"]
+  "ignorePatterns": ["tsconfig.tsbuildinfo", "dist", "next-env.d.ts", "routeTree.gen.ts"]
 }

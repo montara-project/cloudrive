@@ -1,6 +1,6 @@
 ---
 title: Adding a feature
-description: The checklist for a new page or resource in apps/web.
+description: The checklist for a new page or resource in apps/web-ui.
 icon: SquarePlus
 ---
 
@@ -36,7 +36,7 @@ Every change lands in one layer with one job (see [API layer](/frontend/api-laye
    })
    ```
 
-2. Run `pnpm dev:web` or `pnpm --filter @cloudrive/web generate-routes` to update
+2. Run `bun run dev:web` or `bun run --filter @cloudrive/web-ui generate-routes` to update
    `src/routeTree.gen.ts`, and commit it.
 3. Add the entry to `data/sidebar-menu.ts`. Set `scope: 'workspace'` when the page needs
    the active workspace, so the sidebar link carries `?org=` and `?ws=`.
@@ -44,7 +44,7 @@ Every change lands in one layer with one job (see [API layer](/frontend/api-laye
 ## Before you push
 
 ```sh
-pnpm --filter @cloudrive/web build   # format check, lint, typecheck, build
+bun run --filter @cloudrive/web-ui build   # vite build
 ```
 
 Keep these rules (the first three fail the build when broken):

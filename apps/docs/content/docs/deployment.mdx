@@ -1,23 +1,30 @@
 ---
 title: Deployment
-description: One Docker image runs the API, the S3 gateway, migrations and the web app.
+description: Independent Docker images for API and dashboard SPA, plus Cloudflare Workers for the marketing site and docs.
 icon: Ship
 ---
 
-## The image
+## The images
 
-`apps/server/Dockerfile` builds from the **repository root**, because it also builds the SPA
-from the pnpm workspace:
+Container services build their own images, while marketing and docs deploy to Cloudflare Workers:
 
-```sh
-docker build -f apps/server/Dockerfile -t cloudrive-api .
-```
+- **API (`apps/api/deploy/Dockerfile`)** — build context `apps/api`:
+  ```sh
+  docker build -f apps/api/deploy/Dockerfile -t cloudrive-api apps/api
+  ```
+- **Web UI (`apps/web-ui/deploy/Dockerfile`)** — build context repo root (needs `packages/shared` and `bun.lock`):
+  ```sh
+  docker build -f apps/web-ui/deploy/Dockerfile --build-arg VITE_API_URL=https://api.cloudrive.us.ci -t cloudrive-web .
+  ```
+- **Main Web (`apps/main-web`)** — deployed to Cloudflare Workers via `bun run deploy:main`.
+- **Docs (`apps/docs`)** — deployed to Cloudflare Workers via `bun run deploy:docs`.
 
-| Stage     | Does                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `web`     | `node:24-alpine`: `pnpm install --frozen-lockfile --filter @cloudrive/web`, then `vite build`.                                                               |
-| `builder` | `golang:1.26-alpine`: builds `api` and `migrate` (`CGO_ENABLED=0`, linux/amd64).                                                                             |
-| runtime   | `alpine:3.21`, non-root user `cloudrive`: binaries, `migrations/`, `templates/`, `public/`, the SPA in `/app/web` (`SPA_DIR=/app/web`), and `entrypoint.sh`. |
+| Service         | Runtime                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| `apps/api`      | `gcr.io/distroless/static-debian12:nonroot`: static `api` + `migrate` binaries (embedded SQL), templates |
+| `apps/web-ui`   | `nginxinc/nginx-unprivileged:1.29-alpine` on port 3000 serving the Vite SPA                              |
+| `apps/main-web` | Cloudflare Workers (vinext + `@vinext/cloudflare`)                                                       |
+| `apps/docs`     | Cloudflare Workers (Fumadocs + TanStack Start + `@cloudflare/vite-plugin`)                               |
 
 The build context is filtered by the root `.dockerignore`, shared with the docs image: no
 `node_modules`, build output, or `.env` files.
@@ -31,10 +38,10 @@ The build context is filtered by the root `.dockerignore`, shared with the docs 
 ```sh
 docker run -p 8080:8080 -p 9000:9000 \
   -e MACHINE_ID=1 -e APP_SECRET=… -e DB_DSN=… \
-  -e CLIENT_URL=https://cloudrive.example.com -e SERVER_URL=https://cloudrive.example.com \
+  -e WEB_URL=https://app.cloudrive.example.com -e AUTH_BASE_URL=https://api.cloudrive.example.com \
   -e RESEND_API_KEY=… -e RESEND_FROM_EMAIL=… -e RESEND_DEBUG_TO_EMAIL=… \
   -e STORAGE_CREDENTIALS_KEYS=v1:<base64-32-byte-key> \
-  -e MIGRATE_ON_BOOT=true \
+  -e MIGRATE_ON_BOOT=true -e SEED_ON_BOOT=true -e SUPER_USER=admin@example.com:changeme123 \
   cloudrive-api
 ```
 
@@ -42,7 +49,7 @@ docker run -p 8080:8080 -p 9000:9000 \
   the image defaults (`--env=production --port=8080`). No `.env` is baked into the image.
 - Port 8080 serves the web app, the REST API and `/health`; port 9000 is the S3 gateway.
 - The healthcheck polls `GET /health` every 30 seconds.
-- With one origin, set `CLIENT_URL` and `SERVER_URL` to the same public URL, and add it to
+- Set `WEB_URL` to the public web UI origin and `AUTH_BASE_URL` to the public API origin, and add `WEB_URL` to
   `CORS_ALLOWED_ORIGINS` so Authula accepts its `redirect_to` / `callback_url`.
 - Behind a reverse proxy, set `TRUSTED_PROXIES` so logs and rate limiting see real client IPs.
   The client IP is the rightmost `X-Forwarded-For` entry that is not a trusted proxy, so list
@@ -65,14 +72,14 @@ commits, in three workflows:
 3. **Release** (`release.yml`): builds and pushes both images to GHCR. It also runs on a
    pushed `vX.Y.Z` tag, or manually with an extra tag.
 
-| Image                            | Dockerfile               |
-| -------------------------------- | ------------------------ |
-| `ghcr.io/<owner>/cloudrive/api`  | `apps/server/Dockerfile` |
-| `ghcr.io/<owner>/cloudrive/docs` | `apps/docs/Dockerfile`   |
+| Image                           | Dockerfile                      |
+| ------------------------------- | ------------------------------- |
+| `ghcr.io/<owner>/cloudrive/api` | `apps/api/deploy/Dockerfile`    |
+| `ghcr.io/<owner>/cloudrive/web` | `apps/web-ui/deploy/Dockerfile` |
 
 Tags per release: `1.2.3`, `v1.2`, `latest`, and `sha-<short>`.
 
-Preview the next version locally with `pnpm release:prepare --dry-run`.
+Preview the next version locally with `bun run release:prepare --dry-run`.
 
 <Callout type="warn" title="Repository setting">
   Release Prepare opens its PR with `GITHUB_TOKEN`: enable **Settings → Actions → General → Allow
@@ -81,12 +88,10 @@ Preview the next version locally with `pnpm release:prepare --dry-run`.
 
 ## Docs site
 
-`apps/docs` builds its own image (Next.js standalone output, port 3000):
+`apps/docs` is built with Fumadocs + TanStack Start and deployed to Cloudflare Workers (`docs.cloudrive.us.ci`):
 
 ```sh
-docker build -f apps/docs/Dockerfile -t cloudrive-docs .
-docker run -p 3000:3000 cloudrive-docs
+bun run dev:docs     # http://localhost:3001
+bun run build:docs   # prerender + Workers bundle
+bun run deploy:docs  # deploy to Cloudflare Workers (needs CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID)
 ```
-
-For local work: `pnpm dev:docs` (port 3001) or `pnpm build:docs`. The site also serves
-`llms.txt`, `llms-full.txt`, and per-page Markdown for AI tools.

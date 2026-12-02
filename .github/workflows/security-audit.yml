@@ -1,0 +1,55 @@
+# Dependency vulnerability scan. govulncheck reports only the Go modules the
+# binaries actually call (calls analysis); bun audit reports the npm tree that
+# ships (devDependencies excluded, though workspaces' own are still counted).
+# Both run on pushes and pull requests, and weekly, so a newly published
+# advisory surfaces without a push.
+name: Security Audit
+
+on:
+  push:
+    branches: ['main', 'dev', 'dydev']
+  pull_request:
+  schedule:
+    # 03:00 UTC every Monday.
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+
+      - name: Scan Go modules
+        working-directory: apps/api
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+
+  bun-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Ignored advisories live in the root "audit:prod" script (bun audit's
+      # --ignore is CLI-only). GHSA-fc5q-39xc-vjpf: picomatch ReDoS, no patched
+      # release yet (<=4.0.7, latest is 4.0.7). It reaches the tree only through
+      # build/dev tooling (vite, lint-staged, release-it, TanStack and eslint
+      # plugins) that bun --prod still counts for workspaces; none of it ships
+      # in the nginx images, and every glob it sees comes from the repo. Drop
+      # the --ignore once picomatch publishes a fix.
+      - name: Scan npm dependencies
+        run: bun run audit:prod
