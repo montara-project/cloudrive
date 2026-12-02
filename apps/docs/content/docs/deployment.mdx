@@ -14,7 +14,8 @@ Container services build their own images, while marketing and docs deploy to Cl
   ```
 - **Web UI (`apps/web-ui/deploy/Dockerfile`)** — build context repo root (needs `packages/shared` and `bun.lock`):
   ```sh
-  docker build -f apps/web-ui/deploy/Dockerfile --build-arg VITE_API_URL=https://api.cloudrive.us.ci -t cloudrive-web .
+  docker build -f apps/web-ui/deploy/Dockerfile -t cloudrive-web .
+  docker run -e API_URL=https://api.cloudrive.us.ci -e MAIN_URL=https://cloudrive.us.ci -p 3000:3000 cloudrive-web
   ```
 - **Main Web (`apps/main-web`)** — deployed to Cloudflare Workers via `bun run deploy:main`.
 - **Docs (`apps/docs`)** — deployed to Cloudflare Workers via `bun run deploy:docs`.

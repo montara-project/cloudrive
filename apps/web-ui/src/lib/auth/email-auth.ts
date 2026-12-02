@@ -42,7 +42,7 @@ export async function getAuthProviders(): Promise<AuthProviders> {
 }
 
 /**
- * Authenticate against the backend (VITE_API_URL) with email + password.
+ * Authenticate against the backend (API_URL) with email + password.
  */
 export async function signInWithEmail({ email, password, turnstileToken }: SignInWithEmailParams) {
   const { data, error } = await authClient.signInEmail({ email, password }, turnstileToken)
@@ -66,7 +66,7 @@ export async function signInWithEmail({ email, password, turnstileToken }: SignI
  */
 export function signInWithGoogle() {
   const redirectTo = `${window.location.origin}/auth/callback`
-  window.location.href = `${env.VITE_API_URL}/v1/auth/oauth2/authorize/google?redirect_to=${encodeURIComponent(redirectTo)}`
+  window.location.href = `${env.API_URL}/v1/auth/oauth2/authorize/google?redirect_to=${encodeURIComponent(redirectTo)}`
 }
 
 /**
@@ -74,7 +74,7 @@ export function signInWithGoogle() {
  */
 export function signInWithOidc() {
   const redirectTo = `${window.location.origin}/auth/callback`
-  window.location.href = `${env.VITE_API_URL}/v1/auth/oauth2/authorize/oidc?redirect_to=${encodeURIComponent(redirectTo)}`
+  window.location.href = `${env.API_URL}/v1/auth/oauth2/authorize/oidc?redirect_to=${encodeURIComponent(redirectTo)}`
 }
 
 /**

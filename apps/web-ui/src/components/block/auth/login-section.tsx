@@ -304,11 +304,11 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
 
       <FieldDescription className="px-6 text-center">
         By clicking continue, you agree to our{' '}
-        <a href={`${env.VITE_MAIN_URL}/terms`} target="_blank" rel="noreferrer">
+        <a href={`${env.MAIN_URL}/terms`} target="_blank" rel="noreferrer">
           Terms of Service
         </a>{' '}
         and{' '}
-        <a href={`${env.VITE_MAIN_URL}/privacy`} target="_blank" rel="noreferrer">
+        <a href={`${env.MAIN_URL}/privacy`} target="_blank" rel="noreferrer">
           Privacy Policy
         </a>
         .

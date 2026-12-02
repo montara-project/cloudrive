@@ -7,7 +7,7 @@ The signed-in Cloudrive dashboard SPA built with Vite + TanStack Router + TanSta
 - `src/routes/(dashboard)/`: the signed-in app (drive, storage accounts, S3 gateway, settings), guarded by `components/block/auth/dashboard-gate.tsx`.
 - `src/routes/preview`: dev-only dashboard preview on mock data (404 in production).
 
-In production the SPA is packaged as a standalone nginx image (`apps/web-ui/deploy/Dockerfile`) calling `apps/api` cross-origin via `VITE_API_URL`.
+In production the SPA is packaged as a standalone nginx image (`apps/web-ui/deploy/Dockerfile`) calling `apps/api` cross-origin via `API_URL`, set at container start (`deploy/env.sh` writes it to `/env.js`).
 
 ## Scripts
 

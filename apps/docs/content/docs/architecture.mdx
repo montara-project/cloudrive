@@ -9,7 +9,7 @@ icon: Network
 ```text
 Browser (cloudrive.us.ci)     ──▶ apps/main-web (vinext, Cloudflare Workers)
 Browser (app.cloudrive.us.ci) ──▶ apps/web-ui   (Vite SPA on nginx)
-                                      │ cross-origin (VITE_API_URL)
+                                      │ cross-origin (API_URL)
                                       ▼
 API (api.cloudrive.us.ci)     ──▶ :8080  REST API (Fiber, JSON)
                                     ├─ /v1/auth/*   Authula (sign-in, magic link, OAuth2, tokens)

@@ -9,8 +9,9 @@
 #   ghcr.io/<owner>/cloudrive/api   the Go API + S3 gateway (apps/api/deploy/Dockerfile)
 #   ghcr.io/<owner>/cloudrive/web   the web-ui SPA on nginx (apps/web-ui/deploy/Dockerfile)
 #
-# The SPA calls the API cross-origin: VITE_API_URL (a repository variable) is
-# baked into its bundle at build time, so changing it means a new release.
+# The SPA calls the API cross-origin: set API_URL (and MAIN_URL, the marketing
+# site origin) in the web container's env when you run the image. They are
+# read at start, not baked into the bundle.
 #
 # The Cloudflare deploys need CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
 # repository secrets.
@@ -50,24 +51,14 @@ jobs:
         include:
           - name: api
             image: cloudrive/api
-            spa: false
             context: apps/api
             file: apps/api/deploy/Dockerfile
           - name: web
             image: cloudrive/web
-            spa: true
             context: .
             file: apps/web-ui/deploy/Dockerfile
 
     steps:
-      - name: Require VITE_API_URL
-        if: matrix.spa
-        run: |
-          if [ -z "${{ vars.VITE_API_URL }}" ]; then
-            echo "::error::Set the VITE_API_URL repository variable (the public API origin, e.g. https://api.cloudrive.us.ci)."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v5
 
@@ -103,8 +94,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
-            VITE_API_URL=${{ vars.VITE_API_URL }}
-            VITE_MAIN_URL=${{ vars.VITE_MAIN_URL || 'https://cloudrive.us.ci' }}
           push: true
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
