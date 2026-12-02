@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.
 
 
+## [0.6.1](https://github.com/montara-project/cloudrive/compare/v0.6.0...v0.6.1) (2026-12-02)
+
+### Features
+
+* **web-ui:** read API_URL and MAIN_URL at runtime from container env ([335b1c1](https://github.com/montara-project/cloudrive/commit/335b1c12b5bd7cb68f1ec8ee109e313749e5fe0d))
+
 ## [0.6.0](https://github.com/montara-project/cloudrive/compare/v0.5.0...v0.6.0) (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
