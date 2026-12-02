@@ -6,6 +6,13 @@ import (
 	"github.com/google/uuid"
 )
 
+// Application-wide roles stored in users.role (enforced by a CHECK constraint
+// in migration 000001).
+const (
+	UserRoleSuperUser = "super_user"
+	UserRoleUser      = "user"
+)
+
 // User is the application-side mirror of Authula's user record. The ID is
 // Authula's user ID, so ownership references across the app can point at the
 // same identity Authula authenticates.

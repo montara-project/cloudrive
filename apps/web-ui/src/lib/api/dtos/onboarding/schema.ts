@@ -1,7 +1,7 @@
 import z from 'zod'
 
 // Must stay in sync with the server: `dtos.ReferralSources` / `dtos.UseCases`
-// and the CHECK constraint on `onboarding_surveys` (migration 000006).
+// and the CHECK constraint on `onboarding_surveys` (migration 000005).
 export const REFERRAL_SOURCES = [
   'search_engine',
   'social_media',

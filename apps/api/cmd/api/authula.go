@@ -308,8 +308,8 @@ func syncUserToApp(application *app.Application) authulamodels.ServiceHook[authu
 			// The mirror role is insert-only ("user"); privileged roles are
 			// set exclusively by the super-user seeder. Authula metadata is
 			// client-writable at sign-up, so deriving a role from it would
-			// let a new account mint itself an "admin" marker on every login.
-			Role: "user",
+			// let a new account mint itself a "super_user" marker on every login.
+			Role: appmodels.UserRoleUser,
 		}); err != nil {
 			application.Logger.Error("failed to sync authula user into application users table", "error", err, "user_id", user.ID)
 		}

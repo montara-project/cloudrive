@@ -4,7 +4,7 @@ description: The Postgres schema behind tenants, storage accounts, the credentia
 icon: Database
 ---
 
-Migrations live in `apps/api/migrations` (golang-migrate, `000001` … `000007`). Ids are
+Migrations live in `apps/api/migrations` (golang-migrate, `000001` … `000005`). Ids are
 `uuid` with `DEFAULT uuidv7()`, text columns carry `CHECK` constraints, timestamps are
 `timestamptz`. Every tenant-owned table carries `organization_id` with a composite foreign
 key to `workspaces (id, organization_id)`, ready for row-level security later.
@@ -25,11 +25,10 @@ users ──< onboarding_surveys (one per user)
 | Migration | Tables                                                                                                                                                                                              |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `000001`  | `users`                                                                                                                                                                                             |
-| `000002`  | `users.role`                                                                                                                                                                                        |
-| `000003`  | `organizations`, `organization_members` (`owner/admin/member`), `workspaces`, `workspace_members` (`admin/member/viewer`), `organization_invitations` (`pending/accepted/rejected/revoked/expired`) |
-| `000004`  | `providers`, `storage_accounts`, `storage_account_secrets`                                                                                                                                          |
-| `000005`  | `s3_credentials`, `s3_buckets`                                                                                                                                                                      |
-| `000006`  | `onboarding_surveys`                                                                                                                                                                                |
+| `000002`  | `organizations`, `organization_members` (`owner/admin/member`), `workspaces`, `workspace_members` (`admin/member/viewer`), `organization_invitations` (`pending/accepted/rejected/revoked/expired`) |
+| `000003`  | `providers`, `storage_accounts`, `storage_account_secrets`                                                                                                                                          |
+| `000004`  | `s3_credentials`, `s3_buckets`                                                                                                                                                                      |
+| `000005`  | `onboarding_surveys`                                                                                                                                                                                |
 
 ## Providers
 

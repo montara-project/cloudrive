@@ -14,7 +14,7 @@ membership** and, for writes, the **role**.
 | ------------ | --------------------------- | ------------------------------------ |
 | Organization | `owner`, `admin`, `member`  | `organization_members.role`          |
 | Workspace    | `admin`, `member`, `viewer` | `workspace_members.role`             |
-| Global       | `user`, `admin`             | `users.role` (from Authula metadata) |
+| Global       | `super_user`, `user`        | `users.role` (from Authula metadata) |
 
 Creating an organization makes the caller its `owner` in the same transaction.
 Invitations can grant `admin` or `member`, never `owner`.

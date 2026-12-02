@@ -26,7 +26,7 @@ in kebab case (`DB_DSN` → `--db-dsn`).
 | `BLOCKED_IPS`           |                           |          | Comma-separated IPs/CIDRs refused with 403 on the API and S3 gateway.                                               |
 | `IP_BLOCK_MAX_FAILURES` | `10`                      |          | Failed password sign-ins (API) or 403s (S3 gateway) within `IP_BLOCK_DURATION` that auto-block an IP. `0` disables. |
 | `IP_BLOCK_DURATION`     | `15m`                     |          | Failure counting window and auto-block length. Blocks live in memory, per replica.                                  |
-| `SUPER_USER`            |                           |          | `email:password` (8–128 chars), required when `SEED_ON_BOOT=true`; creates/updates a verified admin account.        |
+| `SUPER_USER`            |                           |          | `email:password` (8–128 chars), required when `SEED_ON_BOOT=true`; creates/updates a verified `super_user` account. |
 
 ## Database
 

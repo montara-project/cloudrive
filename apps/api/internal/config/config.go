@@ -44,7 +44,7 @@ type ConfigApp struct {
 	SuperUser          ConfigSuperUser
 }
 
-// ConfigSuperUser is the default admin account seeded on boot when SeedOnBoot
+// ConfigSuperUser is the default super_user account seeded on boot when SeedOnBoot
 // is enabled, parsed from the SUPER_USER flag in email:password form.
 type ConfigSuperUser struct {
 	Email    string

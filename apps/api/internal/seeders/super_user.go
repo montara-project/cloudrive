@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/mail"
 
+	"cloudrive/api/internal/models"
+
 	authulamodels "github.com/Authula/authula/models"
 	authulaservices "github.com/Authula/authula/services"
 )
@@ -32,7 +34,7 @@ func ValidateSuperUser(email, password string) error {
 
 // SuperUserSeeder creates the super user through Authula (verified email,
 // hashed password in the authula schema), then promotes it: Promote mirrors
-// the user into the public users table with the admin role.
+// the user into the public users table with the super_user role.
 type SuperUserSeeder struct {
 	DB       *sql.DB
 	Auth     *authulaservices.CoreServices
@@ -58,7 +60,7 @@ func (s SuperUserSeeder) Seed() error {
 			return err
 		}
 		if user == nil {
-			user, err = s.Auth.UserService.Create(ctx, "Super User", s.Email, true, nil, map[string]any{"role": "admin"})
+			user, err = s.Auth.UserService.Create(ctx, "Super User", s.Email, true, nil, map[string]any{"role": models.UserRoleSuperUser})
 			if err != nil {
 				return err
 			}
@@ -77,11 +79,11 @@ func (s SuperUserSeeder) Seed() error {
 			revoke = true
 		}
 
-		if role, ok := user.Metadata["role"].(string); !ok || role != "admin" {
+		if role, ok := user.Metadata["role"].(string); !ok || role != models.UserRoleSuperUser {
 			if user.Metadata == nil {
 				user.Metadata = map[string]any{}
 			}
-			user.Metadata["role"] = "admin"
+			user.Metadata["role"] = models.UserRoleSuperUser
 			changed = true
 		}
 

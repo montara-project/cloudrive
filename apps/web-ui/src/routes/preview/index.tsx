@@ -137,7 +137,7 @@ const SESSION = {
     email: MOCK_USER.email,
     first_name: MOCK_USER.name.split(' ')[0],
     last_name: MOCK_USER.name.split(' ')[1],
-    role: 'owner',
+    role: 'user' as const,
     created_at: NOW,
     updated_at: NOW,
   },

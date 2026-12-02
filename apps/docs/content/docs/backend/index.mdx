@@ -35,7 +35,7 @@ internal/
     email.go      Resend
   lib/            validator, secretbox (AES-256-GCM), sigv4, bootdiag, context helpers
   seeders/        provider catalog seeder
-migrations/       SQL, 000001 … 000006
+migrations/       SQL, 000001 … 000005
 templates/        email templates
 public/           static files served from / (favicon.ico, static/…)
 scripts/          entrypoint.sh (env → flags)
@@ -47,7 +47,7 @@ scripts/          entrypoint.sh (env → flags)
 2. Connect Postgres; build the credential vault (`secretbox`). A bad key stops startup.
 3. Open a second connection for Authula with `search_path=authula` and run its migrations.
 4. Optionally apply app migrations first (`MIGRATE_ON_BOOT`).
-5. Seed the `SUPER_USER` admin if configured (idempotent).
+5. Seed the `SUPER_USER` account (`role=super_user`) if configured (idempotent).
 6. Start the REST API and, unless `S3_API_PORT=0`, the S3 gateway listener.
 
 If boot fails because tables are missing (SQLSTATE `42P01`), `boot_recovery.go` logs a

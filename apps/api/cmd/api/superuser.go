@@ -13,7 +13,7 @@ import (
 
 // promoteSuperUser is the SuperUserSeeder callback: it mirrors the Authula user
 // directly into the application's users table (independent of Authula's
-// after-create hook, which only logs failures) and grants the admin role.
+// after-create hook, which only logs failures) and grants the super_user role.
 func promoteSuperUser(application *app.Application) func(*authulamodels.User) error {
 	return func(user *authulamodels.User) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -31,13 +31,13 @@ func promoteSuperUser(application *app.Application) func(*authulamodels.User) er
 			FirstName: first,
 			LastName:  last,
 			Image:     user.Image,
-			Role:      "admin",
+			Role:      appmodels.UserRoleSuperUser,
 		}); err != nil {
 			return err
 		}
 
 		// Upsert only sets role on insert; the promote path must overwrite an
 		// existing row's role explicitly.
-		return application.Repositories.User.SetRole(ctx, id, "admin")
+		return application.Repositories.User.SetRole(ctx, id, appmodels.UserRoleSuperUser)
 	}
 }
