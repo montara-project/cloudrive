@@ -75,7 +75,7 @@ const authulaClient = {
  * better-auth's default `/api/auth` prefix.
  */
 export const authClient = createAuthClient({
-  baseURL: String(env.VITE_API_URL),
+  baseURL: String(env.API_URL),
   basePath: '/',
   fetchOptions: {
     auth: {

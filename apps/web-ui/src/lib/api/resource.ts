@@ -30,7 +30,7 @@ export function clientResource<
   TData,
 >(path: TPath, methods: TMethods): ResourceMethods<TData> {
   const clientFetch = new ClientFetchApi({
-    baseURL: String(env.VITE_API_URL),
+    baseURL: String(env.API_URL),
     storageKey: AUTH_STORAGE_KEYS.AUTH_STORAGE,
   }).default
 
@@ -130,7 +130,7 @@ export function resources<TPaths extends string[], TMethods extends readonly HTT
   methods: TMethods
 ): Partial<ResourceMethods<TData>>[] {
   const clientFetch = new ClientFetchApi({
-    baseURL: String(env.VITE_API_URL),
+    baseURL: String(env.API_URL),
     storageKey: AUTH_STORAGE_KEYS.AUTH_STORAGE,
   }).default
 

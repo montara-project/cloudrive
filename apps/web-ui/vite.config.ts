@@ -9,6 +9,9 @@ const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080'
 
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
+  // API_URL and MAIN_URL are runtime config in the nginx image
+  // (deploy/env.sh); expose them from .env in dev too, without the VITE_ prefix.
+  envPrefix: ['VITE_', 'API_URL', 'MAIN_URL'],
   plugins: [
     devtools(),
     tailwindcss(),

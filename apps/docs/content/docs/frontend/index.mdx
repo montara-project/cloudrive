@@ -53,9 +53,10 @@ src/
 
 ## Environment
 
-| Variable                | Default                 | Notes                                          |
-| ----------------------- | ----------------------- | ---------------------------------------------- |
-| `VITE_API_URL`          | the page origin         | Set only when the API lives on another origin. |
-| `VITE_API_PROXY_TARGET` | `http://localhost:8080` | Dev server only: where `/v1` is proxied.       |
+| Variable                | Default                   | Notes                                          |
+| ----------------------- | ------------------------- | ---------------------------------------------- |
+| `API_URL`               | the page origin           | Set only when the API lives on another origin. |
+| `MAIN_URL`              | `https://cloudrive.us.ci` | Marketing site origin (terms/privacy links).   |
+| `VITE_API_PROXY_TARGET` | `http://localhost:8080`   | Dev server only: where `/v1` is proxied.       |
 
-`VITE_*` values are inlined into the browser bundle at build time: never put secrets there.
+`VITE_*` values are inlined into the browser bundle at build time: never put secrets there. `API_URL` and `MAIN_URL` are read at runtime: the nginx image writes them from the container env to `/env.js` on start (`deploy/env.sh`); in dev they come from `.env`.
