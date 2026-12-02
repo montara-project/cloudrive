@@ -1,5 +1,38 @@
 # Changelog
 
+All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.
+
+
+## [0.6.0](https://github.com/montara-project/cloudrive/compare/v0.5.0...v0.6.0) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* split web into main-web and web-ui, rename server to api, use bun and /v1
+
+### Features
+
+* add Turnstile, OIDC SSO, Sentry, security validation, and react-doctor fixes ([e0e6c94](https://github.com/montara-project/cloudrive/commit/e0e6c94c974efd5b2ad3dddca11d8de844da1c05))
+* **api:** add SEED_ON_BOOT, rename URL env vars, and add file-size check ([2771a7a](https://github.com/montara-project/cloudrive/commit/2771a7a2261dc6a0a115520724a5f226f7d79987))
+* **server:** add SMB storage provider connector ([d682a79](https://github.com/montara-project/cloudrive/commit/d682a7956ce566ae2375dd3b28a5ca44d1c3e2b7))
+* **server:** cache connectors per account with version-based invalidation ([fe641f7](https://github.com/montara-project/cloudrive/commit/fe641f7cc23a8d97066dbdc9673d38632d824912))
+* **server:** drain in-flight requests on SIGINT/SIGTERM ([148483d](https://github.com/montara-project/cloudrive/commit/148483d98f1bad604f9cd42b864d9f5c2d62255a))
+* **server:** guard mutating endpoints against duplicate writes ([447013e](https://github.com/montara-project/cloudrive/commit/447013e0f85fdfe6348ce947ba6a0052fc0583fa))
+* **server:** inject the build version into the binary and health response ([77fbe48](https://github.com/montara-project/cloudrive/commit/77fbe48425bf3575b0eecef7c1371fc58de96225))
+* **server:** refresh OAuth tokens just-in-time with per-account singleflight ([6a11c89](https://github.com/montara-project/cloudrive/commit/6a11c89ca0a5499b7fc7f5f424ba3e7b97508bf2))
+* update security audit ([1b66ec0](https://github.com/montara-project/cloudrive/commit/1b66ec0f3401c36f99762174e2354c9588ddb5e7))
+* **web:** surface the SMB provider in the connect form and preview ([2530587](https://github.com/montara-project/cloudrive/commit/25305870f5c7a1c5be3bc58c930245bcd80b20c1))
+
+### Bug Fixes
+
+* **deps:** patch govulncheck and bun audit vulnerabilities ([929d98c](https://github.com/montara-project/cloudrive/commit/929d98cced39994da544ba08fbc7b54c9d363e98))
+* **server:** preserve repo config in tx copies and coalesce NULL capabilities ([4f260a7](https://github.com/montara-project/cloudrive/commit/4f260a787369e7827feadf26c3c6a9644c717ed5))
+
+### Code Refactoring
+
+* split web into main-web and web-ui, rename server to api, use bun and /v1 ([4dd08f9](https://github.com/montara-project/cloudrive/commit/4dd08f9a085da98825ff82ae0219af4162b54b56))
+
+# Changelog
+
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, docs) are published to ghcr.io with the same version.
 
 
