@@ -38,10 +38,10 @@ The build context is filtered by the root `.dockerignore`, shared with the docs 
 ```sh
 docker run -p 8080:8080 -p 9000:9000 \
   -e MACHINE_ID=1 -e APP_SECRET=… -e DB_DSN=… \
-  -e CLIENT_URL=https://cloudrive.example.com -e SERVER_URL=https://cloudrive.example.com \
+  -e WEB_URL=https://app.cloudrive.example.com -e AUTH_BASE_URL=https://api.cloudrive.example.com \
   -e RESEND_API_KEY=… -e RESEND_FROM_EMAIL=… -e RESEND_DEBUG_TO_EMAIL=… \
   -e STORAGE_CREDENTIALS_KEYS=v1:<base64-32-byte-key> \
-  -e MIGRATE_ON_BOOT=true \
+  -e MIGRATE_ON_BOOT=true -e SEED_ON_BOOT=true -e SUPER_USER=admin@example.com:changeme123 \
   cloudrive-api
 ```
 
@@ -49,7 +49,7 @@ docker run -p 8080:8080 -p 9000:9000 \
   the image defaults (`--env=production --port=8080`). No `.env` is baked into the image.
 - Port 8080 serves the web app, the REST API and `/health`; port 9000 is the S3 gateway.
 - The healthcheck polls `GET /health` every 30 seconds.
-- With one origin, set `CLIENT_URL` and `SERVER_URL` to the same public URL, and add it to
+- Set `WEB_URL` to the public web UI origin and `AUTH_BASE_URL` to the public API origin, and add `WEB_URL` to
   `CORS_ALLOWED_ORIGINS` so Authula accepts its `redirect_to` / `callback_url`.
 - Behind a reverse proxy, set `TRUSTED_PROXIES` so logs and rate limiting see real client IPs.
   The client IP is the rightmost `X-Forwarded-For` entry that is not a trusted proxy, so list

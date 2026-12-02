@@ -99,20 +99,20 @@ func (h *storageAccountOAuthHandler) Authorize(c fiber.Ctx) error {
 		"provider":          slug,
 		"authorization_url": flow.AuthorizationURL(state),
 		"state":             state,
-		"redirect_uri":      provideroauth.RedirectURL(h.app.Config.App.ServerURL, slug),
+		"redirect_uri":      provideroauth.RedirectURL(h.app.Config.Auth.BaseURL, slug),
 	})
 }
 
 // Callback completes the flow: verify state, exchange the code, fetch and
 // verify the provider profile, then upsert the storage account + vault row.
-// Responses are redirects to CLIENT_URL; the state HMAC is the only
+// Responses are redirects to WEB_URL; the state HMAC is the only
 // protection on this unauthenticated endpoint.
 func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 	slug := c.Params("provider_slug")
-	clientURL := h.app.Config.App.ClientURL
+	webURL := h.app.Config.App.WebURL
 
 	redirectErr := func(reason string) error {
-		c.Set(fiber.HeaderLocation, clientURL+"/storage?connected="+url.QueryEscape(slug)+"&status=error&reason="+url.QueryEscape(reason))
+		c.Set(fiber.HeaderLocation, webURL+"/storage?connected="+url.QueryEscape(slug)+"&status=error&reason="+url.QueryEscape(reason))
 		return c.SendStatus(fiber.StatusFound)
 	}
 
@@ -179,7 +179,7 @@ func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 	}
 	h.app.AccountsChanged()
 
-	c.Set(fiber.HeaderLocation, clientURL+"/storage?connected="+url.QueryEscape(slug)+"&status=ok")
+	c.Set(fiber.HeaderLocation, webURL+"/storage?connected="+url.QueryEscape(slug)+"&status=ok")
 	return c.SendStatus(fiber.StatusFound)
 }
 

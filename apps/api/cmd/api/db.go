@@ -12,6 +12,7 @@ import (
 
 	"cloudrive/api/internal/config"
 	"cloudrive/api/internal/lib"
+	"cloudrive/api/internal/seeders"
 )
 
 func connectDB(cfg *config.ConfigDB) (*sql.DB, error) {
@@ -85,5 +86,17 @@ func migrateUp(cfg *config.ConfigDB, logger *slog.Logger) error {
 	}
 
 	logger.Info("database schema up to date", "version", version)
+	return nil
+}
+
+// seedAll runs every (idempotent) seeder on the application pool, the super
+// user last.
+func seedAll(db *sql.DB, superUser seeders.SuperUserSeeder, logger *slog.Logger) error {
+	for _, s := range append(seeders.All(db), superUser) {
+		logger.Info("running seeder", "name", s.Name())
+		if err := s.Seed(); err != nil {
+			return fmt.Errorf("%s seeder: %w", s.Name(), err)
+		}
+	}
 	return nil
 }

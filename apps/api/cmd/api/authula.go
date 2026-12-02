@@ -97,7 +97,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 
 	config := authulaconfig.NewConfig(
 		authulaconfig.WithAppName(cfg.App.Name),
-		authulaconfig.WithBaseURL(cfg.App.ServerURL),
+		authulaconfig.WithBaseURL(cfg.Auth.BaseURL),
 		authulaconfig.WithBasePath(authBasePath),
 		authulaconfig.WithSecret(cfg.App.Secret),
 		authulaconfig.WithDatabase(authulamodels.DatabaseConfig{
@@ -175,7 +175,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 					Enabled:      true,
 					ClientID:     cfg.Google.ClientID,
 					ClientSecret: cfg.Google.ClientSecret,
-					RedirectURL:  cfg.App.ServerURL + authBasePath + "/oauth2/callback/google",
+					RedirectURL:  cfg.Auth.BaseURL + authBasePath + "/oauth2/callback/google",
 					Scopes:       []string{"openid", "email", "profile"},
 				},
 			},

@@ -58,7 +58,7 @@ func TestFlowAuthorizationURLs(t *testing.T) {
 }
 
 func TestFlowRedirectURIDerivation(t *testing.T) {
-	// Trailing slash on SERVER_URL must not double the slash.
+	// Trailing slash on AUTH_BASE_URL must not double the slash.
 	f := NewOneDriveFlow(oneDriveConfig(), "https://api.cloudrive.test/")
 	url := f.AuthorizationURL("s")
 	if contains(url, "/v1//storage") || contains(url, "://api.cloudrive.test//v1") {

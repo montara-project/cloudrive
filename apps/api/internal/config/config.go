@@ -13,6 +13,7 @@ const (
 
 type Config struct {
 	App      ConfigApp
+	Auth     ConfigAuth
 	DB       ConfigDB
 	Resend   ConfigResend
 	Google   ConfigGoogle
@@ -30,8 +31,7 @@ type ConfigApp struct {
 	MachineID          uint16
 	Name               string
 	Secret             string
-	ClientURL          string
-	ServerURL          string
+	WebURL             string
 	CORSAllowedOrigins string
 	TrustedProxies     []string
 	// BlockedIPs are refused outright. An IP failing authentication
@@ -40,14 +40,23 @@ type ConfigApp struct {
 	BlockedIPs         []string
 	IPBlockMaxFailures int
 	IPBlockDuration    time.Duration
+	SeedOnBoot         bool
 	SuperUser          ConfigSuperUser
 }
 
-// ConfigSuperUser is the default admin account seeded at startup, parsed
-// from the SUPER_USER flag in email:password form. Empty means no seeding.
+// ConfigSuperUser is the default admin account seeded on boot when SeedOnBoot
+// is enabled, parsed from the SUPER_USER flag in email:password form.
 type ConfigSuperUser struct {
 	Email    string
 	Password string
+}
+
+// ConfigAuth configures Authula and public API callback URLs.
+type ConfigAuth struct {
+	// BaseURL is the public origin of this API (AUTH_BASE_URL), used by
+	// Authula for auth email links and OAuth2 callbacks, and for storage
+	// provider OAuth redirect URIs.
+	BaseURL string
 }
 
 type ConfigDB struct {

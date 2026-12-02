@@ -103,8 +103,8 @@ type Registry struct {
 	OneDriveTenant       string
 	DropboxClientID      string
 	DropboxClientSecret  string
-	// ServerURL derives provider OAuth redirect URLs.
-	ServerURL string
+	// AuthBaseURL derives provider OAuth redirect URLs (AUTH_BASE_URL).
+	AuthBaseURL string
 	// StagingDir is where multipart parts for non-passthrough backends are
 	// buffered before being joined on complete.
 	StagingDir string
@@ -209,17 +209,17 @@ func (r *Registry) Flow(slug string) provideroauth.Flow {
 	case "google_drive":
 		return provideroauth.NewGoogleDriveFlow(
 			provideroauth.Client{ClientID: r.GoogleClientID, ClientSecret: r.GoogleClientSecret},
-			r.ServerURL, http.DefaultClient,
+			r.AuthBaseURL, http.DefaultClient,
 		)
 	case "onedrive":
 		return provideroauth.NewOneDriveFlow(
 			provideroauth.Client{ClientID: r.OneDriveClientID, ClientSecret: r.OneDriveClientSecret, Tenant: r.OneDriveTenant},
-			r.ServerURL,
+			r.AuthBaseURL,
 		)
 	case "dropbox":
 		return provideroauth.NewDropboxFlow(
 			provideroauth.Client{ClientID: r.DropboxClientID, ClientSecret: r.DropboxClientSecret},
-			r.ServerURL, http.DefaultClient,
+			r.AuthBaseURL, http.DefaultClient,
 		)
 	default:
 		return nil

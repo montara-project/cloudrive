@@ -28,8 +28,8 @@ run:
 		--env=$(ENV) \
 		--port=$(PORT) \
 		--app-name=$(APP_NAME) \
-		--client-url=$(CLIENT_URL) \
-		--server-url=$(SERVER_URL) \
+		--web-url=$(WEB_URL) \
+		--auth-base-url=$(AUTH_BASE_URL) \
 		--cors-allowed-origins=$(CORS_ALLOWED_ORIGINS) \
 		--db-max-open-conns=$(DB_MAX_OPEN_CONNS) \
 		--db-max-idle-conns=$(DB_MAX_IDLE_CONNS) \
@@ -42,7 +42,8 @@ run:
 		--trusted-proxies=$(TRUSTED_PROXIES) \
 		--typesafe-api-key=$(TYPESAFE_API_KEY) \
 		--typesafe-api-url=$(TYPESAFE_API_URL) \
-		--migrate-on-boot=$(MIGRATE_ON_BOOT)
+		--migrate-on-boot=$(MIGRATE_ON_BOOT) \
+		--seed-on-boot=$(SEED_ON_BOOT)
 
 ## db/migrations/up: apply all up database migrations
 .PHONY: db/migrations/up

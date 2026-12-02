@@ -11,6 +11,7 @@ import (
 	"cloudrive/api/internal/lib/secretbox"
 	"cloudrive/api/internal/oauth"
 	"cloudrive/api/internal/repositories"
+	"cloudrive/api/internal/seeders"
 
 	"github.com/google/uuid"
 )
@@ -74,7 +75,7 @@ func main() {
 		OneDriveTenant:       cfg.OneDrive.Tenant,
 		DropboxClientID:      cfg.Dropbox.ClientID,
 		DropboxClientSecret:  cfg.Dropbox.ClientSecret,
-		ServerURL:            cfg.App.ServerURL,
+		AuthBaseURL:          cfg.Auth.BaseURL,
 		StagingDir:           cfg.S3.StagingDir,
 		Credentials: func(ctx context.Context, accountID uuid.UUID) ([]byte, error) {
 			return application.Repositories.StorageAccount.Credentials(ctx, accountID)
@@ -92,22 +93,32 @@ func main() {
 
 	application.Auth = newAuthula(application, authulaDB)
 
-	if err := ensureSuperUser(application); err != nil {
-		application.Logger.Error("failed to ensure super user", "error", err.Error())
+	// Seeding follows Authula because the super user is created through it.
+	if cfg.App.SeedOnBoot {
+		superUser := seeders.SuperUserSeeder{
+			DB:       db,
+			Auth:     application.Auth.CoreServices(),
+			Promote:  promoteSuperUser(application),
+			Email:    cfg.App.SuperUser.Email,
+			Password: cfg.App.SuperUser.Password,
+		}
+		if err := seedAll(db, superUser, logger); err != nil {
+			application.Logger.Error("failed to run boot seeders", "error", err.Error())
 
-		// First boot on a fresh database (typical in containers) fails on
-		// missing application tables. Diagnose the failure and, when
-		// MIGRATE_ON_BOOT is enabled, recover by applying migrations once.
-		diagnoseBootFailure(application, err)
+			// First boot on a fresh database (typical in containers) fails on
+			// missing application tables. Diagnose the failure and, when
+			// MIGRATE_ON_BOOT is enabled, recover by applying migrations once.
+			diagnoseBootFailure(application, err)
 
-		if recoverWithMigrations(application, err) {
-			if err := ensureSuperUser(application); err != nil {
-				application.Logger.Error("super user seeding still failing after on-boot migrations", "error", err.Error())
+			if recoverWithMigrations(application, err) {
+				if err := seedAll(db, superUser, logger); err != nil {
+					application.Logger.Error("boot seeders still failing after on-boot migrations", "error", err.Error())
+					os.Exit(1)
+				}
+				application.Logger.Info("first boot recovered: migrations applied and seeders completed")
+			} else {
 				os.Exit(1)
 			}
-			application.Logger.Info("first boot recovered: migrations applied and super user seeded")
-		} else {
-			os.Exit(1)
 		}
 	}
 

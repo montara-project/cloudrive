@@ -24,6 +24,7 @@
     "format:fix": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "typecheck": "bun run --filter '*' typecheck",
+    "check:file-size": "bun run scripts/check-file-size-all.ts",
     "doctor": "bunx react-doctor@latest",
     "release": "release-it",
     "release:prepare": "release-it --ci --no-git.tag --no-git.push --no-github.release",

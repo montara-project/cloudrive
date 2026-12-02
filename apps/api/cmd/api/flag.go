@@ -2,13 +2,16 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"cloudrive/api/internal/config"
+	"cloudrive/api/internal/seeders"
 )
 
 // Every flag defaults to its environment variable, so `make run` (which exports
@@ -84,8 +87,8 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.App.Name, "app-name", envString("APP_NAME", "gofi"), "App Name")
 	flag.StringVar(&cfg.App.Secret, "app-secret", envString("APP_SECRET", ""), "App Secret (also used by Authula)")
 	flag.StringVar(&cfg.App.CORSAllowedOrigins, "cors-allowed-origins", envString("CORS_ALLOWED_ORIGINS", "*"), "CORS Allowed Origins")
-	flag.StringVar(&cfg.App.ClientURL, "client-url", envString("CLIENT_URL", ""), "Client URL")
-	flag.StringVar(&cfg.App.ServerURL, "server-url", envString("SERVER_URL", ""), "Server URL")
+	flag.StringVar(&cfg.App.WebURL, "web-url", envString("WEB_URL", ""), "Public URL of the web UI (used for post-OAuth redirects)")
+	flag.StringVar(&cfg.Auth.BaseURL, "auth-base-url", envString("AUTH_BASE_URL", ""), "Public URL of this API, used in auth email links and OAuth callbacks (default http://localhost:<port>)")
 	// comma-separated CIDRs/IPs of reverse proxies whose X-Forwarded-For may be
 	// trusted. Leave empty when the app is exposed directly.
 	flag.StringVar(&trustedProxies, "trusted-proxies", envString("TRUSTED_PROXIES", ""), "Trusted proxy IPs/CIDRs (comma-separated)")
@@ -96,8 +99,9 @@ func parseFlag(cfg *config.Config) {
 	flag.IntVar(&cfg.App.IPBlockMaxFailures, "ip-block-max-failures", envInt("IP_BLOCK_MAX_FAILURES", 10), "Failed auth attempts within ip-block-duration that block an IP; 0 disables auto-blocking")
 	flag.DurationVar(&cfg.App.IPBlockDuration, "ip-block-duration", envDuration("IP_BLOCK_DURATION", 15*time.Minute), "Failure counting window and auto-block length")
 
-	// Default admin account seeded at startup, in email:password form.
-	flag.StringVar(&superUser, "super-user", envString("SUPER_USER", ""), "Default admin user (email:password, optional)")
+	// Idempotent boot seeders (provider catalog + SUPER_USER).
+	flag.BoolVar(&cfg.App.SeedOnBoot, "seed-on-boot", envBool("SEED_ON_BOOT", false), "Run the idempotent seeders before serving")
+	flag.StringVar(&superUser, "super-user", envString("SUPER_USER", ""), "Super user created on boot when --seed-on-boot is set (email:password)")
 
 	// Database
 	flag.StringVar(&cfg.DB.DSN, "db-dsn", envString("DB_DSN", ""), "Database DSN")
@@ -158,18 +162,12 @@ func parseFlag(cfg *config.Config) {
 	cfg.App.BlockedIPs = splitList(blockedIPs)
 
 	// strings.Cut splits on the first colon only, so the password itself may
-	// contain colons; the email may not.
-	if superUser != "" {
-		email, password, found := strings.Cut(superUser, ":")
-		if !found || strings.TrimSpace(email) == "" || password == "" {
-			log.Fatal("flag super-user must be in email:password format")
-		}
+	// contain colons; the email may not. Validated in validateFlag when
+	// --seed-on-boot is enabled.
+	cfg.App.SuperUser.Email, cfg.App.SuperUser.Password, _ = strings.Cut(superUser, ":")
 
-		if len(password) < 8 {
-			log.Fatal("flag super-user password must be at least 8 characters")
-		}
-
-		cfg.App.SuperUser = config.ConfigSuperUser{Email: email, Password: password}
+	if cfg.Auth.BaseURL == "" {
+		cfg.Auth.BaseURL = fmt.Sprintf("http://localhost:%d", cfg.App.Port)
 	}
 
 	validateFlag(cfg)
@@ -188,16 +186,24 @@ func validateFlag(cfg *config.Config) {
 		log.Fatal("flag app-secret must be provided")
 	}
 
-	if cfg.App.ClientURL == "" {
-		log.Fatal("flag client-url must be provided")
+	if cfg.App.WebURL == "" {
+		log.Fatal("flag web-url must be provided")
 	}
+	cfg.App.WebURL = strings.TrimSuffix(cfg.App.WebURL, "/")
 
-	if cfg.App.ServerURL == "" {
-		log.Fatal("flag server-url must be provided")
+	if u, err := url.Parse(cfg.Auth.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || (u.Path != "" && u.Path != "/") {
+		log.Fatalf("flag auth-base-url: %q must be an origin like https://api.example.com", cfg.Auth.BaseURL)
 	}
+	cfg.Auth.BaseURL = strings.TrimSuffix(cfg.Auth.BaseURL, "/")
 
 	if cfg.DB.DSN == "" {
 		log.Fatal("flag db-dsn must be provided")
+	}
+
+	if cfg.App.SeedOnBoot {
+		if err := seeders.ValidateSuperUser(cfg.App.SuperUser.Email, cfg.App.SuperUser.Password); err != nil {
+			log.Fatalf("flag super-user %v", err)
+		}
 	}
 
 	if cfg.Resend.ApiKey == "" {

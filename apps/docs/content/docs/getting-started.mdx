@@ -34,10 +34,11 @@ Fill in at least:
 | `MACHINE_ID`               | Required, non-zero.                                                                        |
 | `APP_SECRET`               | Signs Authula tokens and the provider OAuth `state`.                                       |
 | `DB_DSN`                   | Postgres connection string.                                                                |
-| `CLIENT_URL`, `SERVER_URL` | Where the SPA and the API are reachable (OAuth redirects are built from these).            |
+| `WEB_URL`, `AUTH_BASE_URL` | Where the SPA and the API are reachable (Authula & OAuth redirects are built from these).  |
 | `RESEND_*`                 | Required at boot; sign-up, password reset and magic-link mails go through Resend.          |
 | `STORAGE_CREDENTIALS_KEYS` | The credential vault key, `v1:<base64 32 bytes>`. Generate with `openssl rand -base64 32`. |
-| `SUPER_USER`               | Optional `email:password`; seeds a verified admin account on boot.                         |
+| `SEED_ON_BOOT`             | Set `true` to run the idempotent seeders (provider catalog + `SUPER_USER`) on boot.        |
+| `SUPER_USER`               | `email:password` (8–128 chars); required when `SEED_ON_BOOT=true` to seed the admin user.  |
 
 <Callout type="warn" title="Fail closed">
   The server refuses to start without `STORAGE_CREDENTIALS_KEYS`, so provider credentials can never

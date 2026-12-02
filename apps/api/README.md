@@ -44,12 +44,15 @@ overrides its variable):
 ```sh
 docker build -f apps/api/deploy/Dockerfile -t cloudrive-api apps/api
 docker run -e MACHINE_ID=1 -e APP_SECRET=... -e DB_DSN=... \
-    -e CLIENT_URL=... -e SERVER_URL=... \
+    -e WEB_URL=... -e AUTH_BASE_URL=... \
     -e RESEND_API_KEY=... -e RESEND_FROM_EMAIL=... -e RESEND_DEBUG_TO_EMAIL=... \
     -e STORAGE_CREDENTIALS_KEYS=v1:<base64-32-byte-key> \
-    -e MIGRATE_ON_BOOT=true -p 8080:8080 cloudrive-api
+    -e MIGRATE_ON_BOOT=true -e SEED_ON_BOOT=true -e SUPER_USER=admin@example.com:changeme123 \
+    -p 8080:8080 cloudrive-api
 ```
 
+With `SEED_ON_BOOT=true`, the API runs every idempotent seeder (the storage
+provider catalog and the `SUPER_USER` account via Authula) before serving.
 Only set variables take effect, so compose `env_file` or `docker run -e`
 work directly; no `.env` is baked into the image.
 
