@@ -15,6 +15,6 @@ export default defineConfig({
     },
     workersDev: false,
     previewUrls: false,
-    domains: ['docs.cloudrive.us.ci'],
+    domains: ['docs.cloudrive.id', 'docs.cloudrive.us.ci'],
   }),
 })
