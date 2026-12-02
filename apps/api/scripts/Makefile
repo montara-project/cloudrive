@@ -40,6 +40,17 @@ run:
 		--s3-api-port=$(S3_API_PORT) \
 		--s3-staging-dir=$(S3_STAGING_DIR) \
 		--trusted-proxies=$(TRUSTED_PROXIES) \
+		--rate-limit-exempt-ips=$(RATE_LIMIT_EXEMPT_IPS) \
+		--turnstile-enabled=$(TURNSTILE_ENABLED) \
+		--turnstile-hostnames=$(TURNSTILE_HOSTNAMES) \
+		--oidc-issuer=$(OIDC_ISSUER) \
+		--oidc-client-id=$(OIDC_CLIENT_ID) \
+		--oidc-provider-name=$(OIDC_PROVIDER_NAME) \
+		--oidc-redirect-url=$(OIDC_REDIRECT_URL) \
+		--oidc-require-email-verified=$(OIDC_REQUIRE_EMAIL_VERIFIED) \
+		--oidc-disable-password-login=$(OIDC_DISABLE_PASSWORD_LOGIN) \
+		--oidc-link-existing-accounts=$(OIDC_LINK_EXISTING_ACCOUNTS) \
+		--oidc-auto-provision=$(OIDC_AUTO_PROVISION) \
 		--typesafe-api-key=$(TYPESAFE_API_KEY) \
 		--typesafe-api-url=$(TYPESAFE_API_URL) \
 		--migrate-on-boot=$(MIGRATE_ON_BOOT) \

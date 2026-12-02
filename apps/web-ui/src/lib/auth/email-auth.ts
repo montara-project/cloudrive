@@ -1,11 +1,12 @@
 import { env } from '@/config/env'
 
-import { authClient } from './client'
+import { type AuthProviders, authClient } from './client'
 import { persistTokenPair } from './token-storage'
 
 interface SignInWithEmailParams {
   email: string
   password: string
+  turnstileToken?: string
 }
 
 /**
@@ -25,17 +26,26 @@ function throwAuthError(error: {
   )
 }
 
+/** Fetch which sign-in methods the API currently accepts. */
+export async function getAuthProviders(): Promise<AuthProviders> {
+  const { data } = await authClient.authProviders()
+  return (
+    data ?? {
+      email_password: true,
+      magic_link: true,
+      google: true,
+      oidc: false,
+      oidc_name: 'Pocket ID',
+      turnstile: false,
+    }
+  )
+}
+
 /**
  * Authenticate against the backend (VITE_API_URL) with email + password.
- * Authula's jwt.respond_json returns the token pair at the top level of the
- * response body; the tokens are stored and attached to subsequent API requests
- * by the axios interceptor in `client-fetch.ts`.
- *
- * `setAuthTokens` invalidates the cached session, so the next gate render
- * re-probes instead of reusing the "signed out" answer from the login page.
  */
-export async function signInWithEmail({ email, password }: SignInWithEmailParams) {
-  const { data, error } = await authClient.signInEmail({ email, password })
+export async function signInWithEmail({ email, password, turnstileToken }: SignInWithEmailParams) {
+  const { data, error } = await authClient.signInEmail({ email, password }, turnstileToken)
 
   if (error) {
     throwAuthError(error)
@@ -60,12 +70,29 @@ export function signInWithGoogle() {
 }
 
 /**
+ * Start the generic OIDC SSO flow (Pocket ID, Keycloak, …).
+ */
+export function signInWithOidc() {
+  const redirectTo = `${window.location.origin}/auth/callback`
+  window.location.href = `${env.VITE_API_URL}/v1/auth/oauth2/authorize/oidc?redirect_to=${encodeURIComponent(redirectTo)}`
+}
+
+/**
  * Request a magic link email. `callback_url` is where Authula redirects after
  * the link is verified — it should point at the app's /auth/callback page.
  */
-export async function signInWithMagicLink({ email }: { email: string }) {
+export async function signInWithMagicLink({
+  email,
+  turnstileToken,
+}: {
+  email: string
+  turnstileToken?: string
+}) {
   const callbackUrl = `${window.location.origin}/auth/callback`
-  const { data, error } = await authClient.magicLinkSignIn({ email, callback_url: callbackUrl })
+  const { data, error } = await authClient.magicLinkSignIn(
+    { email, callback_url: callbackUrl },
+    turnstileToken
+  )
 
   if (error) {
     throwAuthError(error)
@@ -87,6 +114,21 @@ export async function exchangeMagicLinkToken(token: string) {
 
   if (!data?.access_token) {
     throw new Error('Exchange response did not include an access token')
+  }
+
+  persistTokenPair(data)
+  return data
+}
+
+/**
+ * Exchange the HttpOnly session cookie set by an OAuth2/OIDC redirect callback
+ * for a bearer JWT pair via POST /v1/auth/token.
+ */
+export async function exchangeSessionToken() {
+  const { data, error } = await authClient.exchangeSessionToken()
+
+  if (error || !data?.access_token) {
+    return null
   }
 
   persistTokenPair(data)

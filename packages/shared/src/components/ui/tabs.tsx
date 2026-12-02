@@ -155,8 +155,13 @@ function TabsList({
   size = 'md',
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> & VariantProps<typeof tabsListVariants>) {
+  const contextValue = React.useMemo(
+    () => ({ variant: variant || 'default', size: size || 'md' }),
+    [variant, size]
+  )
+
   return (
-    <TabsContext.Provider value={{ variant: variant || 'default', size: size || 'md' }}>
+    <TabsContext.Provider value={contextValue}>
       <TabsPrimitive.List
         data-slot="tabs-list"
         className={cn(tabsListVariants({ variant, shape, size }), className)}

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { DocsPageView, fetchDocsPage } from '@/components/docs-page'
+import { DocsPageView } from '@/components/docs-page'
+import { fetchDocsPage } from '@/lib/docs-loader'
 import { docsHead } from '@/lib/meta'
 import { docs } from '@/lib/source'
 

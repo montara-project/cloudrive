@@ -1,0 +1,36 @@
+import { cn } from '@cloudrive/shared/lib'
+import { IconStar, IconStarFilled } from '@tabler/icons-react'
+
+type StarToggleProps = {
+  active: boolean
+  onToggle: () => void
+  label?: string
+}
+
+/**
+ * StarToggle is the per-row star. It stops the click so the surrounding row
+ * link still navigates the rest of the time, and it is a real button so the
+ * keyboard can reach it.
+ */
+export default function StarToggle({ active, onToggle, label }: StarToggleProps) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={active ? `Unstar ${label ?? 'file'}` : `Star ${label ?? 'file'}`}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onToggle()
+      }}
+      className={cn(
+        'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
+        active
+          ? 'text-amber-500 hover:bg-amber-500/10'
+          : 'text-muted-foreground/60 hover:bg-muted hover:text-foreground'
+      )}
+    >
+      {active ? <IconStarFilled className="size-4" /> : <IconStar className="size-4" />}
+    </button>
+  )
+}

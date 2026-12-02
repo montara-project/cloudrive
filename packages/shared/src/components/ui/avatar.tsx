@@ -1,25 +1,10 @@
-import { cva, type VariantProps } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
+
 import { Avatar as AvatarPrimitive } from 'radix-ui'
 import * as React from 'react'
 
 import { cn } from '../../lib/utils'
-
-const avatarStatusVariants = cva(
-  'flex items-center rounded-full size-2 border-2 border-background',
-  {
-    variants: {
-      variant: {
-        online: 'bg-green-600',
-        offline: 'bg-zinc-400 dark:bg-zinc-500',
-        busy: 'bg-yellow-600',
-        away: 'bg-blue-600',
-      },
-    },
-    defaultVariants: {
-      variant: 'online',
-    },
-  }
-)
+import { avatarStatusVariants } from './avatar-variants'
 
 function Avatar({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Root>) {
   return (
@@ -83,4 +68,4 @@ function AvatarStatus({
   )
 }
 
-export { Avatar, AvatarFallback, AvatarImage, AvatarIndicator, AvatarStatus, avatarStatusVariants }
+export { Avatar, AvatarFallback, AvatarImage, AvatarIndicator, AvatarStatus }

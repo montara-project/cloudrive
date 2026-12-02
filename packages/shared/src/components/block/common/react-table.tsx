@@ -3,21 +3,6 @@
 'use client'
 
 import {
-  columnFilteringFeature,
-  columnOrderingFeature,
-  columnPinningFeature,
-  columnResizingFeature,
-  columnSizingFeature,
-  columnVisibilityFeature,
-  createFilteredRowModel,
-  createPaginatedRowModel,
-  createSortedRowModel,
-  globalFilteringFeature,
-  rowExpandingFeature,
-  rowPaginationFeature,
-  rowSelectionFeature,
-  rowSortingFeature,
-  tableFeatures,
   useTable,
   type ColumnDef,
   type ColumnFiltersState,
@@ -36,23 +21,7 @@ import { DataGrid, DataGridContainer } from '../../ui/data-grid'
 import { DataGridPagination } from '../../ui/data-grid-pagination'
 import { DataGridTable } from '../../ui/data-grid-table'
 import { ScrollArea, ScrollBar } from '../../ui/scroll-area'
-
-export const features = tableFeatures({
-  columnFilteringFeature,
-  columnOrderingFeature,
-  columnPinningFeature,
-  columnResizingFeature,
-  columnSizingFeature,
-  columnVisibilityFeature,
-  globalFilteringFeature,
-  rowExpandingFeature,
-  rowPaginationFeature,
-  rowSelectionFeature,
-  rowSortingFeature,
-  filteredRowModel: createFilteredRowModel(),
-  paginatedRowModel: createPaginatedRowModel(),
-  sortedRowModel: createSortedRowModel(),
-})
+import { features } from './react-table-features'
 
 export interface ReactTableProps<T extends RowData> {
   columns: ColumnDef<typeof features, T, unknown>[]

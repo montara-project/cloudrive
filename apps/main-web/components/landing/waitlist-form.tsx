@@ -1,7 +1,7 @@
 'use client'
 
 import { EMAIL_MESSAGE } from '@cloudrive/shared/dtos'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { CheckIcon } from '@/components/landing/icons'
 import { API_URL } from '@/lib/constants/site'
@@ -17,9 +17,12 @@ export function WaitlistForm() {
   const inputId = useId()
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState<Status>({ state: 'idle' })
+  const submittingRef = useRef(false)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submittingRef.current) return
+
     const parsed = waitlistSchema.safeParse({ email })
     if (!parsed.success) {
       setStatus({ state: 'error', message: parsed.error.issues[0].message })
@@ -35,6 +38,7 @@ export function WaitlistForm() {
             : 'Something went wrong. Please try again.',
       })
 
+    submittingRef.current = true
     setStatus({ state: 'loading' })
     try {
       const res = await fetch(`${API_URL}/v1/waitlist`, {
@@ -42,14 +46,21 @@ export function WaitlistForm() {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(parsed.data),
       })
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as WaitlistEntry | null
+        failed(errData ?? undefined)
+        return
+      }
       const data = (await res.json().catch(() => null)) as WaitlistEntry | null
-      if (!res.ok || !data?.ok) {
+      if (!data?.ok) {
         failed(data ?? undefined)
         return
       }
       setStatus({ state: 'success', position: data.position ?? 0, email: parsed.data.email })
     } catch {
       setStatus({ state: 'error', message: 'Could not reach the server. Please try again.' })
+    } finally {
+      submittingRef.current = false
     }
   }
 

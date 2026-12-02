@@ -91,6 +91,10 @@ func main() {
 	// reactively (see boot_recovery.go).
 	applyMigrationsOnBoot(application)
 
+	// OIDC endpoints come from the issuer's discovery document.
+	resolveOIDC(&application.Config, logger)
+	cfg = application.Config
+
 	application.Auth = newAuthula(application, authulaDB)
 
 	// Seeding follows Authula because the super user is created through it.

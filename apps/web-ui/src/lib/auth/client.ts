@@ -10,6 +10,19 @@ import type { Models } from '../api/models'
 
 import { getStoredAccessToken } from './token-storage'
 
+export type AuthProviders = {
+  email_password: boolean
+  magic_link: boolean
+  google: boolean
+  oidc: boolean
+  oidc_name: string
+  turnstile: boolean
+}
+
+function turnstileHeaders(token?: string): Record<string, string> | undefined {
+  return token ? { 'cf-turnstile-response': token } : undefined
+}
+
 /**
  * Custom client plugin that maps Authula's endpoints onto the better-auth
  * client. The backend is not a better-auth server, so the built-in
@@ -27,12 +40,29 @@ const authulaClient = {
       const res = await $fetch<{ data: Models.User }>('/v1/me')
       return { ...res, data: res.data?.data ?? null }
     },
-    signInEmail: (body: SignInDto) =>
-      $fetch<TokenPairResponse>('/v1/auth/email-password/sign-in', { method: 'POST', body }),
-    magicLinkSignIn: (body: MagicLinkDto & { callback_url: string }) =>
-      $fetch<{ message?: string }>('/v1/auth/magic-link/sign-in', { method: 'POST', body }),
+    authProviders: async () => {
+      const res = await $fetch<{ data: AuthProviders }>('/v1/auth/providers')
+      return { ...res, data: res.data?.data ?? null }
+    },
+    signInEmail: (body: SignInDto, turnstileToken?: string) =>
+      $fetch<TokenPairResponse>('/v1/auth/email-password/sign-in', {
+        method: 'POST',
+        body,
+        headers: turnstileHeaders(turnstileToken),
+      }),
+    magicLinkSignIn: (body: MagicLinkDto & { callback_url: string }, turnstileToken?: string) =>
+      $fetch<{ message?: string }>('/v1/auth/magic-link/sign-in', {
+        method: 'POST',
+        body,
+        headers: turnstileHeaders(turnstileToken),
+      }),
     magicLinkExchange: (body: { token: string }) =>
       $fetch<TokenPairResponse>('/v1/auth/magic-link/exchange', { method: 'POST', body }),
+    exchangeSessionToken: () =>
+      $fetch<TokenPairResponse>('/v1/auth/token', {
+        method: 'POST',
+        credentials: 'include',
+      }),
     refreshTokenPair: (body: RefreshDto) =>
       $fetch<TokenPairResponse>('/v1/auth/token/refresh', { method: 'POST', body }),
     authSignOut: () => $fetch('/v1/auth/sign-out', { method: 'POST' }),
@@ -43,10 +73,6 @@ const authulaClient = {
  * better-auth client used as the app's auth transport. `basePath: '/'` keeps
  * $fetch paths as real server routes (`/v1/me`, `/v1/auth/...`) instead of
  * better-auth's default `/api/auth` prefix.
- *
- * The bearer token is read per request from cookie storage; callers that need
- * a guaranteed-fresh token go through `getValidAccessToken` in `refresh.ts`
- * first (the axios interceptor and the session probe already do).
  */
 export const authClient = createAuthClient({
   baseURL: String(env.VITE_API_URL),

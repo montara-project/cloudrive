@@ -1,32 +1,13 @@
-import { notFound } from '@tanstack/react-router'
-import { createServerFn } from '@tanstack/react-start'
 import { useFumadocsLoader } from 'fumadocs-core/source/client'
 import { DocsLayout } from 'fumadocs-ui/layouts/docs'
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/docs/page'
 import { Suspense } from 'react'
 
+import type { fetchDocsPage } from '@/lib/docs-loader'
+
 import { useMDXComponents } from '@/components/mdx'
 import { baseOptions } from '@/lib/layout.shared'
-import { docs, source } from '@/lib/source'
-
-const serverLoader = createServerFn({ method: 'GET' })
-  .validator((input: { slugs: string[] }) => input)
-  .handler(async ({ data }) => {
-    const page = source.getPage(data.slugs)
-    if (!page) throw notFound()
-
-    return {
-      path: page.path,
-      urlPath: data.slugs.length ? `/${data.slugs.join('/')}` : '/',
-      title: page.data.title,
-      description: page.data.description ?? undefined,
-      pageTree: await source.serializePageTree(source.getPageTree()),
-    }
-  })
-
-export function fetchDocsPage(slugs: string[]) {
-  return serverLoader({ data: { slugs } })
-}
+import { docs } from '@/lib/source'
 
 function Content({ path }: { path: string }) {
   const page = docs.getPage(path)

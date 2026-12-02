@@ -22,19 +22,6 @@ import type { Models } from '@/lib/api/models'
 import { EditStorageAccountForm, RotateCredentialsForm } from '@/components/block/storage/form'
 import { queries } from '@/lib/api/queries'
 
-// USAGE_PALETTE assigns each account a stable bar color (by grid index) so
-// its segment in the total-usage bar and its own card match.
-export const USAGE_PALETTE = [
-  'bg-blue-500',
-  'bg-emerald-500',
-  'bg-amber-400',
-  'bg-violet-500',
-  'bg-rose-400',
-  'bg-cyan-500',
-  'bg-orange-400',
-  'bg-teal-500',
-]
-
 type AccountCardProps = {
   account: Models.StorageAccount
   provider?: Models.Provider
@@ -149,7 +136,7 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
         <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
           {usage && (
             <div
-              className={cn('h-full rounded-full transition-all', barColor)}
+              className={cn('h-full rounded-full transition-[width]', barColor)}
               style={{ width: `${Math.min(100, Math.max(1.5, percent))}%` }}
             />
           )}

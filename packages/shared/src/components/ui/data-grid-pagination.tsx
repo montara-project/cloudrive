@@ -26,13 +26,20 @@ interface DataGridPaginationProps {
   onPageSizeChange?: (pageSize: number) => void
 }
 
+const DEFAULT_PAGE_SIZES = [5, 10, 25, 50, 100]
+
 function DataGridPagination({
   pageIndex = 0,
   pageSize = 10,
   total = 10,
   onPageChange,
   onPageSizeChange,
-  ...props
+  sizes = DEFAULT_PAGE_SIZES,
+  sizesSkeleton = <Skeleton className="h-8 w-44" />,
+  moreLimit = 5,
+  info = '{from} - {to} of {count}',
+  infoSkeleton = <Skeleton className="h-8 w-60" />,
+  className,
 }: DataGridPaginationProps) {
   const { recordCount, isLoading } = useDataGrid()
 
@@ -49,19 +56,6 @@ function DataGridPagination({
     return pageSize
   }, [queryPageSize, pageSize])
 
-  const defaultProps: Partial<DataGridPaginationProps> = {
-    sizes: [5, 10, 25, 50, 100],
-    sizesLabel: 'Show',
-    sizesDescription: 'per page',
-    sizesSkeleton: <Skeleton className="h-8 w-44" />,
-    moreLimit: 5,
-    more: false,
-    info: '{from} - {to} of {count}',
-    infoSkeleton: <Skeleton className="h-8 w-60" />,
-  }
-
-  const mergedProps: DataGridPaginationProps = { ...defaultProps, ...props }
-
   const btnBaseClasses = 'size-7 p-0 text-sm'
   const btnArrowClasses = btnBaseClasses + ' rtl:transform rtl:rotate-180'
 
@@ -73,15 +67,15 @@ function DataGridPagination({
   const pageCount = Math.ceil(total / newPageSize)
 
   // Replace placeholders in paginationInfo
-  const paginationInfo = mergedProps?.info
-    ? mergedProps.info
+  const paginationInfo = info
+    ? info
         .replace('{from}', from.toString())
         .replace('{to}', to.toString())
         .replace('{count}', recordCount.toString())
     : `${from} - ${to} of ${recordCount}`
 
   // Pagination limit logic
-  const paginationMoreLimit = mergedProps?.moreLimit || 5
+  const paginationMoreLimit = moreLimit || 5
 
   // Determine the start and end of the pagination group
   const currentGroupStart = Math.floor(newPageIndex / paginationMoreLimit) * paginationMoreLimit
@@ -162,12 +156,12 @@ function DataGridPagination({
       data-slot="data-grid-pagination"
       className={cn(
         'flex grow flex-col flex-wrap items-center justify-between gap-2.5 py-2.5 sm:flex-row sm:py-0',
-        mergedProps?.className
+        className
       )}
     >
       <div className="order-2 flex flex-wrap items-center space-x-2.5 pb-2.5 sm:order-1 sm:pb-0">
         {isLoading ? (
-          mergedProps?.sizesSkeleton
+          sizesSkeleton
         ) : (
           <>
             <div className="text-muted-foreground text-sm">Rows per page</div>
@@ -184,7 +178,7 @@ function DataGridPagination({
                 <SelectValue placeholder={`${newPageSize}`} />
               </SelectTrigger>
               <SelectContent side="top" className="min-w-12.5">
-                {mergedProps?.sizes?.map((size: number) => (
+                {sizes.map((size: number) => (
                   <SelectItem key={size} value={`${size}`}>
                     {size}
                   </SelectItem>
@@ -196,7 +190,7 @@ function DataGridPagination({
       </div>
       <div className="order-1 flex flex-col items-center justify-center gap-2.5 pt-2.5 sm:order-2 sm:flex-row sm:justify-end sm:pt-0">
         {isLoading ? (
-          mergedProps?.infoSkeleton
+          infoSkeleton
         ) : (
           <>
             <div className="text-muted-foreground order-2 text-sm text-nowrap sm:order-1">

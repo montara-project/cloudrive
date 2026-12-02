@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -76,8 +77,10 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 func parseFlag(cfg *config.Config) {
 	var machineID uint
 	var trustedProxies string
+	var rateLimitExemptIPs string
 	var blockedIPs string
 	var superUser string
+	var turnstileHostnames string
 
 	// App
 	flag.UintVar(&machineID, "machine-id", envUint("MACHINE_ID", 0), "Machine ID")
@@ -92,6 +95,7 @@ func parseFlag(cfg *config.Config) {
 	// comma-separated CIDRs/IPs of reverse proxies whose X-Forwarded-For may be
 	// trusted. Leave empty when the app is exposed directly.
 	flag.StringVar(&trustedProxies, "trusted-proxies", envString("TRUSTED_PROXIES", ""), "Trusted proxy IPs/CIDRs (comma-separated)")
+	flag.StringVar(&rateLimitExemptIPs, "rate-limit-exempt-ips", envString("RATE_LIMIT_EXEMPT_IPS", ""), "Comma-separated client IPs exempt from the rate limiter")
 
 	// IP blocking: a static deny list, plus auto-blocking of IPs that keep
 	// failing authentication (brute force).
@@ -118,6 +122,17 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.Google.ClientID, "google-client-id", envString("GOOGLE_CLIENT_ID", ""), "Google client ID")
 	flag.StringVar(&cfg.Google.ClientSecret, "google-client-secret", envString("GOOGLE_CLIENT_SECRET", ""), "Google client secret")
 
+	// OIDC: generic single sign-on (Pocket ID, Keycloak, …); empty issuer disables it.
+	flag.StringVar(&cfg.Auth.OIDC.Issuer, "oidc-issuer", envString("OIDC_ISSUER", ""), "OIDC issuer URL (Pocket ID, Keycloak, …); empty disables OIDC sign-in")
+	flag.StringVar(&cfg.Auth.OIDC.ClientID, "oidc-client-id", envString("OIDC_CLIENT_ID", ""), "OIDC client ID")
+	flag.StringVar(&cfg.Auth.OIDC.ClientSecret, "oidc-client-secret", envString("OIDC_CLIENT_SECRET", ""), "OIDC client secret")
+	flag.StringVar(&cfg.Auth.OIDC.ProviderName, "oidc-provider-name", envString("OIDC_PROVIDER_NAME", ""), "OIDC provider name on the login button (default \"Pocket ID\")")
+	flag.StringVar(&cfg.Auth.OIDC.RedirectURL, "oidc-redirect-url", envString("OIDC_REDIRECT_URL", ""), "OIDC callback URL registered at the provider; derived from auth-base-url when empty")
+	flag.BoolVar(&cfg.Auth.OIDC.RequireEmailVerified, "oidc-require-email-verified", envBool("OIDC_REQUIRE_EMAIL_VERIFIED", true), "Require a provider-verified email on OIDC sign-ins")
+	flag.BoolVar(&cfg.Auth.OIDC.DisablePasswordLogin, "oidc-disable-password-login", envBool("OIDC_DISABLE_PASSWORD_LOGIN", false), "Refuse password sign-in while OIDC is configured")
+	flag.BoolVar(&cfg.Auth.OIDC.LinkExistingAccounts, "oidc-link-existing-accounts", envBool("OIDC_LINK_EXISTING_ACCOUNTS", true), "Let an OIDC sign-in attach to an existing user with the same verified email")
+	flag.BoolVar(&cfg.Auth.OIDC.AutoProvision, "oidc-auto-provision", envBool("OIDC_AUTO_PROVISION", true), "Create a user for an OIDC sign-in whose verified email matches no existing user")
+
 	// OneDrive (Microsoft Graph OAuth2, storage provider connector)
 	flag.StringVar(&cfg.OneDrive.ClientID, "onedrive-client-id", envString("ONEDRIVE_CLIENT_ID", ""), "OneDrive client ID")
 	flag.StringVar(&cfg.OneDrive.ClientSecret, "onedrive-client-secret", envString("ONEDRIVE_CLIENT_SECRET", ""), "OneDrive client secret")
@@ -143,6 +158,15 @@ func parseFlag(cfg *config.Config) {
 	// (32-byte keys); the first entry encrypts new secrets.
 	flag.StringVar(&cfg.Storage.CredentialsKeys, "storage-credentials-keys", envString("STORAGE_CREDENTIALS_KEYS", ""), "Provider credential encryption keys (key_id:base64(32-byte key), comma-separated)")
 
+	// Turnstile: bot verification on the email-sending and password auth
+	// endpoints. Empty secret or TURNSTILE_ENABLED=false disables verification.
+	flag.BoolVar(&cfg.Turnstile.Enabled, "turnstile-enabled", envBool("TURNSTILE_ENABLED", true), "Verify Turnstile tokens on gated sign-in endpoints (false bypasses even with a secret set)")
+	flag.StringVar(&cfg.Turnstile.Secret, "turnstile-secret", envString("TURNSTILE_SECRET", ""), "Cloudflare Turnstile widget secret (empty disables verification)")
+	flag.StringVar(&turnstileHostnames, "turnstile-hostnames", envString("TURNSTILE_HOSTNAMES", ""), "Comma-separated frontend hostnames the Turnstile widget may run on (required with turnstile-secret)")
+
+	// Sentry
+	flag.StringVar(&cfg.Sentry.DSN, "sentry-dsn", envString("SENTRY_DSN", ""), "Sentry DSN (empty disables Sentry)")
+
 	// Boot diagnostics (TypeSafe Jev) and container first-run recovery.
 	flag.StringVar(&cfg.Diag.TypesafeAPIKey, "typesafe-api-key", envString("TYPESAFE_API_KEY", ""), "TypeSafe API key enabling Jev boot failure diagnosis (optional)")
 	flag.StringVar(&cfg.Diag.TypesafeAPIURL, "typesafe-api-url", envString("TYPESAFE_API_URL", ""), "TypeSafe API base URL override (optional)")
@@ -159,7 +183,9 @@ func parseFlag(cfg *config.Config) {
 	cfg.App.MachineID = uint16(machineID)
 
 	cfg.App.TrustedProxies = splitList(trustedProxies)
+	cfg.App.RateLimitExemptIPs = splitList(rateLimitExemptIPs)
 	cfg.App.BlockedIPs = splitList(blockedIPs)
+	cfg.Turnstile.Hostnames = splitList(turnstileHostnames)
 
 	// strings.Cut splits on the first colon only, so the password itself may
 	// contain colons; the email may not. Validated in validateFlag when
@@ -219,6 +245,58 @@ func validateFlag(cfg *config.Config) {
 	if cfg.Storage.CredentialsKeys == "" {
 		log.Fatal("flag storage-credentials-keys must be provided (see STORAGE_CREDENTIALS_KEYS in .env.example)")
 	}
+
+	if err := validateSecurityFlags(cfg); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// validateSecurityFlags validates proxy, rate-limit, Turnstile, and OIDC flags
+// at boot so malformed entries fail fast with a readable error instead of
+// panicking inside Fiber or breaking auth at runtime.
+func validateSecurityFlags(cfg *config.Config) error {
+	for _, p := range cfg.App.TrustedProxies {
+		if _, err := netip.ParseAddr(p); err != nil {
+			if _, err := netip.ParsePrefix(p); err != nil {
+				return fmt.Errorf("flag trusted-proxies: %q is not an IP address or CIDR", p)
+			}
+		}
+	}
+
+	for _, ip := range cfg.App.RateLimitExemptIPs {
+		if _, err := netip.ParseAddr(ip); err != nil {
+			return fmt.Errorf("flag rate-limit-exempt-ips: %q is not an IP address", ip)
+		}
+	}
+
+	if cfg.Turnstile.Active() && len(cfg.Turnstile.Hostnames) == 0 {
+		return fmt.Errorf("flag turnstile-hostnames must be provided when turnstile-secret is set")
+	}
+
+	oidc := &cfg.Auth.OIDC
+	oidcSet := []bool{oidc.Issuer != "", oidc.ClientID != "", oidc.ClientSecret != ""}
+	if oidcSet[0] != oidcSet[1] || oidcSet[1] != oidcSet[2] {
+		return fmt.Errorf("flags oidc-issuer, oidc-client-id and oidc-client-secret must be provided together")
+	}
+	if oidc.Configured() {
+		if u, err := url.Parse(oidc.Issuer); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("flag oidc-issuer: %q must be an absolute http(s) URL like https://id.example.com", oidc.Issuer)
+		}
+		oidc.Issuer = strings.TrimSuffix(oidc.Issuer, "/")
+		if oidc.RedirectURL != "" {
+			if u, err := url.Parse(oidc.RedirectURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return fmt.Errorf("flag oidc-redirect-url: %q must be an absolute http(s) URL", oidc.RedirectURL)
+			}
+		}
+		if !oidc.LinkExistingAccounts {
+			return fmt.Errorf("flag oidc-link-existing-accounts=false is not supported: Authula always links a verified email to its existing user")
+		}
+	}
+	if oidc.ProviderName == "" {
+		oidc.ProviderName = "Pocket ID"
+	}
+
+	return nil
 }
 
 // splitList splits a comma-separated flag value, dropping empty entries.

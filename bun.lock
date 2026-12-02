@@ -20,11 +20,11 @@
     },
     "apps/api": {
       "name": "@cloudrive/api",
-      "version": "0.4.0",
+      "version": "0.5.0",
     },
     "apps/docs": {
       "name": "@cloudrive/docs",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@tanstack/react-router": "^1.170.46",
         "@tanstack/react-start": "^1.169.4",
@@ -57,7 +57,7 @@
     },
     "apps/main-web": {
       "name": "@cloudrive/main",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@cloudrive/shared": "workspace:*",
         "clsx": "^2.1.1",
@@ -89,7 +89,7 @@
     },
     "apps/web-ui": {
       "name": "@cloudrive/web-ui",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@cloudrive/shared": "workspace:*",
         "@dnd-kit/core": "^6.3.1",
@@ -105,7 +105,7 @@
         "@tanstack/react-router-devtools": "1.167.2",
         "@tanstack/react-table": "^9.2.4",
         "axios": "^1.20.0",
-        "better-auth": "^1.7.5",
+        "better-auth": "^1.7.29",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "date-fns": "^4.4.0",
@@ -143,7 +143,7 @@
     },
     "packages/shared": {
       "name": "@cloudrive/shared",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/modifiers": "^9.0.0",

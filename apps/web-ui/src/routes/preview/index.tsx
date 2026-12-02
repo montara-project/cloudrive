@@ -13,7 +13,7 @@ import SidebarLayout from '@/components/layout/sidebar/layout'
 import { MOCK_ORG, MOCK_USER, MOCK_WORKSPACES } from '@/data/mock/dashboard'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
-import { getQueryClient } from '@/lib/providers/react-query'
+import { getQueryClient } from '@/lib/providers/query-client'
 
 /**
  * DEV-ONLY design preview for the redesigned dashboard — never linked from

@@ -32,8 +32,8 @@ export default function SimpleReviewSection({
     if (loading) {
       return (
         <dl className={`grid grid-cols-1 gap-x-4 gap-y-1 text-xs md:text-sm ${gridSize}`}>
-          {rows?.map(([k], i) => (
-            <div key={i} className="flex items-start gap-2">
+          {rows?.map(([k]) => (
+            <div key={k} className="flex items-start gap-2">
               <dt className="text-muted-foreground w-32 shrink-0">{k}</dt>
               <dd className="min-w-0 flex-1">
                 <Skeleton className="h-3 w-full" />
@@ -47,8 +47,8 @@ export default function SimpleReviewSection({
     if (rows && rows.length > 0) {
       return (
         <dl className={`grid grid-cols-1 gap-2 text-xs md:text-sm ${gridSize}`}>
-          {rows.map(([k, v], i) => (
-            <div key={i} className="flex items-start gap-2">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex items-start gap-2">
               <dt className="text-muted-foreground w-32 shrink-0">{k}</dt>
               <dd className={cn('min-w-0 flex-1 wrap-break-word', !v && 'text-muted-foreground')}>
                 {v || '—'}

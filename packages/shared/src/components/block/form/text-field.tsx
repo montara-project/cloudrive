@@ -4,7 +4,7 @@ import type { ChangeEvent } from 'react'
 
 import { useSelector } from '@tanstack/react-form'
 
-import type { inputVariants } from '../../ui/input'
+import type { inputVariants } from '../../ui/input-variants'
 
 import { useFieldContext } from '../../../hooks/form-context'
 import { Field, FieldError, FieldLabel } from '../../ui/field'

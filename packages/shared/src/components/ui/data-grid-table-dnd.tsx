@@ -124,17 +124,15 @@ function DataGridTableDnd({ handleDragEnd }: { handleDragEnd: (event: DragEndEve
       <div className="relative">
         <DataGridTableBase>
           <DataGridTableHead>
-            {table.getHeaderGroups().map((headerGroup: HeaderGroup<any, any>, index) => {
-              console.log('table.state.columnOrder:', table.state.columnOrder)
-
+            {table.getHeaderGroups().map((headerGroup: HeaderGroup<any, any>) => {
               return (
-                <DataGridTableHeadRow headerGroup={headerGroup} key={index}>
+                <DataGridTableHeadRow headerGroup={headerGroup} key={headerGroup.id}>
                   <SortableContext
                     items={table.state.columnOrder}
                     strategy={horizontalListSortingStrategy}
                   >
-                    {headerGroup.headers.map((header, index) => (
-                      <DataGridTableDndHeader header={header} key={index} />
+                    {headerGroup.headers.map((header) => (
+                      <DataGridTableDndHeader header={header} key={header.id} />
                     ))}
                   </SortableContext>
                 </DataGridTableHeadRow>
@@ -150,9 +148,9 @@ function DataGridTableDnd({ handleDragEnd }: { handleDragEnd: (event: DragEndEve
             {props.loadingMode === 'skeleton' && isLoading && pagination?.pageSize ? (
               Array.from({ length: pagination.pageSize }).map((_, rowIndex) => (
                 <DataGridTableBodyRowSkeleton key={rowIndex}>
-                  {table.getVisibleFlatColumns().map((column, colIndex) => {
+                  {table.getVisibleFlatColumns().map((column) => {
                     return (
-                      <DataGridTableBodyRowSkeletonCell column={column} key={colIndex}>
+                      <DataGridTableBodyRowSkeletonCell column={column} key={column.id}>
                         {column.columnDef.meta?.skeleton}
                       </DataGridTableBodyRowSkeletonCell>
                     )
@@ -160,10 +158,10 @@ function DataGridTableDnd({ handleDragEnd }: { handleDragEnd: (event: DragEndEve
                 </DataGridTableBodyRowSkeleton>
               ))
             ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row: Row<any, any>, index) => {
+              table.getRowModel().rows.map((row: Row<any, any>) => {
                 return (
                   <Fragment key={row.id}>
-                    <DataGridTableBodyRow row={row} key={index}>
+                    <DataGridTableBodyRow row={row}>
                       {row.getVisibleCells().map((cell: Cell<any, any, unknown>) => {
                         return (
                           <SortableContext

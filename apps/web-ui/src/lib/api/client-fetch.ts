@@ -3,7 +3,6 @@ import type { AxiosError } from 'axios'
 import { AUTH_STORAGE_KEYS } from '@cloudrive/shared/constants'
 import { ms } from '@cloudrive/shared/lib'
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
-import { isEmpty } from 'lodash'
 
 import { getAccessToken } from '../auth/auth-client'
 import { refreshTokens } from '../auth/refresh'
@@ -30,7 +29,7 @@ function createAxios({ baseURL, storageKey }: CreateAxiosProps) {
   const axiosInstance = axios.create({ baseURL, timeout })
 
   // Interceptor Request
-  if (storageKey && !isEmpty(storageKey)) {
+  if (storageKey) {
     axiosInstance.interceptors.request.use(async (config) => {
       const currentConfig = { ...config }
 

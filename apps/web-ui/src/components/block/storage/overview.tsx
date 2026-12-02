@@ -15,7 +15,20 @@ import { IconCloudUp, IconPlugConnected } from '@tabler/icons-react'
 import { useStorageUsage } from '@/hooks/use-storage-usage'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-import AccountCard, { USAGE_PALETTE } from './account-card'
+import AccountCard from './account-card'
+
+// USAGE_PALETTE assigns each account a stable bar color (by grid index) so
+// its segment in the total-usage bar and its own card match.
+const USAGE_PALETTE = [
+  'bg-blue-500',
+  'bg-emerald-500',
+  'bg-amber-400',
+  'bg-violet-500',
+  'bg-rose-400',
+  'bg-cyan-500',
+  'bg-orange-400',
+  'bg-teal-500',
+]
 
 type StorageOverviewProps = {
   /** Opens the workspace's connect-account dialog (header button or empty-state CTA). */

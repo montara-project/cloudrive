@@ -1,7 +1,7 @@
 import { IconLoader2, IconPlus, IconTrash } from '@tabler/icons-react'
 import { type VariantProps } from 'class-variance-authority'
 
-import type { buttonVariants } from '../../ui/button'
+import type { buttonVariants } from '../../ui/button-variants'
 
 import { cn } from '../../../lib/utils'
 import { Button } from '../../ui/button'

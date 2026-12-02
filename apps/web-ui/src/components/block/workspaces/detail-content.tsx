@@ -6,14 +6,8 @@ import { SectionCard } from '@cloudrive/shared/block'
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@cloudrive/shared/ui'
 import { Skeleton } from '@cloudrive/shared/ui'
-import { IconArrowLeft, IconDotsVertical, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconArrowLeft, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useNavigate } from '@tanstack/react-router'
@@ -26,6 +20,7 @@ import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
 import MemberDialog from '../common/member-dialog'
+import RowDeleteMenu from '../common/row-delete-menu'
 import { EditWorkspaceForm } from './form'
 
 type ColumnType = ColumnDef<typeof features, Models.WorkspaceMember, unknown>
@@ -45,36 +40,6 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
   const addMember = useMutation(queries.workspaces.members.add(wsId))
   const updateRole = useMutation(queries.workspaces.members.update(wsId))
   const removeMember = useMutation(queries.workspaces.members.remove(wsId))
-
-  if (workspace.isLoading) {
-    return (
-      <div className="flex flex-col gap-5">
-        <PageHeader title="Workspace" />
-        <div className="flex justify-center py-20">
-          <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
-      </div>
-    )
-  }
-
-  if (workspace.isError || !workspace.data) {
-    return (
-      <div className="flex flex-col gap-5">
-        <PageHeader title="Workspace" />
-        <div className="flex flex-col items-center gap-3 py-20 text-center">
-          <p className="text-muted-foreground">Workspace not found or unavailable.</p>
-          <Button
-            variant="outline"
-            onClick={() => navigate({ to: '/settings', search: { tab: 'workspaces' } })}
-          >
-            <IconArrowLeft className="size-4" /> Back to workspaces
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-  const ws = workspace.data.data
 
   const membersLoading = members.isLoading || members.isFetching || members.isPending
 
@@ -101,6 +66,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
             <Skeleton className="h-5 w-full" />
           ) : (
             <select
+              aria-label="Member role"
               className="h-8 rounded-md border border-border bg-background px-2 text-sm capitalize"
               value={m.role}
               onClick={(e) => e.stopPropagation()}
@@ -146,23 +112,42 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           return membersLoading ? (
             <Skeleton className="h-5 w-full" />
           ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-8">
-                  <IconDotsVertical className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem variant="destructive" onClick={() => setRemoving(m)}>
-                  <IconTrash className="size-4" /> Remove
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <RowDeleteMenu label="Remove" onDelete={() => setRemoving(m)} />
           )
         },
       },
     ]
   }, [membersLoading, updateRole])
+
+  if (workspace.isLoading) {
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader title="Workspace" />
+        <div className="flex justify-center py-20">
+          <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        </div>
+      </div>
+    )
+  }
+
+  if (workspace.isError || !workspace.data) {
+    return (
+      <div className="flex flex-col gap-5">
+        <PageHeader title="Workspace" />
+        <div className="flex flex-col items-center gap-3 py-20 text-center">
+          <p className="text-muted-foreground">Workspace not found or unavailable.</p>
+          <Button
+            variant="outline"
+            onClick={() => navigate({ to: '/settings', search: { tab: 'workspaces' } })}
+          >
+            <IconArrowLeft className="size-4" /> Back to workspaces
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
+  const ws = workspace.data.data
 
   const header = (
     <PageHeader

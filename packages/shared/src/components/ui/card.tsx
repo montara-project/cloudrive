@@ -91,8 +91,10 @@ function Card({
   variant = 'default',
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & VariantProps<typeof cardVariants>) {
+  const contextValue = React.useMemo(() => ({ variant: variant || 'default' }), [variant])
+
   return (
-    <CardContext.Provider value={{ variant: variant || 'default' }}>
+    <CardContext.Provider value={contextValue}>
       <div data-slot="card" className={cn(cardVariants({ variant }), className)} {...props} />
     </CardContext.Provider>
   )

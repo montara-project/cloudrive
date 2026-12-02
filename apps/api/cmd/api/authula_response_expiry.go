@@ -21,6 +21,7 @@ var tokenIssuingRoutes = []string{
 	"/email-password/sign-up",
 	"/magic-link/exchange",
 	"/token/refresh",
+	"/token",
 }
 
 // newTokenResponseExpiryHook rewrites token-issuing responses to include the

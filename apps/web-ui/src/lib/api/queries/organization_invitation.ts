@@ -3,7 +3,7 @@ import type { PaginateDto } from '@cloudrive/shared/dtos'
 import { DEFAULT_PAGINATE } from '@cloudrive/shared/constants'
 import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
-import { getQueryClient } from '@/lib/providers/react-query'
+import { getQueryClient } from '@/lib/providers/query-client'
 
 import type { CreateInvitationDto } from '../dtos/organization/schema'
 

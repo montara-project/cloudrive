@@ -4,7 +4,7 @@ import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useSelector } from '@tanstack/react-form'
 import React, { useState } from 'react'
 
-import type { inputVariants } from '../../ui/input'
+import type { inputVariants } from '../../ui/input-variants'
 
 import { useFieldContext } from '../../../hooks/form-context'
 import { Button } from '../../ui/button'

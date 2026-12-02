@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/getsentry/sentry-go"
+	sentryfiber "github.com/gofiber/contrib/v3/sentry"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/compress"
 	"github.com/gofiber/fiber/v3/middleware/cors"
@@ -80,6 +83,22 @@ func serve(app *app.Application) error {
 
 	// Middleware
 	server.Use(recover.New())
+	// Sentry reports panics, and only when a DSN is configured.
+	if dsn := app.Config.Sentry.DSN; dsn != "" {
+		if err := sentry.Init(sentry.ClientOptions{
+			Dsn:         dsn,
+			Environment: app.Config.App.Env,
+		}); err != nil {
+			return fmt.Errorf("init sentry: %w", err)
+		}
+		defer sentry.Flush(5 * time.Second)
+
+		server.Use(sentryfiber.New(sentryfiber.Config{
+			Repanic:         true,
+			WaitForDelivery: true,
+			Timeout:         5 * time.Second,
+		}))
+	}
 	server.Use(apiIPBlock)
 	server.Use(logger.New())
 	server.Use(helmet.New(helmet.Config{
@@ -90,16 +109,18 @@ func serve(app *app.Application) error {
 	server.Use(compress.New())
 
 	// CORS — CORS_ALLOWED_ORIGINS is a comma-separated list; Fiber rejects the
-	// whole value as one malformed origin unless it is split first.
-	allowOrigins := strings.Split(app.Config.App.CORSAllowedOrigins, ",")
-	for i, origin := range allowOrigins {
-		allowOrigins[i] = strings.TrimSpace(origin)
-	}
+	// whole value as one malformed origin unless it is split first. Authula
+	// answers CORS for its own routes, so Fiber skips them (except app-owned
+	// routes under authBasePath such as /v1/auth/providers).
+	allowOrigins := splitOrigins(app.Config.App.CORSAllowedOrigins)
 
 	server.Use(cors.New(cors.Config{
+		Next: func(c fiber.Ctx) bool {
+			return strings.HasPrefix(c.Path(), authBasePath) && !isAppAuthRoute(c.Path())
+		},
 		AllowOrigins:     allowOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
 		AllowCredentials: true,
 		MaxAge:           3600,
 	}))
@@ -108,24 +129,13 @@ func serve(app *app.Application) error {
 	// only in development so local tooling is not throttled. In production the
 	// exemption would let any request forwarded from a reverse proxy bypass the
 	// limiter entirely, so it is disabled there.
+	isDev := app.Config.App.Env == config.EnvDevelopment
+	exemptIPs := app.Config.App.RateLimitExemptIPs
+
 	server.Use(limiter.New(limiter.Config{
 		Max:        100,
 		Expiration: 1 * time.Minute,
-		Next:       skipRateLimit(app.Config.App.Env == config.EnvDevelopment),
-		LimitReached: func(c fiber.Ctx) error {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"error": "Too many requests",
-			})
-		},
-	}))
-
-	// Auth endpoints get their own, tighter budget: sign-in, magic-link and
-	// password-reset are the credential-guessing surface, and Authula has no
-	// built-in lockout. Still generous enough for /me probes and normal
-	// sign-in retries.
-	server.Use(authBasePath, limiter.New(limiter.Config{
-		Max:        60,
-		Expiration: 1 * time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
 		LimitReached: func(c fiber.Ctx) error {
 			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
 				"error": "Too many requests",
@@ -135,8 +145,9 @@ func serve(app *app.Application) error {
 
 	server.Use(static.New("./public"))
 
-	// Initial Routes
-	routes(server, app)
+	// Initial Routes (auth rate limit, Turnstile, and CORS-on-reject are
+	// mounted on authBasePath inside routes).
+	routes(server, app, allowOrigins)
 
 	// The signal context closes both listeners on SIGINT/SIGTERM and lets
 	// in-flight requests drain before the shutdown completes.
@@ -194,6 +205,7 @@ func serve(app *app.Application) error {
 		gateway.Use(limiter.New(limiter.Config{
 			Max:        600,
 			Expiration: 1 * time.Minute,
+			Next:       skipRateLimit(isDev, exemptIPs),
 			LimitReached: func(c fiber.Ctx) error {
 				return c.Status(fiber.StatusTooManyRequests).SendString("SlowDown")
 			},
@@ -234,10 +246,12 @@ func serve(app *app.Application) error {
 	return err
 }
 
-// skipRateLimit reports which requests bypass the global limiter: loopback
-// only in development so local tooling is not throttled.
-func skipRateLimit(isDev bool) func(fiber.Ctx) bool {
+// skipRateLimit reports which requests bypass the rate limiter: explicit
+// RATE_LIMIT_EXEMPT_IPS entries, plus loopback in development so local tooling
+// is not throttled.
+func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 	return func(c fiber.Ctx) bool {
-		return isDev && (c.IP() == "127.0.0.1" || c.IP() == "::1")
+		ip := c.IP()
+		return slices.Contains(exemptIPs, ip) || (isDev && (ip == "127.0.0.1" || ip == "::1"))
 	}
 }

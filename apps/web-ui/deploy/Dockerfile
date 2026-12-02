@@ -25,7 +25,8 @@ COPY apps/web-ui apps/web-ui
 # Vite inlines VITE_* into the public bundle: never pass secrets here.
 ARG VITE_API_URL
 ARG VITE_MAIN_URL
-ENV VITE_API_URL=$VITE_API_URL VITE_MAIN_URL=$VITE_MAIN_URL
+ARG VITE_TURNSTILE_SITE_KEY
+ENV VITE_API_URL=$VITE_API_URL VITE_MAIN_URL=$VITE_MAIN_URL VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
 RUN bun run --filter @cloudrive/web-ui build
 
 # Static files only, as a non-root user on port 3000.

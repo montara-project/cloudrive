@@ -14,7 +14,7 @@ func TestSkipRateLimitInProduction(t *testing.T) {
 	server.Use(limiter.New(limiter.Config{
 		Max:        1,
 		Expiration: time.Minute,
-		Next:       skipRateLimit(false),
+		Next:       skipRateLimit(false, nil),
 	}))
 	server.Get("/*", func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
 
@@ -32,5 +32,25 @@ func TestSkipRateLimitInProduction(t *testing.T) {
 	}
 	if code := get("/health"); code != fiber.StatusTooManyRequests {
 		t.Fatalf("second api call: got %d, want 429", code)
+	}
+}
+
+func TestSkipRateLimitExemptIP(t *testing.T) {
+	server := fiber.New()
+	server.Use(limiter.New(limiter.Config{
+		Max:        1,
+		Expiration: time.Minute,
+		Next:       skipRateLimit(false, []string{"0.0.0.0"}),
+	}))
+	server.Get("/*", func(c fiber.Ctx) error { return c.SendStatus(fiber.StatusOK) })
+
+	for i := range 3 {
+		resp, err := server.Test(httptest.NewRequest(fiber.MethodGet, "/health", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != fiber.StatusOK {
+			t.Fatalf("call %d from exempt IP: got %d, want 200", i+1, resp.StatusCode)
+		}
 	}
 }

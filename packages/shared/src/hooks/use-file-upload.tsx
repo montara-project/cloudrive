@@ -5,6 +5,7 @@ import {
   type DragEvent,
   type InputHTMLAttributes,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from 'react'
@@ -24,13 +25,13 @@ export type FileWithPreview = {
 }
 
 export type FileUploadOptions = {
-  maxFiles?: number // Only used when multiple is true, defaults to Infinity
-  maxSize?: number // in bytes
+  maxFiles?: number
+  maxSize?: number
   accept?: string
-  multiple?: boolean // Defaults to false
+  multiple?: boolean
   initialFiles?: FileMetadata[]
-  onFilesChange?: (files: FileWithPreview[]) => void // Callback when files change
-  onFilesAdded?: (addedFiles: FileWithPreview[]) => void // Callback when new files are added
+  onFilesChange?: (files: FileWithPreview[]) => void
+  onFilesAdded?: (addedFiles: FileWithPreview[]) => void
   onError?: (errors: string[]) => void
 }
 
@@ -72,7 +73,7 @@ export const useFileUpload = (
     onError,
   } = options
 
-  const [state, setState] = useState<FileUploadState>({
+  const [state, setState] = useState<FileUploadState>(() => ({
     files: initialFiles.map((file) => ({
       file,
       id: file.id,
@@ -80,26 +81,40 @@ export const useFileUpload = (
     })),
     isDragging: false,
     errors: [],
-  })
+  }))
 
   const inputRef = useRef<HTMLInputElement>(null)
+  const filesRef = useRef<FileWithPreview[]>(state.files)
+  const revokersRef = useRef<Map<string, () => void>>(new Map())
+
+  const revokePreview = useCallback((url?: string) => {
+    if (!url) return
+    const revoke = revokersRef.current.get(url)
+    if (!revoke) return
+    revoke()
+    revokersRef.current.delete(url)
+  }, [])
+
+  useEffect(() => {
+    const revokers = revokersRef.current
+    return () => {
+      for (const revoke of revokers.values()) {
+        revoke()
+      }
+      revokers.clear()
+    }
+  }, [])
 
   const validateFile = useCallback(
     (file: File | FileMetadata): string | null => {
-      if (file instanceof File) {
-        if (file.size > maxSize) {
-          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`
-        }
-      } else {
-        if (file.size > maxSize) {
-          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`
-        }
+      if (file.size > maxSize) {
+        return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`
       }
 
       if (accept !== '*') {
         const acceptedTypes = accept.split(',').map((type) => type.trim())
-        const fileType = file instanceof File ? file.type || '' : file.type
-        const fileExtension = `.${file instanceof File ? file.name.split('.').pop() : file.name.split('.').pop()}`
+        const fileType = file.type || ''
+        const fileExtension = `.${file.name.split('.').pop()}`
 
         const isAccepted = acceptedTypes.some((type) => {
           if (type.startsWith('.')) {
@@ -113,7 +128,7 @@ export const useFileUpload = (
         })
 
         if (!isAccepted) {
-          return `File "${file instanceof File ? file.name : file.name}" is not an accepted file type.`
+          return `File "${file.name}" is not an accepted file type.`
         }
       }
 
@@ -121,13 +136,6 @@ export const useFileUpload = (
     },
     [accept, maxSize]
   )
-
-  const createPreview = useCallback((file: File | FileMetadata): string | undefined => {
-    if (file instanceof File) {
-      return URL.createObjectURL(file)
-    }
-    return file.url
-  }, [])
 
   const generateUniqueId = useCallback((file: File | FileMetadata): string => {
     if (file instanceof File) {
@@ -137,28 +145,22 @@ export const useFileUpload = (
   }, [])
 
   const clearFiles = useCallback(() => {
-    setState((prev) => {
-      // Clean up object URLs
-      for (const file of prev.files) {
-        if (file.preview && file.file instanceof File && file.file.type.startsWith('image/')) {
-          URL.revokeObjectURL(file.preview)
-        }
-      }
+    for (const file of filesRef.current) {
+      revokePreview(file.preview)
+    }
 
-      if (inputRef.current) {
-        inputRef.current.value = ''
-      }
+    if (inputRef.current) {
+      inputRef.current.value = ''
+    }
 
-      const newState = {
-        ...prev,
-        files: [],
-        errors: [],
-      }
-
-      onFilesChange?.(newState.files)
-      return newState
-    })
-  }, [onFilesChange])
+    filesRef.current = []
+    setState((prev) => ({
+      ...prev,
+      files: [],
+      errors: [],
+    }))
+    onFilesChange?.([])
+  }, [onFilesChange, revokePreview])
 
   const addFiles = useCallback(
     (newFiles: FileList | File[]) => {
@@ -167,88 +169,86 @@ export const useFileUpload = (
       const newFilesArray = Array.from(newFiles)
       const errors: string[] = []
 
-      // Clear existing errors when new files are uploaded
-      setState((prev) => ({ ...prev, errors: [] }))
-
-      // In single file mode, clear existing files first
+      let currentFiles = filesRef.current
       if (!multiple) {
-        clearFiles()
+        for (const file of currentFiles) {
+          revokePreview(file.preview)
+        }
+        currentFiles = []
       }
 
-      setState((prev) => {
-        // Check if adding these files would exceed maxFiles (only in multiple mode)
-        if (
-          multiple &&
-          maxFiles !== Number.POSITIVE_INFINITY &&
-          prev.files.length + newFilesArray.length > maxFiles
-        ) {
-          errors.push(`You can only upload a maximum of ${maxFiles} files.`)
-          onError?.(errors)
-          return { ...prev, errors }
+      if (
+        multiple &&
+        maxFiles !== Number.POSITIVE_INFINITY &&
+        currentFiles.length + newFilesArray.length > maxFiles
+      ) {
+        errors.push(`You can only upload a maximum of ${maxFiles} files.`)
+        setState((prev) => ({ ...prev, errors }))
+        onError?.(errors)
+        if (inputRef.current) {
+          inputRef.current.value = ''
+        }
+        return
+      }
+
+      const validFiles: FileWithPreview[] = []
+
+      for (const file of newFilesArray) {
+        if (multiple) {
+          const isDuplicate = currentFiles.some(
+            (existingFile) =>
+              existingFile.file.name === file.name && existingFile.file.size === file.size
+          )
+          if (isDuplicate) continue
         }
 
-        const validFiles: FileWithPreview[] = []
-
-        for (const file of newFilesArray) {
-          // Only check for duplicates if multiple files are allowed
-          if (multiple) {
-            const isDuplicate = prev.files.some(
-              (existingFile) =>
-                existingFile.file.name === file.name && existingFile.file.size === file.size
-            )
-
-            // Skip duplicate files silently
-            if (isDuplicate) {
-              continue
-            }
-          }
-
-          // Check file size
-          if (file.size > maxSize) {
-            errors.push(
-              multiple
-                ? `Some files exceed the maximum size of ${formatBytes(maxSize)}.`
-                : `File exceeds the maximum size of ${formatBytes(maxSize)}.`
-            )
-            continue
-          }
-
-          const error = validateFile(file)
-          if (error) {
-            errors.push(error)
-          } else {
-            validFiles.push({
-              file,
-              id: generateUniqueId(file),
-              preview: createPreview(file),
-            })
-          }
+        if (file.size > maxSize) {
+          errors.push(
+            multiple
+              ? `Some files exceed the maximum size of ${formatBytes(maxSize)}.`
+              : `File exceeds the maximum size of ${formatBytes(maxSize)}.`
+          )
+          continue
         }
 
-        // Only update state if we have valid files to add
-        if (validFiles.length > 0) {
-          // Call the onFilesAdded callback with the newly added valid files
-          onFilesAdded?.(validFiles)
-
-          const newFiles = !multiple ? validFiles : [...prev.files, ...validFiles]
-          onFilesChange?.(newFiles)
-          return {
-            ...prev,
-            files: newFiles,
-            errors,
-          }
-        } else if (errors.length > 0) {
-          onError?.(errors)
-          return {
-            ...prev,
-            errors,
-          }
+        const error = validateFile(file)
+        if (error) {
+          errors.push(error)
+        } else {
+          const previewUrl = URL.createObjectURL(file)
+          revokersRef.current.set(previewUrl, () => URL.revokeObjectURL(previewUrl))
+          validFiles.push({
+            file,
+            id: generateUniqueId(file),
+            preview: previewUrl,
+          })
         }
+      }
 
-        return prev
-      })
+      if (validFiles.length > 0) {
+        const nextFiles = !multiple ? validFiles : [...currentFiles, ...validFiles]
+        filesRef.current = nextFiles
+        setState((prev) => ({
+          ...prev,
+          files: nextFiles,
+          errors,
+        }))
+        onFilesAdded?.(validFiles)
+        onFilesChange?.(nextFiles)
+      } else if (errors.length > 0) {
+        if (!multiple) {
+          filesRef.current = []
+        }
+        setState((prev) => ({
+          ...prev,
+          files: multiple ? prev.files : [],
+          errors,
+        }))
+        onError?.(errors)
+      } else {
+        setState((prev) => ({ ...prev, errors: [] }))
+      }
 
-      // Reset input value after handling files
       if (inputRef.current) {
         inputRef.current.value = ''
       }
@@ -258,9 +258,8 @@ export const useFileUpload = (
       multiple,
       maxSize,
       validateFile,
-      createPreview,
       generateUniqueId,
-      clearFiles,
+      revokePreview,
       onFilesChange,
       onFilesAdded,
       onError,
@@ -269,28 +268,19 @@ export const useFileUpload = (
 
   const removeFile = useCallback(
     (id: string) => {
-      setState((prev) => {
-        const fileToRemove = prev.files.find((file) => file.id === id)
-        if (
-          fileToRemove &&
-          fileToRemove.preview &&
-          fileToRemove.file instanceof File &&
-          fileToRemove.file.type.startsWith('image/')
-        ) {
-          URL.revokeObjectURL(fileToRemove.preview)
-        }
+      const fileToRemove = filesRef.current.find((file) => file.id === id)
+      revokePreview(fileToRemove?.preview)
 
-        const newFiles = prev.files.filter((file) => file.id !== id)
-        onFilesChange?.(newFiles)
-
-        return {
-          ...prev,
-          files: newFiles,
-          errors: [],
-        }
-      })
+      const nextFiles = filesRef.current.filter((file) => file.id !== id)
+      filesRef.current = nextFiles
+      setState((prev) => ({
+        ...prev,
+        files: nextFiles,
+        errors: [],
+      }))
+      onFilesChange?.(nextFiles)
     },
-    [onFilesChange]
+    [onFilesChange, revokePreview]
   )
 
   const clearErrors = useCallback(() => {
@@ -328,13 +318,11 @@ export const useFileUpload = (
       e.stopPropagation()
       setState((prev) => ({ ...prev, isDragging: false }))
 
-      // Don't process files if the input is disabled
       if (inputRef.current?.disabled) {
         return
       }
 
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        // In single file mode, only use the first file
         if (!multiple) {
           const file = e.dataTransfer.files[0]
           addFiles([file])

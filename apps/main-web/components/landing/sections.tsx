@@ -106,14 +106,14 @@ export function Hero() {
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <a
                 href="#waitlist"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-7 py-3.5 text-sm font-semibold text-white! shadow-[0_4px_0_0_#1e40af] transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none sm:w-auto"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-7 py-3.5 text-sm font-semibold text-white! shadow-[0_4px_0_0_#1e40af] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none sm:w-auto"
               >
                 Get early access
                 <ArrowRightIcon className="size-4" />
               </a>
               <a
                 href="#how-it-works"
-                className="inline-flex w-full items-center justify-center rounded-xl border border-border bg-card px-7 py-3.5 text-sm font-semibold text-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-muted active:translate-y-0 sm:w-auto"
+                className="inline-flex w-full items-center justify-center rounded-xl border border-border bg-card px-7 py-3.5 text-sm font-semibold text-foreground transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-muted active:translate-y-0 sm:w-auto"
               >
                 See how it works
               </a>
@@ -391,7 +391,7 @@ export function Problem() {
         <ul className="mt-12 grid gap-5 md:grid-cols-3">
           {pains.map((pain, i) => (
             <Reveal key={pain.title} delayMs={i * 80}>
-              <li className="h-full rounded-2xl border border-border bg-background p-6 transition-all duration-200 hover:-translate-y-1 hover:border-accent/50">
+              <li className="h-full rounded-2xl border border-border bg-background p-6 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-accent/50">
                 <span className="flex size-9 items-center justify-center rounded-lg bg-accent/15 text-sm font-extrabold text-accent">
                   0{i + 1}
                 </span>
@@ -478,7 +478,7 @@ export function Features() {
           {features.map(({ Icon, tone, title, body }, i) => (
             <Reveal key={title} delayMs={(i % 3) * 80}>
               <li
-                className={`group h-full rounded-2xl border border-border bg-card p-6 transition-all duration-200 hover:-translate-y-1 ${tone.card}`}
+                className={`group h-full rounded-2xl border border-border bg-card p-6 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 ${tone.card}`}
               >
                 <span
                   className={`flex size-11 items-center justify-center rounded-xl transition-colors duration-200 ${tone.tile}`}
@@ -656,7 +656,7 @@ export function Testimonials() {
         <ul className="mt-12 grid gap-5 md:grid-cols-3">
           {testimonials.map(({ quote, name, role, initials, tone }, i) => (
             <Reveal key={name} delayMs={i * 80}>
-              <li className="flex h-full flex-col rounded-2xl border border-border bg-background p-6 transition-all duration-200 hover:-translate-y-1 hover:border-primary/40">
+              <li className="flex h-full flex-col rounded-2xl border border-border bg-background p-6 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-primary/40">
                 <QuoteIcon className="size-6 text-accent" />
                 <p className="mt-4 flex-1 text-sm leading-7 text-foreground">
                   &ldquo;{quote}&rdquo;
@@ -744,7 +744,7 @@ export function Pricing() {
           {plans.map(({ name, price, period, description, features, cta, highlighted }, i) => (
             <Reveal key={name} delayMs={i * 80} className="h-full">
               <div
-                className={`relative flex h-full flex-col rounded-2xl border p-7 transition-all duration-200 ${
+                className={`relative flex h-full flex-col rounded-2xl border p-7 transition-[transform,border-color,box-shadow] duration-200 ${
                   highlighted
                     ? 'border-2 border-primary bg-card shadow-[10px_10px_0_0_#fde68a] lg:-translate-y-2'
                     : 'border-border bg-card hover:-translate-y-1 hover:border-primary/40'
@@ -775,7 +775,7 @@ export function Pricing() {
                 </ul>
                 <a
                   href="#waitlist"
-                  className={`mt-8 inline-flex items-center justify-center rounded-xl px-5 py-3 text-sm font-semibold transition-all duration-200 ${
+                  className={`mt-8 inline-flex items-center justify-center rounded-xl px-5 py-3 text-sm font-semibold transition-[transform,background-color,box-shadow] duration-200 ${
                     highlighted
                       ? 'bg-primary text-primary-foreground shadow-[0_4px_0_0_#1e40af] hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none'
                       : 'border border-border bg-background text-foreground hover:-translate-y-0.5 hover:bg-muted active:translate-y-0'

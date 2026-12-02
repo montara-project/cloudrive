@@ -34,6 +34,7 @@ export default function ComboboxInput<TData>({
 }: ComboboxInputProps<TData>) {
   const [open, setOpen] = useState(false)
   const [selectedValues, setSelectedValues] = React.useState<string[]>(defaultValues)
+  const selectedSet = new Set(selectedValues)
 
   const toggleSelection = (value: string) => {
     setSelectedValues((prev) =>
@@ -104,7 +105,7 @@ export default function ComboboxInput<TData>({
                     onBlur={onBlur}
                   >
                     <span className="truncate">{item.label}</span>
-                    {selectedValues.includes(item.value) && <CommandCheck />}
+                    {selectedSet.has(item.value) && <CommandCheck />}
                   </CommandItem>
                 ))}
               </CommandGroup>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 
 import { CheckIcon } from '@/components/landing/icons'
 import { API_URL } from '@/lib/constants/site'
@@ -24,15 +24,19 @@ export function ContactForm() {
   const [topic, setTopic] = useState(topics[0])
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState<Status>({ state: 'idle' })
+  const submittingRef = useRef(false)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submittingRef.current) return
+
     const parsed = contactSchema.safeParse({ name, email, topic, message })
     if (!parsed.success) {
       setStatus({ state: 'error', message: parsed.error.issues[0].message })
       return
     }
 
+    submittingRef.current = true
     setStatus({ state: 'loading' })
     try {
       const res = await fetch(`${API_URL}/v1/contact`, {
@@ -40,14 +44,20 @@ export function ContactForm() {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(parsed.data),
       })
+      if (!res.ok) {
+        setStatus({ state: 'error', message: 'Something went wrong. Please try again.' })
+        return
+      }
       const data = (await res.json().catch(() => null)) as ContactTicket | null
-      if (!res.ok || !data?.ok) {
+      if (!data?.ok) {
         setStatus({ state: 'error', message: 'Something went wrong. Please try again.' })
         return
       }
       setStatus({ state: 'success', ticket: data.ticket ?? '', email: parsed.data.email })
     } catch {
       setStatus({ state: 'error', message: 'Could not reach the server. Please try again.' })
+    } finally {
+      submittingRef.current = false
     }
   }
 
@@ -167,7 +177,7 @@ export function ContactForm() {
         <button
           type="submit"
           disabled={status.state === 'loading'}
-          className="inline-flex items-center justify-center rounded-xl bg-primary px-7 py-3 text-sm font-semibold text-primary-foreground shadow-[0_4px_0_0_#184e77] transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center rounded-xl bg-primary px-7 py-3 text-sm font-semibold text-primary-foreground shadow-[0_4px_0_0_#184e77] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60"
         >
           {status.state === 'loading' ? 'Sending…' : 'Send message'}
         </button>

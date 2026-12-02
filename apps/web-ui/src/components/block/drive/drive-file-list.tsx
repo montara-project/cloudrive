@@ -1,12 +1,13 @@
 import { ProviderIcon } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import { hrefToLocation } from '@cloudrive/shared/lib'
-import { Skeleton } from '@cloudrive/shared/ui'
 import { Link } from '@tanstack/react-router'
 import { formatDistanceToNow } from 'date-fns'
 
 import FileIcon from '@/components/block/dashboard/file-icon'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+
+import { DriveRowsSkeleton } from './drive-views'
 
 export type DriveFileRow = {
   /** Stable key — callers build it from whatever makes the row unique. */
@@ -51,18 +52,7 @@ export default function DriveFileList({
   hrefFor,
 }: DriveFileListProps) {
   if (isLoading) {
-    return (
-      <div className="space-y-4 p-5">
-        {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex items-center gap-3">
-            <Skeleton className="size-9 rounded-lg" />
-            <Skeleton className="h-4 flex-1" />
-            <Skeleton className="h-3 w-32" />
-            <Skeleton className="h-3 w-16" />
-          </div>
-        ))}
-      </div>
-    )
+    return <DriveRowsSkeleton />
   }
 
   if (files.length === 0) {
@@ -71,7 +61,7 @@ export default function DriveFileList({
 
   return (
     <div className="overflow-x-auto">
-      <div role="table" className="min-w-[40rem] text-sm">
+      <div className="min-w-[40rem] text-sm">
         <div className="flex items-center gap-3 border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground">
           <span className="flex-1">Name</span>
           <span className="hidden w-56 md:block">{sourceLabel}</span>

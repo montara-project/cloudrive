@@ -2,20 +2,22 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
 import SessionLoading from '@/components/block/auth/session-loading'
-import { exchangeMagicLinkToken } from '@/lib/auth/email-auth'
+import { exchangeMagicLinkToken, exchangeSessionToken } from '@/lib/auth/email-auth'
 import { getSession } from '@/lib/auth/handler'
 
 /**
- * Landing page for magic-link and OAuth2 sign-ins.
+ * Landing page for magic-link, Google OAuth2, and OIDC sign-ins.
  *
  * - Magic link: Authula's /magic-link/verify redirects here with `?token=…`;
  *   we exchange it for a JWT pair via /magic-link/exchange.
- * - OAuth2: the provider callback lands here with no credential (the server
- *   is bearer-token only), so the session probe just fails to sign-in.
+ * - OAuth2 / OIDC: Authula sets an HttpOnly session cookie and redirects here;
+ *   we trade that cookie for a bearer JWT pair via POST /v1/auth/token.
+ * - Refused OIDC sign-in: arrives with `?error=no-access`.
  */
 export const Route = createFileRoute('/auth/callback')({
   validateSearch: (search: Record<string, unknown>) => ({
     token: typeof search.token === 'string' ? search.token : undefined,
+    error: typeof search.error === 'string' ? search.error : undefined,
   }),
   head: () => ({ meta: [{ title: 'Signing in — Cloudrive' }] }),
   component: AuthCallbackPage,
@@ -23,41 +25,61 @@ export const Route = createFileRoute('/auth/callback')({
 
 function AuthCallbackPage() {
   const navigate = useNavigate()
-  const { token } = Route.useSearch()
-  const [error, setError] = useState<string | null>(null)
-  const ran = useRef(false)
+  const { token, error: callbackError } = Route.useSearch()
+  const [error, setError] = useState<string | null>(
+    callbackError === 'no-access'
+      ? 'This account is not allowed to sign in.'
+      : callbackError
+        ? 'Sign-in could not be completed. Please try again.'
+        : null
+  )
+  const inflight = useRef<Promise<boolean> | null>(null)
 
   useEffect(() => {
-    if (ran.current) return
-    ran.current = true
+    if (callbackError) return
+    let cancelled = false
 
-    const finish = async () => {
-      if (token) {
-        await exchangeMagicLinkToken(token)
-        await navigate({ to: '/dashboard', replace: true })
-        return
-      }
+    const run =
+      inflight.current ??
+      (inflight.current = (async () => {
+        if (token) {
+          await exchangeMagicLinkToken(token)
+          return true
+        }
 
-      // OAuth2 landing: session cookie already set on the API domain.
-      const session = await getSession()
-      if (session) {
-        await navigate({ to: '/dashboard', replace: true })
-        return
-      }
+        // OAuth2 / OIDC landing: trade the session cookie for a JWT pair.
+        const exchanged = await exchangeSessionToken()
+        if (exchanged) return true
 
-      setError('Sign-in could not be completed. Please try again.')
+        const session = await getSession()
+        return Boolean(session)
+      })())
+
+    run
+      .then((ok) => {
+        if (cancelled) return
+        if (ok) {
+          void navigate({ to: '/dashboard', replace: true })
+          return
+        }
+        setError('Sign-in could not be completed. Please try again.')
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(err instanceof Error ? err.message : 'Sign-in failed')
+      })
+
+    return () => {
+      cancelled = true
     }
-
-    finish().catch((err) => {
-      setError(err instanceof Error ? err.message : 'Sign-in failed')
-    })
-  }, [navigate, token])
+  }, [callbackError, navigate, token])
 
   if (error) {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-3 bg-background p-6 text-center">
         <p className="font-medium text-destructive">{error}</p>
         <button
+          type="button"
           className="text-sm text-primary underline underline-offset-4"
           onClick={() => void navigate({ to: '/sign-in', replace: true })}
         >

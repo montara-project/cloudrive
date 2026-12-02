@@ -157,8 +157,11 @@ export function LegalPage({
                     {section.title}
                   </h2>
                   <div className="mt-4 space-y-4">
-                    {section.blocks.map((block, i) => (
-                      <Block key={i} block={block} />
+                    {section.blocks.map((block) => (
+                      <Block
+                        key={`${block.kind}:${block.kind === 'list' ? block.items[0] : block.text.slice(0, 48)}`}
+                        block={block}
+                      />
                     ))}
                   </div>
                 </section>

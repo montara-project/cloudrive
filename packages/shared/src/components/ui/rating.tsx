@@ -109,14 +109,8 @@ function Rating({
       const partiallyFilled = displayRating > i - 1 && displayRating < i
       const fillPercentage = partiallyFilled ? (displayRating - (i - 1)) * 100 : 0
 
-      stars.push(
-        <div
-          key={i}
-          className={cn('relative', editable && 'cursor-pointer')}
-          onClick={() => handleStarClick(i)}
-          onMouseEnter={() => handleStarMouseEnter(i)}
-          onMouseLeave={handleStarMouseLeave}
-        >
+      const starContent = (
+        <>
           {/* Background star (empty) */}
           <Star
             data-slot="rating-star-empty"
@@ -135,7 +129,27 @@ function Rating({
               className={cn(starVariants({ size }), 'fill-yellow-400 text-yellow-400')}
             />
           </div>
-        </div>
+        </>
+      )
+
+      stars.push(
+        editable ? (
+          <button
+            key={i}
+            type="button"
+            aria-label={`Rate ${i} out of ${maxRating}`}
+            className="relative cursor-pointer border-0 bg-transparent p-0"
+            onClick={() => handleStarClick(i)}
+            onMouseEnter={() => handleStarMouseEnter(i)}
+            onMouseLeave={handleStarMouseLeave}
+          >
+            {starContent}
+          </button>
+        ) : (
+          <div key={i} className="relative">
+            {starContent}
+          </div>
+        )
       )
     }
 

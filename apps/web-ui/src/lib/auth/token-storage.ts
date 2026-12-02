@@ -2,7 +2,7 @@ import { AUTH_STORAGE_KEYS } from '@cloudrive/shared/constants'
 
 import type { TokenPairResponse } from '../api/dtos/auth/types'
 
-import { getQueryClient } from '../providers/react-query'
+import { getQueryClient } from '../providers/query-client'
 
 const isBrowser = typeof window !== 'undefined'
 

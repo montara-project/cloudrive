@@ -52,6 +52,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
             <Skeleton className="h-5 w-full" />
           ) : (
             <select
+              aria-label="Member role"
               className="h-8 rounded-md border border-border bg-background px-2 text-sm capitalize"
               value={m.role}
               onChange={async (e) => {

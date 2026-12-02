@@ -89,9 +89,13 @@ function Accordion(
     }
 ) {
   const { className, variant = 'default', indicator = 'arrow', children, ...rest } = props
+  const contextValue = React.useMemo(
+    () => ({ variant: variant || 'default', indicator }),
+    [variant, indicator]
+  )
 
   return (
-    <AccordionContext.Provider value={{ variant: variant || 'default', indicator }}>
+    <AccordionContext.Provider value={contextValue}>
       <AccordionPrimitive.Root
         data-slot="accordion"
         className={cn(accordionRootVariants({ variant }), className)}

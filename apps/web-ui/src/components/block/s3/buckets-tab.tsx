@@ -7,15 +7,9 @@ import { SimpleDialog } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@cloudrive/shared/ui'
 import { Field } from '@cloudrive/shared/ui'
 import { Skeleton } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -24,6 +18,8 @@ import type { Models } from '@/lib/api/models'
 
 import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
 import { queries } from '@/lib/api/queries'
+
+import RowDeleteMenu from '../common/row-delete-menu'
 
 type ColumnType = ColumnDef<typeof features, Models.S3Bucket, unknown>
 
@@ -197,18 +193,7 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
           return isLoading ? (
             <Skeleton className="h-5 w-full" />
           ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="size-8">
-                  <IconDotsVertical className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(b)}>
-                  <IconTrash className="size-4" /> Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <RowDeleteMenu label="Delete" onDelete={() => setDeleting(b)} />
           )
         },
       },

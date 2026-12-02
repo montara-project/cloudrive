@@ -131,8 +131,10 @@ function SwitchWrapper({
   permanent = false,
   ...props
 }: React.HTMLAttributes<HTMLDivElement> & { permanent?: boolean }) {
+  const contextValue = React.useMemo(() => ({ permanent }), [permanent])
+
   return (
-    <SwitchContext.Provider value={{ permanent }}>
+    <SwitchContext.Provider value={contextValue}>
       <div
         data-slot="switch-wrapper"
         className={cn('relative inline-flex items-center', className)}

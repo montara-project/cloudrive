@@ -39,6 +39,12 @@ const bodyCellSpacingVariants = cva('', {
   },
 })
 
+const HEAD_PINNED_CLASSES =
+  '[&[data-pinned][data-last-col]]:border-border data-pinned:bg-muted/90 data-pinned:backdrop-blur-xs [&:not([data-pinned]):has(+[data-pinned])_div.cursor-col-resize:last-child]:opacity-0 [&[data-last-col=left]_div.cursor-col-resize:last-child]:opacity-0 [&[data-pinned=left][data-last-col=left]]:border-e! [&[data-pinned=right]:last-child_div.cursor-col-resize:last-child]:opacity-0 [&[data-pinned=right][data-last-col=right]]:border-s!'
+
+const BODY_PINNED_CLASSES =
+  '[&[data-pinned][data-last-col]]:border-border data-pinned:bg-background/90 data-pinned:backdrop-blur-xs [&[data-pinned=left][data-last-col=left]]:border-e! [&[data-pinned=right][data-last-col=right]]:border-s!'
+
 function getPinningStyles<TData extends RowData>(column: Column<any, TData>): CSSProperties {
   const isPinned = column.getIsPinned()
 
@@ -48,6 +54,40 @@ function getPinningStyles<TData extends RowData>(column: Column<any, TData>): CS
     position: isPinned ? 'sticky' : 'relative',
     width: column.getSize(),
     zIndex: isPinned ? 1 : 0,
+  }
+}
+
+function getColumnPinningMeta<TData extends RowData>(column: Column<any, TData>) {
+  const isPinned = column.getIsPinned()
+  const isLastLeftPinned = isPinned === 'start' && column.getIsLastColumn('start')
+  const isFirstRightPinned = isPinned === 'end' && column.getIsFirstColumn('end')
+  return {
+    isPinned,
+    pinnedAttr: isPinned || undefined,
+    lastColAttr: isLastLeftPinned ? 'left' : isFirstRightPinned ? 'right' : undefined,
+  }
+}
+
+function isEdgeColumn<TData extends RowData>(column: Column<any, TData>, total: number): boolean {
+  const index = column.getIndex()
+  return index === 0 || index === total - 1
+}
+
+function buildCellStyle<TData extends RowData>({
+  column,
+  fixedWidth,
+  pinnable,
+  dndStyle,
+}: {
+  column: Column<any, TData>
+  fixedWidth?: number
+  pinnable: boolean
+  dndStyle?: CSSProperties
+}): CSSProperties {
+  return {
+    ...(fixedWidth !== undefined ? { width: `${fixedWidth}px` } : null),
+    ...(pinnable && column.getCanPin() ? getPinningStyles(column) : null),
+    ...(dndStyle ?? null),
   }
 }
 
@@ -122,41 +162,34 @@ function DataGridTableHeadRowCell<TData extends RowData>({
   dndStyle?: CSSProperties
 }) {
   const { props } = useDataGrid()
-
+  const layout = props.tableLayout
   const { column } = header
-  const isPinned = column.getIsPinned()
-  const isLastLeftPinned = isPinned === 'start' && column.getIsLastColumn('start')
-  const isFirstRightPinned = isPinned === 'end' && column.getIsFirstColumn('end')
+  const { pinnedAttr, lastColAttr } = getColumnPinningMeta(column)
+  const canPin = Boolean(layout?.columnsPinnable && column.getCanPin())
+  const isEdge = isEdgeColumn(column, header.headerGroup?.headers.length ?? 0)
   const headerCellSpacing = headerCellSpacingVariants({
-    size: props.tableLayout?.dense ? 'dense' : 'default',
+    size: layout?.dense ? 'dense' : 'default',
   })
 
   return (
     <th
-      key={header.id}
       ref={dndRef}
-      style={{
-        ...(props.tableLayout?.width === 'fixed' && {
-          width: `${header.getSize()}px`,
-        }),
-        ...(props.tableLayout?.columnsPinnable && column.getCanPin() && getPinningStyles(column)),
-        ...(dndStyle ? dndStyle : null),
-      }}
-      data-pinned={isPinned || undefined}
-      data-last-col={isLastLeftPinned ? 'left' : isFirstRightPinned ? 'right' : undefined}
+      style={buildCellStyle({
+        column,
+        fixedWidth: layout?.width === 'fixed' ? header.getSize() : undefined,
+        pinnable: canPin,
+        dndStyle,
+      })}
+      data-pinned={pinnedAttr}
+      data-last-col={lastColAttr}
       className={cn(
         'text-secondary-foreground/80 relative h-10 text-left align-middle font-normal rtl:text-right [&:has([role=checkbox])]:pe-0',
         headerCellSpacing,
-        props.tableLayout?.cellBorder && 'border-e',
-        props.tableLayout?.columnsResizable && column.getCanResize() && 'truncate',
-        props.tableLayout?.columnsPinnable &&
-          column.getCanPin() &&
-          '[&[data-pinned][data-last-col]]:border-border data-pinned:bg-muted/90 data-pinned:backdrop-blur-xs [&:not([data-pinned]):has(+[data-pinned])_div.cursor-col-resize:last-child]:opacity-0 [&[data-last-col=left]_div.cursor-col-resize:last-child]:opacity-0 [&[data-pinned=left][data-last-col=left]]:border-e! [&[data-pinned=right]:last-child_div.cursor-col-resize:last-child]:opacity-0 [&[data-pinned=right][data-last-col=right]]:border-s!',
+        layout?.cellBorder && 'border-e',
+        layout?.columnsResizable && column.getCanResize() && 'truncate',
+        canPin && HEAD_PINNED_CLASSES,
         header.column.columnDef.meta?.headerClassName,
-        column.getIndex() === 0 ||
-          column.getIndex() === (header.headerGroup?.headers.length ?? 0) - 1
-          ? props.tableClassNames?.edgeCell
-          : ''
+        isEdge && props.tableClassNames?.edgeCell
       )}
     >
       {children}
@@ -272,16 +305,28 @@ function DataGridTableBodyRow<TData extends RowData>({
   dndStyle?: CSSProperties
 }) {
   const { props, table } = useDataGrid()
+  const onRowClick = props.onRowClick
 
   return (
     <tr
       ref={dndRef}
       style={{ ...(dndStyle ? dndStyle : null) }}
       data-state={table.options.enableRowSelection && row.getIsSelected() ? 'selected' : undefined}
-      onClick={() => props.onRowClick && props.onRowClick(row.original)}
+      tabIndex={onRowClick ? 0 : undefined}
+      onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+      onKeyDown={
+        onRowClick
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                onRowClick(row.original)
+              }
+            }
+          : undefined
+      }
       className={cn(
         'hover:bg-muted/40 data-[state=selected]:bg-muted/50',
-        props.onRowClick && 'cursor-pointer',
+        onRowClick && 'cursor-pointer',
         !props.tableLayout?.stripped &&
           props.tableLayout?.rowBorder &&
           'border-border border-b [&:not(:last-child)>td]:border-b',
@@ -323,38 +368,30 @@ function DataGridTableBodyRowCell<TData extends RowData>({
   dndStyle?: CSSProperties
 }) {
   const { props } = useDataGrid()
-
+  const layout = props.tableLayout
   const { column, row } = cell
-  const isPinned = column.getIsPinned()
-  const isLastLeftPinned = isPinned === 'start' && column.getIsLastColumn('start')
-  const isFirstRightPinned = isPinned === 'end' && column.getIsFirstColumn('end')
+  const { isPinned, pinnedAttr, lastColAttr } = getColumnPinningMeta(column)
+  const canPin = Boolean(layout?.columnsPinnable && column.getCanPin())
+  const isEdge = isEdgeColumn(column, row.getVisibleCells().length)
   const bodyCellSpacing = bodyCellSpacingVariants({
-    size: props.tableLayout?.dense ? 'dense' : 'default',
+    size: layout?.dense ? 'dense' : 'default',
   })
 
   return (
     <td
-      key={cell.id}
       ref={dndRef}
-      {...(props.tableLayout?.columnsDraggable && !isPinned ? { cell } : {})}
-      style={{
-        ...(props.tableLayout?.columnsPinnable && column.getCanPin() && getPinningStyles(column)),
-        ...(dndStyle ? dndStyle : null),
-      }}
-      data-pinned={isPinned || undefined}
-      data-last-col={isLastLeftPinned ? 'left' : isFirstRightPinned ? 'right' : undefined}
+      {...(layout?.columnsDraggable && !isPinned ? { cell } : {})}
+      style={buildCellStyle({ column, pinnable: canPin, dndStyle })}
+      data-pinned={pinnedAttr}
+      data-last-col={lastColAttr}
       className={cn(
         'align-middle',
         bodyCellSpacing,
-        props.tableLayout?.cellBorder && 'border-e',
-        props.tableLayout?.columnsResizable && column.getCanResize() && 'truncate',
+        layout?.cellBorder && 'border-e',
+        layout?.columnsResizable && column.getCanResize() && 'truncate',
         cell.column.columnDef.meta?.cellClassName,
-        props.tableLayout?.columnsPinnable &&
-          column.getCanPin() &&
-          '[&[data-pinned][data-last-col]]:border-border data-pinned:bg-background/90 data-pinned:backdrop-blur-xs" [&[data-pinned=left][data-last-col=left]]:border-e! [&[data-pinned=right][data-last-col=right]]:border-s!',
-        column.getIndex() === 0 || column.getIndex() === row.getVisibleCells().length - 1
-          ? props.tableClassNames?.edgeCell
-          : ''
+        canPin && BODY_PINNED_CLASSES,
+        isEdge && props.tableClassNames?.edgeCell
       )}
     >
       {children}
@@ -457,14 +494,14 @@ function DataGridTable() {
   return (
     <DataGridTableBase>
       <DataGridTableHead>
-        {table.getHeaderGroups().map((headerGroup: HeaderGroup<any, any>, index) => {
+        {table.getHeaderGroups().map((headerGroup: HeaderGroup<any, any>) => {
           return (
-            <DataGridTableHeadRow headerGroup={headerGroup} key={index}>
-              {headerGroup.headers.map((header, index) => {
+            <DataGridTableHeadRow headerGroup={headerGroup} key={headerGroup.id}>
+              {headerGroup.headers.map((header) => {
                 const { column } = header
 
                 return (
-                  <DataGridTableHeadRowCell header={header} key={index}>
+                  <DataGridTableHeadRowCell header={header} key={header.id}>
                     {header.isPlaceholder
                       ? null
                       : flexRender(header.column.columnDef.header, header.getContext())}
@@ -486,9 +523,9 @@ function DataGridTable() {
           // Show skeleton loading immediately
           Array.from({ length: pagination.pageSize }).map((_, rowIndex) => (
             <DataGridTableBodyRowSkeleton key={rowIndex}>
-              {table.getVisibleFlatColumns().map((column, colIndex) => {
+              {table.getVisibleFlatColumns().map((column) => {
                 return (
-                  <DataGridTableBodyRowSkeletonCell column={column} key={colIndex}>
+                  <DataGridTableBodyRowSkeletonCell column={column} key={column.id}>
                     {column.columnDef.meta?.skeleton}
                   </DataGridTableBodyRowSkeletonCell>
                 )
@@ -526,13 +563,13 @@ function DataGridTable() {
           </tr>
         ) : table.getRowModel().rows.length ? (
           // Show actual data when not loading
-          table.getRowModel().rows.map((row: Row<any, any>, index) => {
+          table.getRowModel().rows.map((row: Row<any, any>) => {
             return (
               <Fragment key={row.id}>
-                <DataGridTableBodyRow row={row} key={index}>
-                  {row.getVisibleCells().map((cell: Cell<any, any, unknown>, colIndex) => {
+                <DataGridTableBodyRow row={row}>
+                  {row.getVisibleCells().map((cell: Cell<any, any, unknown>) => {
                     return (
-                      <DataGridTableBodyRowCell cell={cell} key={colIndex}>
+                      <DataGridTableBodyRowCell cell={cell} key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </DataGridTableBodyRowCell>
                     )

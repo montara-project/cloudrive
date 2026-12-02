@@ -11,17 +11,53 @@ const (
 	EnvProduction  = "production"
 )
 
+// SessionCookieName is the cookie Authula issues on sign-in in development;
+// outside development SessionCookieNameForEnv prefixes __Host-.
+const SessionCookieName = "authula.session_token"
+
+// SessionCookieNameForEnv returns the Authula session cookie name for env:
+// outside development it carries the __Host- prefix (Secure, host-only,
+// Path=/), preventing sibling subdomains from planting or fixating it.
+func SessionCookieNameForEnv(env string) string {
+	if env != EnvDevelopment {
+		return "__Host-" + SessionCookieName
+	}
+	return SessionCookieName
+}
+
 type Config struct {
-	App      ConfigApp
-	Auth     ConfigAuth
-	DB       ConfigDB
-	Resend   ConfigResend
-	Google   ConfigGoogle
-	OneDrive ConfigOneDrive
-	Dropbox  ConfigDropbox
-	S3       ConfigS3
-	Storage  ConfigStorage
-	Diag     ConfigDiag
+	App       ConfigApp
+	Auth      ConfigAuth
+	DB        ConfigDB
+	Resend    ConfigResend
+	Google    ConfigGoogle
+	OneDrive  ConfigOneDrive
+	Dropbox   ConfigDropbox
+	S3        ConfigS3
+	Storage   ConfigStorage
+	Turnstile ConfigTurnstile
+	Sentry    ConfigSentry
+	Diag      ConfigDiag
+}
+
+// ConfigTurnstile wires Cloudflare Turnstile verification on the bot-prone
+// auth endpoints (magic-link and password sign-in). Enabled=false switches
+// the feature off entirely even when a Secret is configured; Hostnames is
+// the siteverify hostname allowlist — the frontend origins the widget may
+// run on (never localhost in production).
+type ConfigTurnstile struct {
+	Enabled   bool
+	Secret    string
+	Hostnames []string
+}
+
+// Active reports whether Turnstile verification runs: explicitly enabled
+// and a secret configured — either one missing turns the check off.
+func (t ConfigTurnstile) Active() bool { return t.Enabled && t.Secret != "" }
+
+// ConfigSentry configures optional Sentry error/panic reporting.
+type ConfigSentry struct {
+	DSN string
 }
 
 type ConfigApp struct {
@@ -34,6 +70,7 @@ type ConfigApp struct {
 	WebURL             string
 	CORSAllowedOrigins string
 	TrustedProxies     []string
+	RateLimitExemptIPs []string
 	// BlockedIPs are refused outright. An IP failing authentication
 	// IPBlockMaxFailures times within IPBlockDuration is blocked for
 	// IPBlockDuration; 0 failures disables auto-blocking.
@@ -44,11 +81,44 @@ type ConfigApp struct {
 	SuperUser          ConfigSuperUser
 }
 
-// ConfigSuperUser is the default super_user account seeded on boot when SeedOnBoot
+// ConfigSuperUser is the default admin account seeded on boot when SeedOnBoot
 // is enabled, parsed from the SUPER_USER flag in email:password form.
 type ConfigSuperUser struct {
 	Email    string
 	Password string
+}
+
+// ConfigOIDC configures generic OIDC single sign-on (Pocket ID, Keycloak, …).
+// An empty Issuer disables it.
+type ConfigOIDC struct {
+	Issuer               string
+	ClientID             string
+	ClientSecret         string
+	ProviderName         string
+	RedirectURL          string
+	RequireEmailVerified bool
+	DisablePasswordLogin bool
+	LinkExistingAccounts bool
+	AutoProvision        bool
+
+	// Resolved at boot from the issuer's discovery document (not flags).
+	AuthURL         string
+	TokenURL        string
+	UserInfoURL     string
+	DiscoveryFailed bool
+}
+
+// Configured reports whether OIDC was configured (even if boot discovery failed).
+func (o ConfigOIDC) Configured() bool { return o.Issuer != "" }
+
+// Enabled reports whether OIDC sign-in is active (configured and discovery succeeded).
+func (o ConfigOIDC) Enabled() bool { return o.Issuer != "" && !o.DiscoveryFailed }
+
+// PasswordLogin reports whether email and password sign-in is accepted.
+// It is enabled by default and is turned off only when OIDC_DISABLE_PASSWORD_LOGIN
+// is set while OIDC is configured, even if boot OIDC discovery fails (fail-closed).
+func (c Config) PasswordLogin() bool {
+	return !(c.Auth.OIDC.DisablePasswordLogin && c.Auth.OIDC.Configured())
 }
 
 // ConfigAuth configures Authula and public API callback URLs.
@@ -57,6 +127,7 @@ type ConfigAuth struct {
 	// Authula for auth email links and OAuth2 callbacks, and for storage
 	// provider OAuth redirect URIs.
 	BaseURL string
+	OIDC    ConfigOIDC
 }
 
 type ConfigDB struct {

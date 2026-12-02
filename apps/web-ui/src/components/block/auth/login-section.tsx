@@ -1,20 +1,32 @@
-import { CloudriveLogo } from '@cloudrive/shared/block'
-import { Icons } from '@cloudrive/shared/block'
+import { CloudriveLogo, Icons } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { cn } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
-import { Field, FieldDescription } from '@cloudrive/shared/ui'
-import { Separator } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Field,
+  FieldDescription,
+  Separator,
+  Turnstile,
+  type TurnstileHandle,
+} from '@cloudrive/shared/ui'
+import { IconFingerprint } from '@tabler/icons-react'
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useState } from 'react'
+import { AnimatePresence, LazyMotion, domMax, m, useReducedMotion } from 'motion/react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { env } from '@/config/env'
 import { MagicLinkSchema, SignInSchema } from '@/lib/api/dtos/auth/schema'
-import { signInWithEmail, signInWithGoogle, signInWithMagicLink } from '@/lib/auth/email-auth'
+import {
+  getAuthProviders,
+  signInWithEmail,
+  signInWithGoogle,
+  signInWithMagicLink,
+  signInWithOidc,
+} from '@/lib/auth/email-auth'
 
-/** Which credential form the card is showing. Google is an action, not a mode. */
+/** Which credential form the card is showing. Google/OIDC are redirect actions, not modes. */
 type LoginMode = 'magic-link' | 'password'
 
 const MODE_LABEL: Record<LoginMode, string> = {
@@ -22,9 +34,13 @@ const MODE_LABEL: Record<LoginMode, string> = {
   password: 'Email & password',
 }
 
-function PasswordForm() {
+function PasswordForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const navigate = useNavigate()
   const [isLoading, setIsLoading] = useState(false)
+  const turnstileRef = useRef<TurnstileHandle>(null)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileFailed, setTurnstileFailed] = useState(false)
+  const waitingForTurnstile = Boolean(turnstileSiteKey) && !turnstileToken && !turnstileFailed
 
   const form = useAppForm({
     defaultValues: {
@@ -38,13 +54,17 @@ function PasswordForm() {
       setIsLoading(true)
 
       try {
-        await signInWithEmail(value)
+        await signInWithEmail({
+          ...value,
+          turnstileToken: turnstileToken || undefined,
+        })
         navigate({ to: '/dashboard' })
       } catch (error) {
         const message = error instanceof Error ? error.message : 'An error occurred'
         toast.error(message)
       } finally {
         setIsLoading(false)
+        turnstileRef.current?.reset()
       }
     },
   })
@@ -71,8 +91,23 @@ function PasswordForm() {
         )}
       />
 
+      {turnstileSiteKey && (
+        <Turnstile
+          ref={turnstileRef}
+          siteKey={turnstileSiteKey}
+          action="sign_in"
+          onToken={setTurnstileToken}
+          onError={() => setTurnstileFailed(true)}
+          className="flex justify-center"
+        />
+      )}
+
       <Field>
-        <Button type="submit" disabled={isLoading} className="h-10 w-full text-base">
+        <Button
+          type="submit"
+          disabled={isLoading || waitingForTurnstile}
+          className="h-10 w-full text-base"
+        >
           {isLoading ? 'Signing in...' : 'Sign in'}
         </Button>
       </Field>
@@ -80,9 +115,13 @@ function PasswordForm() {
   )
 }
 
-function MagicLinkForm() {
+function MagicLinkForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
   const [isLoading, setIsLoading] = useState(false)
   const [sentTo, setSentTo] = useState<string | null>(null)
+  const turnstileRef = useRef<TurnstileHandle>(null)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileFailed, setTurnstileFailed] = useState(false)
+  const waitingForTurnstile = Boolean(turnstileSiteKey) && !turnstileToken && !turnstileFailed
 
   const form = useAppForm({
     defaultValues: {
@@ -95,13 +134,17 @@ function MagicLinkForm() {
       setIsLoading(true)
 
       try {
-        await signInWithMagicLink(value)
+        await signInWithMagicLink({
+          email: value.email,
+          turnstileToken: turnstileToken || undefined,
+        })
         setSentTo(value.email)
       } catch (error) {
         const message = error instanceof Error ? error.message : 'An error occurred'
         toast.error(message)
       } finally {
         setIsLoading(false)
+        turnstileRef.current?.reset()
       }
     },
   })
@@ -136,8 +179,23 @@ function MagicLinkForm() {
         )}
       />
 
+      {turnstileSiteKey && (
+        <Turnstile
+          ref={turnstileRef}
+          siteKey={turnstileSiteKey}
+          action="magic_link"
+          onToken={setTurnstileToken}
+          onError={() => setTurnstileFailed(true)}
+          className="flex justify-center"
+        />
+      )}
+
       <Field>
-        <Button type="submit" disabled={isLoading} className="h-10 w-full text-base">
+        <Button
+          type="submit"
+          disabled={isLoading || waitingForTurnstile}
+          className="h-10 w-full text-base"
+        >
           {isLoading ? 'Sending link...' : 'Email me a sign-in link'}
         </Button>
       </Field>
@@ -149,23 +207,41 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
   const [mode, setMode] = useState<LoginMode>('magic-link')
   const reduceMotion = useReducedMotion()
 
-  // Swap layout: the active method owns the button above the form, and the
-  // remaining two sit below it. Google has no form, so it only ever appears as
-  // an alternative — clicking it starts the OAuth redirect instead of swapping.
-  const alternatives: Array<{ id: LoginMode | 'google'; label: string }> =
-    mode === 'magic-link'
-      ? [
-          { id: 'password', label: MODE_LABEL.password },
-          { id: 'google', label: 'Google' },
-        ]
-      : [
-          { id: 'magic-link', label: MODE_LABEL['magic-link'] },
-          { id: 'google', label: 'Google' },
-        ]
+  const { data: providers } = useQuery({
+    queryKey: ['auth/providers'],
+    queryFn: getAuthProviders,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  })
 
-  const handleAlternative = (id: LoginMode | 'google') => {
+  const passwordAvailable = providers?.email_password !== false
+  const googleAvailable = providers?.google !== false
+  const oidcAvailable = providers?.oidc === true
+  const oidcName = providers?.oidc_name || 'Pocket ID'
+  const turnstileSiteKey = providers?.turnstile === false ? undefined : env.VITE_TURNSTILE_SITE_KEY
+
+  const activeMode: LoginMode = passwordAvailable ? mode : 'magic-link'
+
+  const alternatives: Array<{ id: LoginMode | 'google' | 'oidc'; label: string }> = []
+  if (activeMode === 'magic-link' && passwordAvailable) {
+    alternatives.push({ id: 'password', label: MODE_LABEL.password })
+  } else if (activeMode === 'password') {
+    alternatives.push({ id: 'magic-link', label: MODE_LABEL['magic-link'] })
+  }
+  if (oidcAvailable) {
+    alternatives.push({ id: 'oidc', label: `Continue with ${oidcName}` })
+  }
+  if (googleAvailable) {
+    alternatives.push({ id: 'google', label: 'Google' })
+  }
+
+  const handleAlternative = (id: LoginMode | 'google' | 'oidc') => {
     if (id === 'google') {
       signInWithGoogle()
+      return
+    }
+    if (id === 'oidc') {
+      signInWithOidc()
       return
     }
     setMode(id)
@@ -189,31 +265,42 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
 
       {/* Height eases with the swap so the card does not jump between the
           one-field magic-link form and the two-field password form. */}
-      <motion.div layout transition={transition}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={mode} transition={transition} {...formMotion}>
-            {mode === 'magic-link' ? <MagicLinkForm /> : <PasswordForm />}
-          </motion.div>
-        </AnimatePresence>
-      </motion.div>
+      <LazyMotion features={domMax}>
+        <m.div layout transition={transition}>
+          <AnimatePresence mode="wait" initial={false}>
+            <m.div key={activeMode} transition={transition} {...formMotion}>
+              {activeMode === 'magic-link' ? (
+                <MagicLinkForm turnstileSiteKey={turnstileSiteKey} />
+              ) : (
+                <PasswordForm turnstileSiteKey={turnstileSiteKey} />
+              )}
+            </m.div>
+          </AnimatePresence>
+        </m.div>
+      </LazyMotion>
 
-      <Separator />
+      {alternatives.length > 0 && (
+        <>
+          <Separator />
 
-      <div className="flex flex-col gap-2">
-        {alternatives.map((item) => (
-          <Button
-            key={item.id}
-            type="button"
-            variant="outline"
-            className="h-10 w-full text-base flex items-center justify-center text-center"
-            aria-pressed={item.id === 'google' ? undefined : false}
-            onClick={() => handleAlternative(item.id)}
-          >
-            {item.id === 'google' && <Icons.googleColorful />}
-            <span>{item.label}</span>
-          </Button>
-        ))}
-      </div>
+          <div className="flex flex-col gap-2">
+            {alternatives.map((item) => (
+              <Button
+                key={item.id}
+                type="button"
+                variant="outline"
+                className="flex h-10 w-full items-center justify-center text-center text-base"
+                aria-pressed={item.id === 'google' || item.id === 'oidc' ? undefined : false}
+                onClick={() => handleAlternative(item.id)}
+              >
+                {item.id === 'google' && <Icons.googleColorful />}
+                {item.id === 'oidc' && <IconFingerprint className="size-4" aria-hidden />}
+                <span>{item.label}</span>
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
 
       <FieldDescription className="px-6 text-center">
         By clicking continue, you agree to our{' '}

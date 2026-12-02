@@ -40,8 +40,13 @@ function RadioGroup({
   ...props
 }: React.ComponentProps<typeof RadioGroupPrimitive.Root> &
   VariantProps<typeof radioGroupVariants>) {
+  const contextValue = React.useMemo(
+    () => ({ variant: variant ?? 'primary', size: size ?? 'md' }),
+    [variant, size]
+  )
+
   return (
-    <RadioGroupContext.Provider value={{ variant: variant ?? 'primary', size: size ?? 'md' }}>
+    <RadioGroupContext.Provider value={contextValue}>
       <RadioGroupPrimitive.Root
         data-slot="radio-group"
         className={cn(radioGroupVariants({ variant, size }), className)}

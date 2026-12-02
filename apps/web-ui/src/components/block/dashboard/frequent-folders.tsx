@@ -38,7 +38,7 @@ export default function FrequentFolders({ view }: FrequentFoldersProps) {
             <Link
               key={folder.id}
               {...hrefToLocation(folderHref())}
-              className="group rounded-xl border bg-background px-2.5 py-3 transition-all hover:border-primary/40 hover:shadow-sm"
+              className="group rounded-xl border bg-background px-2.5 py-3 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-sm"
             >
               <FolderArt className="mx-auto w-full max-w-26 transition-transform duration-300 ease-out group-hover:-translate-y-0.5" />
               <p className="mt-2 truncate text-[13px] font-semibold">{folder.name}</p>

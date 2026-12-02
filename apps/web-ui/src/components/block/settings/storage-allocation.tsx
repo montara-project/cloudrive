@@ -107,13 +107,14 @@ export default function StorageAllocation() {
   // Newly connected accounts go to the end; stale saved ids drop out.
   const orderedAccounts = (() => {
     const byId = new Map(accounts.map((account) => [account.id, account]))
+    const orderSet = new Set(order)
     const ordered: typeof accounts = []
     for (const id of order) {
       const account = byId.get(id)
       if (account) ordered.push(account)
     }
     for (const account of accounts) {
-      if (!order.includes(account.id)) ordered.push(account)
+      if (!orderSet.has(account.id)) ordered.push(account)
     }
     return ordered
   })()

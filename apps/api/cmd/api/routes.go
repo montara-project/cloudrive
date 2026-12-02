@@ -1,28 +1,71 @@
 package main
 
 import (
+	"time"
+
 	"cloudrive/api/internal/app"
+	"cloudrive/api/internal/config"
+	"cloudrive/api/internal/dtos"
 	"cloudrive/api/internal/handlers"
 	"cloudrive/api/internal/middlewares"
 
 	fiberadapter "github.com/Authula/authula/adapters/fiber"
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
 )
 
-func routes(r *fiber.App, app *app.Application) {
+func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	h := handlers.New(app)
 	m := middlewares.New(app)
 
 	r.Get("/health", h.Health.Check)
 
-	// Authula serves every auth endpoint under /v1/auth (email &
-	// password, magic link, OAuth2, /me, sign-out) with its own route
-	// mappings. The adapter forwards the request path verbatim and Authula
-	// registers its routes with the base path prepended, so the mount prefix
-	// must equal authBasePath exactly.
-	r.Use(authBasePath, fiberadapter.New(fiberadapter.Config{
-		Handler: app.Auth.Handler(),
-	}))
+	// Public auth capability discovery so the login page renders only the
+	// sign-in methods enabled on this server (email/password, Google, OIDC,
+	// Turnstile). Registered before the Authula adapter which skips it.
+	r.Get(authBasePath+"/providers", func(c fiber.Ctx) error {
+		return dtos.OK(c, fiber.Map{
+			"email_password": app.Config.PasswordLogin(),
+			"magic_link":     true,
+			"google":         app.Config.Google.ClientID != "" && app.Config.Google.ClientSecret != "",
+			"oidc":           app.Config.Auth.OIDC.Enabled(),
+			"oidc_name":      app.Config.Auth.OIDC.ProviderName,
+			"turnstile":      app.Config.Turnstile.Active(),
+		})
+	})
+
+	// Email and password sign-in is enabled by default; it is blocked here
+	// only when OIDC_DISABLE_PASSWORD_LOGIN is set while OIDC is configured,
+	// making SSO the only way in. Blocked here rather than by disabling the
+	// plugin, which the super-user seeder still needs.
+	if !app.Config.PasswordLogin() {
+		r.Use(authBasePath+"/email-password", func(fiber.Ctx) error { return fiber.ErrNotFound })
+	}
+
+	isDev := app.Config.App.Env == config.EnvDevelopment
+	exemptIPs := app.Config.App.RateLimitExemptIPs
+
+	// Authula serves every auth endpoint under /v1/auth with its own route
+	// mappings. CORSOnReject sits before the auth limiter and Turnstile so
+	// 403/429 refusals still carry Access-Control-Allow-Origin.
+	r.Use(authBasePath,
+		middlewares.CORSOnReject(allowOrigins),
+		limiter.New(limiter.Config{
+			Max:        60,
+			Expiration: 1 * time.Minute,
+			Next:       skipRateLimit(isDev, exemptIPs),
+			LimitReached: func(c fiber.Ctx) error {
+				return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+					"error": "Too many requests",
+				})
+			},
+		}),
+		middlewares.Turnstile(app.Config.Turnstile.Active(), app.Config.Turnstile.Secret, app.Config.Turnstile.Hostnames),
+		fiberadapter.New(fiberadapter.Config{
+			Handler: app.Auth.Handler(),
+			Next:    func(c fiber.Ctx) bool { return isAppAuthRoute(c.Path()) },
+		}),
+	)
 
 	// Application routes that require a bearer token.
 	v1 := r.Group("/v1")

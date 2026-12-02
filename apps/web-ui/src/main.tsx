@@ -3,7 +3,8 @@ import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import ReactQueryProvider, { getQueryClient } from './lib/providers/react-query'
+import { getQueryClient } from './lib/providers/query-client'
+import ReactQueryProvider from './lib/providers/react-query'
 import { routeTree } from './routeTree.gen'
 
 // Create a new router instance

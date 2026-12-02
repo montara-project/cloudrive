@@ -92,8 +92,13 @@ function ButtonGroup({
   ...props
 }: React.ComponentProps<typeof ToggleGroupPrimitive.Root> &
   VariantProps<typeof buttonGroupVariants>) {
+  const contextValue = React.useMemo(
+    () => ({ variant: variant || 'default', size: size || 'md' }),
+    [variant, size]
+  )
+
   return (
-    <ButtonGroupContext.Provider value={{ variant: variant || 'default', size: size || 'md' }}>
+    <ButtonGroupContext.Provider value={contextValue}>
       <ToggleGroupPrimitive.Root
         data-slot="button-group"
         className={cn(buttonGroupVariants({ variant, size }), className)}

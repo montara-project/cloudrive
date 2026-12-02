@@ -10,6 +10,7 @@ import (
 	"cloudrive/api/internal/config"
 	"cloudrive/api/internal/lib"
 	"cloudrive/api/internal/lib/email"
+	"cloudrive/api/internal/middlewares"
 	appmodels "cloudrive/api/internal/models"
 
 	authula "github.com/Authula/authula"
@@ -27,6 +28,7 @@ import (
 	magiclinkplugintypes "github.com/Authula/authula/plugins/magic-link/types"
 	oauth2plugin "github.com/Authula/authula/plugins/oauth2"
 	oauth2plugintypes "github.com/Authula/authula/plugins/oauth2/types"
+	sessionplugin "github.com/Authula/authula/plugins/session"
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
@@ -36,6 +38,12 @@ import (
 // (sign-up, sign-in, magic link, OAuth2, /me, sign-out, ...) — every Authula
 // endpoint must carry the /v1/auth prefix.
 const authBasePath = "/v1/auth"
+
+// isAppAuthRoute reports app-owned routes under authBasePath that must skip
+// the Authula adapter (which would 404 unknown paths) and keep Fiber CORS.
+func isAppAuthRoute(path string) bool {
+	return path == authBasePath+"/providers"
+}
 
 // authulaSchema keeps Authula's tables (its own users, sessions, accounts,
 // verifications) out of the application's public schema, whose users/sessions
@@ -77,17 +85,20 @@ func newAuthulaDB(cfg config.Config) (*bun.DB, error) {
 	return bun.NewDB(sqldb, pgdialect.New()), nil
 }
 
-// newAuthula wires the Authula instance: plugins (jwt, bearer, email via
-// Resend, email & password, magic link, OAuth2 Google), route mappings, and
-// the service hooks that bridge Authula users into the application's users
-// table. Authentication is bearer-token only — no session cookies.
+// newAuthula wires the Authula instance: plugins (jwt, bearer, session, email
+// via Resend, email & password, magic link, OAuth2 Google + OIDC), route
+// mappings, and the service hooks that bridge Authula users into the
+// application's users table.
 func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 	cfg := application.Config
 
+	// created tells the OIDC gate whether a callback just created its user.
+	created := newCreatedUsers()
 	hooks := &authulamodels.CoreServiceHooksConfig{
 		Users: &authulamodels.ServiceHooks[authulamodels.User]{},
 	}
 	hooks.Users.RegisterAfterCreate(syncUserToApp(application))
+	hooks.Users.RegisterAfterCreate(created.mark)
 	hooks.Users.RegisterAfterUpdate(syncUserToApp(application))
 
 	loggerLevel := "info"
@@ -95,7 +106,9 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		loggerLevel = "debug"
 	}
 
-	config := authulaconfig.NewConfig(
+	sessionName := config.SessionCookieNameForEnv(cfg.App.Env)
+
+	authConfig := authulaconfig.NewConfig(
 		authulaconfig.WithAppName(cfg.App.Name),
 		authulaconfig.WithBaseURL(cfg.Auth.BaseURL),
 		authulaconfig.WithBasePath(authBasePath),
@@ -105,6 +118,16 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		}),
 		authulaconfig.WithLogger(authulamodels.LoggerConfig{
 			Level: loggerLevel,
+		}),
+		authulaconfig.WithSession(authulamodels.SessionConfig{
+			CookieName:         sessionName,
+			ExpiresIn:          7 * 24 * time.Hour,
+			UpdateAge:          24 * time.Hour,
+			Secure:             cfg.App.Env != config.EnvDevelopment,
+			HttpOnly:           true,
+			SameSite:           "lax",
+			AutoCleanup:        true,
+			MaxSessionsPerUser: 5,
 		}),
 		authulaconfig.WithEventBus(authulamodels.EventBusConfig{
 			Provider:              events.ProviderGoChannel,
@@ -122,7 +145,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 				AllowCredentials: true,
 				AllowedOrigins:   splitOrigins(cfg.App.CORSAllowedOrigins),
 				AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-				AllowedHeaders:   []string{"Origin", "Content-Type", "Accept", "Authorization"},
+				AllowedHeaders:   []string{"Origin", "Content-Type", "Accept", "Authorization", "Cookie", "Set-Cookie", middlewares.HeaderTurnstileResponse},
 				MaxAge:           time.Hour,
 			},
 		}),
@@ -133,14 +156,15 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 	plugins := []authulamodels.Plugin{
 		// JWT mints short-lived access tokens (with refresh tokens) after
 		// successful sign-ins; bearer validates those tokens from an
-		// Authorization: Bearer header. There is no cookie session plugin —
-		// bearer tokens are the only credential.
+		// Authorization: Bearer header. Session plugin backs OAuth2/OIDC
+		// redirect callbacks which the SPA exchanges at POST /v1/auth/token.
 		jwtplugin.New(jwtplugintypes.JWTPluginConfig{
 			Enabled:          true,
 			ExpiresIn:        15 * time.Minute,
-			RefreshExpiresIn: 7 * 24 * time.Hour,
+			RefreshExpiresIn: sessionRefreshTTL,
 		}),
 		bearerplugin.New(bearerplugin.BearerPluginConfig{Enabled: true}),
+		sessionplugin.New(sessionplugin.SessionPluginConfig{Enabled: true}),
 		emailplugin.New(emailplugintypes.EmailPluginConfig{
 			Enabled:     true,
 			Provider:    emailplugintypes.ProviderResend,
@@ -164,34 +188,87 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		}),
 	}
 
-	// Google OAuth is opt-in: Authula aborts startup when a provider is
-	// registered with missing credentials, so only enable it once both the
-	// client id and secret are configured.
+	// Google OAuth2 and generic OIDC are opt-in: register only the providers
+	// whose credentials (and for OIDC, boot discovery) are active.
+	oauthProviders := map[string]oauth2plugintypes.ProviderConfig{}
 	if cfg.Google.ClientID != "" && cfg.Google.ClientSecret != "" {
-		plugins = append(plugins, oauth2plugin.New(oauth2plugintypes.OAuth2PluginConfig{
-			Enabled: true,
-			Providers: map[string]oauth2plugintypes.ProviderConfig{
-				"google": {
-					Enabled:      true,
-					ClientID:     cfg.Google.ClientID,
-					ClientSecret: cfg.Google.ClientSecret,
-					RedirectURL:  cfg.Auth.BaseURL + authBasePath + "/oauth2/callback/google",
-					Scopes:       []string{"openid", "email", "profile"},
-				},
-			},
-		}))
+		oauthProviders["google"] = oauth2plugintypes.ProviderConfig{
+			Enabled:      true,
+			ClientID:     cfg.Google.ClientID,
+			ClientSecret: cfg.Google.ClientSecret,
+			RedirectURL:  cfg.Auth.BaseURL + authBasePath + "/oauth2/callback/google",
+			Scopes:       []string{"openid", "email", "profile"},
+		}
 	} else {
 		application.Logger.Warn("google oauth2 disabled: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable it")
 	}
 
+	if cfg.Auth.OIDC.Enabled() {
+		oauthProviders[oidcProvider] = oauth2plugintypes.ProviderConfig{
+			Enabled:      true,
+			ClientID:     cfg.Auth.OIDC.ClientID,
+			ClientSecret: cfg.Auth.OIDC.ClientSecret,
+			RedirectURL:  oidcRedirectURL(cfg),
+			AuthURL:      cfg.Auth.OIDC.AuthURL,
+			TokenURL:     cfg.Auth.OIDC.TokenURL,
+			UserInfoURL:  cfg.Auth.OIDC.UserInfoURL,
+			Scopes:       []string{"openid", "email", "profile"},
+		}
+	} else if !cfg.Auth.OIDC.Configured() {
+		application.Logger.Warn("oidc sign-in disabled: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET to enable it")
+	}
+
+	if len(oauthProviders) > 0 {
+		plugins = append(plugins, oauth2plugin.New(oauth2plugintypes.OAuth2PluginConfig{
+			Enabled:   true,
+			Providers: oauthProviders,
+		}))
+	}
+
 	auth := authula.New(&authula.AuthConfig{
-		Config:  config,
+		Config:  authConfig,
 		Plugins: plugins,
 		DB:      authulaDB,
 	})
-	// Every token-issuing response carries expires_in/expires_at, so clients
-	// can schedule proactive refreshes from the real lifetime.
-	auth.RegisterHooks([]authulamodels.Hook{newTokenResponseExpiryHook()})
+
+	issuer, err := newTokenIssuer(auth)
+	if err != nil {
+		panic(err)
+	}
+	auth.RegisterRoute(issuer.route())
+
+	// HookBefore Order 5: drop session cookie whenever Bearer is sent.
+	// HookAfter Order 5: enforce OIDC auto-provisioning and verified-email rules
+	// before session cookie (10) and JWT minting (15).
+	// HookOnResponse Order 5: rewrite token-issuing responses with expires_in/expires_at.
+	auth.RegisterHooks([]authulamodels.Hook{
+		{
+			Stage:   authulamodels.HookBefore,
+			Matcher: ignoreSessionCookie(sessionName),
+			Handler: dropSessionCookie(sessionName),
+			Order:   5,
+		},
+		{
+			Stage:   authulamodels.HookAfter,
+			Matcher: isOIDCSignIn,
+			Handler: oidcGate{
+				autoProvision:   cfg.Auth.OIDC.AutoProvision,
+				requireVerified: cfg.Auth.OIDC.RequireEmailVerified,
+				isNew:           created.take,
+				user: func(ctx context.Context, id string) (*authulamodels.User, error) {
+					return auth.CoreServices().UserService.GetByID(ctx, id)
+				},
+				remove: func(ctx context.Context, id uuid.UUID) error {
+					if err := auth.CoreServices().UserService.Delete(ctx, id.String()); err != nil {
+						return err
+					}
+					return application.Repositories.User.Delete(ctx, id)
+				},
+			}.hook,
+			Order: 5,
+		},
+		newTokenResponseExpiryHook(),
+	})
 
 	return auth
 }
@@ -209,6 +286,12 @@ func routeMappings() []authulamodels.RouteMapping {
 			Paths:   []string{"GET:/me", "POST:/sign-out"},
 			Plugins: []string{"bearer.auth"},
 		},
+		// Cookie-only: exchanges the session cookie set by an OAuth2/OIDC
+		// redirect callback for a bearer JWT pair.
+		{
+			Paths:   []string{"POST:/token"},
+			Plugins: []string{sessionplugin.HookIDSessionAuth.String()},
+		},
 		{
 			Paths: []string{
 				"POST:/email-password/sign-in",
@@ -224,6 +307,8 @@ func routeMappings() []authulamodels.RouteMapping {
 				"GET:/magic-link/verify",
 				"GET:/oauth2/authorize/google",
 				"GET:/oauth2/callback/google",
+				"GET:/oauth2/authorize/oidc",
+				"GET:/oauth2/callback/oidc",
 			},
 			Plugins: []string{"bearer.auth.optional"},
 		},

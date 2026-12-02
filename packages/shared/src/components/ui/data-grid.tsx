@@ -4,7 +4,7 @@ import {
   type RowData,
   type SortingState,
 } from '@tanstack/react-table'
-import { createContext, type ReactNode, useContext } from 'react'
+import { createContext, type ReactNode, useContext, useMemo } from 'react'
 
 import { cn } from '../../lib/utils'
 
@@ -109,18 +109,17 @@ function DataGridProvider<TData extends RowData>({
   table,
   ...props
 }: DataGridProps<TData> & { table: ReactTable<any, TData> }) {
-  return (
-    <DataGridContext.Provider
-      value={{
-        props,
-        table: table as ReactTable<any, any>,
-        recordCount: props.recordCount,
-        isLoading: props.isLoading || false,
-      }}
-    >
-      {children}
-    </DataGridContext.Provider>
+  const value = useMemo<DataGridContextProps<any>>(
+    () => ({
+      props,
+      table: table as ReactTable<any, any>,
+      recordCount: props.recordCount,
+      isLoading: props.isLoading || false,
+    }),
+    [props, table]
   )
+
+  return <DataGridContext.Provider value={value}>{children}</DataGridContext.Provider>
 }
 
 function DataGrid<TData extends RowData>({ children, table, ...props }: DataGridProps<TData>) {

@@ -66,3 +66,10 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (models.U
 	query := fmt.Sprintf(`SELECT %s FROM users WHERE email = $1`, userColumns)
 	return scanUser(r.queryRowContext(ctx, query, email))
 }
+
+// Delete removes a mirrored user row by id (used by the OIDC gate when a
+// newly created sign-in is refused before issuing a session).
+func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	_, err := r.execContext(ctx, `DELETE FROM users WHERE id = $1`, id)
+	return err
+}
