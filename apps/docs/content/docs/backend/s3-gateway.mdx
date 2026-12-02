@@ -84,6 +84,6 @@ aws-cli and minio-go) are decoded by the gateway before they reach the connector
 ## Tests
 
 ```sh
-cd apps/server
+cd apps/api
 go test ./internal/lib/sigv4/ ./internal/services/s3/   # integration test starts MinIO via testcontainers (needs Docker)
 ```

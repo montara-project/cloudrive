@@ -4,7 +4,7 @@ description: The Postgres schema behind tenants, storage accounts, the credentia
 icon: Database
 ---
 
-Migrations live in `apps/server/migrations` (golang-migrate, `000001` … `000006`). Ids are
+Migrations live in `apps/api/migrations` (golang-migrate, `000001` … `000007`). Ids are
 `uuid` with `DEFAULT uuidv7()`, text columns carry `CHECK` constraints, timestamps are
 `timestamptz`. Every tenant-owned table carries `organization_id` with a composite foreign
 key to `workspaces (id, organization_id)`, ready for row-level security later.

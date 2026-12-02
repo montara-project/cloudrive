@@ -1,18 +1,25 @@
-# Publishes the Docker images to GitHub Container Registry.
+# Publishes the Docker images to GitHub Container Registry and deploys the
+# main web (apps/main-web) and docs site (apps/docs) to Cloudflare Workers.
 #
 # Triggers:
 #   - a semver tag (v1.2.3) publishes 1.2.3, v1.2 and latest
 #   - a manual run publishes the short commit SHA, plus any tag you pass in
 #
 # Images:
-#   ghcr.io/<owner>/cloudrive   the Go API serving the web app and the S3 gateway (apps/server + apps/web)
-#   ghcr.io/<owner>/cloudrive/docs  apps/docs (this documentation site)
+#   ghcr.io/<owner>/cloudrive/api   the Go API + S3 gateway (apps/api/deploy/Dockerfile)
+#   ghcr.io/<owner>/cloudrive/web   the web-ui SPA on nginx (apps/web-ui/deploy/Dockerfile)
+#
+# The SPA calls the API cross-origin: VITE_API_URL (a repository variable) is
+# baked into its bundle at build time, so changing it means a new release.
+#
+# The Cloudflare deploys need CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
+# repository secrets.
 
 name: Release
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       tag:
@@ -28,28 +35,39 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_OWNER: ${{ github.repository_owner }}
-  # The api Dockerfile builds GOARCH=amd64 binaries.
   PLATFORMS: linux/amd64
 
 jobs:
   release-images:
-    name: Release ${{ matrix.image }}
+    name: Release ${{ matrix.name }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Required to push the image to ghcr.io with the workflow's GITHUB_TOKEN.
       packages: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Both install from the workspace lockfile, so they build from the root.
-          - image: cloudrive
-            file: apps/server/Dockerfile
-          - image: cloudrive/docs
-            file: apps/docs/Dockerfile
+          - name: api
+            image: cloudrive/api
+            spa: false
+            context: apps/api
+            file: apps/api/deploy/Dockerfile
+          - name: web
+            image: cloudrive/web
+            spa: true
+            context: .
+            file: apps/web-ui/deploy/Dockerfile
 
     steps:
+      - name: Require VITE_API_URL
+        if: matrix.spa
+        run: |
+          if [ -z "${{ vars.VITE_API_URL }}" ]; then
+            echo "::error::Set the VITE_API_URL repository variable (the public API origin, e.g. https://api.cloudrive.us.ci)."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v5
 
@@ -78,12 +96,63 @@ jobs:
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
-          context: .
+          context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           platforms: ${{ env.PLATFORMS }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            VITE_API_URL=${{ vars.VITE_API_URL }}
+            VITE_MAIN_URL=${{ vars.VITE_MAIN_URL || 'https://cloudrive.us.ci' }}
           push: true
-          # One cache scope per image, or the builds evict each other.
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  release-main-web:
+    name: Deploy main web to Cloudflare Workers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build & Deploy
+        run: bun run deploy:main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  release-docs:
+    name: Deploy docs site to Cloudflare Workers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build & Deploy
+        run: bun run deploy:docs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

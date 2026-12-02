@@ -77,9 +77,9 @@ providers, with credentials kept encrypted and data left in place.
 ## Evidence on Hand
 
 - A working end-to-end product in the repo: sign-up, onboarding wizard, drive,
-  storage accounts, S3 gateway, settings (`apps/web`, `apps/server`).
+  storage accounts, S3 gateway, settings (`apps/web-ui`, `apps/api`).
 - Real waitlist infrastructure: API with queue-position responses and a landing
-  form (`apps/web/src/components/block/landing/waitlist-form.tsx`).
+  form (`apps/main-web/components/landing/waitlist-form.tsx`).
 - Developer documentation content and design records: `apps/docs/content/docs`,
   `docs/` (ERD, provider OAuth PRD, S3 gateway notes).
 - No real customer testimonials, case studies, press, or usage benchmarks exist.

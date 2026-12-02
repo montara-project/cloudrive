@@ -12,12 +12,14 @@ your data.
 
 ## What is in the repository
 
-| Path          | What it is                                                                                      |
-| ------------- | ----------------------------------------------------------------------------------------------- |
-| `apps/server` | Go API (Fiber v3, Bun on Postgres, Authula auth). Also runs the S3 gateway and serves the SPA.  |
-| `apps/web`    | The whole frontend as one Vite SPA (React 19, TanStack Router/Query/Form, Tailwind, shadcn/ui). |
-| `apps/docs`   | This site (Next.js + Fumadocs).                                                                 |
-| `docs/`       | Design records: ERD, provider OAuth PRD, S3 gateway notes.                                      |
+| Path              | What it is                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `apps/api`        | Go API (Fiber v3, Bun on Postgres, Authula auth) + S3-compatible gateway.                |
+| `apps/web-ui`     | Dashboard SPA (React 19, Vite, TanStack Router/Query/Form, Tailwind, nginx).             |
+| `apps/main-web`   | Public marketing site (`cloudrive.us.ci`, vinext on Cloudflare Workers).                 |
+| `apps/docs`       | This site (Fumadocs + TanStack Start, Cloudflare Workers).                               |
+| `packages/shared` | Shared UI primitives, common blocks, form fields, hooks, DTOs, constants, and utilities. |
+| `docs/`           | Design records: ERD, provider OAuth PRD, S3 gateway notes.                               |
 
 ## Core concepts
 
@@ -47,12 +49,12 @@ your data.
   <Card
     title="Frontend"
     href="/frontend"
-    description="Routes, layers, auth and styling in apps/web."
+    description="Routes, layers, auth and styling in apps/web-ui and apps/main-web."
   />
   <Card
     title="Backend"
     href="/backend"
-    description="Configuration, auth, data model and connectors in apps/server."
+    description="Configuration, auth, data model and connectors in apps/api."
   />
   <Card
     title="API reference"

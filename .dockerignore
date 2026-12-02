@@ -1,9 +1,11 @@
-# Both images (apps/server/Dockerfile, apps/docs/Dockerfile) build from the
-# repo root, so this root file is the one BuildKit reads.
+# Workspace Docker images (apps/web-ui/deploy/Dockerfile, apps/docs/Dockerfile)
+# build from the repo root, so this root file is the one BuildKit reads.
 .git
 **/node_modules
 **/dist
 **/.next
+**/.vinext
+**/.cloudflare
 **/.source
 **/.env
 **/.env.*
@@ -14,5 +16,5 @@
 .omc
 .trail/cache
 graft
-apps/server/bin
-apps/server/tmp
+apps/api/bin
+apps/api/tmp

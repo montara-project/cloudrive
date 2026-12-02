@@ -1,11 +1,4 @@
 # Publishes a release when a release/* PR merges into main.
-#
-# release-it tags the merge commit and creates the GitHub release — the release
-# API creates the remote tag server-side, so no git push is needed (that also
-# avoids the detached-HEAD push problem in Actions checkouts).
-#
-# A tag created via the API does NOT trigger release.yml's `push: tags` event
-# (GITHUB_TOKEN never cascades), so the release workflow is dispatched explicitly.
 
 name: Release Publish
 
@@ -15,8 +8,11 @@ on:
     branches: [main]
 
 permissions:
-  contents: write # tag + GitHub release
-  actions: write # gh workflow run release.yml
+  contents: write
+  actions: write
+
+env:
+  HUSKY: 0
 
 jobs:
   publish:
@@ -26,18 +22,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          # main after the merge — the commit the tag will point at.
           ref: main
           fetch-depth: 0
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: pnpm
+          bun-version-file: package.json
 
       - name: Configure git
         run: |
@@ -45,14 +36,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter cloudrive
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Tag and create GitHub release
-        run: pnpm release:publish
+        run: bun run release:publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Dispatch the release workflow
-        run: gh workflow run release.yml --ref "v$(node -p "require('./package.json').version")"
+        run: gh workflow run release.yml --ref "v$(bun -p "require('./package.json').version")"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

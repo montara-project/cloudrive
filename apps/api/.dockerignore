@@ -1,0 +1,14 @@
+# Everything the image build does not read. .env holds secrets and must never
+# reach a build context.
+.git
+.github
+.env
+.env.*
+!.env.example
+.claude
+.omc
+graft
+docs
+bin
+tmp
+*.md

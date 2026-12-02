@@ -1,29 +1,30 @@
 ---
 title: Architecture
-description: One Go binary, two listeners, one Postgres database, and an SPA on the same origin.
+description: 'Split-subdomain architecture: Go API + S3 gateway, Vite dashboard SPA, vinext marketing site, and Postgres.'
 icon: Network
 ---
 
 ## The big picture
 
 ```text
-Browser ───────────────▶ :8080  REST API (Fiber, JSON)
-  │  /, /dashboard, …        ├─ /v1/auth/*   Authula (sign-in, magic link, OAuth2, tokens)
-  │  (SPA files)             ├─ /v1/*        application routes (bearer token)
-  │                          ├─ /health
-  │                          └─ everything else → apps/web build (SPA_DIR)
-  │
-S3 clients ────────────▶ :9000  S3 gateway (SigV4, path-style, XML)
-                              │
-                              ▼
-                  Connector registry ──▶ Google Drive · Dropbox · OneDrive · S3/MinIO/R2
-                              │
-Postgres ◀────────────────────┘  public schema (app) + authula schema (auth)
+Browser (cloudrive.us.ci)     ──▶ apps/main-web (vinext, Cloudflare Workers)
+Browser (app.cloudrive.us.ci) ──▶ apps/web-ui   (Vite SPA on nginx)
+                                      │ cross-origin (VITE_API_URL)
+                                      ▼
+API (api.cloudrive.us.ci)     ──▶ :8080  REST API (Fiber, JSON)
+                                    ├─ /v1/auth/*   Authula (sign-in, magic link, OAuth2, tokens)
+                                    ├─ /v1/*        application routes (bearer token)
+                                    └─ /health
+
+S3 clients                    ──▶ :9000  S3 gateway (SigV4, path-style, XML)
+                                      │
+                                      ▼
+                          Connector registry ──▶ Google Drive · Dropbox · OneDrive · S3/MinIO/R2
+                                      │
+Postgres ◀────────────────────────────┘  public schema (app) + authula schema (auth)
 ```
 
-- **One origin for the browser.** In production the API binary serves the SPA build at
-  `/`, so the frontend calls `/v1/...` relatively: no CORS, and OAuth redirects come
-  back to the same host. Routes under `/v1` and `/health` never fall through to the SPA.
+- **Split subdomains.** `apps/main-web` serves the public landing/legal site on Cloudflare Workers, `apps/web-ui` serves the authenticated SPA on nginx, and `apps/api` serves `/v1/*`, `/v1/auth/*`, and `/health` on its own API subdomain.
 - **Two listeners.** The REST API (`PORT`, default 8080) and the S3 gateway
   (`S3_API_PORT`, default 9000, `0` disables it) are separate Fiber apps: the gateway
   speaks the S3 dialect and skips the REST middleware (CORS, rate limit, compression).
@@ -54,14 +55,16 @@ Postgres ◀────────────────────┘  pub
 
 ## Code layout
 
-| Area               | Location                                                                  |
-| ------------------ | ------------------------------------------------------------------------- |
-| HTTP entrypoint    | `apps/server/cmd/api` (`main.go`, `server.go`, `routes.go`, `authula.go`) |
-| Migration runner   | `apps/server/cmd/migrate`                                                 |
-| Handlers           | `apps/server/internal/handlers`                                           |
-| Data layer         | `apps/server/internal/{models,repositories,dtos}`                         |
-| Connectors         | `apps/server/internal/connectors`                                         |
-| S3 gateway         | `apps/server/internal/services/s3`                                        |
-| Provider OAuth     | `apps/server/internal/services/provideroauth`                             |
-| Frontend routes    | `apps/web/src/routes`                                                     |
-| Frontend API layer | `apps/web/src/lib/api`                                                    |
+| Area             | Location                                                               |
+| ---------------- | ---------------------------------------------------------------------- |
+| HTTP entrypoint  | `apps/api/cmd/api` (`main.go`, `server.go`, `routes.go`, `authula.go`) |
+| Migration runner | `apps/api/cmd/migrate`                                                 |
+| Handlers         | `apps/api/internal/handlers`                                           |
+| Data layer       | `apps/api/internal/{models,repositories,dtos}`                         |
+| Connectors       | `apps/api/internal/lib/connectors`                                     |
+| S3 gateway       | `apps/api/internal/handlers/s3gateway`                                 |
+| Provider OAuth   | `apps/api/internal/lib/provideroauth`                                  |
+| Marketing site   | `apps/main-web/app`                                                    |
+| Dashboard routes | `apps/web-ui/src/routes`                                               |
+| Dashboard API    | `apps/web-ui/src/lib/api`                                              |
+| Shared UI & libs | `packages/shared/src`                                                  |

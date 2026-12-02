@@ -4,6 +4,7 @@ vendor/
 
 # Builds
 .next/
+.vinext/
 .out/
 dist/
 build/
@@ -11,12 +12,13 @@ build/
 .next-types/
 
 # Cloudflare / Workers
+.cloudflare/
 .wrangler/
 .dev.vars*
 !.dev.vars.example
 
 # Go
-apps/server/bin/
+apps/api/bin/
 *.exe
 
 # Env
@@ -33,7 +35,6 @@ apps/server/bin/
 # Logs
 *.log
 npm-debug.log*
-pnpm-debug.log*
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/

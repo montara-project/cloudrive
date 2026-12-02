@@ -22,10 +22,10 @@
         "name": "conventionalcommits"
       },
       "infile": "CHANGELOG.md",
-      "header": "# Changelog\n\nAll notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, docs) are published to ghcr.io with the same version.\n"
+      "header": "# Changelog\n\nAll notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.\n"
     }
   },
   "hooks": {
-    "after:bump": ["node scripts/sync-versions.mjs"]
+    "after:bump": ["bun run scripts/sync-versions.mjs"]
   }
 }

@@ -1,13 +1,12 @@
 ---
 title: Frontend overview
-description: apps/web is the whole Cloudrive frontend as one Vite SPA, structured with the vine layers.
+description: Cloudrive splits its frontend into apps/web-ui (Vite SPA dashboard), apps/main-web (vinext marketing site), and packages/shared.
 icon: AppWindow
 ---
 
-`apps/web` holds the public site, sign-in, onboarding and the signed-in app in one
-single-page application. It was scaffolded from
-[masb0ymas/vine](https://github.com/masb0ymas/vine) (`vite` variant) and keeps its layer
-structure.
+- `apps/web-ui` (`@cloudrive/web-ui`) holds sign-in, onboarding, and the signed-in dashboard SPA (Vite + TanStack Router/Query).
+- `apps/main-web` (`@cloudrive/main`) holds the public marketing, contact, and legal pages (vinext on Cloudflare Workers).
+- `packages/shared` (`@cloudrive/shared`) holds shared UI primitives (`./ui`), reusable blocks and form fields (`./block`), hooks (`./hooks`), DTOs (`./dtos`), constants (`./constants`), types (`./types`), and utilities (`./lib`).
 
 ## Stack
 
@@ -43,12 +42,14 @@ src/
 
 ## Scripts
 
-| Command                                        | What it does                                                   |
-| ---------------------------------------------- | -------------------------------------------------------------- |
-| `pnpm dev:web`                                 | Dev server on :3000, proxies `/v1` to :8080.                   |
-| `pnpm build:web`                               | Format check, lint, typecheck, then `vite build` into `dist/`. |
-| `pnpm --filter @cloudrive/web generate-routes` | Regenerates `src/routeTree.gen.ts` (commit it).                |
-| `pnpm --filter @cloudrive/web preview`         | Serves the built `dist/` locally.                              |
+| Command                                              | What it does                                               |
+| ---------------------------------------------------- | ---------------------------------------------------------- |
+| `bun run dev:web`                                    | Dashboard SPA dev server on :3000, proxies `/v1` to :8080. |
+| `bun run dev:main`                                   | Marketing site (vinext) dev server.                        |
+| `bun run build:web`                                  | Builds `apps/web-ui/dist/`.                                |
+| `bun run build:main`                                 | Builds `apps/main-web` for Cloudflare Workers.             |
+| `bun run --filter @cloudrive/web-ui generate-routes` | Regenerates `src/routeTree.gen.ts` (commit it).            |
+| `bun run --filter @cloudrive/web-ui preview`         | Serves the built `dist/` locally.                          |
 
 ## Environment
 
