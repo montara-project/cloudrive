@@ -1,11 +1,8 @@
 import type { features } from '@cloudrive/shared/block'
-import type { BaseColumnProps } from '@cloudrive/shared/types'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { RowColumnAction } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
+import { RowColumnAction, SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Skeleton } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import React, { useMemo, useState } from 'react'
@@ -19,7 +16,7 @@ import { EditWorkspaceForm } from './form'
 
 type ColumnType = ColumnDef<typeof features, Models.Workspace, unknown>
 
-export function WorkspaceColumn({ loading }: BaseColumnProps) {
+export function WorkspaceColumn() {
   const columns = useMemo<ColumnType[]>(() => {
     return [
       {
@@ -27,7 +24,7 @@ export function WorkspaceColumn({ loading }: BaseColumnProps) {
         header: 'Name',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? <Skeleton className="h-5 w-full" /> : <span>{value}</span>
+          return <span>{value}</span>
         },
         size: 120,
       },
@@ -36,7 +33,7 @@ export function WorkspaceColumn({ loading }: BaseColumnProps) {
         header: 'Slug',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? <Skeleton className="h-5 w-full" /> : <span>{value}</span>
+          return <span>{value}</span>
         },
         size: 60,
       },
@@ -45,11 +42,7 @@ export function WorkspaceColumn({ loading }: BaseColumnProps) {
         header: 'Description',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="line-clamp-1 max-w-64 text-muted-foreground">{value || '—'}</span>
-          )
+          return <span className="line-clamp-1 max-w-64 text-muted-foreground">{value || '—'}</span>
         },
         size: 120,
       },
@@ -58,28 +51,18 @@ export function WorkspaceColumn({ loading }: BaseColumnProps) {
         header: 'Created At',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span>{value ? new Date(value).toLocaleDateString() : '—'}</span>
-          )
+          return <span>{value ? new Date(value).toLocaleDateString() : '—'}</span>
         },
         size: 50,
       },
       {
-        accessorKey: 'actions',
-        header: 'Actions',
-        cell: ({ row }) => {
-          return loading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <ActionCell record={row.original} />
-          )
-        },
-        size: 50,
+        id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        meta: { headerClassName: 'w-12', cellClassName: 'text-right' },
+        cell: ({ row }) => <ActionCell record={row.original} />,
       },
     ]
-  }, [loading])
+  }, [])
 
   return columns
 }
@@ -107,6 +90,8 @@ function ActionCell({ record }: ActionCellProps) {
   return (
     <React.Fragment>
       <RowColumnAction
+        noun="workspace"
+        name={record.name}
         onShow={() => navigate({ to: '/workspaces/$wsId', params: { wsId: record.id } })}
         onEdit={() => setOpenEdit(true)}
         onDelete={() => setOpenDelete(true)}

@@ -1,13 +1,15 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ReactTable } from '@cloudrive/shared/block'
-import { SectionCard } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  EmptyState,
+  ReactTable,
+  SectionCardPanel,
+  SimpleAlertDialog,
+} from '@cloudrive/shared/block'
+import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
-import { IconArrowLeft, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconArrowLeft, IconPlus, IconTrash, IconUsers } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useNavigate } from '@tanstack/react-router'
@@ -21,6 +23,8 @@ import { queries } from '@/lib/api/queries'
 
 import MemberDialog from '../common/member-dialog'
 import RowDeleteMenu from '../common/row-delete-menu'
+import TableLimitNote from '../common/table-limit-note'
+import TableSkeleton from '../common/table-skeleton'
 import { EditWorkspaceForm } from './form'
 
 type ColumnType = ColumnDef<typeof features, Models.WorkspaceMember, unknown>
@@ -41,7 +45,8 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
   const updateRole = useMutation(queries.workspaces.members.update(wsId))
   const removeMember = useMutation(queries.workspaces.members.remove(wsId))
 
-  const membersLoading = members.isLoading || members.isFetching || members.isPending
+  const rows = members.data?.data ?? []
+  const total = members.data?.metadata?.total ?? rows.length
 
   const memberColumns = useMemo<ColumnType[]>(() => {
     return [
@@ -50,11 +55,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         header: 'User',
         cell: (info) => {
           const value = info.getValue() as string
-          return membersLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-mono text-xs">{value}</span>
-          )
+          return <span className="font-mono text-xs">{value}</span>
         },
       },
       {
@@ -62,9 +63,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         header: 'Role',
         cell: ({ row }) => {
           const m = row.original
-          return membersLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <select
               aria-label="Member role"
               className="h-8 rounded-md border border-border bg-background px-2 text-sm capitalize"
@@ -93,9 +92,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         header: 'Joined',
         cell: (info) => {
           const value = info.getValue() as string
-          return membersLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleDateString() : '—'}
             </span>
@@ -104,20 +101,15 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <span className="sr-only">Actions</span>,
         size: 50,
         meta: { cellClassName: 'w-12 text-right' },
-        cell: ({ row }) => {
-          const m = row.original
-          return membersLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <RowDeleteMenu label="Remove" onDelete={() => setRemoving(m)} />
-          )
-        },
+        cell: ({ row }) => (
+          <RowDeleteMenu label="Remove" onDelete={() => setRemoving(row.original)} />
+        ),
       },
     ]
-  }, [membersLoading, updateRole])
+  }, [updateRole])
 
   if (workspace.isLoading) {
     return (
@@ -197,7 +189,8 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         </Button>
       </div>
 
-      <SectionCard
+      <SectionCardPanel
+        icon={IconUsers}
         title="Members"
         description="People with access to this workspace."
         toolbar={
@@ -206,14 +199,41 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           </Button>
         }
       >
-        <ReactTable
-          columns={memberColumns}
-          data={members.data?.data ?? []}
-          total={members.data?.metadata?.total ?? members.data?.data?.length ?? 0}
-          pageSize={100}
-          empty="No members yet."
-        />
-      </SectionCard>
+        {members.isError && (
+          <EmptyState
+            icon={IconUsers}
+            title="Couldn't load members"
+            description={axiosErrorMessage(members.error)}
+            className="py-10"
+            action={
+              <Button variant="outline" onClick={() => void members.refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        )}
+        {!members.isError && members.isPending && <TableSkeleton />}
+        {!members.isError && !members.isPending && (
+          <>
+            <ReactTable
+              columns={memberColumns}
+              data={rows}
+              total={total}
+              pageSize={100}
+              pagination={false}
+              emptyMessage={
+                <EmptyState
+                  icon={IconUsers}
+                  title="No members yet"
+                  description="Add people to give them access to this workspace."
+                  className="py-10"
+                />
+              }
+            />
+            <TableLimitNote shown={rows.length} total={total} />
+          </>
+        )}
+      </SectionCardPanel>
 
       <EditWorkspaceForm open={editing} onOpenChange={setEditing} record={ws} />
 

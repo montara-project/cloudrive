@@ -1,14 +1,16 @@
-import { ReactTable } from '@cloudrive/shared/block'
-import { SectionCard } from '@cloudrive/shared/block'
+import { EmptyState, ReactTable, SectionCardPanel } from '@cloudrive/shared/block'
 import { getTotal } from '@cloudrive/shared/constants'
 import { usePaginationQuery } from '@cloudrive/shared/hooks'
+import { axiosErrorMessage } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { IconPlus } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { IconBuildingCommunity, IconPlus } from '@tabler/icons-react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQueryState } from 'nuqs'
+import { useEffect, useMemo, useState } from 'react'
 
 import { queries } from '@/lib/api/queries'
 
+import TableSkeleton from '../common/table-skeleton'
 import { OrganizationColumn } from './column'
 import { AddOrganizationForm } from './form'
 
@@ -16,43 +18,71 @@ export default function OrganizationContent() {
   const [openAdd, setOpenAdd] = useState(false)
 
   const { offset, limit, pageIndex } = usePaginationQuery()
+  const [, setPage] = useQueryState('page')
   const defaultQueryParams = useMemo(() => ({ offset, limit }), [offset, limit])
 
-  const {
-    data: orgs,
-    isLoading,
-    isFetching,
-    isPending,
-  } = useQuery(queries.organizations.list(defaultQueryParams))
+  const orgs = useQuery({
+    ...queries.organizations.list(defaultQueryParams),
+    // Keep the current page on screen while the next one loads.
+    placeholderData: keepPreviousData,
+  })
 
-  const total = getTotal(orgs)
-  const columns = OrganizationColumn({ loading: isLoading || isFetching || isPending })
-  const organizations = useMemo(
-    () => (orgs?.data && orgs?.data?.length > 0 ? orgs.data : []),
-    [orgs]
-  )
+  const total = getTotal(orgs.data)
+  const columns = OrganizationColumn()
+  const rows = useMemo(() => orgs.data?.data ?? [], [orgs.data])
+
+  // A page can run out of rows — its last one was deleted, or ?page= was hand-edited.
+  // Step back to the last page that has data instead of showing "nothing yet" over a list.
+  useEffect(() => {
+    if (orgs.data && rows.length === 0 && total > 0 && pageIndex > 0) {
+      void setPage(String(Math.ceil(total / limit) - 1))
+    }
+  }, [orgs.data, rows.length, total, pageIndex, limit, setPage])
 
   return (
-    <>
-      <SectionCard
-        title="Organizations"
-        description="Your organizations and teams."
-        toolbar={
-          <Button variant="primary" size="sm" onClick={() => setOpenAdd(true)}>
-            <IconPlus className="size-4" /> New organization
-          </Button>
-        }
-      >
+    <SectionCardPanel
+      icon={IconBuildingCommunity}
+      title="Organizations"
+      description="Your organizations and teams."
+      toolbar={
+        <Button variant="primary" size="sm" onClick={() => setOpenAdd(true)}>
+          <IconPlus className="size-4" /> New organization
+        </Button>
+      }
+    >
+      {orgs.isError && (
+        <EmptyState
+          icon={IconBuildingCommunity}
+          title="Couldn't load organizations"
+          description={axiosErrorMessage(orgs.error)}
+          className="py-10"
+          action={
+            <Button variant="outline" onClick={() => void orgs.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!orgs.isError && orgs.isPending && <TableSkeleton />}
+      {!orgs.isError && !orgs.isPending && (
         <ReactTable
           total={total}
-          data={organizations}
+          data={rows}
           pageIndex={pageIndex}
           pageSize={limit}
           columns={columns}
+          emptyMessage={
+            <EmptyState
+              icon={IconBuildingCommunity}
+              title="No organizations yet"
+              description="Create your first organization to share storage with your team."
+              className="py-10"
+            />
+          }
         />
+      )}
 
-        <AddOrganizationForm open={openAdd} onOpenChange={setOpenAdd} />
-      </SectionCard>
-    </>
+      <AddOrganizationForm open={openAdd} onOpenChange={setOpenAdd} />
+    </SectionCardPanel>
   )
 }

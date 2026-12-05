@@ -1,18 +1,21 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ReactTable } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
 import {
+  EmptyState,
+  ReactTable,
+  SectionCardPanel,
+  SimpleAlertDialog,
+} from '@cloudrive/shared/block'
+import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconDotsVertical, IconFolders, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
@@ -22,6 +25,9 @@ import type { Models } from '@/lib/api/models'
 
 import { AddWorkspaceForm } from '@/components/block/workspaces/form'
 import { queries } from '@/lib/api/queries'
+
+import TableLimitNote from '../common/table-limit-note'
+import TableSkeleton from '../common/table-skeleton'
 
 type ColumnType = ColumnDef<typeof features, Models.Workspace, unknown>
 
@@ -34,7 +40,8 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
   const [deleting, setDeleting] = useState<Models.Workspace | null>(null)
   const del = useMutation(queries.workspaces.delete())
 
-  const isLoading = workspaces.isLoading || workspaces.isFetching || workspaces.isPending
+  const rows = workspaces.data?.data ?? []
+  const total = workspaces.data?.metadata?.total ?? rows.length
 
   const columns = useMemo<ColumnType[]>(() => {
     return [
@@ -43,11 +50,7 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
         header: 'Name',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-medium">{value}</span>
-          )
+          return <span className="font-medium">{value}</span>
         },
       },
       {
@@ -55,11 +58,7 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
         header: 'Slug',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="text-muted-foreground">{value}</span>
-          )
+          return <span className="text-muted-foreground">{value}</span>
         },
       },
       {
@@ -67,9 +66,7 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
         header: 'Created',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleDateString() : '—'}
             </span>
@@ -78,17 +75,15 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <span className="sr-only">Actions</span>,
         size: 50,
         meta: { cellClassName: 'w-12 text-right' },
         cell: ({ row }) => {
           const w = row.original
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <DropdownMenu>
               <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                <Button variant="ghost" size="icon" className="size-8">
+                <Button variant="ghost" size="icon" className="size-8" aria-label="Row actions">
                   <IconDotsVertical className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -108,23 +103,53 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
         },
       },
     ]
-  }, [isLoading])
+  }, [])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+    <SectionCardPanel
+      icon={IconFolders}
+      title="Workspaces"
+      toolbar={
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
           <IconPlus className="size-4" /> New workspace
         </Button>
-      </div>
-      <ReactTable
-        columns={columns}
-        data={workspaces.data?.data ?? []}
-        total={workspaces.data?.metadata?.total ?? workspaces.data?.data?.length ?? 0}
-        pageSize={100}
-        empty="No workspaces yet."
-        onRowClick={(w) => navigate({ to: '/workspaces/$wsId', params: { wsId: w.id } })}
-      />
+      }
+    >
+      {workspaces.isError && (
+        <EmptyState
+          icon={IconFolders}
+          title="Couldn't load workspaces"
+          description={axiosErrorMessage(workspaces.error)}
+          className="py-10"
+          action={
+            <Button variant="outline" onClick={() => void workspaces.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!workspaces.isError && workspaces.isPending && <TableSkeleton />}
+      {!workspaces.isError && !workspaces.isPending && (
+        <>
+          <ReactTable
+            columns={columns}
+            data={rows}
+            total={total}
+            pageSize={100}
+            pagination={false}
+            emptyMessage={
+              <EmptyState
+                icon={IconFolders}
+                title="No workspaces yet"
+                description="Create a workspace in this organization."
+                className="py-10"
+              />
+            }
+            onRowClick={(w) => navigate({ to: '/workspaces/$wsId', params: { wsId: w.id } })}
+          />
+          <TableLimitNote shown={rows.length} total={total} />
+        </>
+      )}
 
       <AddWorkspaceForm orgId={orgId} open={creating} onOpenChange={setCreating} />
 
@@ -145,6 +170,6 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
           }
         }}
       />
-    </div>
+    </SectionCardPanel>
   )
 }
