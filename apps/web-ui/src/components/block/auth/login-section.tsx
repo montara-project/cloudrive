@@ -236,12 +236,11 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
   }
 
   const handleAlternative = (id: LoginMode | 'google' | 'oidc') => {
-    if (id === 'google') {
-      signInWithGoogle()
-      return
-    }
-    if (id === 'oidc') {
-      signInWithOidc()
+    if (id === 'google' || id === 'oidc') {
+      const start = id === 'google' ? signInWithGoogle : signInWithOidc
+      start().catch((err: unknown) => {
+        toast.error(err instanceof Error ? err.message : 'Sign-in could not be started')
+      })
       return
     }
     setMode(id)

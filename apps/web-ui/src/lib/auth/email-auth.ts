@@ -1,5 +1,3 @@
-import { env } from '@/config/env'
-
 import { type AuthProviders, authClient } from './client'
 import { persistTokenPair } from './token-storage'
 
@@ -60,21 +58,40 @@ export async function signInWithEmail({ email, password, turnstileToken }: SignI
 }
 
 /**
- * Start the Google OAuth2 flow. Authula's authorize endpoint redirects the
- * browser to Google; `redirect_to` (validated against the server's trusted
- * origins) is where the callback lands afterwards — our /auth/callback page.
+ * Start an OAuth2/OIDC redirect flow. Authula's authorize endpoint answers
+ * JSON (`{auth_url}`) rather than a redirect, so navigating the browser to it
+ * would just render that JSON — fetch it instead (storing the flow cookies),
+ * then navigate to the provider URL it names. `redirect_to` (validated
+ * against the server's trusted origins) is where the callback lands
+ * afterwards — our /auth/callback page.
+ */
+async function startOAuthSignIn(provider: 'google' | 'oidc') {
+  const redirectTo = `${window.location.origin}/auth/callback`
+  const { data, error } = await authClient.oauthAuthorize(provider, redirectTo)
+
+  if (error) {
+    throwAuthError(error)
+  }
+
+  if (!data?.auth_url) {
+    throw new Error('Authorize response did not include a redirect URL')
+  }
+
+  window.location.assign(data.auth_url)
+}
+
+/**
+ * Start the Google OAuth2 flow.
  */
 export function signInWithGoogle() {
-  const redirectTo = `${window.location.origin}/auth/callback`
-  window.location.href = `${env.API_URL}/v1/auth/oauth2/authorize/google?redirect_to=${encodeURIComponent(redirectTo)}`
+  return startOAuthSignIn('google')
 }
 
 /**
  * Start the generic OIDC SSO flow (Pocket ID, Keycloak, …).
  */
 export function signInWithOidc() {
-  const redirectTo = `${window.location.origin}/auth/callback`
-  window.location.href = `${env.API_URL}/v1/auth/oauth2/authorize/oidc?redirect_to=${encodeURIComponent(redirectTo)}`
+  return startOAuthSignIn('oidc')
 }
 
 /**
