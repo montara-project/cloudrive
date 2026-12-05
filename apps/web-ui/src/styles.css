@@ -36,6 +36,8 @@
   --sidebar-accent-foreground: oklch(0.2427 0.0371 251.1);
   --sidebar-border: oklch(0.9223 0.0077 241.7);
   --sidebar-ring: oklch(0.5713 0.1679 251.4);
+  /* Scrollbar thumb: the border color — solid in both themes, so it reads the same on any surface. */
+  --scrollbar-thumb: var(--border);
 }
 
 .dark {
@@ -138,6 +140,26 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* Thin scrollbar on a transparent track so a scroll body blends into its surface; the thumb gains contrast on hover. */
+@utility scrollbar-seamless {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  &:hover {
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 50%, transparent) transparent;
+  }
+  /* Safari, which ignores scrollbar-color */
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
   }
 }
 

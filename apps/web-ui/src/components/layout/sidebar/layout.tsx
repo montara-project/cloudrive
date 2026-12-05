@@ -13,14 +13,18 @@ interface SidebarLayoutProps {
 
 /**
  * One content container for every page, sized like the dashboard: centred,
- * capped at max-w-360, with the same padding and section gap.
+ * capped at max-w-360, with the same padding and section gap. `min-h-full`
+ * keeps short pages filling the scroll body, so flexed footers still sit at
+ * the bottom.
  */
-const CONTAINER = 'mx-auto flex w-full min-w-0 max-w-360 flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6'
+const CONTAINER =
+  'mx-auto flex min-h-full w-full min-w-0 max-w-360 flex-1 flex-col gap-5 p-4 md:gap-6 md:p-6'
 
 /**
- * The app shell: sidebar plus a sticky top bar (sidebar toggle, page name,
- * HeaderActions; h-16 to line up with the sidebar headers) over one content
- * container. Each page still renders PageHeader (title, page actions) inside it.
+ * The app shell: sidebar plus a fixed top bar (sidebar toggle, page name,
+ * HeaderActions; h-16 to line up with the sidebar headers) over one scrolling
+ * content area. Each page still renders PageHeader (title, page actions)
+ * inside it.
  */
 export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -40,15 +44,25 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
       <AppSidebar />
       {/* min-w-0: the inset is a flex item of the shell row — without it,
           wide fixed-width children (scrollable strips, data grids) block the
-          shrink and push the whole row past the viewport. */}
-      <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
+          shrink and push the whole row past the viewport.
+          h-svh + overflow-hidden: only #app-main scrolls, so its scrollbar
+          starts below the top bar instead of beside it. */}
+      <SidebarInset className="h-svh min-w-0 overflow-hidden">
+        <header className="z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <span className="truncate text-sm font-medium">{title}</span>
           <HeaderActions />
         </header>
-        <div className={CONTAINER}>{children}</div>
+        {/* main.tsx resets this element on navigation; the id lets the router
+            restore its position on back/forward. */}
+        <div
+          id="app-main"
+          data-scroll-restoration-id="app-main"
+          className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
+        >
+          <div className={CONTAINER}>{children}</div>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )
