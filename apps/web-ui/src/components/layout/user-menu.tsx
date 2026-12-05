@@ -30,9 +30,10 @@ function initials(name: string) {
 
 /**
  * The top-bar account menu — an avatar button at the end of HeaderActions
- * (next to notifications) opening the account dropdown: identity, appearance,
- * account settings, sign out. Reads the session directly so any header can drop it
- * in without prop plumbing.
+ * (next to notifications) opening the account dropdown: identity, account
+ * settings, sign out. Reads the session directly so any header can drop it in
+ * without prop plumbing. The theme switch lives in the top bar itself
+ * (ThemeToggle) from sm up; below that this menu carries it.
  */
 export default function UserMenu() {
   const navigate = useNavigate()
@@ -79,7 +80,10 @@ export default function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+          <DropdownMenuItem
+            className="sm:hidden"
+            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+          >
             {resolvedTheme === 'dark' ? <IconSun /> : <IconMoon />}
             {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}
           </DropdownMenuItem>

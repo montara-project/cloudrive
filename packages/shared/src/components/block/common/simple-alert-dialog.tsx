@@ -47,7 +47,10 @@ export default function SimpleAlertDialog({
           <AlertDialogCancel onClick={onCancel}>{cancelText}</AlertDialogCancel>
           <AlertDialogAction
             variant={variant}
-            className={variant === 'destructive' ? 'text-white' : ''}
+            // The dark theme puts a dark label on its light red; white only reached 2.9:1 there.
+            className={
+              variant === 'destructive' ? 'text-white dark:text-destructive-foreground' : ''
+            }
             onClick={onConfirm}
           >
             {confirmText}

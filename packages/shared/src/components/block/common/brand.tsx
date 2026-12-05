@@ -30,8 +30,13 @@ export function CloudriveLogo({ size = 'md', className }: CloudriveLogoProps) {
         height={sizeMap[size]}
         alt="brand logo"
       />
-      <span className={cn(textSize[size], 'font-semibold tracking-tight mt-1 text-neutral-900')}>
-        Cloud<span className="text-blue-600">rive</span>
+      <span
+        className={cn(
+          textSize[size],
+          'font-semibold tracking-tight mt-1 text-neutral-900 dark:text-foreground'
+        )}
+      >
+        Cloud<span className="text-blue-600 dark:text-blue-400">rive</span>
       </span>
     </span>
   )

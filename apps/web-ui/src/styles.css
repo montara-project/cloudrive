@@ -7,8 +7,9 @@
 :root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.208 0.042 265.755);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.042 265.755);
+  /* Panels share the sidebar's tinted surface — a step below the white canvas. */
+  --card: oklch(0.9812 0.0034 247.9);
+  --card-foreground: oklch(0.2427 0.0371 251.1);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.208 0.042 265.755);
   /* OneDrive brand palette (brandcolorcode.com/onedrive): Blue #0078D4 */
@@ -27,47 +28,52 @@
   /* Sky Blue #1490DF */
   --ring: oklch(0.631 0.153 244.9);
   --radius: 0.75rem;
-  --sidebar-background: 206 33% 97.5%;
-  --sidebar-foreground: 211 47% 13%;
-  --sidebar-primary: 206 100% 42%;
-  --sidebar-primary-foreground: 0 0% 98%;
-  --sidebar-accent: 206 25% 93.5%;
-  --sidebar-accent-foreground: 211 47% 13%;
-  --sidebar-border: 206 18% 90%;
-  --sidebar-ring: 206 100% 42%;
+  --sidebar-background: oklch(0.9812 0.0034 247.9);
+  --sidebar-foreground: oklch(0.2427 0.0371 251.1);
+  --sidebar-primary: oklch(0.5713 0.1679 251.4);
+  --sidebar-primary-foreground: oklch(0.9851 0 0);
+  --sidebar-accent: oklch(0.9495 0.0076 241.7);
+  --sidebar-accent-foreground: oklch(0.2427 0.0371 251.1);
+  --sidebar-border: oklch(0.9223 0.0077 241.7);
+  --sidebar-ring: oklch(0.5713 0.1679 251.4);
 }
 
 .dark {
-  /* Deep OneDrive navy — the brand blue family pushed to a dark surface */
-  --background: oklch(0.2 0.05 250);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.27 0.055 250);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.27 0.055 250);
-  --popover-foreground: oklch(0.984 0.003 247.858);
+  /*
+   * Deep slate-blue: the brand's blue family at rest chroma, with the surfaces
+   * stepped up by lightness instead of one navy for canvas, card and menu.
+   */
+  --background: oklch(0.16 0.02 258);
+  --foreground: oklch(0.95 0.006 258);
+  --card: oklch(0.205 0.022 258);
+  --card-foreground: oklch(0.95 0.006 258);
+  --popover: oklch(0.255 0.024 258);
+  --popover-foreground: oklch(0.95 0.006 258);
   /* Light Blue #28A8EA — the bright end of the OneDrive ramp for dark ground */
   --primary: oklch(0.695 0.142 237.7);
-  --primary-foreground: oklch(0.18 0.05 250);
-  --secondary: oklch(0.27 0.055 250);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.27 0.055 250);
-  --muted-foreground: oklch(0.704 0.045 250);
-  --accent: oklch(0.27 0.055 250);
-  --accent-foreground: oklch(0.984 0.003 247.858);
+  --primary-foreground: oklch(0.17 0.03 255);
+  --secondary: oklch(0.24 0.022 258);
+  --secondary-foreground: oklch(0.95 0.006 258);
+  --muted: oklch(0.24 0.022 258);
+  --muted-foreground: oklch(0.72 0.02 258);
+  --accent: oklch(0.3 0.024 258);
+  --accent-foreground: oklch(0.95 0.006 258);
   --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  /* Dark label on the light red: white only reached 2.9:1 here. */
+  --destructive-foreground: oklch(0.21 0.06 22);
+  --border: oklch(0.3 0.024 258);
+  /* Control outlines sit a step above separators so inputs stay findable on card and popover alike. */
+  --input: oklch(0.54 0.03 258);
   /* Sky Blue #1490DF */
   --ring: oklch(0.631 0.153 244.9);
-  --sidebar-background: 211 55% 10%;
-  --sidebar-foreground: 210 40% 96%;
-  --sidebar-primary: 199 82% 54%;
-  --sidebar-primary-foreground: 211 55% 10%;
-  --sidebar-accent: 209 45% 17%;
-  --sidebar-accent-foreground: 210 40% 96%;
-  --sidebar-border: 209 40% 24%;
-  --sidebar-ring: 199 82% 54%;
+  --sidebar-background: oklch(0.135 0.018 258);
+  --sidebar-foreground: oklch(0.95 0.006 258);
+  --sidebar-primary: oklch(0.695 0.142 237.7);
+  --sidebar-primary-foreground: oklch(0.17 0.03 255);
+  --sidebar-accent: oklch(0.23 0.022 258);
+  --sidebar-accent-foreground: oklch(0.95 0.006 258);
+  --sidebar-border: oklch(0.3 0.024 258);
+  --sidebar-ring: oklch(0.631 0.153 244.9);
 }
 
 @theme inline {
@@ -75,8 +81,8 @@
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-card: hsl(var(--sidebar-background));
-  --color-card-foreground: hsl(var(--sidebar-foreground));
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -92,14 +98,14 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-sidebar: hsl(var(--sidebar-background));
-  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -115,6 +121,16 @@
     margin: 0;
     min-height: 100vh;
   }
+}
+
+/*
+ * AnimatedThemeToggler: hold both root snapshots still so the clip-path wipe
+ * it drives is the only motion of a theme change (no root cross-fade).
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 @utility no-scrollbar {

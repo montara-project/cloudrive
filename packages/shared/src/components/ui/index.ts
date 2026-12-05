@@ -1,6 +1,7 @@
 export * from './accordion'
 export * from './alert'
 export * from './alert-dialog'
+export * from './animated-theme-toggler'
 export * from './avatar'
 export * from './avatar-variants'
 export * from './badge'
