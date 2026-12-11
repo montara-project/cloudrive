@@ -1,15 +1,17 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ReactTable } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { SimpleDialog } from '@cloudrive/shared/block'
+import {
+  EmptyState,
+  ReactTable,
+  SectionCardPanel,
+  SimpleAlertDialog,
+  SimpleDialog,
+} from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
-import { Field } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
-import { IconPlus } from '@tabler/icons-react'
+import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
+import { Button, Field } from '@cloudrive/shared/ui'
+import { IconBucket, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -20,6 +22,8 @@ import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
 import { queries } from '@/lib/api/queries'
 
 import RowDeleteMenu from '../common/row-delete-menu'
+import TableLimitNote from '../common/table-limit-note'
+import TableSkeleton from '../common/table-skeleton'
 
 type ColumnType = ColumnDef<typeof features, Models.S3Bucket, unknown>
 
@@ -118,15 +122,16 @@ function BucketDialog({
   )
 }
 
-export default function BucketsTab({ wsId }: { wsId: string }) {
-  const buckets = useQuery(queries.s3.buckets.list(wsId))
+export default function BucketsTab({ wsId, description }: { wsId: string; description?: string }) {
+  const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
   const accounts = useQuery(queries.storageAccounts.list(wsId, { limit: 100 }))
   const del = useMutation(queries.s3.buckets.delete(wsId))
 
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<Models.S3Bucket | null>(null)
 
-  const isLoading = buckets.isLoading || buckets.isFetching || buckets.isPending
+  const rows = buckets.data?.data ?? []
+  const total = buckets.data?.metadata?.total ?? rows.length
 
   const columns = useMemo<ColumnType[]>(() => {
     return [
@@ -135,11 +140,7 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
         header: 'Name',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-medium">{value}</span>
-          )
+          return <span className="font-medium">{value}</span>
         },
       },
       {
@@ -150,11 +151,7 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
           const displayName =
             accounts.data?.data.find((a) => a.id === b.storage_account_id)?.display_name ??
             b.storage_account_id
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="text-muted-foreground">{displayName}</span>
-          )
+          return <span className="text-muted-foreground">{displayName}</span>
         },
       },
       {
@@ -162,11 +159,7 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
         header: 'Root prefix',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-mono text-xs text-muted-foreground">{value || '/'}</span>
-          )
+          return <span className="font-mono text-xs text-muted-foreground">{value || '/'}</span>
         },
       },
       {
@@ -174,9 +167,7 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
         header: 'Created',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleDateString() : '—'}
             </span>
@@ -185,35 +176,61 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <span className="sr-only">Actions</span>,
         size: 50,
         meta: { cellClassName: 'w-12 text-right' },
-        cell: ({ row }) => {
-          const b = row.original
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <RowDeleteMenu label="Delete" onDelete={() => setDeleting(b)} />
-          )
-        },
+        cell: ({ row }) => (
+          <RowDeleteMenu label="Delete" onDelete={() => setDeleting(row.original)} />
+        ),
       },
     ]
-  }, [isLoading, accounts.data])
+  }, [accounts.data])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+    <SectionCardPanel
+      icon={IconBucket}
+      title="Buckets"
+      description={description}
+      toolbar={
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
           <IconPlus className="size-4" /> New bucket
         </Button>
-      </div>
-      <ReactTable
-        columns={columns}
-        data={buckets.data?.data ?? []}
-        total={buckets.data?.metadata?.total ?? buckets.data?.data?.length ?? 0}
-        pageSize={100}
-        empty="No buckets yet."
-      />
+      }
+    >
+      {buckets.isError && (
+        <EmptyState
+          icon={IconBucket}
+          title="Couldn't load buckets"
+          description={axiosErrorMessage(buckets.error)}
+          className="py-10"
+          action={
+            <Button variant="outline" onClick={() => void buckets.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!buckets.isError && buckets.isPending && <TableSkeleton />}
+      {!buckets.isError && !buckets.isPending && (
+        <>
+          <ReactTable
+            columns={columns}
+            data={rows}
+            total={total}
+            pageSize={100}
+            pagination={false}
+            emptyMessage={
+              <EmptyState
+                icon={IconBucket}
+                title="No buckets yet"
+                description="Create a bucket to expose a storage prefix through the S3 gateway."
+                className="py-10"
+              />
+            }
+          />
+          <TableLimitNote shown={rows.length} total={total} />
+        </>
+      )}
 
       <BucketDialog wsId={wsId} open={creating} onOpenChange={setCreating} />
 
@@ -234,6 +251,6 @@ export default function BucketsTab({ wsId }: { wsId: string }) {
           }
         }}
       />
-    </div>
+    </SectionCardPanel>
   )
 }

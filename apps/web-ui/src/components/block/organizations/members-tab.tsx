@@ -1,12 +1,15 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ReactTable } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  EmptyState,
+  ReactTable,
+  SectionCardPanel,
+  SimpleAlertDialog,
+} from '@cloudrive/shared/block'
+import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
-import { IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconPlus, IconTrash, IconUsers } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -16,6 +19,8 @@ import type { Models } from '@/lib/api/models'
 import { queries } from '@/lib/api/queries'
 
 import MemberDialog from '../common/member-dialog'
+import TableLimitNote from '../common/table-limit-note'
+import TableSkeleton from '../common/table-skeleton'
 
 type ColumnType = ColumnDef<typeof features, Models.OrganizationMember, unknown>
 
@@ -27,7 +32,8 @@ export default function MembersTab({ orgId }: { orgId: string }) {
   const updateRole = useMutation(queries.organizations.members.update(orgId))
   const remove = useMutation(queries.organizations.members.remove(orgId))
 
-  const isLoading = members.isLoading || members.isFetching || members.isPending
+  const rows = members.data?.data ?? []
+  const total = members.data?.metadata?.total ?? rows.length
 
   const columns = useMemo<ColumnType[]>(() => {
     return [
@@ -36,11 +42,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         header: 'User',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-mono text-xs">{value}</span>
-          )
+          return <span className="font-mono text-xs">{value}</span>
         },
       },
       {
@@ -48,9 +50,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         header: 'Role',
         cell: ({ row }) => {
           const m = row.original
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <select
               aria-label="Member role"
               className="h-8 rounded-md border border-border bg-background px-2 text-sm capitalize"
@@ -79,9 +79,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         header: 'Joined',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleDateString() : '—'}
             </span>
@@ -90,19 +88,17 @@ export default function MembersTab({ orgId }: { orgId: string }) {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <span className="sr-only">Actions</span>,
         size: 50,
         meta: { cellClassName: 'w-12 text-right' },
         cell: ({ row }) => {
-          const m = row.original
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <Button
               variant="ghost"
               size="icon"
               className="size-8 text-destructive"
-              onClick={() => setRemoving(m)}
+              aria-label="Remove member"
+              onClick={() => setRemoving(row.original)}
             >
               <IconTrash className="size-4" />
             </Button>
@@ -110,22 +106,52 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         },
       },
     ]
-  }, [isLoading, updateRole])
+  }, [updateRole])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+    <SectionCardPanel
+      icon={IconUsers}
+      title="Members"
+      toolbar={
         <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
           <IconPlus className="size-4" /> Add member
         </Button>
-      </div>
-      <ReactTable
-        columns={columns}
-        data={members.data?.data ?? []}
-        total={members.data?.metadata?.total ?? members.data?.data?.length ?? 0}
-        pageSize={100}
-        empty="No members yet."
-      />
+      }
+    >
+      {members.isError && (
+        <EmptyState
+          icon={IconUsers}
+          title="Couldn't load members"
+          description={axiosErrorMessage(members.error)}
+          className="py-10"
+          action={
+            <Button variant="outline" onClick={() => void members.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!members.isError && members.isPending && <TableSkeleton />}
+      {!members.isError && !members.isPending && (
+        <>
+          <ReactTable
+            columns={columns}
+            data={rows}
+            total={total}
+            pageSize={100}
+            pagination={false}
+            emptyMessage={
+              <EmptyState
+                icon={IconUsers}
+                title="No members yet"
+                description="Invite a teammate to join this organization."
+                className="py-10"
+              />
+            }
+          />
+          <TableLimitNote shown={rows.length} total={total} />
+        </>
+      )}
 
       <MemberDialog
         open={adding}
@@ -155,6 +181,6 @@ export default function MembersTab({ orgId }: { orgId: string }) {
           }
         }}
       />
-    </div>
+    </SectionCardPanel>
   )
 }

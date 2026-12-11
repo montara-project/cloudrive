@@ -1,15 +1,17 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ReactTable } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { SimpleDialog } from '@cloudrive/shared/block'
-import { StatusBadge } from '@cloudrive/shared/block'
+import {
+  EmptyState,
+  ReactTable,
+  SectionCardPanel,
+  SimpleAlertDialog,
+  SimpleDialog,
+  StatusBadge,
+} from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
-import { Field } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
+import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
+import { Button, Field } from '@cloudrive/shared/ui'
 import { IconMail, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -22,6 +24,9 @@ import {
   type CreateInvitationDto,
 } from '@/lib/api/dtos/organization/schema'
 import { queries } from '@/lib/api/queries'
+
+import TableLimitNote from '../common/table-limit-note'
+import TableSkeleton from '../common/table-skeleton'
 
 type ColumnType = ColumnDef<typeof features, Models.OrganizationInvitation, unknown>
 
@@ -117,7 +122,8 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
   const [revoking, setRevoking] = useState<Models.OrganizationInvitation | null>(null)
   const del = useMutation(queries.organizations.invitations.delete(orgId))
 
-  const isLoading = invitations.isLoading || invitations.isFetching || invitations.isPending
+  const rows = invitations.data?.data ?? []
+  const total = invitations.data?.metadata?.total ?? rows.length
 
   const columns = useMemo<ColumnType[]>(() => {
     return [
@@ -126,11 +132,7 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
         header: 'Email',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-medium">{value}</span>
-          )
+          return <span className="font-medium">{value}</span>
         },
       },
       {
@@ -138,29 +140,20 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
         header: 'Role',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="capitalize">{value}</span>
-          )
+          return <span className="capitalize">{value}</span>
         },
       },
       {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ row }) => {
-          const i = row.original
-          return isLoading ? <Skeleton className="h-5 w-full" /> : <StatusBadge value={i.status} />
-        },
+        cell: ({ row }) => <StatusBadge value={row.original.status} />,
       },
       {
         accessorKey: 'expires_at',
         header: 'Expires',
         cell: (info) => {
           const value = info.getValue() as string
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleDateString() : '—'}
             </span>
@@ -169,18 +162,17 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <span className="sr-only">Actions</span>,
         size: 50,
         meta: { cellClassName: 'w-12 text-right' },
         cell: ({ row }) => {
           const i = row.original
-          return isLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : i.status === 'pending' ? (
+          return i.status === 'pending' ? (
             <Button
               variant="ghost"
               size="icon"
               className="size-8 text-destructive"
+              aria-label={`Revoke invitation for ${i.email}`}
               onClick={() => setRevoking(i)}
             >
               <IconTrash className="size-4" />
@@ -189,22 +181,52 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
         },
       },
     ]
-  }, [isLoading])
+  }, [])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+    <SectionCardPanel
+      icon={IconMail}
+      title="Invitations"
+      toolbar={
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
           <IconMail className="size-4" /> Invite member
         </Button>
-      </div>
-      <ReactTable
-        columns={columns}
-        data={invitations.data?.data ?? []}
-        total={invitations.data?.metadata?.total ?? invitations.data?.data?.length ?? 0}
-        pageSize={100}
-        empty="No invitations sent."
-      />
+      }
+    >
+      {invitations.isError && (
+        <EmptyState
+          icon={IconMail}
+          title="Couldn't load invitations"
+          description={axiosErrorMessage(invitations.error)}
+          className="py-10"
+          action={
+            <Button variant="outline" onClick={() => void invitations.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!invitations.isError && invitations.isPending && <TableSkeleton />}
+      {!invitations.isError && !invitations.isPending && (
+        <>
+          <ReactTable
+            columns={columns}
+            data={rows}
+            total={total}
+            pageSize={100}
+            pagination={false}
+            emptyMessage={
+              <EmptyState
+                icon={IconMail}
+                title="No invitations sent"
+                description="Invite a teammate by email to add them to this organization."
+                className="py-10"
+              />
+            }
+          />
+          <TableLimitNote shown={rows.length} total={total} />
+        </>
+      )}
 
       <InvitationDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
 
@@ -225,6 +247,6 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
           }
         }}
       />
-    </div>
+    </SectionCardPanel>
   )
 }

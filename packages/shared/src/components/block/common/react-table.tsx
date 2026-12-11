@@ -23,7 +23,7 @@ import { DataGridTable } from '../../ui/data-grid-table'
 import { ScrollArea, ScrollBar } from '../../ui/scroll-area'
 import { features } from './react-table-features'
 
-export interface ReactTableProps<T extends RowData> {
+interface ReactTableProps<T extends RowData> {
   columns: ColumnDef<typeof features, T, unknown>[]
   data: T[]
   pageSize?: number
@@ -34,8 +34,19 @@ export interface ReactTableProps<T extends RowData> {
   onPageSizeChange?: (pageSize: number) => void
   globalFilterFn?: FilterFnOption<typeof features, T>
   getRowId?: (row: T) => string
+  /** Opens the row's page; makes rows clickable and keyboard-focusable. */
   onRowClick?: (row: T) => void
-  empty?: React.ReactNode
+  emptyMessage?: React.ReactNode
+  /** Choices in the pager's "Rows per page" select. */
+  pageSizes?: number[]
+  /** Show the pager footer; summary tables of a fixed top-N turn it off. */
+  pagination?: boolean
+  /** URL param the pager keeps its page in (default `page`, size in `${pageParam}Size`). */
+  pageParam?: string
+  /** Extra classes on the <table>, e.g. a min width before it scrolls. */
+  tableClassName?: string
+  /** Rendered in place of the table above the same pager: a card grid of the page's rows. */
+  body?: React.ReactNode
 }
 
 export default function ReactTable<T extends RowData>({
@@ -48,9 +59,14 @@ export default function ReactTable<T extends RowData>({
   globalFilterFn,
   getRowId,
   onRowClick,
-  empty,
+  emptyMessage,
   onPageChange,
   onPageSizeChange,
+  pageSizes,
+  pagination: showPagination = true,
+  pageParam,
+  tableClassName,
+  body,
 }: ReactTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(columnSort)
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
@@ -63,7 +79,6 @@ export default function ReactTable<T extends RowData>({
   })
   const [prevPageProps, setPrevPageProps] = useState({ pageIndex, pageSize })
 
-  // Sync pagination state when the controlled page props change.
   if (prevPageProps.pageIndex !== pageIndex || prevPageProps.pageSize !== pageSize) {
     setPrevPageProps({ pageIndex, pageSize })
     setPagination({ pageIndex, pageSize })
@@ -74,7 +89,13 @@ export default function ReactTable<T extends RowData>({
     columns,
     data,
     pageCount: Math.ceil(total / pagination.pageSize),
-    getRowId: getRowId ? getRowId : (row: T) => String((row as Record<string, unknown>).id),
+    // Rows without an id fall back to their index, so they don't all share the key "undefined".
+    getRowId:
+      getRowId ??
+      ((row: T, index: number) => {
+        const id = (row as Record<string, unknown>).id
+        return id == null ? String(index) : String(id)
+      }),
     getRowCanExpand: (row) => Boolean(row.original as Record<string, unknown>),
     state: {
       sorting,
@@ -95,36 +116,39 @@ export default function ReactTable<T extends RowData>({
     onPaginationChange: setPagination,
   })
 
+  // Styled after the /providers table: flush inside SectionCardPanel (no own border), the pager is the panel footer.
   return (
     <DataGrid
       table={table as unknown as ReactTable<any, T>}
       recordCount={total}
       onRowClick={onRowClick}
-      emptyMessage={empty}
-      tableLayout={{
-        columnsVisibility: true,
-        columnsResizable: true,
-        columnsPinnable: true,
-        columnsMovable: true,
-      }}
-      tableClassNames={{
-        edgeCell: 'px-5',
-      }}
+      emptyMessage={emptyMessage}
+      tableLayout={{ width: 'auto' }}
+      tableClassNames={{ base: tableClassName }}
     >
-      <div className="w-full space-y-2.5">
-        <DataGridContainer>
-          <ScrollArea>
-            <DataGridTable />
-            <ScrollBar orientation="horizontal" />
-          </ScrollArea>
-        </DataGridContainer>
-        <DataGridPagination
-          total={total}
-          pageSize={pagination.pageSize}
-          pageIndex={pagination.pageIndex}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-        />
+      <div className="w-full">
+        {emptyMessage && data.length === 0 && emptyMessage}
+        {!(emptyMessage && data.length === 0) && body}
+        {!(emptyMessage && data.length === 0) && !body && (
+          <DataGridContainer border={false}>
+            <ScrollArea>
+              <DataGridTable />
+              <ScrollBar orientation="horizontal" />
+            </ScrollArea>
+          </DataGridContainer>
+        )}
+        {showPagination && total > 0 && (
+          <DataGridPagination
+            className="border-t border-border px-4 py-2.5 sm:py-2.5"
+            total={total}
+            pageSize={pagination.pageSize}
+            pageIndex={pagination.pageIndex}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            pageParam={pageParam}
+            {...(pageSizes ? { sizes: pageSizes } : {})}
+          />
+        )}
       </div>
     </DataGrid>
   )

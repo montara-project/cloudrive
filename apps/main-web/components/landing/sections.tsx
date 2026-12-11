@@ -1,45 +1,36 @@
+import type { ReactNode } from 'react'
+
 import { Reveal } from '@cloudrive/shared/block/reveal'
 
 import {
   ArrowRightIcon,
-  BoxMark,
+  CheckCircleIcon,
   CheckIcon,
-  ChevronDownIcon,
-  CloudriveLogo,
-  DocFileIcon,
-  DropboxMark,
-  GlobeIcon,
-  GoogleDriveMark,
-  HistoryIcon,
-  ICloudMark,
-  ImageFileIcon,
-  LayersIcon,
-  LockIcon,
-  OneDriveMark,
-  PdfFileIcon,
-  PlugIcon,
-  QuoteIcon,
-  S3Mark,
+  LockSmallIcon,
+  PlayIcon,
   SearchIcon,
-  SharePointMark,
-  SheetFileIcon,
-  SyncIcon,
-  UsersIcon,
-  VideoFileIcon,
-  WebdavMark,
-  ZapIcon,
-  ZipFileIcon,
 } from '@/components/landing/icons'
+import { DOCS_URL } from '@/lib/constants/site'
 
+import { FaqClient } from './faq-client'
+import { HeroUrl } from './hero-url'
 import { WaitlistForm } from './waitlist-form'
 
-const container = 'mx-auto w-full max-w-6xl px-6'
+const shell = 'mx-auto w-full max-w-[1440px] px-6 lg:px-[120px]'
+
+function Eyebrow({ children }: { children: ReactNode }) {
+  return (
+    <p className="font-mono text-xs font-bold tracking-[0.18em] text-primary uppercase">
+      {children}
+    </p>
+  )
+}
 
 function SectionHeading({
   eyebrow,
   title,
   lede,
-  align = 'center',
+  align = 'left',
 }: {
   eyebrow: string
   title: string
@@ -47,55 +38,119 @@ function SectionHeading({
   align?: 'center' | 'left'
 }) {
   return (
-    <Reveal className={align === 'center' ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
-      <p className="text-sm font-bold tracking-widest text-primary uppercase">{eyebrow}</p>
-      <h2 className="mt-3 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+    <Reveal className={align === 'center' ? 'mx-auto max-w-[760px] text-center' : 'max-w-[760px]'}>
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <h2 className="mt-3 text-[32px] leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-[46px]">
         {title}
       </h2>
-      {lede && <p className="mt-4 text-lg leading-8 text-muted-foreground">{lede}</p>}
+      {lede && (
+        <p className="mt-3 text-base leading-relaxed text-[#475569] sm:text-lg sm:leading-[1.5]">
+          {lede}
+        </p>
+      )}
     </Reveal>
   )
 }
 
-/* ================= Hero ================= */
+const PROVIDER_DOTS = [
+  { name: 'Google Drive', color: '#1a73e8', files: '42,318' },
+  { name: 'Dropbox', color: '#9b7bff', files: '12,904' },
+  { name: 'OneDrive', color: '#f0a90e', files: '8,211' },
+  { name: 'Amazon S3', color: '#e17100', files: '155,501' },
+  { name: 'Box', color: '#0f766e', files: '3,120' },
+  { name: 'iCloud Drive', color: '#64748b', files: '1,846' },
+] as const
+
+const heroResults = [
+  {
+    name: 'Q3-Roadmap.pdf',
+    source: 'Google Drive',
+    color: '#1a73e8',
+    size: '2.4 MB',
+    when: 'Edited 2h ago by Maya',
+    active: true,
+  },
+  {
+    name: 'Q3-Roadmap-v2.key',
+    source: 'Dropbox',
+    color: '#9b7bff',
+    size: '18 MB',
+    when: 'Edited yesterday',
+    active: false,
+  },
+  {
+    name: 'roadmap-assets/',
+    source: 'Amazon S3',
+    color: '#e17100',
+    size: '1.1 GB',
+    when: 'Added 3d ago',
+    active: false,
+  },
+  {
+    name: 'Roadmap review.mp4',
+    source: 'OneDrive',
+    color: '#f0a90e',
+    size: '640 MB',
+    when: 'Added last week',
+    active: false,
+  },
+  {
+    name: 'Roadmap-2027.xlsx',
+    source: 'Box',
+    color: '#0f766e',
+    size: '96 KB',
+    when: 'Edited 5d ago',
+    active: false,
+  },
+  {
+    name: 'roadmap-offsite.jpg',
+    source: 'iCloud Drive',
+    color: '#64748b',
+    size: '3.8 MB',
+    when: 'Added 2 weeks ago',
+    active: false,
+  },
+] as const
+
+const MERGE_CURVES: Array<{ d: string; color: string }> = [
+  { d: 'M89 54 C89 120 560 150 596 158', color: '#1a73e8' },
+  { d: 'M294 54 C294 125 565 148 598 158', color: '#9b7bff' },
+  { d: 'M498 54 C498 120 580 145 599 158', color: '#f0a90e' },
+  { d: 'M702 54 C702 120 620 145 601 158', color: '#e17100' },
+  { d: 'M906 54 C906 125 635 148 602 158', color: '#0f766e' },
+  { d: 'M1112 54 C1112 120 640 150 604 158', color: '#64748b' },
+]
+
+const GHOST_TABS = [
+  { name: 'Google Drive', color: '#1a73e8', x: -2, y: 8, rot: -3 },
+  { name: 'Dropbox', color: '#9b7bff', x: 205, y: 2, rot: 2 },
+  { name: 'OneDrive', color: '#f0a90e', x: 409, y: 8, rot: -1.5 },
+  { name: 'Amazon S3', color: '#e17100', x: 614, y: 0, rot: 2.5 },
+  { name: 'Box', color: '#0f766e', x: 818, y: 8, rot: -2 },
+  { name: 'iCloud Drive', color: '#64748b', x: 1024, y: -1, rot: 3 },
+] as const
 
 export function Hero() {
   return (
-    <section id="top" className="bg-dotgrid border-b border-border">
-      <div className={`${container} pt-16 pb-20 sm:pt-24 sm:pb-28`}>
-        <div className="mx-auto max-w-3xl text-center">
+    <section id="top" className="bg-fine-grid overflow-hidden bg-[#f7fafd]">
+      <div className={`${shell} pt-[72px] pb-16`}>
+        <div className="mx-auto max-w-[760px] text-center">
           <Reveal>
-            <p className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-xs font-semibold text-muted-foreground">
-              <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
+            <p className="inline-flex items-center gap-2 rounded-full border border-border bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#475569] shadow-sm">
+              <span className="size-2 rounded-full bg-[#f0a90e]" aria-hidden="true" />
               Now in public beta
             </p>
           </Reveal>
 
           <Reveal delayMs={80}>
-            <h1 className="mt-6 text-4xl font-extrabold tracking-tight text-foreground sm:text-6xl sm:leading-[1.08]">
-              All your clouds.{' '}
-              <span className="relative whitespace-nowrap text-primary">
-                One drive.
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 220 12"
-                  className="absolute -bottom-2 left-0 w-full text-accent"
-                  preserveAspectRatio="none"
-                >
-                  <path
-                    d="M3 9c50-5.5 140-6.5 214-2"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </span>
+            <h1 className="mt-6 text-[52px] leading-none font-extrabold tracking-tight text-foreground sm:text-[84px] sm:leading-[1.02]">
+              All your clouds.
+              <span className="block text-primary">One drive.</span>
             </h1>
           </Reveal>
 
           <Reveal delayMs={160}>
-            <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl">
+            <p className="mx-auto mt-6 max-w-[720px] text-base leading-relaxed text-[#475569] sm:text-[19px] sm:leading-[1.5]">
               Cloudrive centers every file from Google Drive, Dropbox, OneDrive, S3, and 12+ other
               services into a single drive — searchable, synced, and openable from anywhere. No more
               tab-hopping.
@@ -103,300 +158,336 @@ export function Hero() {
           </Reveal>
 
           <Reveal delayMs={240}>
-            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <a
                 href="#waitlist"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-7 py-3.5 text-sm font-semibold text-white! shadow-[0_4px_0_0_#1e40af] transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-[22px] text-base font-semibold text-white transition-colors duration-200 hover:bg-[#106ebe] sm:w-auto"
               >
                 Get early access
-                <ArrowRightIcon className="size-4" />
+                <ArrowRightIcon className="size-[15px]" />
               </a>
               <a
                 href="#how-it-works"
-                className="inline-flex w-full items-center justify-center rounded-xl border border-border bg-card px-7 py-3.5 text-sm font-semibold text-foreground transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-muted active:translate-y-0 sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-border bg-white px-[22px] text-base font-semibold text-foreground shadow-sm transition-colors duration-200 hover:bg-[#f7f9fb] sm:w-auto"
               >
+                <PlayIcon className="size-[15px]" />
                 See how it works
               </a>
             </div>
-            <p className="mt-4 text-xs font-medium text-muted-foreground">
+            <p className="mt-3 text-[13.5px] text-[#62748e]">
               Free during beta · No credit card required
             </p>
           </Reveal>
         </div>
 
-        <Reveal delayMs={320} className="mt-14 sm:mt-16">
-          <DriveMockup />
-        </Reveal>
+        <Reveal delayMs={320} className="mt-14">
+          <div className="relative mx-auto w-full max-w-[1200px] lg:h-[730px]">
+            {/* Ghost tabs + merge lines (desktop, absolute stage 1200x730) */}
+            <div className="hidden lg:absolute lg:inset-0 lg:block" aria-hidden="true">
+              <svg
+                viewBox="0 0 1200 730"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              >
+                {MERGE_CURVES.map((c) => (
+                  <path
+                    key={c.color}
+                    d={c.d}
+                    fill="none"
+                    stroke={c.color}
+                    strokeWidth="2.5"
+                    strokeDasharray="1 6"
+                    strokeLinecap="round"
+                    opacity="0.9"
+                  />
+                ))}
+              </svg>
+              {GHOST_TABS.map((g) => (
+                <div
+                  key={g.name}
+                  className="absolute flex h-[51px] w-[178px] items-center gap-2 rounded-t-[10px] rounded-b border border-border bg-white px-3 shadow-[0_10px_24px_-16px_rgba(15,23,43,0.35)]"
+                  style={{ left: g.x, top: g.y, transform: `rotate(${g.rot}deg)` }}
+                >
+                  <span
+                    className="size-3.5 shrink-0 rounded"
+                    style={{ backgroundColor: g.color }}
+                  />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-[12.5px] font-bold text-foreground">
+                      {g.name}
+                    </span>
+                    <span className="block truncate text-[10.5px] text-[#62748e]">
+                      Search: “roadmap”
+                    </span>
+                  </span>
+                  <span className="text-xs text-[#94a3b8]">×</span>
+                </div>
+              ))}
+              <div className="absolute top-[84px] left-[820px] z-[3] flex h-[34px] items-center gap-2.5 rounded-full bg-[#0f172b] px-3.5 shadow-lg">
+                <span className="text-[13px] font-bold whitespace-nowrap text-[#cbd5e1]">
+                  6 tabs, 6 searches
+                </span>
+                <ArrowRightIcon className="size-3.5 shrink-0 text-white" />
+                <span className="text-[13px] font-extrabold whitespace-nowrap text-white">
+                  1 tab, 1 search · 38 ms
+                </span>
+              </div>
+            </div>
 
-        <Reveal delayMs={120} className="mt-14">
-          <TrustStrip />
+            {/* Product window */}
+            <div className="relative z-[2] overflow-hidden rounded-2xl border border-border bg-white shadow-[0_40px_90px_-32px_rgba(15,23,43,0.35)] lg:absolute lg:inset-x-0 lg:top-[150px]">
+              <div className="flex h-[46px] items-center gap-4 bg-[#eef2f6] px-4">
+                <div className="flex gap-1.5" aria-hidden="true">
+                  <span className="size-[11px] rounded-full bg-[#f87171]" />
+                  <span className="size-[11px] rounded-full bg-[#fbbf24]" />
+                  <span className="size-[11px] rounded-full bg-[#34d399]" />
+                </div>
+                <div className="flex h-[38px] items-center gap-2 rounded-t-[10px] bg-white px-3">
+                  <img
+                    src="/static/images/cloudrive.png"
+                    alt=""
+                    width={16}
+                    height={16}
+                    className="size-4"
+                  />
+                  <span className="text-[12.5px] font-bold whitespace-nowrap text-foreground">
+                    Cloudrive — All files
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex h-12 items-center gap-3 px-4">
+                <HeroUrl />
+                <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-[#e8f7ef] px-2.5 py-1 text-xs font-bold text-[#0f6b45] sm:inline-flex">
+                  <span className="size-[7px] rounded-full bg-[#0f8a55]" aria-hidden="true" />
+                  All 6 sources synced
+                </span>
+              </div>
+
+              <div className="grid sm:grid-cols-[250px_1fr]">
+                <aside className="hidden border-r border-border bg-[#fbfcfe] px-3.5 py-[18px] sm:block">
+                  <p className="px-2 font-mono text-[10.5px] font-bold tracking-wider text-[#94a3b8]">
+                    SOURCES
+                  </p>
+                  <ul className="mt-2 space-y-1">
+                    {PROVIDER_DOTS.map((p) => (
+                      <li
+                        key={p.name}
+                        className="flex h-[34px] items-center gap-2.5 rounded-lg px-2 text-[13px]"
+                      >
+                        <span
+                          className="size-3 shrink-0 rounded-[3px]"
+                          style={{ backgroundColor: p.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="flex-1 truncate font-semibold text-foreground">
+                          {p.name}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#62748e]">{p.files}</span>
+                      </li>
+                    ))}
+                    <li className="flex h-[34px] items-center gap-2.5 rounded-lg px-2 text-[13px] font-bold text-primary">
+                      <span className="text-base leading-none">+</span> Connect a source
+                    </li>
+                  </ul>
+                  <p className="mt-10 px-2 text-[11.5px] text-[#62748e]">
+                    6 sources · 223,900 files centered
+                  </p>
+                </aside>
+
+                <div className="px-4 py-[18px] sm:px-6">
+                  <div className="flex h-12 items-center gap-2.5 rounded-xl border border-[#e2e8f0] bg-white px-4 shadow-sm">
+                    <SearchIcon className="size-4 shrink-0 text-[#62748e]" />
+                    <span className="flex-1 text-base font-bold text-foreground">roadmap</span>
+                    <kbd className="rounded-md bg-[#f1f5f9] px-[7px] py-0.5 font-mono text-[11px] font-bold text-[#475569]">
+                      ⌘K
+                    </kbd>
+                  </div>
+                  <div className="flex items-center justify-between px-1 pt-3 pb-1">
+                    <p className="text-[12.5px] font-bold text-foreground">
+                      6 results from 6 clouds
+                    </p>
+                    <p className="font-mono text-[11.5px] text-[#62748e]">38 ms</p>
+                  </div>
+                  <ul>
+                    {heroResults.map((r) => (
+                      <li
+                        key={r.name}
+                        className={`flex h-[46px] items-center gap-3.5 rounded-lg px-2.5 transition-colors duration-150 hover:bg-[#f3f9fe] ${
+                          r.active ? 'bg-[#f3f9fe]' : ''
+                        }`}
+                      >
+                        <span
+                          className="flex size-5 shrink-0 items-center justify-center rounded text-[7px] font-black text-white"
+                          style={{ backgroundColor: r.color }}
+                          aria-hidden="true"
+                        >
+                          {r.name.split('.').pop()?.replace('/', '').slice(0, 3).toUpperCase() ||
+                            '•••'}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
+                          {r.name}
+                        </span>
+                        <span className="hidden w-[130px] shrink-0 items-center gap-1.5 md:flex">
+                          <span
+                            className="size-2 shrink-0 rounded-[2px]"
+                            style={{ backgroundColor: r.color }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate text-xs font-semibold text-[#475569]">
+                            {r.source}
+                          </span>
+                        </span>
+                        <span className="hidden w-14 shrink-0 text-right font-mono text-[11.5px] text-[#62748e] sm:block">
+                          {r.size}
+                        </span>
+                        <span className="hidden w-40 shrink-0 truncate text-right text-xs text-[#62748e] lg:block">
+                          {r.when}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
         </Reveal>
       </div>
+      <TrustStrip />
     </section>
   )
 }
-
-/* ================= Product mockup (pure JSX/SVG, flat) ================= */
-
-const sources = [
-  { name: 'Google Drive', files: '42,318', Mark: GoogleDriveMark },
-  { name: 'Dropbox', files: '12,904', Mark: DropboxMark },
-  { name: 'OneDrive', files: '8,211', Mark: OneDriveMark },
-  { name: 'S3 · assets', files: '155,501', Mark: S3Mark },
-]
-
-const mockFiles = [
-  {
-    name: 'Q3-Roadmap.pdf',
-    source: 'Google Drive',
-    size: '2.4 MB',
-    when: 'Edited 2h ago',
-    FileIcon: PdfFileIcon,
-  },
-  {
-    name: 'Q4-metrics.xlsx',
-    source: 'Google Drive',
-    size: '88 KB',
-    when: 'Edited 1h ago',
-    FileIcon: SheetFileIcon,
-  },
-  {
-    name: 'brand-assets-2026.zip',
-    source: 'Dropbox',
-    size: '184 MB',
-    when: 'Added yesterday',
-    FileIcon: ZipFileIcon,
-  },
-  {
-    name: 'drone-flyover-4k.mov',
-    source: 'OneDrive',
-    size: '1.2 GB',
-    when: 'Added 3d ago',
-    FileIcon: VideoFileIcon,
-  },
-  {
-    name: 'contracts/MSA-acme.pdf',
-    source: 'Box',
-    size: '640 KB',
-    when: 'Added last week',
-    FileIcon: DocFileIcon,
-  },
-  {
-    name: 'team-offsite.jpg',
-    source: 'iCloud',
-    size: '3.8 MB',
-    when: 'Added 5d ago',
-    FileIcon: ImageFileIcon,
-  },
-]
-
-const driveNav = [
-  { label: 'All files', active: true },
-  { label: 'Shared', active: false },
-  { label: 'Starred', active: false },
-]
-
-const floatChips = [
-  {
-    className: '-left-24 top-20 float-slow',
-    Mark: GoogleDriveMark,
-    title: 'Google Drive',
-    note: '42,318 files',
-    dot: 'bg-emerald-500',
-  },
-  {
-    className: '-right-20 top-48 float-slower',
-    Mark: DropboxMark,
-    title: 'Dropbox',
-    note: 'Two-way sync',
-    dot: 'bg-primary',
-  },
-  {
-    className: '-left-14 bottom-14 float-slower',
-    Mark: OneDriveMark,
-    title: 'OneDrive',
-    note: '8,211 files',
-    dot: 'bg-sky-500',
-  },
-]
-
-function DriveMockup() {
-  return (
-    <div className="relative mx-auto max-w-4xl">
-      {floatChips.map(({ className, Mark, title, note, dot }) => (
-        <div
-          key={title}
-          aria-hidden="true"
-          className={`absolute z-10 hidden items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5 xl:flex ${className}`}
-        >
-          <Mark className="size-5 shrink-0" />
-          <div className="text-left">
-            <p className="text-xs font-bold text-foreground">{title}</p>
-            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span className={`size-1.5 rounded-full ${dot}`} />
-              {note}
-            </p>
-          </div>
-        </div>
-      ))}
-
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 translate-x-3 translate-y-3 rounded-3xl bg-accent/25 sm:translate-x-4 sm:translate-y-4"
-      />
-      <div className="relative overflow-hidden rounded-3xl border border-border bg-muted p-3 sm:p-5">
-        <div className="overflow-hidden rounded-2xl border border-border bg-card text-left">
-          <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-            <div className="flex gap-1.5" aria-hidden="true">
-              <span className="size-2.5 rounded-full bg-[#F87171]" />
-              <span className="size-2.5 rounded-full bg-[#FBBF24]" />
-              <span className="size-2.5 rounded-full bg-[#34D399]" />
-            </div>
-            <p className="flex-1 truncate text-center text-xs font-semibold text-muted-foreground">
-              cloudrive — All files
-            </p>
-            <span className="hidden items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground sm:inline-flex">
-              <span
-                className="size-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse"
-                aria-hidden="true"
-              />
-              All sources synced
-            </span>
-          </div>
-
-          <div className="grid sm:grid-cols-[190px_1fr]">
-            <aside className="hidden border-r border-border p-4 sm:block">
-              <p className="px-2 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-                Sources
-              </p>
-              <ul className="mt-2 space-y-1">
-                {sources.map(({ name, files, Mark }) => (
-                  <li
-                    key={name}
-                    className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-medium text-foreground"
-                  >
-                    <Mark className="size-4 shrink-0" />
-                    <span className="flex-1 truncate">{name}</span>
-                    <span className="text-[11px] text-muted-foreground">{files}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-4 px-2 text-[11px] font-bold tracking-widest text-muted-foreground uppercase">
-                Drive
-              </p>
-              <ul className="mt-2 space-y-1">
-                {driveNav.map(({ label, active }) => (
-                  <li
-                    key={label}
-                    className={`rounded-lg px-2 py-1.5 text-xs font-semibold ${
-                      active ? 'bg-primary/10 text-primary' : 'text-muted-foreground'
-                    }`}
-                  >
-                    {label}
-                  </li>
-                ))}
-              </ul>
-            </aside>
-
-            <div className="p-4">
-              <div className="flex h-10 items-center gap-2.5 rounded-xl border border-border bg-muted px-3.5 text-sm text-muted-foreground">
-                <SearchIcon className="size-4 shrink-0" />
-                <span className="flex-1 truncate">Search every cloud at once…</span>
-                <kbd className="hidden rounded-md border border-border bg-card px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground sm:block">
-                  ⌘K
-                </kbd>
-              </div>
-
-              <ul className="mt-3 divide-y divide-border">
-                {mockFiles.map(({ name, source, size, when, FileIcon }) => (
-                  <li
-                    key={name}
-                    className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors duration-150 hover:bg-muted"
-                  >
-                    <FileIcon className="size-5 shrink-0" />
-                    <span className="flex-1 truncate text-sm font-medium text-foreground">
-                      {name}
-                    </span>
-                    <span className="hidden rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground md:inline">
-                      {source}
-                    </span>
-                    <span className="hidden w-16 text-right text-xs text-muted-foreground sm:block">
-                      {size}
-                    </span>
-                    <span className="hidden w-28 text-right text-xs text-muted-foreground lg:block">
-                      {when}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="border-t border-border px-4 py-2.5 text-[11px] font-medium text-muted-foreground">
-            4 sources connected · 218,934 files centered
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ================= Trust strip ================= */
 
 const trustedBy = ['Nimbus Labs', 'Pixelbay', 'Quantify', 'Hexaform', 'Dataship']
 
 function TrustStrip() {
   return (
-    <div className="text-center">
-      <p className="text-xs font-bold tracking-widest text-muted-foreground uppercase">
-        Trusted by teams at
-      </p>
-      <ul className="mt-5 flex flex-wrap items-center justify-center gap-x-10 gap-y-3">
+    <div className="border-t border-border/70 bg-white/60">
+      <div className={`${shell} flex flex-wrap items-center justify-center gap-x-12 gap-y-3 py-7`}>
+        <p className="font-mono text-[11.5px] font-bold tracking-[0.14em] text-[#94a3b8] uppercase">
+          Trusted by teams at
+        </p>
         {trustedBy.map((name) => (
-          <li key={name} className="text-base font-bold text-muted-foreground/70">
+          <span key={name} className="text-xl font-extrabold whitespace-nowrap text-[#94a3b8]">
             {name}
-          </li>
+          </span>
         ))}
-      </ul>
+      </div>
     </div>
   )
 }
 
 /* ================= Problem ================= */
 
+const repeatSearches = [
+  { color: '#1a73e8', n: '1/6' },
+  { color: '#9b7bff', n: '2/6' },
+  { color: '#f0a90e', n: '3/6' },
+  { color: '#e17100', n: '4/6' },
+  { color: '#0f766e', n: '5/6' },
+  { color: '#64748b', n: '6/6', last: true },
+]
+
+const dupes = [
+  { name: 'Board-deck-final.pptx', meta: 'Google Drive · 12 Mar · 24 MB' },
+  { name: 'Board-deck-final (1).pptx', meta: 'Dropbox · 14 Mar · 24 MB' },
+  { name: 'Board-deck-FINAL-v2.pptx', meta: 'OneDrive · 15 Mar · 26 MB' },
+]
+
+const consoles = [
+  { name: 'Google Drive', rule: 'Anyone with the link', color: '#1a73e8' },
+  { name: 'Dropbox', rule: 'Shared folder member', color: '#9b7bff' },
+  { name: 'Amazon S3', rule: 'IAM bucket policy', color: '#e17100' },
+  { name: 'Box', rule: 'Collaborator: Viewer', color: '#0f766e' },
+  { name: 'OneDrive', rule: 'SharePoint site member', color: '#f0a90e' },
+]
+
 const pains = [
   {
+    num: '01',
     title: 'Six tabs to find one file',
     body: 'Drive for docs, Dropbox for assets, S3 for archives. Search means searching the same thing six times.',
+    evidence: (
+      <div className="space-y-[5px] rounded-[14px] bg-white p-4 shadow-sm">
+        {repeatSearches.map((r) => (
+          <div key={r.n} className="flex h-6 items-center gap-2 rounded-md bg-[#f8fafc] px-2">
+            <span
+              className="size-2.5 shrink-0 rounded-[3px]"
+              style={{ backgroundColor: r.color }}
+              aria-hidden="true"
+            />
+            <span className="flex-1 truncate font-mono text-[11px] text-[#475569]">
+              search “roadmap”
+            </span>
+            <span
+              className={`font-mono text-[10.5px] font-bold ${r.last ? 'text-[#c02626]' : 'text-[#94a3b8]'}`}
+            >
+              {r.n}
+            </span>
+          </div>
+        ))}
+      </div>
+    ),
   },
   {
+    num: '02',
     title: 'Duplicates everywhere',
     body: 'The same deck downloaded, re-uploaded, and forked across clouds until nobody knows which copy is current.',
+    evidence: (
+      <div className="space-y-2 rounded-[14px] bg-white p-4 shadow-sm">
+        {dupes.map((d) => (
+          <div key={d.name} className="rounded-lg px-2.5 py-1.5">
+            <p className="truncate text-[12.5px] font-bold text-foreground">{d.name}</p>
+            <p className="truncate text-[11px] text-[#62748e]">{d.meta}</p>
+          </div>
+        ))}
+        <p className="px-2.5 pt-1 text-[12.5px] font-extrabold text-[#c02626]">
+          Which one is current?
+        </p>
+      </div>
+    ),
   },
   {
+    num: '03',
     title: 'Permissions in chaos',
     body: 'Every provider has its own sharing model, so access audits turn into archaeology across five admin consoles.',
+    evidence: (
+      <div className="space-y-1.5 rounded-[14px] bg-white p-4 shadow-sm">
+        {consoles.map((c) => (
+          <div key={c.name} className="flex h-7 items-center gap-2 rounded-md bg-[#f8fafc] px-2">
+            <span
+              className="h-4 w-1 shrink-0 rounded-full"
+              style={{ backgroundColor: c.color }}
+              aria-hidden="true"
+            />
+            <span className="shrink-0 text-[11.5px] font-bold text-foreground">{c.name}</span>
+            <span className="min-w-0 flex-1 truncate text-right font-mono text-[10.5px] text-[#475569]">
+              {c.rule}
+            </span>
+          </div>
+        ))}
+      </div>
+    ),
   },
 ]
 
 export function Problem() {
   return (
-    <section className="bg-card">
-      <div className={`${container} py-20 sm:py-24`}>
+    <section className="bg-white">
+      <div className={`${shell} py-16 sm:py-[104px]`}>
         <SectionHeading
           eyebrow="The problem"
           title="Your files live in six places. Your work lives in none of them."
           lede="Cloud storage solved storing files. It created a new problem: your team's knowledge is scattered across disconnected services that don't talk to each other."
         />
-        <ul className="mt-12 grid gap-5 md:grid-cols-3">
+        <ul className="mt-10 grid gap-6 md:grid-cols-3">
           {pains.map((pain, i) => (
             <Reveal key={pain.title} delayMs={i * 80}>
-              <li className="h-full rounded-2xl border border-border bg-background p-6 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-accent/50">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-accent/15 text-sm font-extrabold text-accent">
-                  0{i + 1}
-                </span>
-                <h3 className="mt-4 text-lg font-bold text-foreground">{pain.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">{pain.body}</p>
+              <li className="h-full rounded-[20px] bg-[#f8fafc] p-6">
+                <div className="h-[214px]">{pain.evidence}</div>
+                <p className="mt-4 font-mono text-xs font-bold text-[#c02626]">{pain.num}</p>
+                <h3 className="mt-1.5 text-[22px] font-extrabold text-foreground">{pain.title}</h3>
+                <p className="mt-2 text-[15.5px] leading-[1.5] text-[#475569]">{pain.body}</p>
               </li>
             </Reveal>
           ))}
@@ -408,89 +499,225 @@ export function Problem() {
 
 /* ================= Features ================= */
 
-const features = [
+const callouts = [
   {
-    Icon: SearchIcon,
-    tone: {
-      tile: 'bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground',
-      card: 'hover:border-primary/40',
-    },
+    n: 1,
     title: 'Universal search',
     body: 'One search bar across every connected cloud. Filter by source, type, owner, or date — results in milliseconds.',
   },
   {
-    Icon: SyncIcon,
-    tone: {
-      tile: 'bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white',
-      card: 'hover:border-emerald-500/40',
-    },
-    title: 'Live two-way sync',
-    body: "Edits flow both directions in real time. Change a file in Dropbox and it's updated in Cloudrive — and back — instantly.",
-  },
-  {
-    Icon: LayersIcon,
-    tone: {
-      tile: 'bg-accent/15 text-accent group-hover:bg-accent group-hover:text-accent-foreground',
-      card: 'hover:border-accent/50',
-    },
+    n: 2,
     title: 'Zero-copy architecture',
     body: 'Cloudrive indexes and links; it never duplicates. Your files stay in place, your storage bills stay the same.',
   },
   {
-    Icon: UsersIcon,
-    tone: {
-      tile: 'bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground',
-      card: 'hover:border-primary/40',
-    },
+    n: 3,
+    title: 'End-to-end encryption',
+    body: 'AES-256 at rest, TLS 1.3 in transit, and per-workspace keys. OAuth only — we never see your passwords.',
+  },
+  {
+    n: 4,
+    title: 'Live two-way sync',
+    body: "Edits flow both directions in real time. Change a file in Dropbox and it's updated in Cloudrive — and back — instantly.",
+  },
+  {
+    n: 5,
     title: 'One permissions model',
     body: "Share once, honoring each source's native rules. Audit who can see what from a single console.",
   },
   {
-    Icon: HistoryIcon,
-    tone: {
-      tile: 'bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white',
-      card: 'hover:border-emerald-500/40',
-    },
+    n: 6,
     title: 'Unified version timeline',
     body: 'Every revision from every provider on one timeline. Restore any version of any file in two clicks.',
   },
-  {
-    Icon: LockIcon,
-    tone: {
-      tile: 'bg-accent/15 text-accent group-hover:bg-accent group-hover:text-accent-foreground',
-      card: 'hover:border-accent/50',
-    },
-    title: 'End-to-end encryption',
-    body: 'AES-256 at rest, TLS 1.3 in transit, and per-workspace keys. OAuth only — we never see your passwords.',
-  },
 ]
+
+const sharePeople = [
+  { initials: 'MK', name: 'Maya Krishnan', role: 'Owner', bg: '#7c3aed' },
+  { initials: 'TO', name: 'Tom Okafor', role: 'Can edit', bg: '#ea580c' },
+  { initials: 'EV', name: 'Elena Vasquez', role: 'Can view', bg: '#059669' },
+]
+
+const versions = [
+  { v: 'v4', when: 'Today 10:12', src: 'Google Drive · Maya' },
+  { v: 'v3', when: 'Mon 14:40', src: 'Dropbox · Tom' },
+  { v: 'v2', when: '2 Dec', src: 'OneDrive · Elena' },
+  { v: 'v1', when: '28 Nov', src: 'Google Drive · Maya' },
+]
+
+function FeatureMock() {
+  return (
+    <div className="rounded-[18px] border border-border bg-white p-5 shadow-[0_32px_70px_-28px_rgba(15,23,43,0.3)]">
+      <div className="flex h-10 items-center gap-2.5 rounded-[10px] bg-[#f1f5f9] px-3.5">
+        <SearchIcon className="size-4 shrink-0 text-[#62748e]" />
+        <span className="flex-1 truncate text-[13.5px] text-[#62748e]">
+          Search every cloud at once…
+        </span>
+        {['Source', 'Type', 'Owner', 'Date'].map((f) => (
+          <span
+            key={f}
+            className="hidden shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475569] shadow-sm sm:block"
+          >
+            {f}
+          </span>
+        ))}
+      </div>
+
+      <div className="mt-4 flex gap-3">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-[#fdecec] font-mono text-[11px] font-bold text-[#c02626]">
+          PDF
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[19px] font-extrabold text-foreground">Q3-Roadmap.pdf</p>
+          <div className="mt-1 flex flex-wrap gap-x-7 gap-y-1.5">
+            <span className="rounded-full bg-[#eaf2fd] px-2 py-[3px] text-[11.5px] font-bold text-[#1a5fc0]">
+              Google Drive › Planning · 0 bytes copied
+            </span>
+            <span className="flex items-center gap-1 rounded-full bg-[#e8f7ef] px-2 py-[3px] text-[11.5px] font-bold text-[#0f6b45]">
+              Synced 2 s ago
+            </span>
+            <span className="flex items-center gap-1 rounded-full bg-[#f1f5f9] px-2 py-[3px] text-[11.5px] font-bold text-[#334155]">
+              <LockSmallIcon className="size-3" /> AES-256 · WS key
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-[220px_1fr]">
+        <div className="rounded-[10px] bg-[#f8fafc] p-[18px]">
+          <p className="text-[15px] font-extrabold text-foreground">Q3 Roadmap</p>
+          <div className="mt-4 space-y-2" aria-hidden="true">
+            <div className="h-2.5 w-3/4 rounded-full bg-[#e2e8f0]" />
+            <div className="h-2.5 w-full rounded-full bg-[#e2e8f0]" />
+            <div className="h-2.5 w-5/6 rounded-full bg-[#e2e8f0]" />
+            <div className="h-2.5 w-2/3 rounded-full bg-[#e2e8f0]" />
+            <div className="mt-4 h-16 rounded-lg bg-white shadow-sm">
+              <div className="flex h-8 items-end gap-1.5 p-2">
+                {[40, 65, 50, 85, 70].map((h, i) => (
+                  <span
+                    key={i}
+                    className="flex-1 rounded-t bg-primary/70"
+                    style={{ height: `${h}%` }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="h-2.5 w-4/5 rounded-full bg-[#e2e8f0]" />
+            <div className="h-2.5 w-3/5 rounded-full bg-[#e2e8f0]" />
+          </div>
+        </div>
+
+        <div className="space-y-3.5">
+          <div className="rounded-[10px] border border-border p-3.5">
+            <div className="flex items-center justify-between">
+              <p className="text-[13px] font-extrabold text-foreground">Who can open it</p>
+              <span className="rounded-full bg-primary px-2.5 py-1 text-[11.5px] font-bold text-white">
+                Share
+              </span>
+            </div>
+            <ul className="mt-2 space-y-2">
+              {sharePeople.map((p) => (
+                <li key={p.initials} className="flex items-center gap-2">
+                  <span
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full text-[9.5px] font-extrabold text-white"
+                    style={{ backgroundColor: p.bg }}
+                    aria-hidden="true"
+                  >
+                    {p.initials}
+                  </span>
+                  <span className="flex-1 truncate text-[12.5px] font-semibold text-foreground">
+                    {p.name}
+                  </span>
+                  <span className="text-[11.5px] text-[#62748e]">{p.role}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2.5 font-mono text-[10.5px] text-[#62748e]">
+              Follows Google Drive&apos;s link rule: restricted
+            </p>
+          </div>
+
+          <div className="rounded-[10px] border border-border p-3.5">
+            <div className="flex items-center justify-between">
+              <p className="text-[13px] font-extrabold text-foreground">Versions</p>
+              <span className="text-[11.5px] font-bold text-primary">Restore v3</span>
+            </div>
+            <ul className="mt-2 space-y-1.5">
+              {versions.map((v) => (
+                <li key={v.v} className="flex items-center gap-2 text-[11.5px]">
+                  <span className="w-6 shrink-0 font-mono font-bold text-foreground">{v.v}</span>
+                  <span className="w-20 shrink-0 text-foreground">{v.when}</span>
+                  <span className="truncate text-[#62748e]">{v.src}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function Features() {
   return (
-    <section id="features" className="scroll-mt-16 bg-background">
-      <div className={`${container} py-20 sm:py-24`}>
+    <section id="features" className="scroll-mt-[72px] bg-[#f7fafd]">
+      <div className={`${shell} py-16 sm:py-[104px]`}>
         <SectionHeading
           eyebrow="Features"
           title="Everything your clouds do, in one place"
-          lede="Cloudrive sits on top of the providers you already use and gives them a single, coherent interface."
+          lede="Cloudrive sits on top of the providers you already use and gives them a single, coherent interface. Here is one file, opened from the search above."
         />
-        <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map(({ Icon, tone, title, body }, i) => (
-            <Reveal key={title} delayMs={(i % 3) * 80}>
-              <li
-                className={`group h-full rounded-2xl border border-border bg-card p-6 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-1 ${tone.card}`}
-              >
-                <span
-                  className={`flex size-11 items-center justify-center rounded-xl transition-colors duration-200 ${tone.tile}`}
-                >
-                  <Icon className="size-5" />
-                </span>
-                <h3 className="mt-4 text-lg font-bold text-foreground">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">{body}</p>
+
+        {/* Desktop: annotated stage */}
+        <div className="relative mx-auto mt-12 hidden max-w-[1200px] lg:block">
+          <div className="grid grid-cols-[220px_1fr_220px] items-center gap-[60px]">
+            <ol className="space-y-10">
+              {callouts.slice(0, 3).map((c) => (
+                <li key={c.n}>
+                  <p className="flex items-center gap-2 text-base font-extrabold text-foreground">
+                    <span className="flex size-[22px] items-center justify-center rounded-full bg-primary text-[11px] font-extrabold text-white">
+                      {c.n}
+                    </span>
+                    {c.title}
+                  </p>
+                  <p className="mt-1.5 text-sm leading-[1.5] text-[#475569]">{c.body}</p>
+                </li>
+              ))}
+            </ol>
+            <FeatureMock />
+            <ol className="space-y-10">
+              {callouts.slice(3).map((c) => (
+                <li key={c.n}>
+                  <p className="flex items-center gap-2 text-base font-extrabold text-foreground">
+                    <span className="flex size-[22px] items-center justify-center rounded-full bg-primary text-[11px] font-extrabold text-white">
+                      {c.n}
+                    </span>
+                    {c.title}
+                  </p>
+                  <p className="mt-1.5 text-sm leading-[1.5] text-[#475569]">{c.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+
+        {/* Below lg: mock + stacked callouts */}
+        <div className="mt-12 lg:hidden">
+          <FeatureMock />
+          <ol className="mt-10 grid gap-6 sm:grid-cols-2">
+            {callouts.map((c) => (
+              <li key={c.n}>
+                <p className="flex items-center gap-2 text-base font-extrabold text-foreground">
+                  <span className="flex size-[22px] items-center justify-center rounded-full bg-primary text-[11px] font-extrabold text-white">
+                    {c.n}
+                  </span>
+                  {c.title}
+                </p>
+                <p className="mt-1.5 text-sm leading-[1.5] text-[#475569]">{c.body}</p>
               </li>
-            </Reveal>
-          ))}
-        </ul>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   )
@@ -502,37 +729,110 @@ const steps = [
   {
     title: 'Connect your accounts',
     body: 'Authorize each provider with OAuth in about two minutes. No migration, no uploads, nothing moves.',
+    visual: (
+      <>
+        <p className="font-mono text-[11px] font-bold tracking-wider text-[#62748e]">6 TABS OPEN</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {PROVIDER_DOTS.map((p) => (
+            <span
+              key={p.name}
+              className="flex h-[30px] items-center gap-1.5 rounded-t-lg rounded-b-[3px] bg-white px-2.5 text-[11.5px] font-bold text-foreground shadow-sm"
+            >
+              <span
+                className="size-2.5 shrink-0 rounded-[3px]"
+                style={{ backgroundColor: p.color }}
+                aria-hidden="true"
+              />
+              <span className="truncate">{p.name}</span>
+            </span>
+          ))}
+        </div>
+        <p className="mt-3 flex items-center gap-1.5 text-xs font-bold text-[#0f6b45]">
+          <CheckCircleIcon className="size-4" /> 6 of 6 authorized with OAuth · 2 min
+        </p>
+      </>
+    ),
   },
   {
     title: 'Cloudrive centers everything',
     body: 'We index every file, folder, and permission into one unified drive with a single search index.',
+    visual: (
+      <>
+        <p className="font-mono text-[11px] font-bold tracking-wider text-[#62748e]">MERGING</p>
+        <div className="mt-3 space-y-3">
+          {[
+            { label: 'Files & folders', count: '223,900', pct: 100, color: '#0078d4' },
+            { label: 'Permissions', count: '18,402', pct: 100, color: '#0078d4' },
+            { label: 'Versions', count: '61,233', pct: 72, color: '#5aa7e6' },
+          ].map((row) => (
+            <div key={row.label}>
+              <div className="flex items-center justify-between text-[12.5px]">
+                <span className="font-bold text-foreground">{row.label}</span>
+                <span className="text-[#475569]">{row.count}</span>
+              </div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e2e8f0]">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${row.pct}%`, backgroundColor: row.color }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-[#62748e]">
+          Nothing is copied. Only names, sizes and access rules.
+        </p>
+      </>
+    ),
   },
   {
     title: 'Work from one drive',
     body: 'Open, search, share, and edit everything — on web, desktop, and mobile — while files stay at the source.',
+    visual: (
+      <>
+        <p className="font-mono text-[11px] font-bold tracking-wider text-[#62748e]">1 TAB</p>
+        <span className="mt-3 flex h-[30px] items-center gap-1.5 rounded-t-lg rounded-b-[3px] bg-white px-2.5 text-[11.5px] font-bold text-foreground shadow-sm">
+          <span className="size-2.5 shrink-0 rounded-[3px] bg-primary" aria-hidden="true" />
+          Cloudrive — All files
+        </span>
+        <div className="mt-3 grid grid-cols-3 gap-2.5">
+          {[
+            { n: 'Web', s: 'cloudrive.us.ci' },
+            { n: 'Desktop', s: 'macOS · Windows' },
+            { n: 'Mobile', s: 'iOS · Android' },
+          ].map((d) => (
+            <span key={d.n} className="rounded-xl bg-white p-3 shadow-sm">
+              <span className="block text-[13px] font-extrabold text-foreground">{d.n}</span>
+              <span className="mt-0.5 block truncate text-[11px] text-[#62748e]">{d.s}</span>
+            </span>
+          ))}
+        </div>
+      </>
+    ),
   },
 ]
 
 export function HowItWorks() {
   return (
-    <section id="how-it-works" className="scroll-mt-16 bg-card">
-      <div className={`${container} py-20 sm:py-24`}>
+    <section id="how-it-works" className="scroll-mt-[72px] bg-white">
+      <div className={`${shell} py-16 sm:py-[104px]`}>
         <SectionHeading eyebrow="How it works" title="Centered in minutes, not weekends" />
-        <ol className="mt-12 grid gap-5 md:grid-cols-3">
-          {steps.map(({ title, body }, i) => (
-            <Reveal key={title} delayMs={i * 100}>
-              <li className="relative h-full rounded-2xl border border-border bg-background p-6">
-                <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-base font-bold text-primary-foreground">
-                  {i + 1}
-                </span>
-                <h3 className="mt-4 text-lg font-bold text-foreground">{title}</h3>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">{body}</p>
-                {i < steps.length - 1 && (
-                  <ArrowRightIcon
-                    className="absolute top-1/2 -right-[22px] hidden size-5 -translate-y-1/2 text-border md:block"
-                    aria-hidden="true"
-                  />
-                )}
+        <ol className="mt-12 grid gap-6 md:grid-cols-3">
+          {steps.map((step, i) => (
+            <Reveal key={step.title} delayMs={i * 100}>
+              <li className="flex h-full flex-col">
+                <div className="h-[220px] rounded-[20px] bg-[#f7fafd] p-[18px]">{step.visual}</div>
+                <div className="mt-4 flex items-start gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-[15px] font-extrabold text-white">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <h3 className="text-[22px] leading-tight font-extrabold text-foreground">
+                      {step.title}
+                    </h3>
+                    <p className="mt-1.5 text-base leading-[1.5] text-[#475569]">{step.body}</p>
+                  </div>
+                </div>
               </li>
             </Reveal>
           ))}
@@ -542,50 +842,18 @@ export function HowItWorks() {
   )
 }
 
-/* ================= Integrations ================= */
+/* ================= Integrations + Stats ================= */
 
 const integrations = [
-  { name: 'Google Drive', Mark: GoogleDriveMark },
-  { name: 'Dropbox', Mark: DropboxMark },
-  { name: 'OneDrive', Mark: OneDriveMark },
-  { name: 'iCloud Drive', Mark: ICloudMark },
-  { name: 'Amazon S3', Mark: S3Mark },
-  { name: 'Box', Mark: BoxMark },
-  { name: 'SharePoint', Mark: SharePointMark },
-  { name: 'WebDAV / FTP', Mark: WebdavMark },
+  { name: 'Google Drive', sub: 'Docs, Sheets, shared drives', initial: 'G', bg: '#1a73e8' },
+  { name: 'Dropbox', sub: 'Business & personal', initial: 'D', bg: '#9b7bff' },
+  { name: 'OneDrive', sub: 'Personal & for Business', initial: 'O', bg: '#f0a90e' },
+  { name: 'Amazon S3', sub: 'Any bucket, any region', initial: 'A', bg: '#e17100' },
+  { name: 'SharePoint', sub: 'Sites & document libraries', initial: 'S', bg: '#0e7490' },
+  { name: 'Box', sub: 'Enterprise & Business', initial: 'B', bg: '#0f766e' },
+  { name: 'iCloud Drive', sub: 'Personal drive', initial: 'i', bg: '#64748b' },
+  { name: 'WebDAV / FTP', sub: 'Self-hosted servers', initial: 'W', bg: '#334155' },
 ]
-
-export function Integrations() {
-  return (
-    <section id="integrations" className="scroll-mt-16 bg-background">
-      <div className={`${container} py-20 sm:py-24`}>
-        <SectionHeading
-          eyebrow="Integrations"
-          title="Every major cloud, first-class"
-          lede="Connect as many sources as you want. New providers ship monthly — vote on what's next."
-        />
-        <ul className="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-4 sm:grid-cols-4">
-          {integrations.map(({ name, Mark }, i) => (
-            <Reveal key={name} delayMs={(i % 4) * 60}>
-              <li className="flex h-full flex-col items-center gap-3 rounded-2xl border border-border bg-card px-4 py-6 text-center transition-colors duration-200 hover:border-primary/40">
-                <Mark className="size-9" />
-                <span className="text-sm font-semibold text-foreground">{name}</span>
-              </li>
-            </Reveal>
-          ))}
-        </ul>
-        <Reveal delayMs={120}>
-          <p className="mt-8 flex items-center justify-center gap-2 text-center text-sm font-medium text-muted-foreground">
-            <PlugIcon className="size-4 text-primary" />
-            Plus Slack, Notion, and Zapier on Pro plans.
-          </p>
-        </Reveal>
-      </div>
-    </section>
-  )
-}
-
-/* ================= Stats ================= */
 
 const stats = [
   { value: '12+', label: 'Cloud providers' },
@@ -594,102 +862,248 @@ const stats = [
   { value: '99.99%', label: 'Uptime SLA' },
 ]
 
-export function Stats() {
+export function Integrations() {
   return (
-    <section className="bg-primary" aria-label="Cloudrive by the numbers">
-      <div className={`${container} py-16 sm:py-20`}>
-        <dl className="grid grid-cols-2 gap-y-10 text-center lg:grid-cols-4">
-          {stats.map(({ value, label }, i) => (
-            <Reveal
-              key={label}
-              delayMs={i * 80}
-              className="px-4 lg:border-blue-300/40 lg:border-l lg:first:border-l-0"
-            >
-              <div>
-                <dd className="text-4xl font-extrabold tracking-tight text-white tabular-nums sm:text-5xl">
-                  {value}
-                </dd>
-                <dt className="mt-2 text-sm font-semibold text-blue-200">{label}</dt>
-              </div>
+    <section id="integrations" className="scroll-mt-[72px] bg-[#f7fafd]">
+      <div className={`${shell} py-16 sm:py-[104px]`}>
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-[640px]">
+            <SectionHeading
+              eyebrow="Integrations"
+              title="Every major cloud, first-class"
+              lede="Connect as many sources as you want. New providers ship monthly — vote on what's next."
+            />
+          </div>
+          <a
+            href={`${DOCS_URL}/integrations`}
+            className="group inline-flex items-center gap-1.5 text-[15px] font-extrabold text-primary hover:text-[#106ebe]"
+          >
+            Vote on the next provider
+            <ArrowRightIcon className="size-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </a>
+        </div>
+
+        <ul className="mt-10 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          {integrations.map((p, i) => (
+            <Reveal key={p.name} delayMs={(i % 4) * 60}>
+              <li className="flex h-[76px] items-center gap-3.5 rounded-xl border border-border bg-white px-[18px] shadow-sm">
+                <span
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg text-base font-extrabold text-white"
+                  style={{ backgroundColor: p.bg }}
+                  aria-hidden="true"
+                >
+                  {p.initial}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-extrabold text-foreground">
+                    {p.name}
+                  </span>
+                  <span className="block truncate text-[12.5px] text-[#62748e]">{p.sub}</span>
+                </span>
+                <CheckCircleIcon className="size-4 shrink-0 text-[#0f8a55]" />
+              </li>
             </Reveal>
           ))}
-        </dl>
+        </ul>
+
+        <p className="mt-6 text-[15px] text-[#475569]">
+          Plus Slack, Notion, and Zapier on Pro plans.
+        </p>
+
+        <Reveal delayMs={120} className="mt-10">
+          <div
+            className="bg-fine-grid-blue rounded-[20px] px-10 py-8"
+            aria-label="Cloudrive by the numbers"
+          >
+            <dl className="grid grid-cols-2 gap-y-8 lg:grid-cols-4">
+              {stats.map((s, i) => (
+                <div
+                  key={s.label}
+                  className={`px-2 lg:px-7 ${i > 0 ? 'lg:border-l lg:border-white/35' : 'lg:pl-0'}`}
+                >
+                  <dd className="text-5xl font-extrabold tracking-tight text-white">{s.value}</dd>
+                  <dt className="mt-2 text-[15px] font-semibold text-white/85">{s.label}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </Reveal>
       </div>
     </section>
   )
 }
 
-/* ================= Testimonials ================= */
+export function Stats() {
+  return null
+}
 
-const testimonials = [
+/* ================= Testimonials (version history) ================= */
+
+const commits = [
   {
+    ver: 'v4',
+    hash: 'a3f9c1',
+    date: 'TODAY',
     quote:
-      "We cut our 'where is the latest file?' threads by 80%. Cloudrive is the first tab my team opens every morning.",
+      '“We cut our ‘where is the latest file?’ threads by 80%. Cloudrive is the first tab my team opens every morning.”',
+    initials: 'MK',
+    avatarBg: '#7c3aed',
     name: 'Maya Krishnan',
     role: 'Head of Operations, Nimbus Labs',
-    initials: 'MK',
-    tone: 'bg-primary/10 text-primary',
+    metric: '+80% FEWER THREADS',
+    diff: '+ latest version, always on top',
+    head: true,
   },
   {
+    ver: 'v3',
+    hash: '7b2e04',
+    date: 'MON 14:40',
     quote:
-      'Pointing S3 buckets and Google Drives at one interface took ten minutes. Zero migration, zero downtime.',
+      '“Pointing S3 buckets and Google Drives at one interface took ten minutes. Zero migration, zero downtime.”',
+    initials: 'TO',
+    avatarBg: '#ea580c',
     name: 'Tom Okafor',
     role: 'Platform Lead, Dataship',
-    initials: 'TO',
-    tone: 'bg-accent/15 text-accent',
+    metric: '10 MIN TO CONNECT',
+    diff: '− migration, − downtime',
+    head: false,
   },
   {
+    ver: 'v2',
+    hash: '91d7aa',
+    date: '28 NOV',
     quote:
-      'One permissions console for five clouds ended our audit nightmares. Security signed off in a week.',
+      '“One permissions console for five clouds ended our audit nightmares. Security signed off in a week.”',
+    initials: 'EV',
+    avatarBg: '#059669',
     name: 'Elena Vasquez',
     role: 'CISO, Quantify',
-    initials: 'EV',
-    tone: 'bg-emerald-500/10 text-emerald-700',
+    metric: '1 WEEK TO SIGN-OFF',
+    diff: '+ signed off by security',
+    head: false,
   },
 ]
 
 export function Testimonials() {
   return (
-    <section className="bg-card" aria-label="What customers say">
-      <div className={`${container} py-20 sm:py-24`}>
-        <SectionHeading eyebrow="Testimonials" title="Teams stop tab-hopping on day one" />
-        <ul className="mt-12 grid gap-5 md:grid-cols-3">
-          {testimonials.map(({ quote, name, role, initials, tone }, i) => (
-            <Reveal key={name} delayMs={i * 80}>
-              <li className="flex h-full flex-col rounded-2xl border border-border bg-background p-6 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-primary/40">
-                <QuoteIcon className="size-6 text-accent" />
-                <p className="mt-4 flex-1 text-sm leading-7 text-foreground">
-                  &ldquo;{quote}&rdquo;
-                </p>
-                <div className="mt-6 flex items-center gap-3">
+    <section aria-label="What customers say" className="bg-[#f7f9fb]">
+      <div className={`${shell} py-16 sm:py-[88px]`}>
+        <Reveal className="max-w-[760px]">
+          <Eyebrow>Testimonials — Version History</Eyebrow>
+          <h2 className="mt-3 text-[32px] leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-[46px]">
+            Teams stop tab-hopping
+            <span className="block">on day one</span>
+          </h2>
+          <p className="mt-3 max-w-[640px] text-base leading-relaxed text-[#62748e] sm:text-lg sm:leading-[1.5]">
+            Every quote below is a revision of the same file: the latest version of where work
+            lives. Newest on top.
+          </p>
+          <p className="mt-4 inline-flex items-center gap-[18px] rounded-xl bg-white px-3.5 py-2.5 shadow-sm">
+            <span className="font-mono text-[13px] font-bold text-foreground">
+              where-work-lives.md
+            </span>
+            <span className="font-mono text-[11px] font-bold tracking-wider text-[#8a97ab]">
+              3 REVISIONS · NEWEST FIRST
+            </span>
+          </p>
+        </Reveal>
+
+        <div className="mt-9 flex flex-wrap items-center justify-between gap-3">
+          <span className="rounded-full bg-[#0b1220] px-4 py-2 font-mono text-[11px] font-bold text-white">
+            HEAD → v4 · RESTORED TODAY
+          </span>
+          <span className="font-mono text-xs font-bold text-[#8a97ab]">
+            git log / testimonials — newest first
+          </span>
+        </div>
+
+        <Reveal delayMs={120}>
+          <ol className="mt-4 overflow-hidden rounded-3xl bg-[#0b1220] shadow-[0_36px_80px_-32px_rgba(11,18,32,0.55)]">
+            {commits.map((c) => (
+              <li
+                key={c.ver}
+                className={`relative flex gap-6 px-8 py-[26px] ${c.head ? 'bg-[#101a2e]' : ''}`}
+              >
+                <div className="flex w-[84px] shrink-0 flex-col items-center gap-2.5 max-sm:hidden">
                   <span
-                    aria-hidden="true"
-                    className={`flex size-10 items-center justify-center rounded-full text-sm font-bold ${tone}`}
+                    className={`flex size-[52px] items-center justify-center rounded-full font-mono text-[15px] font-bold text-white ${
+                      c.head ? 'bg-primary' : 'bg-[#1b2a45]'
+                    }`}
                   >
-                    {initials}
+                    {c.ver}
                   </span>
-                  <div>
-                    <p className="text-sm font-bold text-foreground">{name}</p>
-                    <p className="text-xs text-muted-foreground">{role}</p>
+                  <span className="font-mono text-[11px] font-bold text-[#8a97ab]">{c.hash}</span>
+                  <span className="font-mono text-[10px] font-bold tracking-wider text-[#8a97ab]">
+                    {c.date}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <blockquote className="max-w-[700px] text-lg leading-[1.35] font-extrabold text-white sm:text-xl">
+                    {c.quote}
+                  </blockquote>
+                  <div className="mt-3.5 flex items-center gap-3">
+                    <span
+                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-base font-extrabold text-white"
+                      style={{ backgroundColor: c.avatarBg }}
+                      aria-hidden="true"
+                    >
+                      {c.initials}
+                    </span>
+                    <span>
+                      <span className="block text-base font-extrabold text-white">{c.name}</span>
+                      <span className="block text-[12.5px] text-[#9fb0c9]">{c.role}</span>
+                    </span>
                   </div>
                 </div>
+                <div className="hidden w-[210px] shrink-0 flex-col items-end gap-2.5 self-center lg:flex">
+                  <span
+                    className={`rounded-full px-3.5 py-2 font-mono text-[11px] font-bold whitespace-nowrap text-white ${
+                      c.head ? 'bg-primary' : 'bg-[#1b2a45]'
+                    }`}
+                  >
+                    {c.metric}
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-[#8a97ab]">{c.diff}</span>
+                </div>
               </li>
-            </Reveal>
-          ))}
-        </ul>
+            ))}
+            <li className="flex flex-wrap items-center justify-between gap-3 bg-[#0e1828] px-8 py-[18px]">
+              <span className="font-mono text-xs font-bold text-[#7e97bd]">
+                + 3 revisions&nbsp;&nbsp;&nbsp;− 0 conflicts&nbsp;&nbsp;·&nbsp;&nbsp;restored
+                anytime
+              </span>
+              <a
+                href="#features"
+                className="inline-flex items-center gap-2 rounded-full bg-primary px-[18px] py-2.5 text-[15px] font-extrabold text-white transition-colors duration-200 hover:bg-[#106ebe]"
+              >
+                Restore any version →
+              </a>
+            </li>
+          </ol>
+        </Reveal>
       </div>
     </section>
   )
 }
 
-/* ================= Pricing ================= */
+/* ================= Pricing (plates) ================= */
+
+const plateColors = ['#1a73e8', '#9b7bff', '#f0a90e', '#e17100', '#0f766e', '#64748b']
 
 const plans = [
   {
-    name: 'Free',
+    name: 'FREE',
+    nameColor: 'text-primary',
     price: '$0',
     period: 'forever',
-    description: 'For personal cloud-hopping.',
+    desc: 'For personal cloud-hopping.',
+    dark: false,
+    plateLabel: '3 OF 6 PLATES',
+    plateCount: 3,
+    plateExtra: null as string | null,
+    quotaLabel: '10 GB UNIFIED CACHE',
+    quotaValue: '10 GB',
+    quotaPct: 30,
     features: [
       '3 connected sources',
       '10 GB unified cache',
@@ -697,91 +1111,191 @@ const plans = [
       'Community support',
     ],
     cta: 'Start for free',
-    highlighted: false,
+    ctaDark: false,
   },
   {
-    name: 'Pro',
+    name: 'PRO',
+    nameColor: 'text-[#4c9eff]',
     price: '$12',
     period: 'per month',
-    description: 'For professionals who live in their files.',
+    desc: 'For professionals who live in their files.',
+    dark: true,
+    plateLabel: 'UNLIMITED PLATES',
+    plateCount: 6,
+    plateExtra: '∞',
+    quotaLabel: '2 TB UNIFIED CACHE',
+    quotaValue: '2 TB',
+    quotaPct: 82,
     features: [
       'Unlimited sources',
-      '2 TB unified cache',
       'Version timeline + restore',
       'Priority sync queue',
       'Desktop & mobile apps',
+      'Everything in Free',
     ],
     cta: 'Get early access',
-    highlighted: true,
+    ctaDark: true,
   },
   {
-    name: 'Team',
+    name: 'TEAM',
+    nameColor: 'text-primary',
     price: '$29',
     period: 'per user / month',
-    description: 'For teams that share everything.',
+    desc: 'For teams that share everything.',
+    dark: false,
+    plateLabel: '6+ PLATES · SHARED KEY',
+    plateCount: 6,
+    plateExtra: 'KEY',
+    quotaLabel: 'SHARED TEAM DRIVE',
+    quotaValue: 'TEAM',
+    quotaPct: 64,
     features: [
       'Everything in Pro',
       'SSO / SAML + SCIM',
       'Admin & audit console',
-      'Shared team drive',
       'API access',
+      'Shared team drive',
     ],
     cta: 'Talk to sales',
-    highlighted: false,
+    ctaDark: false,
   },
 ]
 
 export function Pricing() {
   return (
-    <section id="pricing" className="scroll-mt-16 bg-background">
-      <div className={`${container} py-20 sm:py-24`}>
+    <section id="pricing" className="scroll-mt-[72px] bg-[#f6f8fb]">
+      <div className={`${shell} py-16 sm:py-[100px]`}>
         <SectionHeading
-          eyebrow="Pricing"
-          title="Simple plans, transparent pricing"
+          eyebrow="Sheet 07 · Pricing"
+          title="Pay by the number of plates you run"
           lede="Start free while we're in beta. Upgrade when your clouds multiply."
         />
-        <div className="mt-12 grid gap-5 lg:grid-cols-3">
-          {plans.map(({ name, price, period, description, features, cta, highlighted }, i) => (
-            <Reveal key={name} delayMs={i * 80} className="h-full">
+
+        <div className="mt-10 grid items-start gap-7 lg:grid-cols-3">
+          {plans.map((plan, i) => (
+            <Reveal key={plan.name} delayMs={i * 80} className="h-full">
               <div
-                className={`relative flex h-full flex-col rounded-2xl border p-7 transition-[transform,border-color,box-shadow] duration-200 ${
-                  highlighted
-                    ? 'border-2 border-primary bg-card shadow-[10px_10px_0_0_#fde68a] lg:-translate-y-2'
-                    : 'border-border bg-card hover:-translate-y-1 hover:border-primary/40'
+                className={`flex h-full flex-col rounded-[22px] p-[30px] shadow-[0_24px_50px_-28px_rgba(15,23,43,0.28)] ${
+                  plan.dark ? 'bg-[#0b1220]' : 'border border-border bg-white'
                 }`}
               >
-                {highlighted && (
-                  <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-accent px-3.5 py-1 text-xs font-bold whitespace-nowrap text-accent-foreground">
-                    Most popular
+                <div className="flex items-center justify-between">
+                  <h3
+                    className={`font-mono text-[13px] font-bold tracking-wider ${plan.nameColor}`}
+                  >
+                    {plan.name}
+                  </h3>
+                  {plan.dark && (
+                    <span className="rounded-full bg-primary px-3 py-[5px] text-xs font-black text-white">
+                      Most popular
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-2.5 flex items-baseline gap-2.5">
+                  <span
+                    className={`text-[52px] leading-none font-black tracking-tight ${
+                      plan.dark ? 'text-white' : 'text-foreground'
+                    }`}
+                  >
+                    {plan.price}
                   </span>
-                )}
-                <h3 className="text-sm font-bold tracking-widest text-muted-foreground uppercase">
-                  {name}
-                </h3>
-                <p className="mt-3 flex items-baseline gap-1.5">
-                  <span className="text-4xl font-extrabold tracking-tight text-foreground">
-                    {price}
+                  <span
+                    className={`text-[15px] font-bold ${plan.dark ? 'text-[#9fb8dc]' : 'text-[#62748e]'}`}
+                  >
+                    {plan.period}
                   </span>
-                  <span className="text-sm text-muted-foreground">{period}</span>
                 </p>
-                <p className="mt-2 text-sm text-muted-foreground">{description}</p>
-                <ul className="mt-6 flex-1 space-y-3">
-                  {features.map((feature) => (
-                    <li key={feature} className="flex items-start gap-2.5 text-sm text-foreground">
-                      <CheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-                      {feature}
+                <p
+                  className={`mt-2 text-base font-semibold ${plan.dark ? 'text-[#b9c8df]' : 'text-[#62748e]'}`}
+                >
+                  {plan.desc}
+                </p>
+
+                <div className="mt-5">
+                  <p
+                    className={`font-mono text-[11px] ${plan.dark ? 'text-[#94a3b8]' : 'text-[#62748e]'}`}
+                  >
+                    {plan.plateLabel}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-hidden="true">
+                    {Array.from({ length: plan.plateCount }).map((_, pi) =>
+                      plan.dark || pi < 3 || plan.name === 'TEAM' ? (
+                        <span
+                          key={pi}
+                          className="size-7 rounded-md"
+                          style={{ backgroundColor: plateColors[pi] }}
+                        />
+                      ) : (
+                        <span
+                          key={pi}
+                          className="size-7 rounded-md border-2 border-dashed border-[#cbd5e1]"
+                        />
+                      )
+                    )}
+                    {plan.plateExtra && (
+                      <span
+                        className={`flex h-7 items-center justify-center rounded-md px-2 text-[11px] font-bold ${
+                          plan.dark ? 'bg-white text-[#0b1220]' : 'bg-primary text-white'
+                        }`}
+                      >
+                        {plan.plateExtra}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <div className="flex items-center justify-between font-mono text-[11px]">
+                    <span className={plan.dark ? 'text-[#7e97bd]' : 'text-[#62748e]'}>
+                      {plan.quotaLabel}
+                    </span>
+                    <span className={plan.dark ? 'text-white' : 'text-foreground'}>
+                      {plan.quotaValue}
+                    </span>
+                  </div>
+                  <div
+                    className={`mt-2 h-3 overflow-hidden rounded-full ${plan.dark ? 'bg-[#1e3355]' : 'bg-[#e8eef6]'}`}
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${plan.quotaPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <hr
+                  className={`my-5 border-0 border-t ${plan.dark ? 'border-[#26324a]' : 'border-border'}`}
+                />
+
+                <ul className="flex-1 space-y-4">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-center gap-2.5">
+                      <CheckIcon
+                        className={`size-4 shrink-0 ${plan.dark ? 'text-[#4c9eff]' : 'text-primary'}`}
+                      />
+                      <span
+                        className={`text-[15px] font-bold ${
+                          plan.dark ? 'text-[#dce9fa]' : 'text-foreground'
+                        }`}
+                      >
+                        {f}
+                      </span>
                     </li>
                   ))}
                 </ul>
+
                 <a
                   href="#waitlist"
-                  className={`mt-8 inline-flex items-center justify-center rounded-xl px-5 py-3 text-sm font-semibold transition-[transform,background-color,box-shadow] duration-200 ${
-                    highlighted
-                      ? 'bg-primary text-primary-foreground shadow-[0_4px_0_0_#1e40af] hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0 active:shadow-none'
-                      : 'border border-border bg-background text-foreground hover:-translate-y-0.5 hover:bg-muted active:translate-y-0'
+                  className={`mt-8 inline-flex h-[50px] items-center justify-center rounded-full text-base font-black transition-colors duration-200 ${
+                    plan.ctaDark
+                      ? 'bg-primary text-white hover:bg-[#106ebe]'
+                      : plan.dark
+                        ? 'bg-white text-primary hover:bg-[#f1f5f9]'
+                        : 'border-2 border-primary text-primary hover:bg-primary hover:text-white'
                   }`}
                 >
-                  {cta}
+                  {plan.cta}
                 </a>
               </div>
             </Reveal>
@@ -794,73 +1308,114 @@ export function Pricing() {
 
 /* ================= FAQ ================= */
 
-const faqs = [
-  {
-    q: 'Does Cloudrive copy or move my files?',
-    a: "No. Cloudrive is zero-copy: we index metadata and stream content on demand through the provider's own API. Your files never leave their original location, and deleting a source disconnects it cleanly.",
-  },
-  {
-    q: 'How is this different from just mounting multiple drives?',
-    a: 'Mounting gives you multiple windows into multiple silos. Cloudrive gives you one namespace, one search index, one permissions console, and one version timeline — across all sources at once.',
-  },
-  {
-    q: 'Is my data secure?',
-    a: 'We use OAuth (never passwords), encrypt everything with AES-256 at rest and TLS 1.3 in transit, and support per-workspace keys. Cloudrive is SOC 2 Type II audited during beta.',
-  },
-  {
-    q: 'What happens if I disconnect a provider?',
-    a: 'The source disappears from your unified drive, but nothing is deleted from the provider itself. Indexes are removed from our systems within 24 hours.',
-  },
-  {
-    q: 'Can I self-host Cloudrive?',
-    a: 'A self-hosted distribution for Team plans is on the roadmap. During beta, Cloudrive runs fully managed on our infrastructure.',
-  },
-]
-
 export function Faq() {
   return (
-    <section id="faq" className="scroll-mt-16 bg-card">
-      <div className={`${container} py-20 sm:py-24`}>
-        <SectionHeading eyebrow="FAQ" title="Questions, answered" />
-        <div className="mx-auto mt-12 max-w-3xl space-y-3">
-          {faqs.map(({ q, a }, i) => (
-            <Reveal key={q} delayMs={i * 60}>
-              <details className="group rounded-2xl border border-border bg-background transition-colors duration-200 open:border-primary/40">
-                <summary className="flex items-center justify-between gap-4 px-6 py-5 text-left text-base font-bold text-foreground marker:content-[''] [&::-webkit-details-marker]:hidden">
-                  {q}
-                  <ChevronDownIcon className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-                </summary>
-                <p className="px-6 pb-6 text-sm leading-7 text-muted-foreground">{a}</p>
-              </details>
-            </Reveal>
-          ))}
-        </div>
+    <section id="faq" className="scroll-mt-[72px] bg-white">
+      <div className={`${shell} py-16 sm:py-[88px]`}>
+        <Reveal className="max-w-[760px]">
+          <Eyebrow>FAQ — Search Results</Eyebrow>
+          <h2 className="mt-3 text-[32px] leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-[46px]">
+            Questions,
+            <span className="block">answered</span>
+          </h2>
+          <p className="mt-3 max-w-[640px] text-base leading-relaxed text-[#62748e] sm:text-lg sm:leading-[1.5]">
+            Every question is a search. Cloudrive returns one answer — no tab-hopping to find it.
+          </p>
+        </Reveal>
+        <Reveal delayMs={120} className="mt-7">
+          <FaqClient />
+        </Reveal>
       </div>
     </section>
   )
 }
 
-/* ================= Final CTA ================= */
+/* ================= Final CTA (One Search) ================= */
+
+const ctaChips = [
+  { label: 'Google Drive', color: '#1a73e8' },
+  { label: 'S3 / B2', color: '#22b07d' },
+  { label: 'OneDrive', color: '#f0a90e' },
+  { label: 'Dropbox', color: '#9b7bff' },
+]
 
 export function CtaSection() {
   return (
-    <section id="waitlist" className="bg-dotgrid-dark scroll-mt-16 bg-foreground">
-      <div className={`${container} py-20 text-center sm:py-28`}>
-        <Reveal className="mx-auto max-w-2xl">
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-xs font-semibold text-blue-200">
-            <ZapIcon className="size-3.5" />
-            Beta invites roll out weekly
-          </p>
-          <h2 className="mt-6 text-3xl font-extrabold tracking-tight text-white sm:text-5xl sm:leading-[1.1]">
-            Stop tab-hopping. <span className="text-amber-400">Start centering.</span>
-          </h2>
-          <p className="mx-auto mt-5 max-w-xl text-lg leading-8 text-slate-300">
-            Join the waitlist and be first to connect every cloud you use to a single drive.
-          </p>
-        </Reveal>
-        <Reveal delayMs={140} className="mt-9">
-          <WaitlistForm />
-        </Reveal>
+    <section id="waitlist" className="bg-fine-grid-dark scroll-mt-[72px] text-white">
+      <div className={`${shell} py-16 sm:py-24`}>
+        <div className="grid items-center gap-12 lg:grid-cols-[640px_1fr]">
+          <div>
+            <Reveal>
+              <p className="font-mono text-xs font-bold tracking-[0.18em] text-[#4c9eff] uppercase">
+                Beta invites roll out weekly
+              </p>
+              <h2 className="mt-4 text-[36px] leading-[1.1] font-extrabold tracking-tight text-white sm:text-[46px]">
+                Stop tab-hopping.
+                <span className="block">Start centering.</span>
+              </h2>
+              <p className="mt-3 max-w-[560px] text-lg leading-[1.5] text-[#b9c8df]">
+                Join the waitlist and be first to connect every cloud you use to a single drive.
+              </p>
+            </Reveal>
+            <Reveal delayMs={140} className="mt-9">
+              <WaitlistForm />
+            </Reveal>
+            <Reveal delayMs={220}>
+              <ul className="mt-2 flex flex-wrap gap-2.5" aria-label="Supported clouds">
+                {ctaChips.map((chip) => (
+                  <li
+                    key={chip.label}
+                    className="flex items-center gap-2 rounded-full bg-[#101a2e] px-4 py-2 text-xs font-bold text-[#c9d9ef] ring-1 ring-white/10"
+                  >
+                    <span
+                      className="size-[9px] rounded-full"
+                      style={{ backgroundColor: chip.color }}
+                      aria-hidden="true"
+                    />
+                    {chip.label}
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </div>
+
+          <Reveal delayMs={200} className="hidden lg:block">
+            <div className="relative ml-auto h-[440px] w-[520px] max-w-full" aria-hidden="true">
+              <div className="grid h-[440px] grid-cols-[repeat(5,84px)] auto-rows-[84px] content-start gap-4 overflow-hidden rounded-[20px] border border-[#2a4a73] bg-[#101a2e] p-5">
+                {Array.from({ length: 20 }).map((_, i) => {
+                  const highlight = i === 7
+                  return (
+                    <div
+                      key={i}
+                      className={`flex flex-col gap-1.5 rounded-[14px] border border-[#26324a] p-3.5 ${
+                        highlight ? 'bg-primary' : 'bg-[#16273f]'
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-10 shrink-0 rounded-full ${
+                          highlight ? 'bg-white' : 'bg-[#3a5a85]'
+                        }`}
+                      />
+                      <span
+                        className={`font-mono text-[9px] font-bold whitespace-nowrap ${
+                          highlight ? 'text-white' : 'text-[#7e97bd]'
+                        }`}
+                      >
+                        {highlight ? 'Q3 › report' : `file_${i + 1}.pdf`}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="pointer-events-none absolute top-[30px] left-[42px] size-[300px] rounded-full bg-[#bfe3ff]/13 shadow-[0_18px_40px_rgba(0,120,212,0.2)] ring-[3px] ring-[#9fd0ff]" />
+              <div className="pointer-events-none absolute top-[80px] left-[84px] h-[56px] w-[110px] rotate-[24deg] rounded-[100%] bg-white/18 blur-[1px]" />
+              <div className="absolute top-[325px] left-[269px] h-[28px] w-[128px] rotate-45 rounded-full bg-[#e8f1fd]" />
+              <p className="absolute top-[380px] left-[190px] w-[198px] font-mono text-[11px] font-bold tracking-wider whitespace-nowrap text-[#7e97bd]">
+                ONE SEARCH → EVERY CLOUD BELOW
+              </p>
+            </div>
+          </Reveal>
+        </div>
       </div>
     </section>
   )
@@ -875,16 +1430,16 @@ const footerColumns = [
       { label: 'Features', href: '/#features' },
       { label: 'Pricing', href: '/#pricing' },
       { label: 'Integrations', href: '/#integrations' },
-      { label: 'Changelog', href: '/#' },
-      { label: 'Status', href: '/#' },
+      { label: 'Changelog', href: '/' },
+      { label: 'Status', href: '/' },
     ],
   },
   {
     heading: 'Company',
     links: [
-      { label: 'About', href: '/#' },
-      { label: 'Blog', href: '/#' },
-      { label: 'Careers', href: '/#' },
+      { label: 'About', href: '/' },
+      { label: 'Blog', href: '/' },
+      { label: 'Careers', href: '/' },
       { label: 'Contact', href: '/contact' },
     ],
   },
@@ -893,32 +1448,46 @@ const footerColumns = [
     links: [
       { label: 'Privacy', href: '/privacy' },
       { label: 'Terms', href: '/terms' },
-      { label: 'DPA', href: '/#' },
-      { label: 'Security', href: '/#' },
+      { label: 'DPA', href: '/privacy' },
+      { label: 'Security', href: '/privacy' },
     ],
   },
 ]
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-background">
-      <div className={`${container} py-14`}>
-        <div className="grid gap-10 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+    <footer className="overflow-hidden bg-[#070d18] text-white">
+      <div className={`${shell} pt-16`}>
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[380px_1fr_1fr_1fr] lg:gap-10">
           <div>
-            <CloudriveLogo />
-            <p className="mt-4 max-w-xs text-sm leading-6 text-muted-foreground">
+            <span className="inline-flex items-center gap-2.5">
+              <img
+                src="/static/images/cloudrive.png"
+                alt=""
+                aria-hidden="true"
+                width={26}
+                height={26}
+                className="size-[26px]"
+              />
+              <span className="text-base leading-[1.45] font-extrabold text-white">Cloudrive</span>
+            </span>
+            <p className="mt-3.5 max-w-[340px] text-[15px] leading-[1.45] text-[#9fb0c9]">
               One drive for every cloud. Built for teams whose files live everywhere.
+            </p>
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#1b2a45] bg-[#101a2e] px-3.5 py-2 font-mono text-[11px] font-bold text-[#9fb0c9]">
+              <span className="size-2 rounded-full bg-[#22b07d]" aria-hidden="true" />
+              ALL SYSTEMS OPERATIONAL
             </p>
           </div>
           {footerColumns.map(({ heading, links }) => (
             <nav key={heading} aria-label={heading}>
-              <p className="text-sm font-bold text-foreground">{heading}</p>
-              <ul className="mt-4 space-y-2.5">
+              <p className="text-[15px] leading-[1.45] font-extrabold text-white">{heading}</p>
+              <ul className="mt-3 space-y-3 leading-[1.45]">
                 {links.map(({ label, href }) => (
                   <li key={label}>
                     <a
                       href={href}
-                      className="text-sm text-muted-foreground transition-colors duration-200 hover:text-primary"
+                      className="text-[15px] leading-[1.45] text-[#9fb0c9] transition-colors duration-200 hover:text-white"
                     >
                       {label}
                     </a>
@@ -928,13 +1497,17 @@ export function Footer() {
             </nav>
           ))}
         </div>
-        <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 sm:flex-row">
-          <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} Cloudrive, Inc. All rights reserved.
+
+        <div className="flex flex-col items-start justify-between gap-3 border-t border-[#1b2a45] py-5 sm:flex-row sm:items-center">
+          <p className="text-[15px] leading-[1.45] text-[#9fb0c9]">
+            © {new Date().getFullYear()} Cloudrive, Inc. All rights reserved.
           </p>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <GlobeIcon className="size-3.5" />
-            All your clouds. One drive.
+          <p className="text-[15px] font-extrabold text-white">All your clouds. One drive.</p>
+        </div>
+
+        <div aria-hidden="true" className="flex h-[185px] items-center justify-center">
+          <p className="text-center text-[64px] leading-[0.85] font-black tracking-tight whitespace-nowrap text-[#0e1b30] select-none sm:text-[160px]">
+            cloudrive
           </p>
         </div>
       </div>

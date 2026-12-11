@@ -3,7 +3,7 @@
 import { EMAIL_MESSAGE } from '@cloudrive/shared/dtos'
 import { useId, useRef, useState } from 'react'
 
-import { CheckIcon } from '@/components/landing/icons'
+import { CheckIcon, MailIcon } from '@/components/landing/icons'
 import { API_URL } from '@/lib/constants/site'
 import { type WaitlistEntry, waitlistSchema } from '@/lib/validation/waitlist'
 
@@ -67,10 +67,10 @@ export function WaitlistForm() {
   if (status.state === 'success') {
     return (
       <div
-        className="mx-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-white/20 bg-white/10 px-5 py-4 text-left"
+        className="flex w-full max-w-[620px] items-center gap-3 rounded-full border border-white/20 bg-white/10 px-6 py-4 text-left"
         role="status"
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-amber-400 text-foreground">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-white">
           <CheckIcon className="size-4" />
         </span>
         <p className="text-sm leading-6 text-white">
@@ -82,44 +82,48 @@ export function WaitlistForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="mx-auto w-full max-w-md">
-      <label htmlFor={inputId} className="mb-2 block text-left text-sm font-semibold text-white">
-        Work email
-      </label>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <input
-          id={inputId}
-          type="email"
-          name="email"
-          autoComplete="email"
-          placeholder="you@company.com"
-          value={email}
-          onChange={(e) => {
-            setEmail(e.target.value)
-            if (status.state === 'error') setStatus({ state: 'idle' })
-          }}
-          aria-invalid={status.state === 'error'}
-          aria-describedby={status.state === 'error' ? `${inputId}-error` : undefined}
-          className="h-12 w-full rounded-xl border border-white/25 bg-white px-4 text-sm text-foreground placeholder:text-slate-400 focus:outline-2 focus:outline-offset-0 focus:outline-amber-400"
-        />
-        <button
-          type="submit"
-          disabled={status.state === 'loading'}
-          className="h-12 shrink-0 rounded-xl bg-primary px-6 text-sm font-semibold whitespace-nowrap text-primary-foreground transition-colors duration-200 hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {status.state === 'loading' ? 'Joining…' : 'Join the waitlist'}
-        </button>
-      </div>
-      <div aria-live="polite" className="mt-2 min-h-5 text-left text-xs">
-        {status.state === 'error' && (
-          <p id={`${inputId}-error`} className="font-medium text-amber-400" role="alert">
-            {status.message}
-          </p>
-        )}
-        {status.state === 'idle' && (
-          <p className="text-white/60">Free during beta. No credit card required.</p>
-        )}
-      </div>
-    </form>
+    <div className="w-full max-w-[620px]">
+      <form onSubmit={handleSubmit} noValidate>
+        <label htmlFor={inputId} className="sr-only">
+          Work email
+        </label>
+        <div className="flex h-[68px] items-center gap-3 rounded-full bg-white py-0 pr-[10px] pl-6 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.55)]">
+          <MailIcon className="size-5 shrink-0 text-primary" />
+          <input
+            id={inputId}
+            type="email"
+            name="email"
+            autoComplete="email"
+            placeholder="Work email  ·  you@company.com"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (status.state === 'error') setStatus({ state: 'idle' })
+            }}
+            aria-invalid={status.state === 'error'}
+            aria-describedby={status.state === 'error' ? `${inputId}-error` : `${inputId}-hint`}
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-[#62748e]"
+          />
+          <button
+            type="submit"
+            disabled={status.state === 'loading'}
+            className="h-12 shrink-0 rounded-full bg-primary px-6 text-[15px] font-extrabold whitespace-nowrap text-white transition-colors duration-200 hover:bg-[#106ebe] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {status.state === 'loading' ? 'Joining…' : 'Join the waitlist →'}
+          </button>
+        </div>
+        <div aria-live="polite" className="mt-3 min-h-5 text-center text-sm">
+          {status.state === 'error' ? (
+            <p id={`${inputId}-error`} className="font-semibold text-amber-300" role="alert">
+              {status.message}
+            </p>
+          ) : (
+            <p id={`${inputId}-hint`} className="text-[#7e97bd]">
+              Free during beta. No credit card required.
+            </p>
+          )}
+        </div>
+      </form>
+    </div>
   )
 }

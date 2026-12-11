@@ -8,33 +8,30 @@ interface ErrorItem {
   param: string
 }
 
-export function throwAxiosError(error: Error) {
+/** Readable message from an API failure; validation failures list every field message. */
+export function axiosErrorMessage(error: unknown): string {
   if (error instanceof AxiosError) {
     const errors: ErrorItem[] = error.response?.data?.errors
     const message = error.response?.data?.message
 
-    // console.log('Error', error)
-    // console.log('Error Response', error.response)
-    // console.log('Error Message', error.response?.data)
-
     if (errors && errors.length > 0) {
       const errorMessages = errors.map((error) => error.message).join('\n')
-      throw new Error(`${message || 'Validation failed'}:\n${errorMessages}`)
+      return `${message || 'Validation failed'}:\n${errorMessages}`
     }
 
-    throw new Error(message || 'An error unknown occurred')
+    return message || 'An error unknown occurred'
   }
 
-  throw new Error(error.message)
+  return error instanceof Error ? error.message : 'An error occurred'
 }
 
-/** Toast the message extracted by {@link throwAxiosError}. */
+export function throwAxiosError(error: unknown): never {
+  throw new Error(axiosErrorMessage(error))
+}
+
+/** Toast the message extracted by {@link axiosErrorMessage}. */
 export function toastAxiosError(error: unknown) {
-  try {
-    throwAxiosError(error as Error)
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'An error occurred')
-  }
+  toast.error(axiosErrorMessage(error))
 }
 
 /**

@@ -1,4 +1,3 @@
-import { SectionCard } from '@cloudrive/shared/block'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
 import { useQueryState } from 'nuqs'
 
@@ -14,36 +13,31 @@ export default function S3Content() {
   // user on the credentials tab.
   const [view, setView] = useQueryState('view')
 
+  if (!wsId) {
+    return (
+      <p className="py-10 text-center text-sm text-muted-foreground">
+        Pick a workspace in the sidebar to manage the S3 gateway.
+      </p>
+    )
+  }
+
+  const scope = workspace ? `for ${workspace.name}` : 'for the selected workspace'
+
   return (
-    <SectionCard
-      title="S3 Gateway"
-      description={
-        workspace
-          ? `S3-compatible credentials and virtual buckets for ${workspace.name}.`
-          : 'S3-compatible credentials and virtual buckets for the selected workspace.'
-      }
+    <Tabs
+      value={view === 'buckets' ? 'buckets' : 'credentials'}
+      onValueChange={(value) => setView(value === 'credentials' ? null : value)}
     >
-      {!wsId ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          Pick a workspace in the sidebar to manage the S3 gateway.
-        </p>
-      ) : (
-        <Tabs
-          value={view === 'buckets' ? 'buckets' : 'credentials'}
-          onValueChange={(value) => setView(value === 'credentials' ? null : value)}
-        >
-          <TabsList className="mb-4">
-            <TabsTrigger value="credentials">Credentials</TabsTrigger>
-            <TabsTrigger value="buckets">Buckets</TabsTrigger>
-          </TabsList>
-          <TabsContent value="credentials">
-            <CredentialsTab wsId={wsId} />
-          </TabsContent>
-          <TabsContent value="buckets">
-            <BucketsTab wsId={wsId} />
-          </TabsContent>
-        </Tabs>
-      )}
-    </SectionCard>
+      <TabsList className="mb-4">
+        <TabsTrigger value="credentials">Credentials</TabsTrigger>
+        <TabsTrigger value="buckets">Buckets</TabsTrigger>
+      </TabsList>
+      <TabsContent value="credentials">
+        <CredentialsTab wsId={wsId} description={`S3-compatible credentials ${scope}.`} />
+      </TabsContent>
+      <TabsContent value="buckets">
+        <BucketsTab wsId={wsId} description={`Virtual buckets ${scope}.`} />
+      </TabsContent>
+    </Tabs>
   )
 }

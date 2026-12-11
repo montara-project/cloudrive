@@ -1,4 +1,3 @@
-import { SectionCard } from '@cloudrive/shared/block'
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
@@ -77,24 +76,22 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
     <div className="flex flex-col gap-6">
       {header}
 
-      <SectionCard title={org.data.name} description={`@${org.data.slug}`}>
-        <Tabs defaultValue="workspaces">
-          <TabsList className="mb-4">
-            <TabsTrigger value="workspaces">Workspaces</TabsTrigger>
-            <TabsTrigger value="members">Members</TabsTrigger>
-            <TabsTrigger value="invitations">Invitations</TabsTrigger>
-          </TabsList>
-          <TabsContent value="workspaces">
-            <WorkspacesTab orgId={orgId} />
-          </TabsContent>
-          <TabsContent value="members">
-            <MembersTab orgId={orgId} />
-          </TabsContent>
-          <TabsContent value="invitations">
-            <InvitationsTab orgId={orgId} />
-          </TabsContent>
-        </Tabs>
-      </SectionCard>
+      <Tabs defaultValue="workspaces">
+        <TabsList className="mb-4">
+          <TabsTrigger value="workspaces">Workspaces</TabsTrigger>
+          <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="invitations">Invitations</TabsTrigger>
+        </TabsList>
+        <TabsContent value="workspaces">
+          <WorkspacesTab orgId={orgId} />
+        </TabsContent>
+        <TabsContent value="members">
+          <MembersTab orgId={orgId} />
+        </TabsContent>
+        <TabsContent value="invitations">
+          <InvitationsTab orgId={orgId} />
+        </TabsContent>
+      </Tabs>
 
       <SimpleAlertDialog
         open={deleting}

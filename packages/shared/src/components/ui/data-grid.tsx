@@ -109,17 +109,28 @@ function DataGridProvider<TData extends RowData>({
   table,
   ...props
 }: DataGridProps<TData> & { table: ReactTable<any, TData> }) {
-  const value = useMemo<DataGridContextProps<any>>(
+  const { recordCount, isLoading } = props
+  const contextValue = useMemo(
     () => ({
       props,
       table: table as ReactTable<any, any>,
-      recordCount: props.recordCount,
-      isLoading: props.isLoading || false,
+      recordCount,
+      isLoading: isLoading || false,
     }),
-    [props, table]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      table,
+      recordCount,
+      isLoading,
+      props.loadingMode,
+      props.loadingMessage,
+      props.emptyMessage,
+      props.onRowClick,
+      props.tableLayout,
+      props.tableClassNames,
+    ]
   )
-
-  return <DataGridContext.Provider value={value}>{children}</DataGridContext.Provider>
+  return <DataGridContext.Provider value={contextValue}>{children}</DataGridContext.Provider>
 }
 
 function DataGrid<TData extends RowData>({ children, table, ...props }: DataGridProps<TData>) {
@@ -167,7 +178,6 @@ function DataGrid<TData extends RowData>({ children, table, ...props }: DataGrid
     },
   }
 
-  // Ensure table is provided
   if (!table) {
     throw new Error('DataGrid requires a "table" prop')
   }

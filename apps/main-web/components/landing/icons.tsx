@@ -19,14 +19,58 @@ function StrokeIcon({ children, ...props }: IconProps) {
   )
 }
 
-export function CloudriveLogo({ className }: { className?: string }) {
+export function CloudriveLogo({ className, dark = false }: { className?: string; dark?: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-1 ${className ?? ''}`}>
-      <img src="/static/images/cloudrive.png" width={42} height={42} alt="brand logo" />
-      <span className="text-2xl font-semibold tracking-tight mt-1 text-neutral-900">
-        Cloud<span className="text-blue-600">rive</span>
+    <span className={`inline-flex items-center gap-2.5 ${className ?? ''}`}>
+      <img
+        src="/static/images/cloudrive.png"
+        width={36}
+        height={36}
+        alt=""
+        aria-hidden="true"
+        className="size-9"
+      />
+      <span
+        className={`text-[21px] font-extrabold tracking-tight ${dark ? 'text-white' : 'text-foreground'}`}
+      >
+        Cloudrive
       </span>
     </span>
+  )
+}
+
+export function PlayIcon(props: IconProps) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M8 5.14v13.72c0 .8.87 1.3 1.56.88l10.5-6.86a1.03 1.03 0 0 0 0-1.76L9.56 4.26A1.03 1.03 0 0 0 8 5.14z" />
+    </svg>
+  )
+}
+
+export function MailIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+    </StrokeIcon>
+  )
+}
+
+export function CheckCircleIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m9 12 2 2 4-4" />
+    </StrokeIcon>
+  )
+}
+
+export function LockSmallIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <rect x="3" y="11" width="18" height="11" rx="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </StrokeIcon>
   )
 }
 

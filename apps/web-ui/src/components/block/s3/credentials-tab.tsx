@@ -1,17 +1,18 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ReactTable } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { SimpleDialog } from '@cloudrive/shared/block'
-import { StatusBadge } from '@cloudrive/shared/block'
+import {
+  EmptyState,
+  ReactTable,
+  SectionCardPanel,
+  SimpleAlertDialog,
+  SimpleDialog,
+  StatusBadge,
+} from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
-import { Field } from '@cloudrive/shared/ui'
-import { Input } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
-import { IconCopy, IconPlus, IconTrash } from '@tabler/icons-react'
+import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
+import { Button, Field, Input } from '@cloudrive/shared/ui'
+import { IconCopy, IconKey, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -20,12 +21,24 @@ import type { Models } from '@/lib/api/models'
 
 import { queries } from '@/lib/api/queries'
 
+import TableLimitNote from '../common/table-limit-note'
+import TableSkeleton from '../common/table-skeleton'
+
 type ColumnType = ColumnDef<typeof features, Models.S3Credential, unknown>
 
-export default function CredentialsTab({ wsId }: { wsId: string }) {
-  const credentials = useQuery(queries.s3.credentials.list(wsId))
+export default function CredentialsTab({
+  wsId,
+  description,
+}: {
+  wsId: string
+  description?: string
+}) {
+  const credentials = useQuery(queries.s3.credentials.list(wsId, { limit: 100 }))
   const create = useMutation(queries.s3.credentials.create(wsId))
   const revoke = useMutation(queries.s3.credentials.revoke(wsId))
+
+  const rows = credentials.data?.data ?? []
+  const total = credentials.data?.metadata?.total ?? rows.length
 
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<Models.S3Credential | null>(null)
@@ -54,8 +67,6 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
     toast.success(`${label} copied`)
   }
 
-  const isTableLoading = credentials.isLoading || credentials.isFetching || credentials.isPending
-
   const columns = useMemo<ColumnType[]>(() => {
     return [
       {
@@ -63,11 +74,7 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
         header: 'Access key ID',
         cell: (info) => {
           const value = info.getValue() as string
-          return isTableLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="font-mono text-xs">{value}</span>
-          )
+          return <span className="font-mono text-xs">{value}</span>
         },
       },
       {
@@ -75,33 +82,20 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
         header: 'Label',
         cell: (info) => {
           const value = info.getValue() as string
-          return isTableLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span className="text-muted-foreground">{value || '—'}</span>
-          )
+          return <span className="text-muted-foreground">{value || '—'}</span>
         },
       },
       {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ row }) => {
-          const c = row.original
-          return isTableLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <StatusBadge value={c.status} />
-          )
-        },
+        cell: ({ row }) => <StatusBadge value={row.original.status} />,
       },
       {
         accessorKey: 'last_used_at',
         header: 'Last used',
         cell: (info) => {
           const value = info.getValue() as string | null
-          return isTableLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleString() : 'Never'}
             </span>
@@ -113,9 +107,7 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
         header: 'Created',
         cell: (info) => {
           const value = info.getValue() as string
-          return isTableLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <span className="text-muted-foreground">
               {value ? new Date(value).toLocaleDateString() : '—'}
             </span>
@@ -124,19 +116,17 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
       },
       {
         id: 'actions',
-        header: '',
+        header: () => <span className="sr-only">Actions</span>,
         size: 50,
         meta: { cellClassName: 'w-12 text-right' },
         cell: ({ row }) => {
-          const c = row.original
-          return isTableLoading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
+          return (
             <Button
               variant="ghost"
               size="icon"
               className="size-8 text-destructive"
-              onClick={() => setRevoking(c)}
+              aria-label="Revoke credential"
+              onClick={() => setRevoking(row.original)}
             >
               <IconTrash className="size-4" />
             </Button>
@@ -144,22 +134,53 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
         },
       },
     ]
-  }, [isTableLoading])
+  }, [])
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
+    <SectionCardPanel
+      icon={IconKey}
+      title="Credentials"
+      description={description}
+      toolbar={
         <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
           <IconPlus className="size-4" /> New credential
         </Button>
-      </div>
-      <ReactTable
-        columns={columns}
-        data={credentials.data?.data ?? []}
-        total={credentials.data?.metadata?.total ?? credentials.data?.data?.length ?? 0}
-        pageSize={100}
-        empty="No S3 credentials yet. Create one to access the gateway."
-      />
+      }
+    >
+      {credentials.isError && (
+        <EmptyState
+          icon={IconKey}
+          title="Couldn't load credentials"
+          description={axiosErrorMessage(credentials.error)}
+          className="py-10"
+          action={
+            <Button variant="outline" onClick={() => void credentials.refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!credentials.isError && credentials.isPending && <TableSkeleton />}
+      {!credentials.isError && !credentials.isPending && (
+        <>
+          <ReactTable
+            columns={columns}
+            data={rows}
+            total={total}
+            pageSize={100}
+            pagination={false}
+            emptyMessage={
+              <EmptyState
+                icon={IconKey}
+                title="No S3 credentials yet"
+                description="Create one to access the gateway."
+                className="py-10"
+              />
+            }
+          />
+          <TableLimitNote shown={rows.length} total={total} />
+        </>
+      )}
 
       <SimpleDialog
         title="Create S3 credential"
@@ -249,6 +270,6 @@ export default function CredentialsTab({ wsId }: { wsId: string }) {
           }
         }}
       />
-    </div>
+    </SectionCardPanel>
   )
 }

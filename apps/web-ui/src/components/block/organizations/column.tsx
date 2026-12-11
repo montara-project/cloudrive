@@ -1,11 +1,8 @@
 import type { features } from '@cloudrive/shared/block'
-import type { BaseColumnProps } from '@cloudrive/shared/types'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { RowColumnAction } from '@cloudrive/shared/block'
-import { SimpleAlertDialog } from '@cloudrive/shared/block'
+import { RowColumnAction, SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Skeleton } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -18,7 +15,7 @@ import { EditOrganizationForm } from './form'
 
 type ColumnType = ColumnDef<typeof features, Models.Organization, unknown>
 
-export function OrganizationColumn({ loading }: BaseColumnProps) {
+export function OrganizationColumn() {
   const columns = useMemo<ColumnType[]>(() => {
     return [
       {
@@ -26,7 +23,7 @@ export function OrganizationColumn({ loading }: BaseColumnProps) {
         header: 'Name',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? <Skeleton className="h-5 w-full" /> : <span>{value}</span>
+          return <span>{value}</span>
         },
       },
       {
@@ -34,7 +31,7 @@ export function OrganizationColumn({ loading }: BaseColumnProps) {
         header: 'Slug',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? <Skeleton className="h-5 w-full" /> : <span>{value}</span>
+          return <span>{value}</span>
         },
       },
       {
@@ -42,27 +39,17 @@ export function OrganizationColumn({ loading }: BaseColumnProps) {
         header: 'Created At',
         cell: (info) => {
           const value = info.getValue() as string
-          return loading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <span>{value ? new Date(value).toLocaleDateString() : '—'}</span>
-          )
+          return <span>{value ? new Date(value).toLocaleDateString() : '—'}</span>
         },
       },
       {
-        accessorKey: 'actions',
-        header: 'Actions',
-        cell: ({ row }) => {
-          return loading ? (
-            <Skeleton className="h-5 w-full" />
-          ) : (
-            <ActionCell record={row.original} />
-          )
-        },
-        size: 50,
+        id: 'actions',
+        header: () => <span className="sr-only">Actions</span>,
+        meta: { headerClassName: 'w-12', cellClassName: 'text-right' },
+        cell: ({ row }) => <ActionCell record={row.original} />,
       },
     ]
-  }, [loading])
+  }, [])
 
   return columns
 }
@@ -88,11 +75,16 @@ function ActionCell({ record }: ActionCellProps) {
 
   return (
     <React.Fragment>
-      <RowColumnAction onEdit={() => setOpenEdit(true)} onDelete={() => setOpenDelete(true)} />
+      <RowColumnAction
+        noun="organization"
+        name={record.name}
+        onEdit={() => setOpenEdit(true)}
+        onDelete={() => setOpenDelete(true)}
+      />
 
       <SimpleAlertDialog
-        title="Do you want to delete this chain?"
-        description="This chain will be permanently deleted and cannot be undone."
+        title="Delete organization"
+        description={`Delete "${record.name}"? Its workspaces and storage accounts will be removed. This cannot be undone.`}
         open={openDelete}
         onOpenChange={setOpenDelete}
         onConfirm={handleDelete}

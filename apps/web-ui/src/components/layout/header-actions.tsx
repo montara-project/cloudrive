@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { MOCK_MEMBER_TOTAL, MOCK_MEMBERS } from '@/data/mock/dashboard'
 
+import ThemeToggle from './theme-toggle'
 import UserMenu from './user-menu'
 
 const AVATAR_TINTS = [
@@ -27,7 +28,7 @@ function copyInviteLink() {
 /**
  * The right side of the top bar, shared by every signed-in page: the
  * workspace's social cluster (member stack, invite), then the link / help /
- * notifications trio and the account avatar (UserMenu).
+ * theme / notifications cluster and the account avatar (UserMenu).
  */
 export default function HeaderActions() {
   return (
@@ -82,6 +83,7 @@ export default function HeaderActions() {
         </TooltipTrigger>
         <TooltipContent>Help center</TooltipContent>
       </Tooltip>
+      <ThemeToggle />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

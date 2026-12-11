@@ -63,6 +63,16 @@ const authulaClient = {
         method: 'POST',
         credentials: 'include',
       }),
+    /**
+     * Start an OAuth2/OIDC sign-in. Authula answers JSON (`{auth_url}`), not a
+     * redirect, so the caller navigates to it; `credentials: 'include'` stores
+     * the flow cookies the callback validates.
+     */
+    oauthAuthorize: (provider: 'google' | 'oidc', redirectTo: string) =>
+      $fetch<{ auth_url: string }>(
+        `/v1/auth/oauth2/authorize/${provider}?redirect_to=${encodeURIComponent(redirectTo)}`,
+        { credentials: 'include' }
+      ),
     refreshTokenPair: (body: RefreshDto) =>
       $fetch<TokenPairResponse>('/v1/auth/token/refresh', { method: 'POST', body }),
     authSignOut: () => $fetch('/v1/auth/sign-out', { method: 'POST' }),
