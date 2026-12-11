@@ -5,24 +5,25 @@
 :root {
   color-scheme: light;
 
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #f7f9fb;
+  --foreground: #0f172b;
   --card: #ffffff;
-  --card-foreground: #0f172a;
-  --primary: #2563eb;
+  --card-foreground: #0f172b;
+  --primary: #0078d4;
   --primary-foreground: #ffffff;
-  --secondary: #3b82f6;
-  --accent: #d97706;
-  --accent-foreground: #1a1206;
-  --muted: #f1f5fd;
-  --muted-foreground: #475569;
-  --border: #e4ecfc;
-  --destructive: #dc2626;
-  --ring: #2563eb;
+  --secondary: #106ebe;
+  --accent: #0078d4;
+  --accent-foreground: #ffffff;
+  --muted: #f1f5f9;
+  --muted-foreground: #62748e;
+  --border: #e2e8f0;
+  --destructive: #c02626;
+  --ring: #0078d4;
 }
 
 @theme inline {
-  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -50,7 +51,7 @@
     min-height: 100svh;
     background-color: var(--background);
     color: var(--foreground);
-    font-family: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Nunito', ui-sans-serif, system-ui, sans-serif;
   }
 
   a {
@@ -127,4 +128,28 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Redesign fine-grid (shader approximation): hero / stats band / CTA */
+.bg-fine-grid {
+  background-image:
+    linear-gradient(to right, #e9eff6 1px, transparent 1px),
+    linear-gradient(to bottom, #e9eff6 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.bg-fine-grid-dark {
+  background-color: #0b1220;
+  background-image:
+    linear-gradient(to right, #1e3a5f 1px, transparent 1px),
+    linear-gradient(to bottom, #1e3a5f 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.bg-fine-grid-blue {
+  background-color: #0078d4;
+  background-image:
+    linear-gradient(to right, #1784d8 1px, transparent 1px),
+    linear-gradient(to bottom, #1784d8 1px, transparent 1px);
+  background-size: 56px 56px;
 }

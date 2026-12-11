@@ -119,7 +119,7 @@ export function LegalPage({
                 </p>
                 <a
                   href="/contact"
-                  className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors duration-150 hover:text-blue-700"
+                  className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition-colors duration-150 hover:text-[#106ebe]"
                 >
                   Contact us
                   <ArrowRightIcon className="size-3.5" />

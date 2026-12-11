@@ -25,7 +25,7 @@ const jsonLd = JSON.stringify({
 }).replace(/</g, '\\u003c')
 
 const FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap'
+  'https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Geist+Mono:wght@400;700&display=swap'
 
 const jsInit = `document.documentElement.classList.add('js')`
 
@@ -33,7 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <meta name="theme-color" content="#2563eb" />
+        <meta name="theme-color" content="#0078d4" />
         <link href="https://fonts.googleapis.com" rel="preconnect" />
         <link crossOrigin="" href="https://fonts.gstatic.com" rel="preconnect" />
         <link href={FONTS_URL} rel="stylesheet" />

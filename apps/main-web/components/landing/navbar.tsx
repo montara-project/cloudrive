@@ -16,21 +16,21 @@ export function Navbar() {
   const [open, setOpen] = useState(false)
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-card/85 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-border bg-white">
       <nav
         aria-label="Main navigation"
-        className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-6"
+        className="mx-auto flex h-[72px] w-full max-w-[1440px] items-center justify-between px-6 lg:px-[120px]"
       >
         <a href="/" aria-label="Cloudrive home" className="rounded-md">
           <CloudriveLogo />
         </a>
 
-        <ul className="hidden items-center gap-1 md:flex">
+        <ul className="hidden items-center gap-8 lg:flex">
           {links.map((link) => (
             <li key={link.href}>
               <a
                 href={link.href}
-                className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors duration-200 hover:bg-muted hover:text-foreground"
+                className="text-[15px] font-semibold text-slate-600 transition-colors duration-200 hover:text-foreground"
               >
                 {link.label}
               </a>
@@ -38,10 +38,16 @@ export function Navbar() {
           ))}
         </ul>
 
-        <div className="hidden md:block">
+        <div className="hidden items-center gap-3 lg:flex">
+          <a
+            href="https://app.cloudrive.us.ci"
+            className="rounded-md px-2 py-1 text-[15px] font-bold text-foreground transition-colors duration-200 hover:text-primary"
+          >
+            Sign in
+          </a>
           <a
             href="/#waitlist"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white! transition-[transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-blue-700 active:translate-y-0"
+            className="inline-flex h-[38px] items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#106ebe]"
           >
             Get early access
             <ArrowRightIcon className="size-4" />
@@ -50,7 +56,7 @@ export function Navbar() {
 
         <button
           type="button"
-          className="inline-flex size-10 items-center justify-center rounded-lg text-foreground transition-colors duration-200 hover:bg-muted md:hidden"
+          className="inline-flex size-10 items-center justify-center rounded-lg text-foreground transition-colors duration-200 hover:bg-muted lg:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? 'Close menu' : 'Open menu'}
@@ -61,24 +67,31 @@ export function Navbar() {
       </nav>
 
       {open && (
-        <div id="mobile-menu" className="border-t border-border bg-card md:hidden">
-          <ul className="mx-auto w-full max-w-6xl px-6 py-3">
+        <div id="mobile-menu" className="border-t border-border bg-white lg:hidden">
+          <ul className="mx-auto w-full px-6 py-3">
             {links.map((link) => (
               <li key={link.href}>
                 <a
                   href={link.href}
                   onClick={() => setOpen(false)}
-                  className="block rounded-lg px-3 py-3 text-base font-medium text-foreground transition-colors duration-200 hover:bg-muted"
+                  className="block rounded-lg px-3 py-3 text-base font-semibold text-foreground transition-colors duration-200 hover:bg-muted"
                 >
                   {link.label}
                 </a>
               </li>
             ))}
-            <li className="pt-2 pb-1">
+            <li className="flex items-center gap-3 px-3 pt-2 pb-1">
+              <a
+                href="https://app.cloudrive.us.ci"
+                onClick={() => setOpen(false)}
+                className="text-base font-bold text-foreground"
+              >
+                Sign in
+              </a>
               <a
                 href="/#waitlist"
                 onClick={() => setOpen(false)}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white! transition-colors duration-200 hover:bg-blue-700"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#106ebe]"
               >
                 Get early access
                 <ArrowRightIcon className="size-4" />
