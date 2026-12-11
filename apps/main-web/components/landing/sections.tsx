@@ -1381,23 +1381,23 @@ export function CtaSection() {
 
           <Reveal delayMs={200} className="hidden lg:block">
             <div className="relative ml-auto h-[440px] w-[520px] max-w-full" aria-hidden="true">
-              <div className="grid h-[440px] grid-cols-5 gap-4 rounded-[20px] border border-[#2a4a73] bg-[#101a2e] [padding:20px]">
+              <div className="grid h-[440px] grid-cols-[repeat(5,84px)] auto-rows-[84px] content-start gap-4 overflow-hidden rounded-[20px] border border-[#2a4a73] bg-[#101a2e] p-5">
                 {Array.from({ length: 20 }).map((_, i) => {
                   const highlight = i === 7
                   return (
                     <div
                       key={i}
-                      className={`relative flex aspect-square flex-col justify-end gap-1.5 overflow-hidden rounded-[14px] p-3.5 ${
+                      className={`flex flex-col gap-1.5 rounded-[14px] border border-[#26324a] p-3.5 ${
                         highlight ? 'bg-primary' : 'bg-[#16273f]'
                       }`}
                     >
                       <span
-                        className={`absolute top-3.5 left-3.5 h-2 w-10 rounded-full ${
+                        className={`h-2 w-10 shrink-0 rounded-full ${
                           highlight ? 'bg-white' : 'bg-[#3a5a85]'
                         }`}
                       />
                       <span
-                        className={`mt-auto truncate font-mono text-[9px] font-bold ${
+                        className={`font-mono text-[9px] font-bold whitespace-nowrap ${
                           highlight ? 'text-white' : 'text-[#7e97bd]'
                         }`}
                       >
@@ -1408,8 +1408,8 @@ export function CtaSection() {
                 })}
               </div>
               <div className="pointer-events-none absolute top-[30px] left-[42px] size-[300px] rounded-full bg-[#bfe3ff]/13 shadow-[0_18px_40px_rgba(0,120,212,0.2)] ring-[3px] ring-[#9fd0ff]" />
-              <div className="pointer-events-none absolute top-[60px] left-[100px] h-[56px] w-[110px] -rotate-[24deg] rounded-[100%] bg-white/18 blur-[1px]" />
-              <div className="absolute top-[284px] left-[298px] h-[28px] w-[128px] -rotate-45 rounded-full bg-[#e8f1fd]" />
+              <div className="pointer-events-none absolute top-[80px] left-[84px] h-[56px] w-[110px] rotate-[24deg] rounded-[100%] bg-white/18 blur-[1px]" />
+              <div className="absolute top-[325px] left-[269px] h-[28px] w-[128px] rotate-45 rounded-full bg-[#e8f1fd]" />
               <p className="absolute top-[380px] left-[190px] w-[198px] font-mono text-[11px] font-bold tracking-wider whitespace-nowrap text-[#7e97bd]">
                 ONE SEARCH → EVERY CLOUD BELOW
               </p>
@@ -1456,7 +1456,7 @@ const footerColumns = [
 
 export function Footer() {
   return (
-    <footer className="bg-[#070d18] text-white">
+    <footer className="overflow-hidden bg-[#070d18] text-white">
       <div className={`${shell} pt-16`}>
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[380px_1fr_1fr_1fr] lg:gap-10">
           <div>
