@@ -20,6 +20,7 @@ const IGNORED_PATHS = [
   /(^|\/)CHANGELOG\.md$/,
   /(^|\/)LICENSE\.md$/,
   /(^|\/)audits\//,
+  /(^|\/)design\//,
 ]
 
 export const isIgnored = (file: string) => IGNORED_PATHS.some((pattern) => pattern.test(file))
