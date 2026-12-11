@@ -6,7 +6,6 @@ import {
   ArrowRightIcon,
   CheckCircleIcon,
   CheckIcon,
-  CloudriveLogo,
   LockSmallIcon,
   PlayIcon,
   SearchIcon,
@@ -14,6 +13,7 @@ import {
 import { DOCS_URL } from '@/lib/constants/site'
 
 import { FaqClient } from './faq-client'
+import { HeroUrl } from './hero-url'
 import { WaitlistForm } from './waitlist-form'
 
 const shell = 'mx-auto w-full max-w-[1440px] px-6 lg:px-[120px]'
@@ -257,9 +257,7 @@ export function Hero() {
               </div>
 
               <div className="flex h-12 items-center gap-3 px-4">
-                <p className="flex h-8 min-w-0 flex-1 items-center truncate rounded-lg bg-[#f1f5f9] px-3 font-mono text-xs text-[#475569]">
-                  cloudrive.us.ci/drive?q=roadmap
-                </p>
+                <HeroUrl />
                 <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-[#e8f7ef] px-2.5 py-1 text-xs font-bold text-[#0f6b45] sm:inline-flex">
                   <span className="size-[7px] rounded-full bg-[#0f8a55]" aria-hidden="true" />
                   All 6 sources synced
@@ -1383,7 +1381,7 @@ export function CtaSection() {
 
           <Reveal delayMs={200} className="hidden lg:block">
             <div className="relative ml-auto h-[440px] w-[520px] max-w-full" aria-hidden="true">
-              <div className="grid h-[440px] grid-cols-5 gap-4 rounded-[20px] bg-[#101a2e] ring-1 ring-[#1e3a5f] [padding:20px]">
+              <div className="grid h-[440px] grid-cols-5 gap-4 rounded-[20px] border border-[#2a4a73] bg-[#101a2e] [padding:20px]">
                 {Array.from({ length: 20 }).map((_, i) => {
                   const highlight = i === 7
                   return (
@@ -1409,9 +1407,9 @@ export function CtaSection() {
                   )
                 })}
               </div>
-              <div className="pointer-events-none absolute top-[150px] left-[42px] size-[300px] rounded-full bg-[#bfe3ff]/13 ring-[3px] ring-[#bfe3ff]/35" />
-              <div className="pointer-events-none absolute top-[180px] left-[77px] h-[96px] w-[123px] -rotate-[24deg] rounded-[100%] bg-white/18 blur-[1px]" />
-              <div className="absolute top-[284px] left-[278px] size-[110px] -rotate-45 rounded-full bg-[#e8f1fd]" />
+              <div className="pointer-events-none absolute top-[30px] left-[42px] size-[300px] rounded-full bg-[#bfe3ff]/13 shadow-[0_18px_40px_rgba(0,120,212,0.2)] ring-[3px] ring-[#9fd0ff]" />
+              <div className="pointer-events-none absolute top-[60px] left-[100px] h-[56px] w-[110px] -rotate-[24deg] rounded-[100%] bg-white/18 blur-[1px]" />
+              <div className="absolute top-[284px] left-[298px] h-[28px] w-[128px] -rotate-45 rounded-full bg-[#e8f1fd]" />
               <p className="absolute top-[380px] left-[190px] w-[198px] font-mono text-[11px] font-bold tracking-wider whitespace-nowrap text-[#7e97bd]">
                 ONE SEARCH → EVERY CLOUD BELOW
               </p>
@@ -1460,21 +1458,31 @@ export function Footer() {
   return (
     <footer className="bg-[#070d18] text-white">
       <div className={`${shell} pt-16`}>
-        <div className="grid gap-10 pb-10 sm:grid-cols-2 lg:grid-cols-[380px_1fr_1fr_1fr]">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[380px_1fr_1fr_1fr] lg:gap-10">
           <div>
-            <CloudriveLogo dark />
-            <p className="mt-3.5 max-w-[320px] text-[15px] leading-[1.45] text-[#9fb0c9]">
+            <span className="inline-flex items-center gap-2.5">
+              <img
+                src="/static/images/cloudrive.png"
+                alt=""
+                aria-hidden="true"
+                width={26}
+                height={26}
+                className="size-[26px]"
+              />
+              <span className="text-base leading-[1.45] font-extrabold text-white">Cloudrive</span>
+            </span>
+            <p className="mt-3.5 max-w-[340px] text-[15px] leading-[1.45] text-[#9fb0c9]">
               One drive for every cloud. Built for teams whose files live everywhere.
             </p>
-            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#101a2e] px-3.5 py-2 font-mono text-[11px] font-bold tracking-wider text-[#9fb0c9] ring-1 ring-white/10">
-              <span className="size-2 rounded-full bg-emerald-400" aria-hidden="true" />
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#1b2a45] bg-[#101a2e] px-3.5 py-2 font-mono text-[11px] font-bold text-[#9fb0c9]">
+              <span className="size-2 rounded-full bg-[#22b07d]" aria-hidden="true" />
               ALL SYSTEMS OPERATIONAL
             </p>
           </div>
           {footerColumns.map(({ heading, links }) => (
             <nav key={heading} aria-label={heading}>
-              <p className="text-[15px] font-extrabold text-white">{heading}</p>
-              <ul className="mt-3 space-y-3">
+              <p className="text-[15px] leading-[1.45] font-extrabold text-white">{heading}</p>
+              <ul className="mt-3 space-y-3 leading-[1.45]">
                 {links.map(({ label, href }) => (
                   <li key={label}>
                     <a
@@ -1497,8 +1505,8 @@ export function Footer() {
           <p className="text-[15px] font-extrabold text-white">All your clouds. One drive.</p>
         </div>
 
-        <div aria-hidden="true" className="flex items-center justify-center pt-3 pb-4">
-          <p className="text-center text-[64px] leading-[0.9] font-black tracking-tight whitespace-nowrap text-[#0e1b30] select-none sm:text-[160px]">
+        <div aria-hidden="true" className="flex h-[185px] items-center justify-center">
+          <p className="text-center text-[64px] leading-[0.85] font-black tracking-tight whitespace-nowrap text-[#0e1b30] select-none sm:text-[160px]">
             cloudrive
           </p>
         </div>
