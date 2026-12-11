@@ -2,7 +2,7 @@ module cloudrive/api
 
 go 1.26.4
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/cloudsoda/go-smb2 v0.0.0-20260609183447-7b96c35f5f4b
