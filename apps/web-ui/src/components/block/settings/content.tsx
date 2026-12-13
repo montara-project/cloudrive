@@ -4,6 +4,7 @@ import { useQueryStates, parseAsString } from 'nuqs'
 import OrganizationContent from '../organizations/content'
 import S3Content from '../s3/content'
 import WorkspaceContent from '../workspaces/content'
+import GeneralContent from './general-content'
 import NotificationsContent from './notifications-content'
 import ProfileContent from './profile-content'
 import SecurityContent from './security-content'
@@ -14,6 +15,7 @@ const IMPLEMENTED_TABS: Record<string, true> = {
   profile: true,
   security: true,
   notifications: true,
+  general: true,
   storage: true,
   s3: true,
   organizations: true,
@@ -48,6 +50,9 @@ export default function SettingContent() {
       </TabsContent>
       <TabsContent value="notifications" className="mt-0">
         <NotificationsContent />
+      </TabsContent>
+      <TabsContent value="general" className="mt-0">
+        <GeneralContent />
       </TabsContent>
       <TabsContent value="storage" className="mt-0">
         <StorageSettingsPanel />

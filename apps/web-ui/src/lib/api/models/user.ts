@@ -12,6 +12,7 @@ export interface User {
   bio?: string
   phone?: string
   notification_prefs?: NotificationPrefs
+  general_prefs?: GeneralPrefs
   role: UserRole
   created_at: ISO8601DateString
   updated_at: ISO8601DateString
@@ -26,4 +27,17 @@ export interface NotificationPrefs {
   weekly_digest: boolean
   product_news: boolean
   digest: NotificationDigest
+}
+
+export type GeneralLanguage = 'en' | 'id' | 'de'
+export type GeneralDateFormat = 'long' | 'numeric' | 'iso'
+
+export interface GeneralPrefs {
+  language: GeneralLanguage
+  date_format: GeneralDateFormat
+  time_zone: string
+  upload_destination: string
+  auto_rename: boolean
+  resume_uploads: boolean
+  confirm_delete: boolean
 }

@@ -79,6 +79,7 @@ const IMPLEMENTED: Record<string, true> = {
   profile: true,
   security: true,
   notifications: true,
+  general: true,
   storage: true,
   s3: true,
   organizations: true,

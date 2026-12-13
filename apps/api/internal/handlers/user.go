@@ -55,6 +55,12 @@ func (h *userHandler) UpdateMe(c fiber.Ctx) error {
 			return err
 		}
 	}
+	if req.GeneralPrefs != nil {
+		user, err = h.repo().UpdateGeneralPrefs(c.Context(), uid, *req.GeneralPrefs)
+		if err != nil {
+			return err
+		}
+	}
 	if err != nil {
 		return err
 	}

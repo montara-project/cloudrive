@@ -16,6 +16,7 @@ type UpdateProfileRequest struct {
 	Bio       string `json:"bio"`
 	Phone     string `json:"phone"`
 	NotificationPrefs *json.RawMessage `json:"notification_prefs,omitempty"`
+	GeneralPrefs *json.RawMessage `json:"general_prefs,omitempty"`
 }
 
 func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
@@ -25,4 +26,5 @@ func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
 	v.Field("bio").String()
 	v.Field("phone").String()
 	v.Field("notification_prefs")
+	v.Field("general_prefs")
 }
