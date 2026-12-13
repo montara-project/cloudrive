@@ -77,6 +77,7 @@ const GROUPS: Array<{ label: string; items: SettingsNav[] }> = [
 
 const IMPLEMENTED: Record<string, true> = {
   profile: true,
+  security: true,
   storage: true,
   s3: true,
   organizations: true,
