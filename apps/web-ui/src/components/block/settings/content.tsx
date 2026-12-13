@@ -7,6 +7,7 @@ import WorkspaceContent from '../workspaces/content'
 import AppearanceContent from './appearance-content'
 import GeneralContent from './general-content'
 import NotificationsContent from './notifications-content'
+import OrganizationsBoard from './organizations-board'
 import ProfileContent from './profile-content'
 import S3GatewayContent from './s3-content'
 import SecurityContent from './security-content'
@@ -67,7 +68,7 @@ export default function SettingContent() {
         {view === 'buckets' ? <S3Content /> : <S3GatewayContent />}
       </TabsContent>
       <TabsContent value="organizations" className="mt-0">
-        <OrganizationContent />
+        {view === 'list' ? <OrganizationContent /> : <OrganizationsBoard />}
       </TabsContent>
       <TabsContent value="workspaces" className="mt-0">
         <WorkspaceContent />

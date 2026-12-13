@@ -217,6 +217,52 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
         },
       ]),
     ],
+    [
+      queries.organizations.members.list(ORG.id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'mem-preview-1',
+          organization_id: ORG.id,
+          user_id: 'user_preview',
+          role: 'owner',
+          created_at: '2025-11-02T09:00:00.000Z',
+          updated_at: NOW,
+        },
+        {
+          id: 'mem-preview-2',
+          organization_id: ORG.id,
+          user_id: 'user_joko',
+          role: 'admin',
+          created_at: '2026-01-12T09:00:00.000Z',
+          updated_at: NOW,
+        },
+        {
+          id: 'mem-preview-3',
+          organization_id: ORG.id,
+          user_id: 'user_sari',
+          role: 'member',
+          created_at: '2026-02-03T09:00:00.000Z',
+          updated_at: NOW,
+        },
+      ]),
+    ],
+    [
+      queries.organizations.invitations.list(ORG.id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'inv-preview-1',
+          organization_id: ORG.id,
+          email: 'dimas@montara.id',
+          role: 'member',
+          status: 'pending',
+          token: 'preview-token',
+          invited_by: 'user_joko',
+          expires_at: '2026-12-15T09:00:00.000Z',
+          created_at: '2026-12-08T09:00:00.000Z',
+          updated_at: '2026-12-08T09:00:00.000Z',
+        },
+      ]),
+    ],
   ]
 }
 
