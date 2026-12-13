@@ -30,6 +30,25 @@ export const UpdateProfileSchema = z.object({
       confirm_delete: z.boolean(),
     })
     .optional(),
+  sharing_prefs: z
+    .object({
+      anyone_with_link: z.boolean(),
+      allow_downloads: z.boolean(),
+      require_password: z.boolean(),
+      show_file_names: z.boolean(),
+      valid_days: z.union([
+        z.literal(1),
+        z.literal(7),
+        z.literal(30),
+        z.literal(90),
+        z.literal(365),
+        z.literal(0),
+      ]),
+      members_only: z.boolean(),
+      editors_reshare: z.boolean(),
+      notify_shares: z.boolean(),
+    })
+    .optional(),
 })
 
 export type UpdateProfileDto = z.infer<typeof UpdateProfileSchema>

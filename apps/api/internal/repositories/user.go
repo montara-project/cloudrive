@@ -119,6 +119,7 @@ func (r *UserRepository) UpdateProfile(ctx context.Context, id uuid.UUID, firstN
 	}
 	return r.Get(ctx, id)
 }
+
 // UpdateNotificationPrefs overwrites the prefs document (PATCH /v1/me) and
 // returns the refreshed row (defaults resolved by scanUser).
 func (r *UserRepository) UpdateNotificationPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {

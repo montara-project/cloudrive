@@ -55,17 +55,18 @@ func (p NotificationPrefs) WithDefaults() NotificationPrefs {
 	}
 	return p
 }
+
 // GeneralPrefs is the per-user general settings document stored in
 // users.general_prefs (JSONB): locale reads plus everyday upload behaviour.
 // Empty fields mean "use the default" — see DefaultGeneralPrefs.
 type GeneralPrefs struct {
-	Language        string `json:"language,omitempty"` // en | id | de
-	DateFormat      string `json:"date_format,omitempty"` // long | numeric | iso
-	TimeZone        string `json:"time_zone,omitempty"` // IANA name
+	Language          string `json:"language,omitempty"`           // en | id | de
+	DateFormat        string `json:"date_format,omitempty"`        // long | numeric | iso
+	TimeZone          string `json:"time_zone,omitempty"`          // IANA name
 	UploadDestination string `json:"upload_destination,omitempty"` // workspace slug or "" = inbox fallback
-	AutoRename      *bool  `json:"auto_rename,omitempty"`
-	ResumeUploads   *bool  `json:"resume_uploads,omitempty"`
-	ConfirmDelete   *bool  `json:"confirm_delete,omitempty"`
+	AutoRename        *bool  `json:"auto_rename,omitempty"`
+	ResumeUploads     *bool  `json:"resume_uploads,omitempty"`
+	ConfirmDelete     *bool  `json:"confirm_delete,omitempty"`
 }
 
 // DefaultGeneralPrefs mirrors the Settings — General redesign defaults.
@@ -100,6 +101,65 @@ func (p GeneralPrefs) WithDefaults() GeneralPrefs {
 	}
 	return p
 }
+
+// SharingPrefs is the per-user sharing defaults document stored in
+// users.sharing_prefs (JSONB): the default public-link ticket (who can open,
+// downloads, password, file names, validity) plus the share-path rules.
+// Nil/empty fields mean "use the default" — see DefaultSharingPrefs.
+type SharingPrefs struct {
+	AnyoneWithLink  *bool `json:"anyone_with_link,omitempty"`
+	AllowDownloads  *bool `json:"allow_downloads,omitempty"`
+	RequirePassword *bool `json:"require_password,omitempty"`
+	ShowFileNames   *bool `json:"show_file_names,omitempty"`
+	ValidDays       *int  `json:"valid_days,omitempty"` // nil = default; 0 = never expires
+	MembersOnly     *bool `json:"members_only,omitempty"`
+	EditorsReshare  *bool `json:"editors_reshare,omitempty"`
+	NotifyShares    *bool `json:"notify_shares,omitempty"`
+}
+
+// DefaultSharingPrefs mirrors the Settings — Sharing & Links redesign
+// defaults: anyone with the link, downloads allowed, no password, file
+// names shown, 30-day validity; outside emails allowed, re-share off,
+// email on each share.
+func DefaultSharingPrefs() SharingPrefs {
+	on, off, days := true, false, 30
+	return SharingPrefs{
+		AnyoneWithLink: &on, AllowDownloads: &on, RequirePassword: &off,
+		ShowFileNames: &on, ValidDays: &days,
+		MembersOnly: &off, EditorsReshare: &off, NotifyShares: &on,
+	}
+}
+
+// WithDefaults fills unset fields from the defaults.
+func (p SharingPrefs) WithDefaults() SharingPrefs {
+	d := DefaultSharingPrefs()
+	if p.AnyoneWithLink == nil {
+		p.AnyoneWithLink = d.AnyoneWithLink
+	}
+	if p.AllowDownloads == nil {
+		p.AllowDownloads = d.AllowDownloads
+	}
+	if p.RequirePassword == nil {
+		p.RequirePassword = d.RequirePassword
+	}
+	if p.ShowFileNames == nil {
+		p.ShowFileNames = d.ShowFileNames
+	}
+	if p.ValidDays == nil {
+		p.ValidDays = d.ValidDays
+	}
+	if p.MembersOnly == nil {
+		p.MembersOnly = d.MembersOnly
+	}
+	if p.EditorsReshare == nil {
+		p.EditorsReshare = d.EditorsReshare
+	}
+	if p.NotifyShares == nil {
+		p.NotifyShares = d.NotifyShares
+	}
+	return p
+}
+
 // Application-wide roles stored in users.role (enforced by a CHECK constraint
 // in migration 000001).
 const (
@@ -111,17 +171,18 @@ const (
 // Authula's user ID, so ownership references across the app can point at the
 // same identity Authula authenticates.
 type User struct {
-	ID        uuid.UUID `db:"id" json:"id"`
-	Email     string    `db:"email" json:"email"`
-	FirstName string    `db:"first_name" json:"first_name"`
-	LastName  *string   `db:"last_name" json:"last_name,omitempty"`
-	Image     *string   `db:"image" json:"image,omitempty"`
-	JobTitle  *string   `db:"job_title" json:"job_title,omitempty"`
-	Bio       *string   `db:"bio" json:"bio,omitempty"`
-	Phone     *string   `db:"phone" json:"phone,omitempty"`
+	ID                uuid.UUID       `db:"id" json:"id"`
+	Email             string          `db:"email" json:"email"`
+	FirstName         string          `db:"first_name" json:"first_name"`
+	LastName          *string         `db:"last_name" json:"last_name,omitempty"`
+	Image             *string         `db:"image" json:"image,omitempty"`
+	JobTitle          *string         `db:"job_title" json:"job_title,omitempty"`
+	Bio               *string         `db:"bio" json:"bio,omitempty"`
+	Phone             *string         `db:"phone" json:"phone,omitempty"`
 	NotificationPrefs json.RawMessage `db:"notification_prefs" json:"notification_prefs,omitempty"`
-	GeneralPrefs json.RawMessage `db:"general_prefs" json:"general_prefs,omitempty"`
-	Role      string    `db:"role" json:"role"`
-	CreatedAt time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
+	GeneralPrefs      json.RawMessage `db:"general_prefs" json:"general_prefs,omitempty"`
+	SharingPrefs      json.RawMessage `db:"sharing_prefs" json:"sharing_prefs,omitempty"`
+	Role              string          `db:"role" json:"role"`
+	CreatedAt         time.Time       `db:"created_at" json:"created_at"`
+	UpdatedAt         time.Time       `db:"updated_at" json:"updated_at"`
 }

@@ -10,13 +10,14 @@ import (
 // are deliberately absent: email is Authula-owned (the sign-in identity) and
 // role is server-assigned. Empty strings clear the optional fields.
 type UpdateProfileRequest struct {
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	JobTitle  string `json:"job_title"`
-	Bio       string `json:"bio"`
-	Phone     string `json:"phone"`
+	FirstName         string           `json:"first_name"`
+	LastName          string           `json:"last_name"`
+	JobTitle          string           `json:"job_title"`
+	Bio               string           `json:"bio"`
+	Phone             string           `json:"phone"`
 	NotificationPrefs *json.RawMessage `json:"notification_prefs,omitempty"`
-	GeneralPrefs *json.RawMessage `json:"general_prefs,omitempty"`
+	GeneralPrefs      *json.RawMessage `json:"general_prefs,omitempty"`
+	SharingPrefs      *json.RawMessage `json:"sharing_prefs,omitempty"`
 }
 
 func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
