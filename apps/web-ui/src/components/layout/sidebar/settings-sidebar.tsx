@@ -70,7 +70,7 @@ const GROUPS: Array<{ label: string; items: SettingsNav[] }> = [
     items: [
       { tab: 'sharing', label: 'Sharing & Links', icon: IconEye },
       { tab: 'privacy', label: 'Privacy', icon: IconShield },
-      { tab: 'help', label: 'Help & About', icon: null as never },
+      { tab: 'help', label: 'Help & About', icon: CircleHelp as never },
     ],
   },
 ]
@@ -85,6 +85,9 @@ const IMPLEMENTED: Record<string, true> = {
   s3: true,
   organizations: true,
   workspaces: true,
+  sharing: true,
+  privacy: true,
+  help: true,
 }
 
 function useSettingsTab() {
