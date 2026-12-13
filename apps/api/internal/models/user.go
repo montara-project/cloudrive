@@ -160,6 +160,45 @@ func (p SharingPrefs) WithDefaults() SharingPrefs {
 	return p
 }
 
+// PrivacyPrefs is the per-user privacy visibility document stored in
+// users.privacy_prefs (JSONB): who can see the profile, find the user in
+// search, see activity status, and whether the name appears on public
+// links. Nil fields mean "use the default" — see DefaultPrivacyPrefs.
+type PrivacyPrefs struct {
+	ShowProfile    *bool `json:"show_profile,omitempty"`
+	AppearInSearch *bool `json:"appear_in_search,omitempty"`
+	ShareActivity  *bool `json:"share_activity,omitempty"`
+	NameOnLinks    *bool `json:"name_on_links,omitempty"`
+}
+
+// DefaultPrivacyPrefs mirrors the Settings — Privacy redesign defaults:
+// profile shown, findable in search, activity hidden, name on links shown.
+func DefaultPrivacyPrefs() PrivacyPrefs {
+	on, off := true, false
+	return PrivacyPrefs{
+		ShowProfile: &on, AppearInSearch: &on,
+		ShareActivity: &off, NameOnLinks: &on,
+	}
+}
+
+// WithDefaults fills unset fields from the defaults.
+func (p PrivacyPrefs) WithDefaults() PrivacyPrefs {
+	d := DefaultPrivacyPrefs()
+	if p.ShowProfile == nil {
+		p.ShowProfile = d.ShowProfile
+	}
+	if p.AppearInSearch == nil {
+		p.AppearInSearch = d.AppearInSearch
+	}
+	if p.ShareActivity == nil {
+		p.ShareActivity = d.ShareActivity
+	}
+	if p.NameOnLinks == nil {
+		p.NameOnLinks = d.NameOnLinks
+	}
+	return p
+}
+
 // Application-wide roles stored in users.role (enforced by a CHECK constraint
 // in migration 000001).
 const (
@@ -182,6 +221,7 @@ type User struct {
 	NotificationPrefs json.RawMessage `db:"notification_prefs" json:"notification_prefs,omitempty"`
 	GeneralPrefs      json.RawMessage `db:"general_prefs" json:"general_prefs,omitempty"`
 	SharingPrefs      json.RawMessage `db:"sharing_prefs" json:"sharing_prefs,omitempty"`
+	PrivacyPrefs      json.RawMessage `db:"privacy_prefs" json:"privacy_prefs,omitempty"`
 	Role              string          `db:"role" json:"role"`
 	CreatedAt         time.Time       `db:"created_at" json:"created_at"`
 	UpdatedAt         time.Time       `db:"updated_at" json:"updated_at"`

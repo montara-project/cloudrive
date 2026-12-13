@@ -14,6 +14,7 @@ export interface User {
   notification_prefs?: NotificationPrefs
   general_prefs?: GeneralPrefs
   sharing_prefs?: SharingPrefs
+  privacy_prefs?: PrivacyPrefs
   role: UserRole
   created_at: ISO8601DateString
   updated_at: ISO8601DateString
@@ -54,4 +55,11 @@ export interface SharingPrefs {
   members_only: boolean
   editors_reshare: boolean
   notify_shares: boolean
+}
+
+export interface PrivacyPrefs {
+  show_profile: boolean
+  appear_in_search: boolean
+  share_activity: boolean
+  name_on_links: boolean
 }

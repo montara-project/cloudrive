@@ -17,17 +17,18 @@ type UserRepository struct {
 }
 
 const userColumns = `
-	id, email, first_name, last_name, image, job_title, bio, phone, notification_prefs, general_prefs, sharing_prefs, role, created_at, updated_at`
+	id, email, first_name, last_name, image, job_title, bio, phone, notification_prefs, general_prefs, sharing_prefs, privacy_prefs, role, created_at, updated_at`
 
 func scanUser(row rowScanner) (models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Email, &u.FirstName, &u.LastName, &u.Image, &u.JobTitle, &u.Bio, &u.Phone, &u.NotificationPrefs, &u.GeneralPrefs, &u.SharingPrefs, &u.Role, &u.CreatedAt, &u.UpdatedAt)
+	err := row.Scan(&u.ID, &u.Email, &u.FirstName, &u.LastName, &u.Image, &u.JobTitle, &u.Bio, &u.Phone, &u.NotificationPrefs, &u.GeneralPrefs, &u.SharingPrefs, &u.PrivacyPrefs, &u.Role, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		return u, translateNotFound("users", err)
 	}
 	u.NotificationPrefs = resolveNotificationPrefs(u.NotificationPrefs)
 	u.GeneralPrefs = resolveGeneralPrefs(u.GeneralPrefs)
 	u.SharingPrefs = resolveSharingPrefs(u.SharingPrefs)
+	u.PrivacyPrefs = resolvePrivacyPrefs(u.PrivacyPrefs)
 	return u, nil
 }
 
@@ -59,6 +60,18 @@ func resolveGeneralPrefs(raw json.RawMessage) json.RawMessage {
 
 func resolveSharingPrefs(raw json.RawMessage) json.RawMessage {
 	var p models.SharingPrefs
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &p)
+	}
+	merged, err := json.Marshal(p.WithDefaults())
+	if err != nil {
+		return raw
+	}
+	return merged
+}
+
+func resolvePrivacyPrefs(raw json.RawMessage) json.RawMessage {
+	var p models.PrivacyPrefs
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &p)
 	}
@@ -149,6 +162,18 @@ func (r *UserRepository) UpdateGeneralPrefs(ctx context.Context, id uuid.UUID, p
 func (r *UserRepository) UpdateSharingPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {
 	_, err := r.execContext(ctx, `
 		UPDATE users SET sharing_prefs = $2, updated_at = now() WHERE id = $1`,
+		id, prefs,
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
+}
+
+// UpdatePrivacyPrefs overwrites the privacy prefs document (PATCH /v1/me).
+func (r *UserRepository) UpdatePrivacyPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {
+	_, err := r.execContext(ctx, `
+		UPDATE users SET privacy_prefs = $2, updated_at = now() WHERE id = $1`,
 		id, prefs,
 	)
 	if err != nil {

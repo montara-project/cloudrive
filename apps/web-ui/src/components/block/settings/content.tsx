@@ -8,6 +8,7 @@ import AppearanceContent from './appearance-content'
 import GeneralContent from './general-content'
 import NotificationsContent from './notifications-content'
 import OrganizationsBoard from './organizations-board'
+import PrivacyContent from './privacy-content'
 import ProfileContent from './profile-content'
 import S3GatewayContent from './s3-content'
 import SecurityContent from './security-content'
@@ -27,6 +28,7 @@ const IMPLEMENTED_TABS: Record<string, true> = {
   organizations: true,
   workspaces: true,
   sharing: true,
+  privacy: true,
 }
 
 /**
@@ -78,6 +80,9 @@ export default function SettingContent() {
       </TabsContent>
       <TabsContent value="sharing" className="mt-0">
         <SharingContent />
+      </TabsContent>
+      <TabsContent value="privacy" className="mt-0">
+        <PrivacyContent />
       </TabsContent>
     </Tabs>
   )

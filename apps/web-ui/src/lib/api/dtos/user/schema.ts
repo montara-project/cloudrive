@@ -49,6 +49,14 @@ export const UpdateProfileSchema = z.object({
       notify_shares: z.boolean(),
     })
     .optional(),
+  privacy_prefs: z
+    .object({
+      show_profile: z.boolean(),
+      appear_in_search: z.boolean(),
+      share_activity: z.boolean(),
+      name_on_links: z.boolean(),
+    })
+    .optional(),
 })
 
 export type UpdateProfileDto = z.infer<typeof UpdateProfileSchema>

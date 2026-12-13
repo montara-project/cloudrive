@@ -67,6 +67,12 @@ func (h *userHandler) UpdateMe(c fiber.Ctx) error {
 			return err
 		}
 	}
+	if req.PrivacyPrefs != nil {
+		user, err = h.repo().UpdatePrivacyPrefs(c.Context(), uid, *req.PrivacyPrefs)
+		if err != nil {
+			return err
+		}
+	}
 	if err != nil {
 		return err
 	}

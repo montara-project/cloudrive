@@ -18,6 +18,7 @@ type UpdateProfileRequest struct {
 	NotificationPrefs *json.RawMessage `json:"notification_prefs,omitempty"`
 	GeneralPrefs      *json.RawMessage `json:"general_prefs,omitempty"`
 	SharingPrefs      *json.RawMessage `json:"sharing_prefs,omitempty"`
+	PrivacyPrefs      *json.RawMessage `json:"privacy_prefs,omitempty"`
 }
 
 func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
@@ -29,4 +30,5 @@ func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
 	v.Field("notification_prefs")
 	v.Field("general_prefs")
 	v.Field("sharing_prefs")
+	v.Field("privacy_prefs")
 }
