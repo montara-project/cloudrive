@@ -178,6 +178,45 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
       ['storage/accounts/quota', ACCOUNTS[2].id],
       { total_bytes: 2 * 1024 * GIB, used_bytes: 1.4 * 1024 * GIB },
     ],
+    [
+      queries.s3.buckets.list(WORKSPACES[0].id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'bucket-preview-assets',
+          organization_id: ORG.id,
+          workspace_id: WORKSPACES[0].id,
+          name: 'ws1-assets',
+          storage_account_id: ACCOUNTS[0].id,
+          root_prefix: '',
+          created_by: 'user_preview',
+          created_at: NOW,
+          updated_at: NOW,
+        },
+      ]),
+    ],
+    [
+      queries.s3.credentials.list(WORKSPACES[0].id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'cred-preview-1',
+          workspace_id: WORKSPACES[0].id,
+          access_key_id: 'CRBACKUP2025XYZ4F2K',
+          label: 'backup-2025',
+          status: 'active',
+          last_used_at: NOW,
+          created_at: '2025-03-12T09:00:00.000Z',
+        },
+        {
+          id: 'cred-preview-2',
+          workspace_id: WORKSPACES[0].id,
+          access_key_id: 'CR43LAPTOPSYNC9DXA',
+          label: 'laptop-sync',
+          status: 'active',
+          last_used_at: '2026-12-11T08:00:00.000Z',
+          created_at: '2026-01-04T09:00:00.000Z',
+        },
+      ]),
+    ],
   ]
 }
 

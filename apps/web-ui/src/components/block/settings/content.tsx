@@ -8,6 +8,7 @@ import AppearanceContent from './appearance-content'
 import GeneralContent from './general-content'
 import NotificationsContent from './notifications-content'
 import ProfileContent from './profile-content'
+import S3GatewayContent from './s3-content'
 import SecurityContent from './security-content'
 import StorageSettingsPanel from './storage-panel'
 
@@ -32,7 +33,7 @@ const IMPLEMENTED_TABS: Record<string, true> = {
  * old bookmarks). `?view=` is each panel's own sub-tab, cleared on switch.
  */
 export default function SettingContent() {
-  const [{ tab }, setParams] = useQueryStates({ tab: parseAsString, view: parseAsString })
+  const [{ tab, view }, setParams] = useQueryStates({ tab: parseAsString, view: parseAsString })
 
   const requested = tab === 'account' ? DEFAULT_TAB : (tab ?? DEFAULT_TAB)
   const active = IMPLEMENTED_TABS[requested] ? requested : DEFAULT_TAB
@@ -63,7 +64,7 @@ export default function SettingContent() {
         <StorageSettingsPanel />
       </TabsContent>
       <TabsContent value="s3" className="mt-0">
-        <S3Content />
+        {view === 'buckets' ? <S3Content /> : <S3GatewayContent />}
       </TabsContent>
       <TabsContent value="organizations" className="mt-0">
         <OrganizationContent />
