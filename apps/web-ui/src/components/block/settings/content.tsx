@@ -12,6 +12,7 @@ import ProfileContent from './profile-content'
 import S3GatewayContent from './s3-content'
 import SecurityContent from './security-content'
 import StorageSettingsPanel from './storage-panel'
+import WorkspacesBoard from './workspaces-board'
 
 const DEFAULT_TAB = 'profile'
 const IMPLEMENTED_TABS: Record<string, true> = {
@@ -71,7 +72,7 @@ export default function SettingContent() {
         {view === 'list' ? <OrganizationContent /> : <OrganizationsBoard />}
       </TabsContent>
       <TabsContent value="workspaces" className="mt-0">
-        <WorkspaceContent />
+        {view === 'list' ? <WorkspaceContent /> : <WorkspacesBoard />}
       </TabsContent>
     </Tabs>
   )

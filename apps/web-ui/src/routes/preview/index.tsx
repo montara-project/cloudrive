@@ -263,6 +263,35 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
         },
       ]),
     ],
+    ...WORKSPACES.flatMap((ws) => [
+      [
+        queries.workspaces.members.list(ws.id, { limit: 100 }).queryKey,
+        listResponse([
+          {
+            id: `wsm-${ws.id}-1`,
+            workspace_id: ws.id,
+            organization_id: ORG.id,
+            user_id: 'user_preview',
+            role: 'admin',
+            created_at: NOW,
+            updated_at: NOW,
+          },
+          {
+            id: `wsm-${ws.id}-2`,
+            workspace_id: ws.id,
+            organization_id: ORG.id,
+            user_id: 'user_joko',
+            role: 'member',
+            created_at: NOW,
+            updated_at: NOW,
+          },
+        ]),
+      ] as [readonly unknown[], unknown],
+      [
+        queries.storageAccounts.list(ws.id, { offset: 0, limit: 100 }).queryKey,
+        listResponse(ws.id === WORKSPACES[0].id ? ACCOUNTS : []),
+      ] as [readonly unknown[], unknown],
+    ]),
   ]
 }
 
