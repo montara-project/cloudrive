@@ -27,4 +27,5 @@ func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
 	v.Field("phone").String()
 	v.Field("notification_prefs")
 	v.Field("general_prefs")
+	v.Field("sharing_prefs")
 }

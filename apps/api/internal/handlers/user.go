@@ -61,6 +61,12 @@ func (h *userHandler) UpdateMe(c fiber.Ctx) error {
 			return err
 		}
 	}
+	if req.SharingPrefs != nil {
+		user, err = h.repo().UpdateSharingPrefs(c.Context(), uid, *req.SharingPrefs)
+		if err != nil {
+			return err
+		}
+	}
 	if err != nil {
 		return err
 	}

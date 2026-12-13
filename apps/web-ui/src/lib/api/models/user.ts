@@ -13,6 +13,7 @@ export interface User {
   phone?: string
   notification_prefs?: NotificationPrefs
   general_prefs?: GeneralPrefs
+  sharing_prefs?: SharingPrefs
   role: UserRole
   created_at: ISO8601DateString
   updated_at: ISO8601DateString
@@ -40,4 +41,17 @@ export interface GeneralPrefs {
   auto_rename: boolean
   resume_uploads: boolean
   confirm_delete: boolean
+}
+
+export type SharingValidDays = 1 | 7 | 30 | 90 | 365 | 0
+
+export interface SharingPrefs {
+  anyone_with_link: boolean
+  allow_downloads: boolean
+  require_password: boolean
+  show_file_names: boolean
+  valid_days: SharingValidDays
+  members_only: boolean
+  editors_reshare: boolean
+  notify_shares: boolean
 }

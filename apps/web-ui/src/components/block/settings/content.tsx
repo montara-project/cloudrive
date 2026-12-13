@@ -11,6 +11,7 @@ import OrganizationsBoard from './organizations-board'
 import ProfileContent from './profile-content'
 import S3GatewayContent from './s3-content'
 import SecurityContent from './security-content'
+import SharingContent from './sharing-content'
 import StorageSettingsPanel from './storage-panel'
 import WorkspacesBoard from './workspaces-board'
 
@@ -25,6 +26,7 @@ const IMPLEMENTED_TABS: Record<string, true> = {
   s3: true,
   organizations: true,
   workspaces: true,
+  sharing: true,
 }
 
 /**
@@ -73,6 +75,9 @@ export default function SettingContent() {
       </TabsContent>
       <TabsContent value="workspaces" className="mt-0">
         {view === 'list' ? <WorkspaceContent /> : <WorkspacesBoard />}
+      </TabsContent>
+      <TabsContent value="sharing" className="mt-0">
+        <SharingContent />
       </TabsContent>
     </Tabs>
   )
