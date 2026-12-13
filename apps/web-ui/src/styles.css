@@ -194,3 +194,22 @@
   background-image: radial-gradient(circle, var(--color-border) 1.5px, transparent 1.5px);
   background-size: 24px 24px;
 }
+
+/* Appearance — Reduce motion (device pref, see lib/providers/appearance):
+   progress bars still move; sliding/zooming transitions collapse. */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  transition-duration: 0.08s !important;
+  animation-duration: 0.08s !important;
+  scroll-behavior: auto !important;
+}
+
+.reduce-motion .animate-spin {
+  animation-duration: 1s !important;
+}
+
+[data-density='compact'] [data-density-row] {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
