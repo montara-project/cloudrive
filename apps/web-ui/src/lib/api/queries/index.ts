@@ -7,6 +7,7 @@ import { providerQueries } from './provider'
 import { s3BucketQueries } from './s3_bucket'
 import { s3CredentialQueries } from './s3_credential'
 import { storageAccountQueries } from './storage_account'
+import { userQueries } from './user'
 import { workspaceQueries } from './workspace'
 import { workspaceMemberQueries } from './workspace_member'
 
@@ -28,4 +29,5 @@ export const queries = {
   },
   drive: driveQueries,
   onboarding: onboardingQueries,
+  user: userQueries,
 }

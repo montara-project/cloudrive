@@ -16,11 +16,11 @@ type UserRepository struct {
 }
 
 const userColumns = `
-	id, email, first_name, last_name, image, role, created_at, updated_at`
+	id, email, first_name, last_name, image, job_title, bio, phone, role, created_at, updated_at`
 
 func scanUser(row rowScanner) (models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Email, &u.FirstName, &u.LastName, &u.Image, &u.Role, &u.CreatedAt, &u.UpdatedAt)
+	err := row.Scan(&u.ID, &u.Email, &u.FirstName, &u.LastName, &u.Image, &u.JobTitle, &u.Bio, &u.Phone, &u.Role, &u.CreatedAt, &u.UpdatedAt)
 	return u, translateNotFound("users", err)
 }
 
@@ -53,6 +53,26 @@ func (r *UserRepository) SetRole(ctx context.Context, id uuid.UUID, role string)
 		id, role,
 	)
 	return err
+}
+
+// UpdateProfile overwrites the editable profile fields (PATCH /v1/me) and
+// returns the refreshed row. Authula sync (Upsert) never touches these
+// columns beyond first/last name, so a sign-in can't clobber job_title/bio/phone.
+func (r *UserRepository) UpdateProfile(ctx context.Context, id uuid.UUID, firstName, lastName, jobTitle, bio, phone string) (models.User, error) {
+	emptyAsNull := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	_, err := r.execContext(ctx, `
+		UPDATE users SET first_name = $2, last_name = $3, job_title = $4, bio = $5, phone = $6, updated_at = now() WHERE id = $1`,
+		id, firstName, emptyAsNull(lastName), emptyAsNull(jobTitle), emptyAsNull(bio), emptyAsNull(phone),
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
 }
 
 // Get returns one user by id.

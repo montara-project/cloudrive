@@ -88,7 +88,7 @@ export default function UserMenu() {
             {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}
           </DropdownMenuItem>
           <DropdownMenuItem
-            onClick={() => navigate({ to: '/settings', search: { tab: 'account' } })}
+            onClick={() => navigate({ to: '/settings', search: { tab: 'profile' } })}
           >
             <BadgeCheck />
             Account settings

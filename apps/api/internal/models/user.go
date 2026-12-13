@@ -22,6 +22,9 @@ type User struct {
 	FirstName string    `db:"first_name" json:"first_name"`
 	LastName  *string   `db:"last_name" json:"last_name,omitempty"`
 	Image     *string   `db:"image" json:"image,omitempty"`
+	JobTitle  *string   `db:"job_title" json:"job_title,omitempty"`
+	Bio       *string   `db:"bio" json:"bio,omitempty"`
+	Phone     *string   `db:"phone" json:"phone,omitempty"`
 	Role      string    `db:"role" json:"role"`
 	CreatedAt time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`

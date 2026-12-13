@@ -8,6 +8,9 @@ export interface User {
   first_name: string
   last_name?: string
   image?: string
+  job_title?: string
+  bio?: string
+  phone?: string
   role: UserRole
   created_at: ISO8601DateString
   updated_at: ISO8601DateString

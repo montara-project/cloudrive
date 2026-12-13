@@ -71,6 +71,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1 := r.Group("/v1")
 
 	v1.Get("/me", m.Authorization, h.User.Me)
+	v1.Patch("/me", m.Authorization, m.Idempotency, h.User.UpdateMe)
 
 	// Onboarding survey (one per user, upsert).
 	v1.Post("/onboarding/survey", m.Authorization, m.Idempotency, h.Onboarding.Submit)
