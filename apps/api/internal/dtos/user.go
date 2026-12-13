@@ -1,6 +1,10 @@
 package dtos
 
-import "cloudrive/api/internal/lib/validator"
+import (
+	"encoding/json"
+
+	"cloudrive/api/internal/lib/validator"
+)
 
 // UpdateProfileRequest is the editable slice of PATCH /v1/me. Email and role
 // are deliberately absent: email is Authula-owned (the sign-in identity) and
@@ -11,6 +15,7 @@ type UpdateProfileRequest struct {
 	JobTitle  string `json:"job_title"`
 	Bio       string `json:"bio"`
 	Phone     string `json:"phone"`
+	NotificationPrefs *json.RawMessage `json:"notification_prefs,omitempty"`
 }
 
 func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
@@ -19,4 +24,5 @@ func (dto UpdateProfileRequest) Validate(v *validator.MapValidator) {
 	v.Field("job_title").String()
 	v.Field("bio").String()
 	v.Field("phone").String()
+	v.Field("notification_prefs")
 }

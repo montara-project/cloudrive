@@ -1,5 +1,7 @@
 export namespace Models {
   export type User = import('./user').User
+  export type NotificationPrefs = import('./user').NotificationPrefs
+  export type NotificationDigest = import('./user').NotificationDigest
   export type Organization = import('./organization').Organization
   export type Workspace = import('./workspace').Workspace
   export type OrganizationMember = import('./member').OrganizationMember

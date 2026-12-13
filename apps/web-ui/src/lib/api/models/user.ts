@@ -11,7 +11,19 @@ export interface User {
   job_title?: string
   bio?: string
   phone?: string
+  notification_prefs?: NotificationPrefs
   role: UserRole
   created_at: ISO8601DateString
   updated_at: ISO8601DateString
+}
+
+export type NotificationDigest = 'immediately' | 'daily' | 'weekly'
+
+export interface NotificationPrefs {
+  file_shared: boolean
+  link_opened: boolean
+  storage_alert: boolean
+  weekly_digest: boolean
+  product_news: boolean
+  digest: NotificationDigest
 }
