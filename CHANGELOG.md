@@ -3,6 +3,25 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.
 
 
+## [0.7.0](https://github.com/montara-project/cloudrive/compare/v0.6.1...v0.7.0) (2026-12-11)
+
+### Features
+
+* add dark mode with an animated theme toggler ([6db5b16](https://github.com/montara-project/cloudrive/commit/6db5b16a2456c4e89c8a3dbeda0a1379175018fe))
+* add design with pen.dev ([9b5c9a0](https://github.com/montara-project/cloudrive/commit/9b5c9a0010b8d36bf15625c7bba54cfdf28f9d46))
+* **main-web:** implement Main web Redesign from pen frame ([36ab3b7](https://github.com/montara-project/cloudrive/commit/36ab3b7627fc2f851cc3c889a99b597e6b4044d8)), references [#0078d4](https://github.com/montara-project/cloudrive/issues/0078d4)
+* port section card and table card from tera-router-provider ([0f4d477](https://github.com/montara-project/cloudrive/commit/0f4d477ff2c41facd629dde126dce87e8626fc69))
+
+### Bug Fixes
+
+* **api:** complete dependency upgrades in go.mod/go.sum ([37ab7eb](https://github.com/montara-project/cloudrive/commit/37ab7ebec322bc0d77e89a69db47af5f4e659d3f))
+* **api:** upgrade toolchain and deps for govulncheck ([6ab54a0](https://github.com/montara-project/cloudrive/commit/6ab54a0c94ac51915f8bf025f25ab00b9470757f))
+* ignore design directory ([7834aa8](https://github.com/montara-project/cloudrive/commit/7834aa8a6c0c2edc55c92f4d8d36be5b808a640a))
+* **main-web:** align CTA magnifier and footer, dynamic hero URL ([2ebd1b0](https://github.com/montara-project/cloudrive/commit/2ebd1b0c04edaed9332612c6f2b925a097f5e49e))
+* **main-web:** match CTA magnified tiles and footer to the redesign ([df10d53](https://github.com/montara-project/cloudrive/commit/df10d5336488857f35f4c82751b4ebb7e77fc89d)), references [#26324A](https://github.com/montara-project/cloudrive/issues/26324A)
+* **web-ui:** scroll the page below the top bar instead of beside it ([fbd50a6](https://github.com/montara-project/cloudrive/commit/fbd50a6a5fcb4fd954dde35d1cf5d2e846807e40))
+* **web-ui:** start Google and OIDC sign-in from the authorize JSON response ([699a71e](https://github.com/montara-project/cloudrive/commit/699a71e8c8d2e281af41a5ac1e6ef9ce986d7326))
+
 ## [0.6.1](https://github.com/montara-project/cloudrive/compare/v0.6.0...v0.6.1) (2026-12-02)
 
 ### Features
