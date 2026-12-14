@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"cloudrive/api/internal/models"
@@ -16,12 +17,69 @@ type UserRepository struct {
 }
 
 const userColumns = `
-	id, email, first_name, last_name, image, role, created_at, updated_at`
+	id, email, first_name, last_name, image, job_title, bio, phone, notification_prefs, general_prefs, sharing_prefs, privacy_prefs, role, created_at, updated_at`
 
 func scanUser(row rowScanner) (models.User, error) {
 	var u models.User
-	err := row.Scan(&u.ID, &u.Email, &u.FirstName, &u.LastName, &u.Image, &u.Role, &u.CreatedAt, &u.UpdatedAt)
-	return u, translateNotFound("users", err)
+	err := row.Scan(&u.ID, &u.Email, &u.FirstName, &u.LastName, &u.Image, &u.JobTitle, &u.Bio, &u.Phone, &u.NotificationPrefs, &u.GeneralPrefs, &u.SharingPrefs, &u.PrivacyPrefs, &u.Role, &u.CreatedAt, &u.UpdatedAt)
+	if err != nil {
+		return u, translateNotFound("users", err)
+	}
+	u.NotificationPrefs = resolveNotificationPrefs(u.NotificationPrefs)
+	u.GeneralPrefs = resolveGeneralPrefs(u.GeneralPrefs)
+	u.SharingPrefs = resolveSharingPrefs(u.SharingPrefs)
+	u.PrivacyPrefs = resolvePrivacyPrefs(u.PrivacyPrefs)
+	return u, nil
+}
+
+// resolveNotificationPrefs fills unset fields from the defaults so consumers
+// always receive a complete prefs document (NULL/absent = all defaults).
+func resolveNotificationPrefs(raw json.RawMessage) json.RawMessage {
+	var p models.NotificationPrefs
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &p)
+	}
+	merged, err := json.Marshal(p.WithDefaults())
+	if err != nil {
+		return raw
+	}
+	return merged
+}
+
+func resolveGeneralPrefs(raw json.RawMessage) json.RawMessage {
+	var p models.GeneralPrefs
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &p)
+	}
+	merged, err := json.Marshal(p.WithDefaults())
+	if err != nil {
+		return raw
+	}
+	return merged
+}
+
+func resolveSharingPrefs(raw json.RawMessage) json.RawMessage {
+	var p models.SharingPrefs
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &p)
+	}
+	merged, err := json.Marshal(p.WithDefaults())
+	if err != nil {
+		return raw
+	}
+	return merged
+}
+
+func resolvePrivacyPrefs(raw json.RawMessage) json.RawMessage {
+	var p models.PrivacyPrefs
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &p)
+	}
+	merged, err := json.Marshal(p.WithDefaults())
+	if err != nil {
+		return raw
+	}
+	return merged
 }
 
 // Upsert inserts the user or, when a row with the same id already exists,
@@ -53,6 +111,75 @@ func (r *UserRepository) SetRole(ctx context.Context, id uuid.UUID, role string)
 		id, role,
 	)
 	return err
+}
+
+// UpdateProfile overwrites the editable profile fields (PATCH /v1/me) and
+// returns the refreshed row. Authula sync (Upsert) never touches these
+// columns beyond first/last name, so a sign-in can't clobber job_title/bio/phone.
+func (r *UserRepository) UpdateProfile(ctx context.Context, id uuid.UUID, firstName, lastName, jobTitle, bio, phone string) (models.User, error) {
+	emptyAsNull := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	_, err := r.execContext(ctx, `
+		UPDATE users SET first_name = $2, last_name = $3, job_title = $4, bio = $5, phone = $6, updated_at = now() WHERE id = $1`,
+		id, firstName, emptyAsNull(lastName), emptyAsNull(jobTitle), emptyAsNull(bio), emptyAsNull(phone),
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
+}
+
+// UpdateNotificationPrefs overwrites the prefs document (PATCH /v1/me) and
+// returns the refreshed row (defaults resolved by scanUser).
+func (r *UserRepository) UpdateNotificationPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {
+	_, err := r.execContext(ctx, `
+		UPDATE users SET notification_prefs = $2, updated_at = now() WHERE id = $1`,
+		id, prefs,
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
+}
+
+// UpdateGeneralPrefs overwrites the general prefs document (PATCH /v1/me).
+func (r *UserRepository) UpdateGeneralPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {
+	_, err := r.execContext(ctx, `
+		UPDATE users SET general_prefs = $2, updated_at = now() WHERE id = $1`,
+		id, prefs,
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
+}
+
+// UpdateSharingPrefs overwrites the sharing prefs document (PATCH /v1/me).
+func (r *UserRepository) UpdateSharingPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {
+	_, err := r.execContext(ctx, `
+		UPDATE users SET sharing_prefs = $2, updated_at = now() WHERE id = $1`,
+		id, prefs,
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
+}
+
+// UpdatePrivacyPrefs overwrites the privacy prefs document (PATCH /v1/me).
+func (r *UserRepository) UpdatePrivacyPrefs(ctx context.Context, id uuid.UUID, prefs json.RawMessage) (models.User, error) {
+	_, err := r.execContext(ctx, `
+		UPDATE users SET privacy_prefs = $2, updated_at = now() WHERE id = $1`,
+		id, prefs,
+	)
+	if err != nil {
+		return models.User{}, err
+	}
+	return r.Get(ctx, id)
 }
 
 // Get returns one user by id.

@@ -58,6 +58,10 @@ const authulaClient = {
       }),
     magicLinkExchange: (body: { token: string }) =>
       $fetch<TokenPairResponse>('/v1/auth/magic-link/exchange', { method: 'POST', body }),
+    requestPasswordReset: (body: { email: string; callback_url?: string }) =>
+      $fetch('/v1/auth/email-password/request-password-reset', { method: 'POST', body }),
+    changePassword: (body: { token: string; password: string }) =>
+      $fetch('/v1/auth/email-password/change-password', { method: 'POST', body }),
     exchangeSessionToken: () =>
       $fetch<TokenPairResponse>('/v1/auth/token', {
         method: 'POST',

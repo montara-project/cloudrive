@@ -30,6 +30,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const segment = pathname.split('/')[1] ?? ''
   const title = segment.charAt(0).toUpperCase() + segment.slice(1)
+  const inSettings = pathname === '/settings' || pathname.startsWith('/settings/')
 
   return (
     <SidebarProvider
@@ -61,7 +62,15 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           data-scroll-restoration-id="app-main"
           className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
         >
-          <div className={CONTAINER}>{children}</div>
+          <div
+            className={
+              inSettings
+                ? 'mx-auto flex min-h-full w-full min-w-0 max-w-[1288px] flex-1 flex-col'
+                : CONTAINER
+            }
+          >
+            {children}
+          </div>
         </div>
       </SidebarInset>
     </SidebarProvider>

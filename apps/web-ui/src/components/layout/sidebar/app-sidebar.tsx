@@ -11,7 +11,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@cloudrive/shared/ui'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { PanelLeft } from 'lucide-react'
 import React from 'react'
 
@@ -22,6 +22,7 @@ import NavFolders from './nav-folders'
 import NavMain from './nav-main'
 import NavStorageCard from './nav-storage-card'
 import OrganizationRail from './organization-rail'
+import SettingsSidebar from './settings-sidebar'
 import WorkspaceSelect from './workspace-switch'
 
 type AppSidebarProps = React.ComponentProps<typeof Sidebar>
@@ -34,6 +35,12 @@ type AppSidebarProps = React.ComponentProps<typeof Sidebar>
  */
 export default function AppSidebar(props: AppSidebarProps) {
   const menu = SIDEBAR_MENU
+  const pathname = useLocation().pathname
+  const inSettings =
+    pathname === '/settings' ||
+    pathname.startsWith('/settings/') ||
+    (pathname === '/preview' &&
+      new URLSearchParams(window.location.search).get('content') === 'settings')
 
   return (
     <Sidebar
@@ -59,24 +66,30 @@ export default function AppSidebar(props: AppSidebarProps) {
         <SidebarRail />
       </Sidebar>
 
-      {/* Main sidebar — visible in the mobile sheet too; hiding it here would
-          leave phone users a rail with no navigation. */}
-      <Sidebar collapsible="none" className="flex-1">
-        <SidebarHeader className="h-16 justify-center border-b px-4">
-          <WorkspaceSelect />
-        </SidebarHeader>
-        <SidebarContent>
-          <div className="px-4 pt-4">
-            <GlobalSearch />
-          </div>
-          <NavMain title="Main Menu" items={menu.navDrive} />
-          <NavFolders />
-          {menu.navSetting.length > 0 && <NavMain title="Other" items={menu.navSetting} />}
-        </SidebarContent>
-        <SidebarFooter className="p-3 pb-4">
-          <NavStorageCard />
-        </SidebarFooter>
-      </Sidebar>
+      {/* Main panel swaps to the settings nav on /settings (see
+          SettingsSidebar) — the org rail beside it stays. Visible in the
+          mobile sheet too; hiding it here would leave phone users a rail
+          with no navigation. */}
+      {inSettings ? (
+        <SettingsSidebar />
+      ) : (
+        <Sidebar collapsible="none" className="flex-1">
+          <SidebarHeader className="h-16 justify-center border-b px-4">
+            <WorkspaceSelect />
+          </SidebarHeader>
+          <SidebarContent>
+            <div className="px-4 pt-4">
+              <GlobalSearch />
+            </div>
+            <NavMain title="Main Menu" items={menu.navDrive} />
+            <NavFolders />
+            {menu.navSetting.length > 0 && <NavMain title="Other" items={menu.navSetting} />}
+          </SidebarContent>
+          <SidebarFooter className="p-3 pb-4">
+            <NavStorageCard />
+          </SidebarFooter>
+        </Sidebar>
+      )}
     </Sidebar>
   )
 }

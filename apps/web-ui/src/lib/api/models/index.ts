@@ -1,5 +1,13 @@
 export namespace Models {
   export type User = import('./user').User
+  export type NotificationPrefs = import('./user').NotificationPrefs
+  export type GeneralPrefs = import('./user').GeneralPrefs
+  export type GeneralLanguage = import('./user').GeneralLanguage
+  export type GeneralDateFormat = import('./user').GeneralDateFormat
+  export type SharingPrefs = import('./user').SharingPrefs
+  export type SharingValidDays = import('./user').SharingValidDays
+  export type PrivacyPrefs = import('./user').PrivacyPrefs
+  export type NotificationDigest = import('./user').NotificationDigest
   export type Organization = import('./organization').Organization
   export type Workspace = import('./workspace').Workspace
   export type OrganizationMember = import('./member').OrganizationMember
