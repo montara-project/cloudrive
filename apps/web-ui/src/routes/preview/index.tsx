@@ -137,6 +137,9 @@ const SESSION = {
     email: MOCK_USER.email,
     first_name: MOCK_USER.name.split(' ')[0],
     last_name: MOCK_USER.name.split(' ')[1],
+    job_title: 'Head of Operations',
+    bio: "Keeps Montara's files in order. Ask me about storage.",
+    phone: '+62 812 3456 7890',
     role: 'user' as const,
     created_at: NOW,
     updated_at: NOW,
@@ -175,6 +178,120 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
       ['storage/accounts/quota', ACCOUNTS[2].id],
       { total_bytes: 2 * 1024 * GIB, used_bytes: 1.4 * 1024 * GIB },
     ],
+    [
+      queries.s3.buckets.list(WORKSPACES[0].id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'bucket-preview-assets',
+          organization_id: ORG.id,
+          workspace_id: WORKSPACES[0].id,
+          name: 'ws1-assets',
+          storage_account_id: ACCOUNTS[0].id,
+          root_prefix: '',
+          created_by: 'user_preview',
+          created_at: NOW,
+          updated_at: NOW,
+        },
+      ]),
+    ],
+    [
+      queries.s3.credentials.list(WORKSPACES[0].id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'cred-preview-1',
+          workspace_id: WORKSPACES[0].id,
+          access_key_id: 'CRBACKUP2025XYZ4F2K',
+          label: 'backup-2025',
+          status: 'active',
+          last_used_at: NOW,
+          created_at: '2025-03-12T09:00:00.000Z',
+        },
+        {
+          id: 'cred-preview-2',
+          workspace_id: WORKSPACES[0].id,
+          access_key_id: 'CR43LAPTOPSYNC9DXA',
+          label: 'laptop-sync',
+          status: 'active',
+          last_used_at: '2026-12-11T08:00:00.000Z',
+          created_at: '2026-01-04T09:00:00.000Z',
+        },
+      ]),
+    ],
+    [
+      queries.organizations.members.list(ORG.id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'mem-preview-1',
+          organization_id: ORG.id,
+          user_id: 'user_preview',
+          role: 'owner',
+          created_at: '2025-11-02T09:00:00.000Z',
+          updated_at: NOW,
+        },
+        {
+          id: 'mem-preview-2',
+          organization_id: ORG.id,
+          user_id: 'user_joko',
+          role: 'admin',
+          created_at: '2026-01-12T09:00:00.000Z',
+          updated_at: NOW,
+        },
+        {
+          id: 'mem-preview-3',
+          organization_id: ORG.id,
+          user_id: 'user_sari',
+          role: 'member',
+          created_at: '2026-02-03T09:00:00.000Z',
+          updated_at: NOW,
+        },
+      ]),
+    ],
+    [
+      queries.organizations.invitations.list(ORG.id, { limit: 100 }).queryKey,
+      listResponse([
+        {
+          id: 'inv-preview-1',
+          organization_id: ORG.id,
+          email: 'dimas@montara.id',
+          role: 'member',
+          status: 'pending',
+          token: 'preview-token',
+          invited_by: 'user_joko',
+          expires_at: '2026-12-15T09:00:00.000Z',
+          created_at: '2026-12-08T09:00:00.000Z',
+          updated_at: '2026-12-08T09:00:00.000Z',
+        },
+      ]),
+    ],
+    ...WORKSPACES.flatMap((ws) => [
+      [
+        queries.workspaces.members.list(ws.id, { limit: 100 }).queryKey,
+        listResponse([
+          {
+            id: `wsm-${ws.id}-1`,
+            workspace_id: ws.id,
+            organization_id: ORG.id,
+            user_id: 'user_preview',
+            role: 'admin',
+            created_at: NOW,
+            updated_at: NOW,
+          },
+          {
+            id: `wsm-${ws.id}-2`,
+            workspace_id: ws.id,
+            organization_id: ORG.id,
+            user_id: 'user_joko',
+            role: 'member',
+            created_at: NOW,
+            updated_at: NOW,
+          },
+        ]),
+      ] as [readonly unknown[], unknown],
+      [
+        queries.storageAccounts.list(ws.id, { offset: 0, limit: 100 }).queryKey,
+        listResponse(ws.id === WORKSPACES[0].id ? ACCOUNTS : []),
+      ] as [readonly unknown[], unknown],
+    ]),
   ]
 }
 
