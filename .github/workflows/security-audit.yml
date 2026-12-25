@@ -19,21 +19,22 @@ permissions:
 
 jobs:
   govulncheck:
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: apps/api/go.mod
-          cache-dependency-path: apps/api/go.sum
+          # Avrea runners cache Go modules and builds themselves.
+          cache: false
 
       - name: Scan Go modules
         working-directory: apps/api
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   bun-audit:
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -53,3 +54,6 @@ jobs:
       # the --ignore once picomatch publishes a fix.
       - name: Scan npm dependencies
         run: bun run audit:prod
+        env:
+          # Avrea points npm at its package cache; ask npm itself for advisories.
+          npm_config_registry: https://registry.npmjs.org/
