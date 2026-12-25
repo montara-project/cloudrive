@@ -3,6 +3,27 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.
 
 
+## [0.8.0](https://github.com/montara-project/cloudrive/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+### Features
+
+* **web-ui:** add sharing ticket, visitor preview, share path and live-links specimen ([50b0d5b](https://github.com/montara-project/cloudrive/commit/50b0d5b82840024a883bf940e7a173da82710482))
+* **web-ui:** implement Settings Appearance redesign ([8551bbf](https://github.com/montara-project/cloudrive/commit/8551bbf2ae12d167317ee05e907d5792f263c403))
+* **web-ui:** implement Settings General redesign ([a871e80](https://github.com/montara-project/cloudrive/commit/a871e80f5498239a1a7f8ddccf20483006373790))
+* **web-ui:** implement Settings Help & About redesign ([b040c31](https://github.com/montara-project/cloudrive/commit/b040c310e8ee678bf3c11facafe6183ae4b8119f))
+* **web-ui:** implement Settings Notifications redesign ([e74c312](https://github.com/montara-project/cloudrive/commit/e74c3129500781f50ac68ce670a8c041116dbdb8))
+* **web-ui:** implement Settings Organizations redesign ([5da2f37](https://github.com/montara-project/cloudrive/commit/5da2f37de5d5c76562a95ce8bf2e7c8a570a4159))
+* **web-ui:** implement Settings Privacy redesign ([8e4173a](https://github.com/montara-project/cloudrive/commit/8e4173ae9744a985a3f7fcf3f8bd6e91ed6fdb58))
+* **web-ui:** implement Settings Profile redesign ([4113912](https://github.com/montara-project/cloudrive/commit/4113912d47da8fea5b106bb158436f1c0b179eb4))
+* **web-ui:** implement Settings S3 Gateway redesign ([ed93066](https://github.com/montara-project/cloudrive/commit/ed93066ffe0531932b48c6cbf15c497297bc72e0))
+* **web-ui:** implement Settings Security redesign ([7290bb2](https://github.com/montara-project/cloudrive/commit/7290bb2b48392f515cde119de736708055c05e2f))
+* **web-ui:** implement Settings Sharing & Links redesign ([0247b48](https://github.com/montara-project/cloudrive/commit/0247b48d54d3c167e760c421f4cc93d8b44d7f1d))
+* **web-ui:** implement Settings Workspaces redesign ([f5ba20b](https://github.com/montara-project/cloudrive/commit/f5ba20bb0a2f27c1fb8293a1210f76ad93d5e50d))
+
+### Bug Fixes
+
+* **deps:** upgrade axios to 1.22.0 ([a8e97ca](https://github.com/montara-project/cloudrive/commit/a8e97ca5e12a6e2a1174bb21c5a2a7c2fbca096f))
+
 ## [0.7.0](https://github.com/montara-project/cloudrive/compare/v0.6.1...v0.7.0) (2026-12-11)
 
 ### Features
