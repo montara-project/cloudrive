@@ -17,7 +17,8 @@ type ProviderRepository struct {
 }
 
 const providerColumns = `
-	id, slug, name, protocol, auth_type, capabilities, is_active, deleted_at, created_at, updated_at`
+	id, slug, name, protocol, auth_type, COALESCE(capabilities, '{}'::jsonb) AS capabilities,
+	is_active, deleted_at, created_at, updated_at`
 
 func scanProvider(row rowScanner) (models.Provider, error) {
 	var p models.Provider
