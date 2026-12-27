@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -58,5 +59,22 @@ func TestRecentRepeatedToken(t *testing.T) {
 	}}
 	if _, err := listRecent(t.Context(), source, models.S3Bucket{}, "", dtos.ListQuery{Limit: 1}); err == nil {
 		t.Fatal("accepted repeated token")
+	}
+}
+
+func TestRecentBoundedScan(t *testing.T) {
+	calls := 0
+	source := recentSource{list: func(prefix, token string) connectors.ListPage {
+		calls++
+		if calls > recentPageLimit || prefix != "docs/" {
+			t.Fatalf("page %d prefix %s", calls, prefix)
+		}
+		return connectors.ListPage{Objects: []connectors.Object{{Key: prefix + strconv.Itoa(calls), LastModified: time.Unix(int64(calls), 0)}}, IsTruncated: true, NextContinuationToken: strconv.Itoa(calls)}
+	}}
+	q := dtos.ListQuery{Limit: 1, Offset: 1}
+	listing, err := listRecent(t.Context(), source, models.S3Bucket{RootPrefix: "/docs"}, "s3_compatible", q)
+	files, meta := listing.page(q)
+	if err != nil || calls != recentPageLimit || meta["partial_buckets"] != 1 || meta["total"] != recentPageLimit || len(files) != 1 || files[0].Key != strconv.Itoa(calls-1) {
+		t.Fatal(err, calls, meta, files)
 	}
 }

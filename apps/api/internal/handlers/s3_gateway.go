@@ -372,8 +372,7 @@ func (h *s3GatewayHandler) RecentFiles(c fiber.Ctx) error {
 		return err
 	}
 	q.Clamp()
-	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
-	defer cancel()
+	ctx := c.Context()
 
 	var mu sync.Mutex
 	var result recentListing
@@ -389,13 +388,16 @@ func (h *s3GatewayHandler) RecentFiles(c fiber.Ctx) error {
 		var wg sync.WaitGroup
 		for _, bucket := range buckets {
 			wg.Go(func() {
-				listing, err := h.recentFilesForBucket(ctx, bucket, q)
+				bucketCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				defer cancel()
+				listing, err := h.recentFilesForBucket(bucketCtx, bucket, q)
 				mu.Lock()
 				defer mu.Unlock()
 				if err != nil {
 					failed++
 					return
 				}
+				result.partial += listing.partial
 				result.total += listing.total
 				result.files = append(result.files, listing.files...)
 				result.keepNewest(q)
@@ -413,8 +415,9 @@ func (h *s3GatewayHandler) RecentFiles(c fiber.Ctx) error {
 }
 
 type recentListing struct {
-	files []RecentFile
-	total int
+	partial int
+	files   []RecentFile
+	total   int
 }
 
 // Bound the retained candidates after each connector page and bucket merge.
@@ -436,6 +439,7 @@ func (r *recentListing) keepNewest(q dtos.ListQuery) {
 
 func (r recentListing) page(q dtos.ListQuery) ([]RecentFile, dtos.Metadata) {
 	meta := dtos.ListMeta(r.total, q.Offset, q.Limit)
+	meta["partial_buckets"] = r.partial
 	if q.Offset >= len(r.files) {
 		return []RecentFile{}, meta
 	}
@@ -465,6 +469,8 @@ func (h *s3GatewayHandler) recentFilesForBucket(
 	return listRecent(ctx, conn, bucket, provider.Slug, q)
 }
 
+const recentPageLimit = 5
+
 func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3Bucket, slug string, q dtos.ListQuery) (recentListing, error) {
 	scope := strings.TrimPrefix(bucket.RootPrefix, "/")
 	if scope != "" && !strings.HasSuffix(scope, "/") {
@@ -477,7 +483,12 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 	}
 
 	var result recentListing
-	err := walkObjectPages(ctx, conn, scope, delimiter, 1000, func(page connectors.ListPage) {
+	pages := 0
+	err := walkObjectPages(ctx, conn, scope, delimiter, 1000, recentPageLimit, func(page connectors.ListPage) {
+		pages++
+		if pages == recentPageLimit && page.IsTruncated {
+			result.partial = 1
+		}
 		for _, object := range page.Objects {
 			key, ok := strings.CutPrefix(object.Key, scope)
 			if !ok || key == "" || strings.HasSuffix(key, "/") {
@@ -492,13 +503,17 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 		}
 		result.keepNewest(q)
 	})
+	if err != nil && pages > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		result.partial = 1
+		return result, nil
+	}
 	return result, err
 }
 
-func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, delimiter string, limit int, visit func(connectors.ListPage)) error {
+func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, delimiter string, limit, maxPages int, visit func(connectors.ListPage)) error {
 	token := ""
 	seen := map[string]bool{"": true}
-	for {
+	for pageNo := 1; ; pageNo++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -507,7 +522,7 @@ func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, del
 			return err
 		}
 		visit(page)
-		if !page.IsTruncated {
+		if pageNo == maxPages || !page.IsTruncated {
 			return nil
 		}
 		token = page.NextContinuationToken
@@ -676,7 +691,7 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 	var page connectors.ListPage
 	if scoped {
 		// A bookmarked file may have moved to a later provider page.
-		err = walkObjectPages(ctx, conn, prefix, "/", limit, func(next connectors.ListPage) {
+		err = walkObjectPages(ctx, conn, prefix, "/", limit, 0, func(next connectors.ListPage) {
 			page.Objects = append(page.Objects, next.Objects...)
 			page.CommonPrefixes = append(page.CommonPrefixes, next.CommonPrefixes...)
 		})

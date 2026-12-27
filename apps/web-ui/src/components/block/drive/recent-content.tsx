@@ -30,7 +30,8 @@ function RecentPage({ wsId }: { wsId: string }) {
   const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { offset, limit: pageSize }))
 
   const total = filesQuery.data?.metadata.total ?? 0
-  const partial = Number(filesQuery.data?.metadata.failed_buckets) > 0
+  const failed = Number(filesQuery.data?.metadata.failed_buckets) > 0
+  const partial = Number(filesQuery.data?.metadata.partial_buckets) > 0
   const files = useMemo<DriveFileRow[]>(
     () =>
       (filesQuery.data?.data ?? []).map((file) => ({
@@ -81,9 +82,14 @@ function RecentPage({ wsId }: { wsId: string }) {
       {header}
 
       <div className="rounded-2xl border bg-card">
-        {partial && (
+        {failed && (
           <p role="alert" className="p-4 text-sm">
             Some buckets could not be read. Results may be incomplete.
+          </p>
+        )}
+        {partial && (
+          <p role="alert" className="p-4 text-sm">
+            Only part of some buckets was scanned. Newer files may be missing.
           </p>
         )}
         <DriveFileList
@@ -93,7 +99,7 @@ function RecentPage({ wsId }: { wsId: string }) {
           emptyMessage={
             filesQuery.isError
               ? 'Could not load recent files.'
-              : partial || offset
+              : failed || partial || offset
                 ? 'No files available on this page.'
                 : 'No files found in mapped buckets.'
           }
