@@ -109,9 +109,25 @@ func (c *gdriveConnector) client(ctx context.Context) (*http.Client, error) {
 	return client, nil
 }
 
+var ErrGoogleQuota = fmt.Errorf("Google Drive quota exceeded")
+
 func (c *gdriveConnector) driveError(resp *http.Response, op string) error {
 	switch resp.StatusCode {
-	case 403, 401:
+	case 429:
+		return ErrGoogleQuota
+	case 403:
+		var payload struct {
+			Error struct{ Errors []struct{ Reason string } }
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&payload)
+		for _, e := range payload.Error.Errors {
+			switch e.Reason {
+			case "rateLimitExceeded", "userRateLimitExceeded", "storageQuotaExceeded", "dailyLimitExceeded", "quotaExceeded", "downloadQuotaExceeded":
+				return ErrGoogleQuota
+			}
+		}
+		return ErrDenied
+	case 401:
 		return ErrDenied
 	case 404:
 		return ErrMissing

@@ -230,6 +230,17 @@ export function DrivePreview({ wsId, entry, entries, prefix, close, run }: Props
       aria-labelledby="preview-title"
       onCancel={close}
       onKeyDown={(event) => {
+        for (
+          let el = event.target as HTMLElement;
+          el && el !== event.currentTarget;
+          el = el.parentElement!
+        ) {
+          if (
+            el.scrollWidth > el.clientWidth &&
+            ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+          )
+            return
+        }
         const by = step(event.key, (event.target as HTMLElement).tagName)
         if (by && !event.altKey && !event.ctrlKey && !event.metaKey) {
           event.preventDefault()
@@ -246,13 +257,17 @@ export function DrivePreview({ wsId, entry, entries, prefix, close, run }: Props
         >
           {file.name}
         </h2>
-        <button aria-label="Previous file" disabled={index === 0} onClick={() => move(-1)}>
+        <button aria-label="Previous file" aria-disabled={index === 0} onClick={() => move(-1)}>
           ←
         </button>
         <span className="text-xs">
           {index + 1}/{list.length}
         </span>
-        <button aria-label="Next file" disabled={index + 1 >= list.length} onClick={() => move(1)}>
+        <button
+          aria-label="Next file"
+          aria-disabled={index + 1 >= list.length}
+          onClick={() => move(1)}
+        >
           →
         </button>
         <button aria-expanded={info} onClick={() => setInfo(!info)}>

@@ -22,6 +22,14 @@ export default function PDF({ blob, fail }: { blob: Blob; fail: () => void }) {
           maxImageSize: 16000000,
           disableFontFace: true,
           useWasm: false,
+          ...(import.meta.env.PROD
+            ? {
+                cMapUrl: '/pdf-resources/cmaps/',
+                cMapPacked: true,
+                standardFontDataUrl: '/pdf-resources/standard_fonts/',
+                wasmUrl: '/pdf-resources/wasm/',
+              }
+            : {}),
         })
         const loaded = await task.promise
         if (!disposed) setDoc(loaded)

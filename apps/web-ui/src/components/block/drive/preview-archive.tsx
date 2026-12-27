@@ -27,7 +27,7 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
       { signal, checkSignature: true }
     )
     text += decoder.decode()
-    if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 150001).length > 150000) throw Error()
+    if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 300001).length > 300000) throw Error()
     const doc = new DOMParser().parseFromString(text, 'application/xml')
     if (doc.querySelector('parsererror')) throw Error()
     // Bound repeated textContent traversal even for malicious nested paragraphs.
@@ -43,11 +43,19 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
   try {
     const rows: string[][] = []
     for await (const entry of zip.getEntriesGenerator()) {
+      if (rows.length >= 2000 && ext === 'zip') break
       if (signal.aborted || rows.length >= 2000) throw Error()
       rows.push([entry.filename, entry.uncompressedSize + ' B'])
       if (!entry.directory) files.set(entry.filename, entry)
     }
-    if (ext === 'zip') return [{ title: 'Archive contents', rows }]
+    if (ext === 'zip')
+      return [
+        {
+          title:
+            rows.length === 2000 ? 'Archive contents · first 2,000 entries' : 'Archive contents',
+          rows,
+        },
+      ]
     const sections: Section[] = []
     let output = 2000000
     function bounded(value: string) {
@@ -56,7 +64,8 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
       return value
     }
     const paragraphs = (doc: Document | Element) =>
-      nodes(doc, 'p')
+      Array.from(doc.getElementsByTagName('*'))
+        .filter((el) => el.localName === 'p' || el.localName === 'h')
         .slice(0, 3000)
         .map((p) => [bounded(p.textContent ?? '')])
     const names = (re: RegExp) =>
@@ -148,8 +157,8 @@ export default function Archive({
     <article className="mx-auto max-w-5xl p-4">
       {extension !== 'zip' && (
         <p className="mb-3 text-xs text-muted-foreground">
-          Text and saved values only · up to 100 slides or sheets, 500 rows × 80 cells, 3,000
-          paragraphs per section
+          Text and saved values in archive filename order · up to 100 slides or sheets, 500 rows ×
+          80 cells, 3,000 paragraphs per section
         </p>
       )}
       <div className="flex items-center gap-2">

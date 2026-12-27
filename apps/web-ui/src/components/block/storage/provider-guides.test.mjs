@@ -48,3 +48,6 @@ test('defaults to generic S3 and never substitutes a different brand', () => {
   expect(providerGuide('s3_compatible')).toEqual(providerGuide('s3_compatible', 'other'))
   expect(providerGuide('s3_compatible', 'unknown')).toBeUndefined()
 })
+test('Google guide notes the testing lifetime', () => {
+  expect(providerGuide('google_drive').steps.join(' ')).toContain('7 days')
+})

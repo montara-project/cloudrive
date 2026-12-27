@@ -5,6 +5,7 @@ import { Input } from '@cloudrive/shared/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cloudrive/shared/ui'
 import { IconFolder, IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react'
 import { useMutation, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { isAfter, subDays, subHours } from 'date-fns'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useState } from 'react'
@@ -390,7 +391,11 @@ export default function DriveContent() {
         <p role="alert">Some results could not be verified.</p>
       )}
       {(searching ? results : entriesQuery).isError && (
-        <p role="alert">Could not load Drive entries.</p>
+        <p role="alert">
+          {isAxiosError(results.error) && results.error.response?.status === 429
+            ? 'Google Drive quota exceeded. Try again later.'
+            : 'Could not load Drive entries.'}
+        </p>
       )}
       <div className="rounded-2xl border bg-card">
         {(searching ? term !== debounced || results.isLoading : entriesQuery.isLoading) ? (

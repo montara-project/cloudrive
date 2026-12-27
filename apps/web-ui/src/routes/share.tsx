@@ -15,11 +15,12 @@ function Download({ token }: { token: string }) {
   const [file, setFile] = useState<{ name: string; size: number } | null | undefined>(
     valid ? undefined : null
   )
-  const endpoint = env.API_URL.replace(/\/$/, '') + '/v1/public-links/' + token
+  const endpoint = env.API_URL.replace(/\/$/, '') + '/v1/public-links/'
   useEffect(() => {
     if (!valid) return
     const controller = new AbortController()
-    fetch(endpoint, {
+    fetch(endpoint + 'metadata', {
+      headers: { Authorization: 'Share ' + token },
       signal: controller.signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -31,6 +32,38 @@ function Download({ token }: { token: string }) {
       })
     return () => controller.abort()
   }, [endpoint, valid])
+  const [error, setError] = useState(false)
+  async function save(name: string) {
+    setError(false)
+    try {
+      const res = await fetch(endpoint + 'download', {
+        headers: { Authorization: 'Share ' + token },
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'no-referrer',
+      })
+      if (!res.ok || !res.body) throw Error()
+      const dir = await navigator.storage.getDirectory()
+      const id = crypto.randomUUID()
+      const handle = await dir.getFileHandle(id, { create: true })
+      try {
+        await res.body.pipeTo(await handle.createWritable())
+        const link = document.createElement('a')
+        link.download = name
+        link.href = URL.createObjectURL(await handle.getFile())
+        link.click()
+        setTimeout(() => {
+          URL.revokeObjectURL(link.href)
+          void dir.removeEntry(id)
+        }, 60000)
+      } catch (e) {
+        await dir.removeEntry(id)
+        throw e
+      }
+    } catch {
+      setError(true)
+    }
+  }
   return (
     <main className="grid min-h-screen place-items-center bg-background p-6">
       <section className="flex w-full max-w-md flex-col gap-4 rounded-2xl border bg-card p-8 shadow-sm">
@@ -45,14 +78,13 @@ function Download({ token }: { token: string }) {
             {file.size >= 0 && (
               <p className="text-sm text-muted-foreground">{file.size.toLocaleString()} bytes</p>
             )}
-            <a
-              className="rounded-lg bg-primary px-4 py-2 text-center text-primary-foreground"
-              href={endpoint + '/download'}
-              referrerPolicy="no-referrer"
-              rel="noreferrer"
+            <button
+              className="rounded-lg bg-primary px-4 py-2 text-primary-foreground"
+              onClick={() => save(file.name)}
             >
               Download
-            </a>
+            </button>
+            {error && <p role="alert">Download failed. Check the link and browser storage.</p>}
           </>
         )}
       </section>
