@@ -1,4 +1,5 @@
-import { formatBytes } from '@cloudrive/shared/lib'
+import { useIsMobile } from '@cloudrive/shared/hooks'
+import { IconDownload, IconInfoCircle, IconLoader2, IconX } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import {
   lazy,
@@ -15,21 +16,27 @@ import { createPortal } from 'react-dom'
 import type { DriveEntry, DriveAction } from '@/lib/api/services/types/s3'
 
 import { previewQuery } from '@/lib/api/queries/drive-preview'
-import { bindPreviewURL } from '@/lib/api/services/drive-preview'
 
 import FileIcon from '../dashboard/file-icon'
+import { Tool, Details, Pager, typeLabel, type Navigation } from './preview-controls'
 import { format, step } from './preview-format'
+import { Picture } from './preview-picture'
 
 const PDF = lazy(() => import('./preview-pdf'))
 const TextView = lazy(() => import('./preview-text'))
 const Archive = lazy(() => import('./preview-archive'))
 const Media = lazy(() => import('./preview-media'))
 const loading = (
-  <p role="status" className="p-6 text-center">
+  <p
+    role="status"
+    className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
+  >
+    <IconLoader2 aria-hidden className="motion-safe:animate-spin" size={18} />
     Loading preview…
   </p>
 )
 type Props = {
+  navigation?: Navigation
   readPath?: string
   wsId: string
   entry: DriveEntry
@@ -39,87 +46,6 @@ type Props = {
   run: (request: DriveAction) => void
 }
 type Source = { file: DriveEntry; ws: string; fileKey: string; readPath?: string }
-function details(file: DriveEntry) {
-  return (
-    <dl className="grid gap-2 text-sm wrap-anywhere">
-      {Object.entries({
-        Account: file.account_name,
-        Size: file.size > 0 ? formatBytes(file.size) : 'Unknown or empty',
-        Type: file.content_type || 'Unknown',
-        Modified: new Date(file.last_modified).toLocaleString(),
-      }).map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-function Picture({
-  blob,
-  name,
-  fail,
-  thumb = false,
-}: {
-  blob: Blob
-  name: string
-  fail: () => void
-  thumb?: boolean
-}) {
-  const [url, setUrl] = useState('')
-  const [zoom, setZoom] = useState(100)
-  const [angle, setAngle] = useState(0)
-  useEffect(() => {
-    // SVG is only ever decoded as an image. A data URL avoids a same-origin
-    // executable document even if someone opens the image in a separate tab.
-    if (blob.type === 'application/octet-stream') {
-      const reader = new FileReader()
-      reader.onload = () => setUrl(String(reader.result))
-      reader.onerror = fail
-      reader.readAsDataURL(blob.slice(0, blob.size, 'image/svg+xml'))
-      return () => reader.abort()
-    }
-    if (!/^image\/(png|jpeg|gif|bmp|webp|avif|x-icon)$/.test(blob.type)) {
-      fail()
-      return
-    }
-    return bindPreviewURL(blob, setUrl)
-  }, [blob, fail])
-  if (!url) return loading
-  const img = (
-    <img
-      alt={name}
-      src={url}
-      onError={fail}
-      className="mx-auto max-h-[72dvh] object-contain"
-      style={{
-        transform: 'rotate(' + angle + 'deg)',
-        width: thumb ? 'auto' : zoom + '%',
-        maxWidth: 'none',
-        maxHeight: thumb ? '12rem' : zoom * 0.72 + 'dvh',
-      }}
-    />
-  )
-  return thumb ? (
-    img
-  ) : (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-center gap-3 p-2">
-        <button aria-label="Zoom out" onClick={() => setZoom(Math.max(25, zoom - 25))}>
-          −
-        </button>
-        {zoom}%
-        <button aria-label="Zoom in" onClick={() => setZoom(Math.min(400, zoom + 25))}>
-          +
-        </button>
-        <button onClick={() => setAngle((angle + 90) % 360)}>Rotate</button>
-      </div>
-      <div className="grid flex-1 place-items-center overflow-auto">{img}</div>
-    </div>
-  )
-}
-
 function Fallback({ file, ws, fileKey, readPath, message }: { message: string } & Source) {
   const [broken, setBroken] = useState(false)
   const fail = useCallback(() => setBroken(true), [])
@@ -128,17 +54,23 @@ function Fallback({ file, ws, fileKey, readPath, message }: { message: string } 
     enabled: file.provider_slug === 'google_drive' && !!file.id,
   })
   return (
-    <section className="mx-auto max-w-sm space-y-4 p-6">
+    <section className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-3 p-6 text-center">
       {thumb.data && !broken ? (
         <>
           <Picture blob={thumb.data} name={file.name} fail={fail} thumb />
           <p>Google Drive thumbnail</p>
         </>
       ) : (
-        <FileIcon fileName={file.name} contentType={file.content_type} />
+        <FileIcon
+          fileName={file.name}
+          contentType={file.content_type}
+          className="mb-2 size-16 rounded-2xl border bg-background shadow-sm [&_svg]:size-8"
+        />
       )}
-      <p role="alert">{message}</p>
-      {details(file)}
+      <h3 className="font-semibold">Preview unavailable</h3>
+      <p role="alert" className="text-sm text-muted-foreground">
+        {message}
+      </p>
     </section>
   )
 }
@@ -206,12 +138,25 @@ function Viewer(source: Source) {
   )
 }
 
-export function DrivePreview({ wsId, entry, entries, prefix, close, run, readPath }: Props) {
+export function DrivePreview({
+  wsId,
+  entry,
+  entries,
+  prefix,
+  close,
+  run,
+  readPath,
+  navigation,
+}: Props) {
+  const mobile = useIsMobile()
+  const infoButton = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [list] = useState(entries)
+  const [list] = useState(() =>
+    readPath || navigation || !entries.includes(entry) ? [entry] : entries
+  )
   const [index, setIndex] = useState(() => Math.max(0, list.indexOf(entry)))
   const [info, setInfo] = useState(false)
-  const file = list[index] ?? entry
+  const file = navigation || readPath ? entry : list[index]
   const { filename, download } = format(file)
   const key = readPath
     ? file.name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
@@ -225,15 +170,34 @@ export function DrivePreview({ wsId, entry, entries, prefix, close, run, readPat
       if (prev instanceof HTMLElement) prev.focus()
     }
   }, [])
-  function move(by: number) {
-    setIndex((i) => Math.max(0, Math.min(list.length - 1, i + by)))
+
+  const pager: Navigation = navigation ?? {
+    index,
+    total: list.length,
+    move: (by) => setIndex((i) => Math.max(0, Math.min(list.length - 1, i + by))),
+  }
+  function toggleDetails() {
+    if (info) infoButton.current?.focus()
+    setInfo((value) => !value)
   }
   return createPortal(
     <dialog
       ref={dialog}
       aria-labelledby="preview-title"
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault()
+        if (info) toggleDetails()
+        else close()
+      }}
       onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (
+          event.key === 'i' &&
+          !['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)
+        ) {
+          if (!event.repeat) toggleDetails()
+          return
+        }
         for (
           let el = event.target as HTMLElement;
           el && el !== event.currentTarget;
@@ -246,68 +210,75 @@ export function DrivePreview({ wsId, entry, entries, prefix, close, run, readPat
             return
         }
         const by = step(event.key, (event.target as HTMLElement).tagName)
-        if (by && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (by && pager.index + by >= 0 && pager.index + by < pager.total) {
           event.preventDefault()
-          move(by)
+          pager.move(by)
         }
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-background text-foreground backdrop:bg-black open:flex open:flex-col [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:cursor-pointer [&_button]:rounded-md [&_button]:px-2 [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black open:flex open:flex-col"
     >
-      <header className="flex flex-wrap items-center gap-1 border-b p-2">
-        <h2
-          id="preview-title"
-          aria-live="polite"
-          className="w-full truncate px-2 font-medium sm:w-0 sm:flex-1"
-        >
-          {file.name}
-        </h2>
-        <button aria-label="Previous file" aria-disabled={index === 0} onClick={() => move(-1)}>
-          ←
-        </button>
-        <span className="text-xs">
-          {index + 1}/{list.length}
-        </span>
-        <button
-          aria-label="Next file"
-          aria-disabled={index + 1 >= list.length}
-          onClick={() => move(1)}
-        >
-          →
-        </button>
-        <button aria-expanded={info} onClick={() => setInfo(!info)}>
-          Details
-        </button>
-        {download && (
-          <button
-            onClick={() =>
-              run({
-                account: file.account_id,
-                key,
-                id: file.id,
-                action: 'download',
-                filename: readPath ? key + filename.slice(file.name.length) : filename,
-                readPath,
-              })
-            }
-          >
-            Download
-          </button>
-        )}
-        <button aria-label="Close preview" autoFocus onClick={close}>
-          ✕
-        </button>
+      <header className="grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-2 border-b px-2 py-2 md:grid-cols-[1fr_auto_1fr] md:px-5">
+        <div className="flex min-w-0 items-center gap-2 md:gap-3">
+          <FileIcon fileName={file.name} contentType={file.content_type} />
+          <div className="min-w-0">
+            <h2
+              id="preview-title"
+              aria-live="polite"
+              title={file.name}
+              className="truncate text-sm font-semibold"
+            >
+              {file.name}
+            </h2>
+            <p className="truncate text-xs text-muted-foreground" title={typeLabel(file)}>
+              {typeLabel(file)}
+            </p>
+          </div>
+        </div>
+        <div className="col-span-2 row-start-2 mt-1 border-t pt-1 md:col-span-1 md:row-start-auto md:mt-0 md:border-none md:pt-0">
+          <Pager {...pager} />
+        </div>
+        <div className="flex items-center justify-end md:gap-1">
+          {download && (
+            <Tool
+              icon={IconDownload}
+              label="Download"
+              onClick={() =>
+                run({
+                  account: file.account_id,
+                  key,
+                  id: file.id,
+                  action: 'download',
+                  filename: readPath ? key + filename.slice(file.name.length) : filename,
+                  readPath,
+                })
+              }
+            />
+          )}
+          <Tool
+            ref={infoButton}
+            icon={IconInfoCircle}
+            label="Details"
+            aria-expanded={info}
+            aria-keyshortcuts="i"
+            onClick={toggleDetails}
+          />
+          <span className="mx-1 h-5 border-l md:mx-2" />
+          <Tool icon={IconX} label="Close preview" autoFocus onClick={close} />
+        </div>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
-        <div className="min-w-0 flex-1 overflow-auto bg-muted/30">
-          <Viewer key={index} ws={wsId} file={file} fileKey={key} readPath={readPath} />
+      <div className="relative flex min-h-0 flex-1">
+        <div
+          inert={mobile && info}
+          key={JSON.stringify([wsId, readPath, file.account_id, file.id, key, index])}
+          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:px-2 [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
+        >
+          <Viewer ws={wsId} file={file} fileKey={key} readPath={readPath} />
         </div>
         {info && (
-          <aside
-            aria-label="File details"
-            className="max-h-[30dvh] overflow-auto border-l p-4 md:max-h-full md:w-64"
-          >
-            {details(file)}
-          </aside>
+          <>
+            <div className="absolute inset-0 bg-black/20 md:hidden" onClick={toggleDetails} />
+            <Details file={file} close={toggleDetails} />
+          </>
         )}
       </div>
     </dialog>,
