@@ -88,6 +88,11 @@ func TestStorageAccountVaultRoundtrip(t *testing.T) {
 	ctx := t.Context()
 
 	userID, orgID, wsID, providerID := seedAccountFixtures(t, db)
+	if p, err := repos.Provider.Get(ctx, providerID); err != nil {
+		t.Fatalf("Get provider with NULL capabilities: %v", err)
+	} else if string(p.Capabilities) != "{}" {
+		t.Errorf("capabilities = %s, want {}", p.Capabilities)
+	}
 
 	account := models.StorageAccount{
 		ID:                uuid.Must(uuid.NewV7()),

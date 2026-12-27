@@ -204,7 +204,7 @@ function MagicLinkForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 }
 
 export default function LoginSection({ className, ...props }: React.ComponentProps<'div'>) {
-  const [mode, setMode] = useState<LoginMode>('magic-link')
+  const [mode, setMode] = useState<LoginMode>('password')
   const reduceMotion = useReducedMotion()
 
   const { data: providers } = useQuery({

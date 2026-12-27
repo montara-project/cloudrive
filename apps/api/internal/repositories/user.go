@@ -17,7 +17,12 @@ type UserRepository struct {
 }
 
 const userColumns = `
-	id, email, first_name, last_name, image, job_title, bio, phone, notification_prefs, general_prefs, sharing_prefs, privacy_prefs, role, created_at, updated_at`
+	id, email, first_name, last_name, image, job_title, bio, phone,
+	COALESCE(notification_prefs, '{}'::jsonb) AS notification_prefs,
+	COALESCE(general_prefs, '{}'::jsonb) AS general_prefs,
+	COALESCE(sharing_prefs, '{}'::jsonb) AS sharing_prefs,
+	COALESCE(privacy_prefs, '{}'::jsonb) AS privacy_prefs,
+	role, created_at, updated_at`
 
 func scanUser(row rowScanner) (models.User, error) {
 	var u models.User
