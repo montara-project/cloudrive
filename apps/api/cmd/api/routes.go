@@ -137,4 +137,11 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Delete("/workspaces/:wsId/s3/buckets/:bucketId", m.Authorization, m.Idempotency, h.S3Gateway.DeleteBucket)
 	v1.Get("/workspaces/:wsId/s3/recent-files", m.Authorization, h.S3Gateway.RecentFiles)
 	v1.Get("/workspaces/:wsId/drive", m.Authorization, h.S3Gateway.Drive)
+	v1.Get("/workspaces/:wsId/drive/:accountId/download", m.Authorization, h.S3Gateway.DriveAction("download"))
+	v1.Put("/workspaces/:wsId/drive/:accountId/upload", m.Authorization, h.S3Gateway.DriveAction("upload"))
+	v1.Post("/workspaces/:wsId/drive/:accountId/folder", m.Authorization, h.S3Gateway.DriveAction("folder"))
+	v1.Patch("/workspaces/:wsId/drive/:accountId/rename", m.Authorization, h.S3Gateway.DriveAction("rename"))
+	v1.Patch("/workspaces/:wsId/drive/:accountId/move", m.Authorization, h.S3Gateway.DriveAction("move"))
+	v1.Delete("/workspaces/:wsId/drive/:accountId/trash", m.Authorization, h.S3Gateway.DriveAction("trash"))
+	v1.Delete("/workspaces/:wsId/drive/:accountId/delete", m.Authorization, h.S3Gateway.DriveAction("delete"))
 }
