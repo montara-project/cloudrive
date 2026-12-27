@@ -30,6 +30,14 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
     if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 150001).length > 150000) throw Error()
     const doc = new DOMParser().parseFromString(text, 'application/xml')
     if (doc.querySelector('parsererror')) throw Error()
+    // Bound repeated textContent traversal even for malicious nested paragraphs.
+    const walk = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT)
+    while (walk.nextNode()) {
+      let depth = 0
+      for (let el = walk.currentNode.parentElement; el; el = el.parentElement) {
+        if (++depth > 64) throw Error()
+      }
+    }
     return doc
   }
   try {
@@ -41,10 +49,16 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
     }
     if (ext === 'zip') return [{ title: 'Archive contents', rows }]
     const sections: Section[] = []
+    let output = 2000000
+    function bounded(value: string) {
+      output -= value.length
+      if (output < 0) throw Error()
+      return value
+    }
     const paragraphs = (doc: Document | Element) =>
       nodes(doc, 'p')
         .slice(0, 3000)
-        .map((p) => [p.textContent ?? ''])
+        .map((p) => [bounded(p.textContent ?? '')])
     const names = (re: RegExp) =>
       [...files.keys()]
         .filter((n) => re.test(n))
@@ -74,10 +88,10 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
                 .map((cell) => {
                   const value =
                     nodes(cell, 'v')[0]?.textContent ?? nodes(cell, 'is')[0]?.textContent ?? ''
-                  return (
+                  return bounded(
                     (cell.getAttribute('r') ?? '') +
-                    ' ' +
-                    (cell.getAttribute('t') === 's' ? (strings[Number(value)] ?? '') : value)
+                      ' ' +
+                      (cell.getAttribute('t') === 's' ? (strings[Number(value)] ?? '') : value)
                   )
                 })
             ),
@@ -94,7 +108,7 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
               .map((row) =>
                 nodes(row, 'table-cell')
                   .slice(0, 80)
-                  .map((cell) => cell.textContent ?? '')
+                  .map((cell) => bounded(cell.textContent ?? ''))
               ),
           })
       } else if (ext === 'odp' || ext === 'odg') {

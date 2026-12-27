@@ -105,8 +105,10 @@ func TestPublicLinkLifecycle(t *testing.T) {
 	}
 	manage := "/" + ws.String() + "/links"
 	input := fmt.Sprintf(`{"account_id":"%s","key":"report.html"}`, account)
-	request("POST", manage, strings.TrimSuffix(input, "}")+`,"days":0}`, 400)
+	request("POST", manage, input, 400)
 	request("POST", manage, strings.TrimSuffix(input, "}")+`,"file_id":"changed"}`, 409)
+	input = strings.TrimSuffix(input, "}") + `,"file_id":"original"}`
+	request("POST", manage, strings.TrimSuffix(input, "}")+`,"days":0}`, 400)
 	var created struct {
 		Data struct {
 			Token string

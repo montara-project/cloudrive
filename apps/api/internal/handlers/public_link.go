@@ -71,8 +71,8 @@ func (h *PublicLinkHandler) Create(c fiber.Ctx) error {
 		Days    int       `json:"days"`
 	}
 	input.Days = 7
-	if err = c.Bind().JSON(&input); err != nil || !validDrivePath(input.Key) || (input.Days != 1 && input.Days != 7 && input.Days != 30) {
-		return apperr.New(apperr.KindBadRequest, "Choose a file and a lifetime of 1, 7 or 30 days")
+	if err = c.Bind().JSON(&input); err != nil || input.FileID == "" || !validDrivePath(input.Key) || (input.Days != 1 && input.Days != 7 && input.Days != 30) {
+		return apperr.New(apperr.KindBadRequest, "Choose a file with a provider ID and a lifetime of 1, 7 or 30 days")
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 30*time.Second)
 	defer cancel()
@@ -88,7 +88,7 @@ func (h *PublicLinkHandler) Create(c fiber.Ctx) error {
 	if err != nil {
 		return driveError(err)
 	}
-	if input.FileID != "" && input.FileID != id {
+	if input.FileID != id {
 		return driveError(connectors.ErrCollision)
 	}
 	_, obj, err := refs.ReadFile(ctx, id, false)

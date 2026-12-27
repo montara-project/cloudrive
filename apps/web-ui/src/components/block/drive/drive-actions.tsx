@@ -215,7 +215,7 @@ export function DriveMenu({
           {editable && (
             <>
               {' '}
-              {google && entry.type === 'file' && (!native || pdf) && (
+              {google && entry.id && entry.type === 'file' && (!native || pdf) && (
                 <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
               )}
               <DropdownMenuItem

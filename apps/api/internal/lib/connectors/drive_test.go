@@ -275,3 +275,20 @@ func TestUploadReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDriveRejectsSameNameReplacement(t *testing.T) {
+	transport := driveHTTP(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "GET" || r.URL.Path != "/drive/v3/files" {
+			t.Fatal("attempted to access replacement", r.Method, r.URL)
+		}
+		return driveReply(200, `{"files":[{"id":"new","name":"report.pdf","mimeType":"application/pdf"}]}`)
+	})
+	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})
+	c := &gdriveConnector{rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})}
+	for _, action := range []string{"download", "trash", "rename", "move"} {
+		_, _, err := c.Drive(ctx, DriveOperation{ID: "old", Key: "report.pdf", Action: action, Destination: "other"})
+		if !errors.Is(err, ErrMissing) {
+			t.Errorf("%s: %v", action, err)
+		}
+	}
+}

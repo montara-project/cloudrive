@@ -25,18 +25,14 @@ func (c *gdriveConnector) FileReferences(settings json.RawMessage) (FileReferenc
 }
 
 func (c *gdriveConnector) ResolveFile(ctx context.Context, key string) (string, error) {
-	client, err := c.client(ctx)
+	obj, err := c.StatObject(ctx, key)
 	if err != nil {
 		return "", err
 	}
-	f, ok, err := c.resolve(ctx, client, key)
-	if err != nil {
-		return "", err
-	}
-	if !ok || f.ID == "" {
+	if obj.ID == "" {
 		return "", ErrMissing
 	}
-	return f.ID, nil
+	return obj.ID, nil
 }
 
 type referenceMetadata struct {

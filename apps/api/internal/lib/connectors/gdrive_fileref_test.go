@@ -90,6 +90,9 @@ func TestPublicLinkGoogle(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
+					if obj.ID != id {
+						t.Fatalf("provider ID %q, want %q", obj.ID, id)
+					}
 					if scenario == "pdf" && (obj.Key != "report.pdf" || obj.Size != -1) {
 						t.Fatal(obj)
 					}
