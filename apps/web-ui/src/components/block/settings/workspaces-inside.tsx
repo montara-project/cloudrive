@@ -1,5 +1,12 @@
 import { cn, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
 import { IconPencil, IconUserPlus } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -120,28 +127,35 @@ export function InsideRoom({
                     : humanizeUserId(m.user_id)}
                 </span>
                 <span className="text-[11px] text-muted-foreground capitalize">{m.role}</span>
-                <select
-                  aria-label={`Role for ${humanizeUserId(m.user_id)}`}
+                <Select
                   value={m.role}
-                  onChange={async (e) => {
+                  onValueChange={async (role) => {
                     try {
                       await updateRole.mutateAsync({
                         userId: m.user_id,
-                        role: e.target.value,
+                        role,
                       })
                       toast.success('Role updated')
                     } catch (error) {
                       toastAxiosError(error)
                     }
                   }}
-                  className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px] capitalize"
                 >
-                  {['admin', 'member', 'viewer'].map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    aria-label={`Role for ${humanizeUserId(m.user_id)}`}
+                    size="xs"
+                    className="w-auto shrink-0 capitalize"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {['admin', 'member', 'viewer'].map((r) => (
+                      <SelectItem className="capitalize" key={r} value={r}>
+                        {r}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 {m.user_id !== currentUserId && (
                   <button
                     type="button"

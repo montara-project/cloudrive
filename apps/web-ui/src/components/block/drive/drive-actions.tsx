@@ -5,6 +5,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@cloudrive/shared/ui'
 import { IconDotsVertical, IconUpload, IconFolderPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -77,18 +82,27 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
   return (
     <div className="flex flex-wrap items-center gap-2">
       {options.length > 1 ? (
-        <select
-          className="max-w-48 rounded-lg border bg-background p-2 text-sm"
-          aria-label="Destination account"
-          value={target.id}
-          onChange={(e) => setChosen(e.target.value)}
-        >
-          {options.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        <Select value={target.id} onValueChange={setChosen}>
+          <SelectTrigger
+            aria-label="Destination account"
+            title={target.name}
+            className="w-60 max-w-full min-w-0 rounded-lg [&>span]:block [&>span]:truncate [&>svg]:shrink-0"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="max-w-[calc(100vw-2rem)]">
+            {options.map((t) => (
+              <SelectItem
+                key={t.id}
+                value={t.id}
+                title={t.name}
+                className="[&>span:last-child]:truncate"
+              >
+                {t.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       ) : (
         <span className="max-w-52 truncate text-sm text-muted-foreground">{target.name}</span>
       )}
