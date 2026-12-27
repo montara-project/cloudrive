@@ -13,12 +13,15 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { AccessButton703 } from './access703'
+import { SharedDrives703, useAccessRole703 } from './access703-drives'
 import { GoogleAccountPage } from './google-account-page'
 import { useGoogleAccounts } from './google-accounts'
 import { GoogleReadLink } from './google-read-link'
 import { ShortcutIcon } from './shortcut-icon'
 
 function SharedItems({ wsId, account }: { wsId: string; account: string }) {
+  const { editable } = useAccessRole703()
   const listing = useInfiniteQuery(queries.drive.metadata(wsId, account, 'shared'))
   const items = listing.data?.pages.flatMap((page) => page.data) ?? []
   return (
@@ -46,6 +49,9 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
             </ShortcutIcon>
             <div className="min-w-0 max-w-full flex-1">
               <GoogleReadLink entry={item} shared />
+              {editable && item.id && (
+                <AccessButton703 wsId={wsId} account={account} id={item.id} />
+              )}
               <p className="wrap-anywhere text-xs text-muted-foreground">
                 {item.owner || 'Unknown owner'}
               </p>
@@ -73,7 +79,7 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
   )
 }
 
-function SharedWithMe({ wsId }: { wsId: string }) {
+function SharedWithMe({ wsId, drives }: { wsId: string; drives?: boolean }) {
   const google = useGoogleAccounts(wsId)
   if (google.failed) return <p role="alert">Could not load Google accounts.</p>
   if (google.loading) return <LoadingRows label="Loading items…" count={3} />
@@ -81,7 +87,9 @@ function SharedWithMe({ wsId }: { wsId: string }) {
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
-        Read-only list of items shared with each connected Google account.
+        {drives
+          ? 'Browse shared drives for each connected Google Workspace account.'
+          : 'Items shared with each connected Google account.'}
       </p>
       <GoogleAccountPage key={wsId} google={google}>
         {(a) => {
@@ -95,6 +103,8 @@ function SharedWithMe({ wsId }: { wsId: string }) {
                 <p className="text-sm text-muted-foreground">
                   Unavailable for accounts restricted to a folder.
                 </p>
+              ) : drives ? (
+                <SharedDrives703 wsId={wsId} account={a.id} />
               ) : (
                 <SharedItems wsId={wsId} account={a.id} />
               )}
@@ -155,13 +165,17 @@ export default function SharedContent() {
       {header}
 
       <Tabs
-        value={tab === 'shared' ? 'shared' : 'members'}
-        onValueChange={(value) => void setTab(value === 'shared' ? 'shared' : null)}
+        value={tab === 'shared' || tab === 'drives' ? tab : 'members'}
+        onValueChange={(value) => void setTab(value === 'members' ? null : value)}
       >
-        <TabsList className="mb-4 flex-wrap [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:wrap-anywhere">
+        <TabsList className="mb-4 h-auto max-w-full flex-wrap [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:wrap-anywhere">
           <TabsTrigger value="members">Workspace members</TabsTrigger>
           <TabsTrigger value="shared">Shared with me</TabsTrigger>
+          <TabsTrigger value="drives">Shared drives</TabsTrigger>
         </TabsList>
+        <TabsContent value="drives">
+          <SharedWithMe wsId={wsId} drives />
+        </TabsContent>
         <TabsContent value="shared">
           <SharedWithMe wsId={wsId} />
         </TabsContent>

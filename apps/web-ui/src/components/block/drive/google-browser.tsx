@@ -20,7 +20,9 @@ import { AccountIdentity } from '@/components/layout/account-identity'
 import { accountName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
 
+import { AccessButton703 } from './access703'
 import { useDriveActions } from './drive-actions'
 import { matchingEntries, visibleFilePaths } from './drive-display'
 import { DriveFilters, useDriveFilters } from './drive-filters'
@@ -99,6 +101,7 @@ function ReadFolder({
   const navigate = useNavigate()
   const actions = useDriveActions(wsId)
   const { run, names } = actions
+  const editable = actions.targets.some((t) => t.id === account && t.kind === 'google')
   const filters = useDriveFilters()
   const [{ q, type, time, group }, set] = filters
   const { sort, changeSort, view, setView } = useDriveDisplay()
@@ -153,6 +156,10 @@ function ReadFolder({
     sort
   )
   const groups = groupEntries(filtered, group)
+  const selected =
+    selection.trail === trail && !target
+      ? filtered.find((e) => entryKey(e, actions.prefix) === selection.key)
+      : undefined
   // Only retain the visible paths. A shortcut's resolved ID may differ from its path ID.
   const index = siblings.indexOf(trail)
   const navigation =
@@ -183,10 +190,23 @@ function ReadFolder({
         />
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t [&_button_svg]:max-w-[20px] [&_button_svg]:max-h-[20px] py-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-sm:basis-full">
-            <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs font-medium">
-              <IconLock className="size-3.5" aria-hidden />
-              Read only
-            </span>
+            {editable && !failed && meta && ids.at(-1) ? (
+              <AccessButton703 key={trail} wsId={wsId} account={account} id={ids.at(-1)!} />
+            ) : (
+              <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs font-medium">
+                <IconLock className="size-3.5" aria-hidden />
+                Read only
+              </span>
+            )}
+            {editable && !failed && selected?.id && (
+              <AccessButton703
+                key={selected.id}
+                label="Selected item access"
+                wsId={wsId}
+                account={account}
+                id={selected.id}
+              />
+            )}
             <GoogleAccountInfo {...googleAccountLabel(actions.accounts, account, label)} />
             <Button
               variant="ghost"
