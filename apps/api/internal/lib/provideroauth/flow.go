@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -135,7 +134,7 @@ func NewGoogleDriveFlow(cfg Client, serverURL string, client *http.Client) *Goog
 			ClientID:     cfg.ClientID,
 			ClientSecret: cfg.ClientSecret,
 			Endpoint:     google.Endpoint,
-			RedirectURL:  redirectURL(serverURL, "google_drive"),
+			RedirectURL:  RedirectURL(serverURL, "google_drive"),
 			Scopes: []string{
 				"openid",
 				"email",
@@ -248,7 +247,7 @@ func NewOneDriveFlow(cfg Client, serverURL string) *OneDriveFlow {
 				AuthURL:  authority + "/authorize",
 				TokenURL: authority + "/token",
 			},
-			RedirectURL: redirectURL(serverURL, "onedrive"),
+			RedirectURL: RedirectURL(serverURL, "onedrive"),
 			Scopes: []string{
 				"offline_access",
 				"Files.ReadWrite.All",
@@ -394,7 +393,7 @@ func NewDropboxFlowWithEndpoint(cfg Client, serverURL, authURL, tokenURL string,
 				AuthURL:  authURL,
 				TokenURL: tokenURL,
 			},
-			RedirectURL: redirectURL(serverURL, "dropbox"),
+			RedirectURL: RedirectURL(serverURL, "dropbox"),
 			Scopes: []string{
 				"account_info.read",
 				"files.metadata.read",
@@ -581,8 +580,4 @@ func flowTokenSource(ctx context.Context, flow Flow, creds Credentials) (*oauth2
 	default:
 		return nil, fmt.Errorf("unsupported flow %T", flow)
 	}
-}
-
-func redirectURL(serverURL, slug string) string {
-	return strings.TrimSuffix(serverURL, "/") + "/v1/storage/oauth/" + slug + "/callback"
 }
