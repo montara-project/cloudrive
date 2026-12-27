@@ -1,12 +1,6 @@
 import { Button } from '@cloudrive/shared/ui'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
-import {
-  IconAdjustmentsHorizontal,
-  IconChartPie,
-  IconCloud,
-  IconPlugConnected,
-  IconRefresh,
-} from '@tabler/icons-react'
+import { IconChartPie, IconCloud, IconPlugConnected, IconRefresh } from '@tabler/icons-react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
@@ -17,13 +11,7 @@ import StorageOverview from '@/components/block/storage/overview'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import ProviderContent from '../providers/content'
-import StorageAllocation from './storage-allocation'
 
-/**
- * Settings → Storage tab: the workspace's storage management chrome —
- * overview and upload allocation — mirroring the reference product's
- * Storage page. Allocation/overview choice deep-links via `?view=`.
- */
 export default function StorageSettingsPanel() {
   const { wsId, workspace } = useWorkspaceContext()
   const [view, setView] = useQueryState('view')
@@ -73,8 +61,8 @@ export default function StorageSettingsPanel() {
       </div>
 
       <Tabs
-        value={view ?? 'allocation'}
-        onValueChange={(value) => setView(value === 'allocation' ? null : value)}
+        value={view === 'providers' ? 'providers' : 'overview'}
+        onValueChange={(value) => setView(value)}
         className="flex flex-col gap-4"
       >
         <TabsList className="w-fit rounded-full border bg-background p-1">
@@ -83,12 +71,6 @@ export default function StorageSettingsPanel() {
             className="rounded-full px-4 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
           >
             <IconChartPie className="size-4" /> Overview
-          </TabsTrigger>
-          <TabsTrigger
-            value="allocation"
-            className="rounded-full px-4 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-          >
-            <IconAdjustmentsHorizontal className="size-4" /> Allocation
           </TabsTrigger>
           <TabsTrigger
             value="providers"
@@ -100,11 +82,6 @@ export default function StorageSettingsPanel() {
 
         <TabsContent value="overview" className="mt-0">
           <StorageOverview onConnect={() => setOpenAdd(true)} />
-        </TabsContent>
-        <TabsContent value="allocation" className="mt-0">
-          {/* key remounts on wsId change so the saved allocation is read once
-              the workspace id resolves (it is '' on the very first render). */}
-          <StorageAllocation key={wsId} />
         </TabsContent>
         <TabsContent value="providers" className="mt-0">
           <ProviderContent />
