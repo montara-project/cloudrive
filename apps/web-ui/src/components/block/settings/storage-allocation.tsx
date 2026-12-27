@@ -24,12 +24,12 @@ import {
   IconDeviceFloppy,
   IconGripVertical,
 } from '@tabler/icons-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { useStorageUsage } from '@/hooks/use-storage-usage'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
 // STRATEGIES is the upload-distribution catalog; ids are stable so the saved
 // allocation keeps working when the copy changes.
@@ -96,7 +96,10 @@ function readSaved(wsId: string | undefined): SavedAllocation {
  */
 export default function StorageAllocation() {
   const { wsId } = useWorkspaceContext()
-  const { accounts, usage, providerById, isLoading } = useStorageUsage(wsId ?? undefined)
+  const { data, isLoading } = useQuery(queries.storageAccounts.all(wsId))
+  const accounts = data?.data ?? []
+  const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
+  const providerById = new Map(providers.data?.data.map((p) => [p.id, p]))
   const queryClient = useQueryClient()
 
   const [strategy, setStrategy] = useState<StrategyId>(() => readSaved(wsId).strategy)
@@ -235,8 +238,10 @@ export default function StorageAllocation() {
                         providerById.get(account.provider_id)?.name
                       )}
                       freeLabel={
-                        usage.has(account.id)
-                          ? formatBytes(usage.get(account.id)!.total - usage.get(account.id)!.used)
+                        account.usage?.total_bytes
+                          ? formatBytes(
+                              Math.max(0, account.usage.total_bytes - account.usage.used_bytes)
+                            )
                           : null
                       }
                       onMove={move}

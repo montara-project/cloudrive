@@ -19,6 +19,8 @@ const storageAccountResources = (): StorageAccountResources => {
         params: { workspace_id: workspaceId, ...params },
       })
     },
+    summary: (workspaceId) =>
+      api.get('/v1/storage/accounts/summary', { params: { workspace_id: workspaceId } }),
     connect: (reqBody) => {
       return api.post(`/v1/storage/accounts`, reqBody)
     },

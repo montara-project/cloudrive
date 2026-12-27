@@ -11,8 +11,7 @@ const TICKS = 18
 
 /**
  * Sidebar footer card — the "Keep Your Files Growing" upgrade prompt. Usage
- * comes from the real storage hook (provider-reported quotas; `?mockQuota`
- * fills preview data in dev), with the segmented tick bar showing how full
+ * comes from the last known workspace quota. The tick bar shows how full
  * the quota is. Links into /storage keeping the active context.
  */
 export default function NavStorageCard() {

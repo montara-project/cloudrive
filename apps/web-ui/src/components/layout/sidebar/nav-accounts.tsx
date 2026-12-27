@@ -76,55 +76,66 @@ export default function NavAccounts() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ) : (
-              links.map((link) => {
-                const location = hrefToLocation(link.href)
-                const inactive = location.to === '/storage'
-                if (inDrive && !inactive && wsId && link.id)
+              links
+                .filter((link, i) => i < 8 || link.id === account)
+                .map((link) => {
+                  const location = hrefToLocation(link.href)
+                  const inactive = location.to === '/storage'
+                  if (inDrive && !inactive && wsId && link.id)
+                    return (
+                      <AccountTree
+                        key={wsId + ':' + link.id}
+                        name={link.label}
+                        slug={link.slug}
+                        org={orgId}
+                        ws={wsId}
+                        account={link.id}
+                        current={account === link.id ? (path ? path + '/' : '') : null}
+                        prefix=""
+                        depth={0}
+                      />
+                    )
+                  const active = !inactive && inDrive && account === link.id
+                  const name = link.label
                   return (
-                    <AccountTree
-                      key={wsId + ':' + link.id}
-                      name={link.label}
-                      slug={link.slug}
-                      org={orgId}
-                      ws={wsId}
-                      account={link.id}
-                      current={account === link.id ? (path ? path + '/' : '') : null}
-                      prefix=""
-                      depth={0}
-                    />
-                  )
-                const active = !inactive && inDrive && account === link.id
-                const name = link.label
-                return (
-                  <SidebarMenuItem key={link.id}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={active}
-                      className={cn(
-                        inDrive ? 'h-8 gap-2 pl-6 text-[13px]' : 'h-9 gap-3 rounded-lg',
-                        inactive && 'opacity-60'
-                      )}
-                    >
-                      <Link
-                        to={location.to}
-                        search={{ org: orgId, ws: wsId, ...location.search }}
-                        onClick={close}
-                        title={link.account_email || name}
-                        aria-current={active ? 'page' : undefined}
+                    <SidebarMenuItem key={link.id}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        className={cn(
+                          inDrive ? 'h-8 gap-2 pl-6 text-[13px]' : 'h-9 gap-3 rounded-lg',
+                          inactive && 'opacity-60'
+                        )}
                       >
-                        <ProviderIcon
-                          slug={link.slug}
-                          className={
-                            inDrive ? 'size-4 shrink-0 rounded' : 'size-5 shrink-0 rounded-md'
-                          }
-                        />
-                        <span className="truncate">{name}</span>
-                        {inactive && <span className="ml-auto text-xs">Inactive</span>}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )
-              })
+                        <Link
+                          to={location.to}
+                          search={{ org: orgId, ws: wsId, ...location.search }}
+                          onClick={close}
+                          title={link.account_email || name}
+                          aria-current={active ? 'page' : undefined}
+                        >
+                          <ProviderIcon
+                            slug={link.slug}
+                            className={
+                              inDrive ? 'size-4 shrink-0 rounded' : 'size-5 shrink-0 rounded-md'
+                            }
+                          />
+                          <span className="truncate">{name}</span>
+                          {inactive && <span className="ml-auto text-xs">Inactive</span>}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })
+            )}
+            {links.length > 8 && (
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Link {...manage} onClick={close} className="text-primary">
+                    View all {links.length} accounts
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             )}
           </SidebarMenu>
         </CollapsibleContent>

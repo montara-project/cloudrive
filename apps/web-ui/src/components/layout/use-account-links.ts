@@ -5,7 +5,7 @@ import { queries } from '@/lib/api/queries'
 import { accountLabels } from './account-labels'
 
 export function useAccountLinks(wsId: string) {
-  const accounts = useQuery(queries.storageAccounts.list(wsId, { offset: 0, limit: 100 }))
+  const accounts = useQuery(queries.storageAccounts.all(wsId))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
   const labels = accountLabels(accounts.data?.data ?? [])
   return {

@@ -35,7 +35,7 @@ export function ConnectStorageAccountForm({
   onOpenChange,
 }: ConnectStorageAccountFormProps) {
   const [brand, setBrand] = useState('other')
-  const providers = useQuery(queries.providers.list())
+  const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
   const mutation = useMutation(queries.storageAccounts.connect())
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
 

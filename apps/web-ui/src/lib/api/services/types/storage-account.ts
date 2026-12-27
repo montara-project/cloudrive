@@ -38,10 +38,22 @@ export type StorageAccountQuota = {
   used_bytes: number
 }
 
+export type StorageListParams = PaginateDto & { q?: string; provider_id?: string; status?: string }
+export type StorageSummary = {
+  accounts_total: number
+  by_status: Record<string, number>
+  by_provider: { provider_id: string; count: number }[]
+  quota: { accounts: number; used_bytes: number; total_bytes: number }
+  used_only: { accounts: number; used_bytes: number; partial_accounts: number }
+  unknown_accounts: number
+  oldest_checked_at?: string | null
+}
+
 export type StorageAccountResources = {
+  summary: (workspaceId: string) => Promise<AxiosItemResponse<StorageSummary>>
   list: (
     workspaceId: string,
-    params?: PaginateDto
+    params?: StorageListParams
   ) => Promise<AxiosListResponse<Models.StorageAccount>>
   connect: (reqBody: ConnectStorageAccountBody) => Promise<AxiosItemResponse<Models.StorageAccount>>
   get: (accountId: string) => Promise<AxiosItemResponse<Models.StorageAccount>>

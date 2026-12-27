@@ -17,6 +17,7 @@ import ProviderContent from '../providers/content'
 export default function StorageSettingsPanel() {
   const { wsId, workspace } = useWorkspaceContext()
   const [view, setView] = useQueryState('view')
+  const [sync, setSync] = useState(0)
   const [openAdd, setOpenAdd] = useState(false)
   const queryClient = useQueryClient()
 
@@ -27,12 +28,9 @@ export default function StorageSettingsPanel() {
 
   const handleSync = async () => {
     try {
-      await Promise.all(
-        [accountsKey, STORAGE_QUOTA_QUERY_KEY].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }, { throwOnError: true })
-        )
-      )
-      toast.success('Storage refreshed')
+      await queryClient.invalidateQueries({ queryKey: accountsKey }, { throwOnError: true })
+      setSync((s) => s + 1)
+      toast.success('Storage list refreshed')
     } catch {
       toast.error('Could not refresh all accounts and quotas')
     }
@@ -93,7 +91,7 @@ export default function StorageSettingsPanel() {
         </TabsList>
 
         <TabsContent value="overview" className="mt-0">
-          <StorageOverview onConnect={() => setOpenAdd(true)} />
+          <StorageOverview key={sync} onConnect={() => setOpenAdd(true)} />
         </TabsContent>
         <TabsContent value="providers" className="mt-0">
           <ProviderContent />

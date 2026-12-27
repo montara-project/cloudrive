@@ -12,6 +12,7 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { GoogleAccountPage } from './google-account-page'
 import { useGoogleAccounts } from './google-accounts'
 import { GoogleReadLink } from './google-read-link'
 import { ShortcutIcon } from './shortcut-icon'
@@ -74,21 +75,23 @@ function SharedWithMe({ wsId }: { wsId: string }) {
       <p className="text-sm text-muted-foreground">
         Read-only list of items shared with each connected Google account.
       </p>
-      {google.accounts.map((a) => {
-        const root = a.settings?.root_folder_id
-        return (
-          <section key={a.id} className="space-y-2">
-            <h2 className="font-medium">{google.names.get(a.id)!}</h2>
-            {root && root !== 'root' ? (
-              <p className="text-sm text-muted-foreground">
-                Unavailable for accounts restricted to a folder.
-              </p>
-            ) : (
-              <SharedItems wsId={wsId} account={a.id} />
-            )}
-          </section>
-        )
-      })}
+      <GoogleAccountPage key={wsId} google={google}>
+        {(a) => {
+          const root = a.settings?.root_folder_id
+          return (
+            <section key={a.id} className="space-y-2">
+              <h2 className="font-medium">{google.names.get(a.id)!}</h2>
+              {root && root !== 'root' ? (
+                <p className="text-sm text-muted-foreground">
+                  Unavailable for accounts restricted to a folder.
+                </p>
+              ) : (
+                <SharedItems wsId={wsId} account={a.id} />
+              )}
+            </section>
+          )
+        }}
+      </GoogleAccountPage>
     </div>
   )
 }

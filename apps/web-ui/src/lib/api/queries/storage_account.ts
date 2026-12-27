@@ -1,16 +1,18 @@
-import type { PaginateDto } from '@cloudrive/shared/dtos'
-
 import { DEFAULT_PAGINATE } from '@cloudrive/shared/constants'
 import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
 import { getQueryClient } from '@/lib/providers/query-client'
 
-import type { ConnectStorageAccountBody } from '../services/types/storage-account'
+import type {
+  ConnectStorageAccountBody,
+  StorageListParams,
+} from '../services/types/storage-account'
 import type { GetBaseParams } from './types/param'
 
 import { services } from '../services'
+import { loadAccounts } from './load-accounts'
 
-export const LIST_STORAGE_ACCOUNT_QUERY_KEY = (wsId: string, params?: PaginateDto) => {
+export const LIST_STORAGE_ACCOUNT_QUERY_KEY = (wsId: string, params?: StorageListParams) => {
   return ['storage/accounts', wsId, params]
 }
 
@@ -18,11 +20,12 @@ export const GET_STORAGE_ACCOUNT_QUERY_KEY = (id: string) => {
   return ['storage/accounts/id', id]
 }
 
-const list = (wsId: string, params?: PaginateDto) =>
+const list = (wsId: string, params?: StorageListParams) =>
   queryOptions({
     queryKey: LIST_STORAGE_ACCOUNT_QUERY_KEY(wsId, params),
     queryFn: async () => {
       const pagination = {
+        ...params,
         offset: params?.offset ?? DEFAULT_PAGINATE.offset,
         limit: params?.limit ?? DEFAULT_PAGINATE.limit,
         order_by: params?.order_by,
@@ -33,6 +36,20 @@ const list = (wsId: string, params?: PaginateDto) =>
       return res.data
     },
     enabled: !!wsId,
+  })
+
+const summary = (wsId: string) =>
+  queryOptions({
+    queryKey: ['storage/accounts', wsId, 'summary'],
+    enabled: !!wsId,
+    queryFn: async () => (await services.storageAccount.summary(wsId)).data.data,
+  })
+
+const all = (wsId: string) =>
+  queryOptions({
+    queryKey: ['storage/accounts', wsId, 'all'],
+    enabled: !!wsId,
+    queryFn: () => loadAccounts(wsId, services.storageAccount.list),
   })
 
 const get = (params: GetBaseParams) =>
@@ -151,6 +168,8 @@ const quota = (accountId: string) =>
   })
 
 export const storageAccountQueries = {
+  all,
+  summary,
   list,
   get,
   connect,

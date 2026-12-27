@@ -9,6 +9,7 @@ import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import { useDriveActions } from './drive-actions'
+import { GoogleAccountPage } from './google-account-page'
 import { useGoogleAccounts } from './google-accounts'
 import { trashRestore } from './trash-restore'
 
@@ -122,12 +123,14 @@ export default function TrashContent() {
       ) : !google.accounts.length ? (
         <p>No active Google Drive accounts.</p>
       ) : (
-        google.accounts.map((account) => (
-          <section key={account.id} className="space-y-2">
-            <h2 className="font-medium wrap-anywhere">{actions.names.get(account.id)}</h2>
-            <TrashItems account={account.id} actions={actions} />
-          </section>
-        ))
+        <GoogleAccountPage key={wsId} google={google}>
+          {(account) => (
+            <section key={account.id} className="space-y-2">
+              <h2 className="font-medium wrap-anywhere">{actions.names.get(account.id)}</h2>
+              <TrashItems account={account.id} actions={actions} />
+            </section>
+          )}
+        </GoogleAccountPage>
       )}
     </div>
   )

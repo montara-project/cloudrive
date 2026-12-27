@@ -14,7 +14,7 @@ mock.module('@/lib/api/queries', () => ({
   queries: {
     organizations: { members: { list: () => 'members' } },
     drive: { star: () => ({}), list: (id) => id, execute: () => ({}) },
-    storageAccounts: { list: () => 'accounts', quota: () => 'quota' },
+    storageAccounts: { all: () => 'accounts' },
     providers: { list: () => 'providers' },
   },
 }))

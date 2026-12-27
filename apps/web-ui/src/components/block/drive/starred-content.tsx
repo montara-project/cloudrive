@@ -14,6 +14,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import DriveFileList, { type DriveFileRow } from './drive-file-list'
+import { GoogleAccountPage } from './google-account-page'
 import { useGoogleAccounts } from './google-accounts'
 import { starredFolders, starredId, useStarred } from './starred-store'
 
@@ -123,9 +124,9 @@ export default function StarredContent() {
 
       {google.failed && <p role="alert">Could not load Google accounts.</p>}
       {google.loading && <p>Loading accounts…</p>}
-      {google.accounts.map((a) => (
-        <GoogleStars key={a.id} account={a.id} label={google.names.get(a.id)!} />
-      ))}
+      <GoogleAccountPage key={wsId} google={google}>
+        {(a) => <GoogleStars key={a.id} account={a.id} label={google.names.get(a.id)!} />}
+      </GoogleAccountPage>
       <h2 className="font-medium">On this device</h2>
       <div className="rounded-2xl border bg-card">
         {listings.some((listing) => listing.isError) && (

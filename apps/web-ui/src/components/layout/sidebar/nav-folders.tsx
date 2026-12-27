@@ -70,7 +70,13 @@ export default function NavFolders() {
   const { setOpenMobile } = useSidebar()
   const { ids } = useStarred(wsId)
   const google = useGoogleAccounts(wsId)
-  const pins = useQueries({ queries: google.accounts.map((a) => queries.drive.pinned(wsId, a.id)) })
+  const [filters] = useDriveFilters()
+  // The sidebar mounts on every route. Never scan hundreds of Google Drives.
+  const limited = google.accounts.length > 8
+  const visible = limited
+    ? google.accounts.filter((a) => a.id === filters.account)
+    : google.accounts
+  const pins = useQueries({ queries: visible.map((a) => queries.drive.pinned(wsId, a.id)) })
   const { items, hasMore } = sidebarFolders(
     pinnedIds(
       pins.flatMap((pin) => pin.data?.folders ?? []),
@@ -80,13 +86,13 @@ export default function NavFolders() {
   const incomplete = google.failed || pins.some((pin) => pin.isError || pin.data?.partial)
   const pathname = useLocation().pathname.replace(/\/$/, '')
   const inDrive = pathname === '/drive'
-  const [filters] = useDriveFilters()
   const [googlePath] = useQueryState('googlePath')
   const { account, prefix } = filters
   const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
   const currentPrefix = path ? path + '/' : ''
 
-  if (inDrive && !items.length && !incomplete && !pins.some((pin) => pin.data?.more)) return null
+  if (inDrive && !items.length && !limited && !incomplete && !pins.some((pin) => pin.data?.more))
+    return null
 
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
@@ -110,7 +116,11 @@ export default function NavFolders() {
           ))
         ) : items.length === 0 ? (
           <li className="px-2 py-1 text-xs text-muted-foreground">
-            {incomplete ? 'Could not load Google folders' : 'Star a folder to pin it here'}
+            {incomplete
+              ? 'Could not load Google folders'
+              : limited
+                ? 'Open an account to see its pins'
+                : 'Star a folder to pin it here'}
           </li>
         ) : (
           items.map((item) => {
@@ -146,14 +156,14 @@ export default function NavFolders() {
             )
           })
         )}
-        {(hasMore || pins.some((pin) => pin.data?.more)) && (
+        {(limited || hasMore || pins.some((pin) => pin.data?.more)) && (
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="text-xs text-muted-foreground">
               <Link
                 {...hrefToLocation(`/starred?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
                 onClick={() => setOpenMobile(false)}
               >
-                View all
+                {limited ? 'View all starred items' : 'View all'}
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

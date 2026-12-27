@@ -41,13 +41,11 @@ export type DestinationProps = Location & {
 }
 type Props = DestinationProps & { send: (files: File[], target: Target, prefix: string) => void }
 
-export function DriveQuota({ account }: { account: string }) {
-  const { data } = useQuery({
-    ...queries.storageAccounts.quota(account),
-    retry: false,
-    staleTime: 60000,
-  })
-  if (!data?.total_bytes || data.unavailable) return null
+export function DriveQuota({ account, wsId }: { account: string; wsId: string }) {
+  const data = useQuery(queries.storageAccounts.all(wsId)).data?.data.find(
+    (a) => a.id === account
+  )?.usage
+  if (!data?.total_bytes) return null
   return (
     <span className="text-xs text-muted-foreground">
       {formatBytes(Math.max(0, data.total_bytes - data.used_bytes))} free of{' '}
@@ -175,7 +173,7 @@ export function DriveDestinationPicker({
               ))}
             </SelectContent>
           </Select>
-          {target && <DriveQuota account={account} />}
+          {target && <DriveQuota wsId={wsId} account={account} />}
         </div>
         {target && (
           <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border">
@@ -399,7 +397,7 @@ export function DriveDestination({
               <span className="max-w-full break-all text-sm">
                 {target.name} /{path}
               </span>
-              <DriveQuota account={target.id} />
+              <DriveQuota wsId={wsId} account={target.id} />
             </>
           )}
         </>

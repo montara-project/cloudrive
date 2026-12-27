@@ -31,7 +31,7 @@ function BucketDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const accounts = useQuery(queries.storageAccounts.list(wsId, { limit: 100 }))
+  const accounts = useQuery(queries.storageAccounts.all(wsId))
   const create = useMutation(queries.s3.buckets.create(wsId))
   const [isLoading, setIsLoading] = useState(false)
 
@@ -119,7 +119,7 @@ function BucketDialog({
 
 export default function BucketsTab({ wsId, description }: { wsId: string; description?: string }) {
   const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
-  const accounts = useQuery(queries.storageAccounts.list(wsId, { limit: 100 }))
+  const accounts = useQuery(queries.storageAccounts.all(wsId))
   const del = useMutation(queries.s3.buckets.delete(wsId))
 
   const [creating, setCreating] = useState(false)

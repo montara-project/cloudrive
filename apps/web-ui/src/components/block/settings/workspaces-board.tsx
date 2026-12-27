@@ -32,51 +32,20 @@ export default function WorkspacesBoard() {
   const { data: session } = useSession()
   const currentUserId = session?.user.id
 
-  const providers = useQuery(queries.providers.list())
-  const quotaIds = useMemo(() => {
-    const set = new Set<string>()
-    for (const p of providers.data?.data ?? []) {
-      if (p.protocol === 'oauth2_cloud' || p.protocol === 'local' || p.capabilities?.quota === true)
-        set.add(p.id)
-    }
-    return set
-  }, [providers.data])
-
-  // Per-workspace usage: accounts + quota fan-out (same shape as useStorageUsage,
-  // but for every listed workspace, not just the selected one).
-  const accountsQueries = useQueries({
-    queries: workspaces.map((w) => queries.storageAccounts.list(w.id, { offset: 0, limit: 100 })),
+  const summaries = useQueries({
+    queries: workspaces.map((w) => queries.storageAccounts.summary(w.id)),
   })
-  const allAccounts = useMemo(
-    () => accountsQueries.flatMap((q) => q.data?.data ?? []),
-    [accountsQueries]
-  )
-  const quotaAccounts = useMemo(
-    () => allAccounts.filter((a) => a.status === 'active' && quotaIds.has(a.provider_id)),
-    [allAccounts, quotaIds]
-  )
-  const quotaQueries = useQueries({
-    queries: quotaAccounts.map((a) => ({ ...queries.storageAccounts.quota(a.id), retry: false })),
+  const usageByWorkspace = new Map<string, { used: number; total: number }>()
+  let orphanCount = 0
+  workspaces.forEach((w, i) => {
+    const summary = summaries[i]?.data
+    if (summary?.quota.total_bytes)
+      usageByWorkspace.set(w.id, {
+        used: summary.quota.used_bytes,
+        total: summary.quota.total_bytes,
+      })
+    else orphanCount += summary?.by_status.active ?? 0
   })
-  const usageByWorkspace = useMemo(() => {
-    const map = new Map<string, { used: number; total: number }>()
-    const counted = new Set<string>()
-    quotaQueries.forEach((q, i) => {
-      const acct = quotaAccounts[i]
-      const data = q.data
-      if (!acct || !data || typeof data.total_bytes !== 'number' || data.total_bytes <= 0) return
-      if (data.quota_group) {
-        const key = acct.workspace_id + '/' + data.quota_group
-        if (counted.has(key)) return
-        counted.add(key)
-      }
-      const prev = map.get(acct.workspace_id) ?? { used: 0, total: 0 }
-      prev.used += data.used_bytes ?? 0
-      prev.total += data.total_bytes
-      map.set(acct.workspace_id, prev)
-    })
-    return map
-  }, [quotaQueries, quotaAccounts])
 
   const membersQueries = useQueries({
     queries: workspaces.map((w) => queries.workspaces.members.list(w.id, { limit: 100 })),
@@ -86,16 +55,6 @@ export default function WorkspacesBoard() {
     workspaces.forEach((w, i) => map.set(w.id, membersQueries[i]?.data?.data ?? []))
     return map
   }, [membersQueries, workspaces])
-
-  const accountsByWorkspace = useMemo(() => {
-    const map = new Map<string, Models.StorageAccount[]>()
-    for (const a of allAccounts) {
-      const list = map.get(a.workspace_id) ?? []
-      list.push(a)
-      map.set(a.workspace_id, list)
-    }
-    return map
-  }, [allAccounts])
 
   const rooms: RoomUsage[] = workspaces.map((w) => {
     const usage = usageByWorkspace.get(w.id)
@@ -109,12 +68,9 @@ export default function WorkspacesBoard() {
   })
 
   // Connected but room-less storage: accounts whose workspace has no quota reported.
-  const orphanAccounts = allAccounts.filter(
-    (a) => a.status === 'active' && !usageByWorkspace.has(a.workspace_id)
-  )
   const unassignedLabel =
-    orphanAccounts.length > 0
-      ? `${orphanAccounts.length} connected ${orphanAccounts.length === 1 ? 'account' : 'accounts'} without a room yet`
+    orphanCount > 0
+      ? `${orphanCount} connected ${orphanCount === 1 ? 'account' : 'accounts'} without a room yet`
       : 'All connected storage sits in a room'
 
   const [selectedWsId, setSelectedWsId] = useState<string | null>(null)
@@ -138,9 +94,8 @@ export default function WorkspacesBoard() {
   const selectedMembers = selectedRoom
     ? (membersByWorkspace.get(selectedRoom.workspace.id) ?? [])
     : []
-  const selectedAccounts = selectedRoom
-    ? (accountsByWorkspace.get(selectedRoom.workspace.id) ?? [])
-    : []
+  const selectedAccounts =
+    useQuery(queries.storageAccounts.all(selectedRoom?.workspace.id ?? '')).data?.data ?? []
 
   const handleRename = async () => {
     if (!selectedRoom || !newName.trim()) return
@@ -236,9 +191,9 @@ export default function WorkspacesBoard() {
               <span className="text-[11.5px] leading-snug text-muted-foreground">
                 {unassignedLabel}.
               </span>
-              {orphanAccounts.length > 0 && (
+              {orphanCount > 0 && (
                 <span className="mt-1 rounded-full bg-[#e3f0fb] px-3 py-[5px] font-geist-mono text-[10.5px] font-bold text-[#0060ab]">
-                  {orphanAccounts.length} UNASSIGNED
+                  {orphanCount} UNASSIGNED
                 </span>
               )}
             </button>
@@ -270,7 +225,7 @@ export default function WorkspacesBoard() {
           room={selectedRoom}
           members={selectedMembers}
           accounts={selectedAccounts}
-          orphanCount={orphanAccounts.length}
+          orphanCount={orphanCount}
           currentUserId={currentUserId}
           onRename={() => {
             setNewName(selectedRoom.workspace.name)
