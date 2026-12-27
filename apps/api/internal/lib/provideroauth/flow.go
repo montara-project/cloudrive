@@ -164,7 +164,7 @@ type driveAboutQuota struct {
 	Quota struct {
 		Limit int64 `json:"limit,string"`
 		Usage int64 `json:"usage,string"`
-	} `json:"quota"`
+	} `json:"storageQuota"`
 }
 
 func (f *GoogleDriveFlow) Exchange(ctx context.Context, code string) (Credentials, Profile, error) {

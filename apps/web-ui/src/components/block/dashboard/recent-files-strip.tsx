@@ -1,43 +1,48 @@
-import { IconDotsVertical } from '@tabler/icons-react'
+import { formatBytes } from '@cloudrive/shared/lib'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 
-import FileIcon from '@/components/block/dashboard/file-icon'
-import { MOCK_RECENT_FILES } from '@/data/mock/dashboard'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
-/**
- * Recent Files strip — horizontally scrollable file chips, one per recently
- * touched object, with the shared file-type glyph. Entries come from the mock
- * fixtures; the shape matches a `queries.s3.buckets.recentFiles` response.
- */
+import FileIcon from './file-icon'
+
 export default function RecentFilesStrip() {
-  return (
-    <section className="min-w-0 rounded-xl border bg-card shadow-xs">
-      <div className="flex items-center justify-between px-5 pt-4">
-        <h2 className="text-base font-semibold tracking-tight">Recent Files</h2>
-      </div>
+  const { wsId } = useWorkspaceContext()
+  const { data, isLoading, isError } = useQuery(queries.drive.list(wsId))
+  // The Drive endpoint returns folders first, then files by modification time.
+  const files = (data?.data ?? []).filter((entry) => entry.type === 'file').slice(0, 8)
 
-      <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 pt-3.5 pb-5">
-        {MOCK_RECENT_FILES.map((file) => (
-          <div
-            key={file.id}
-            className="flex min-w-[232px] shrink-0 items-center gap-3 rounded-xl border bg-background py-2.5 pr-2 pl-3 transition-colors hover:border-primary/40"
-          >
-            <FileIcon fileName={file.name} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{file.name}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {file.sizeLabel} · {file.typeLabel}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label={`Actions for ${file.name}`}
-              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <IconDotsVertical className="size-3.5" />
-            </button>
-          </div>
-        ))}
+  return (
+    <section className="min-w-0 rounded-xl border bg-card px-5 py-4 shadow-xs">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold tracking-tight">Recent files in My Drive root</h2>
+        <Link to="/drive" className="text-sm font-medium text-primary hover:underline">
+          Open My Drive
+        </Link>
       </div>
+      {files.length ? (
+        <ul className="mt-3 grid gap-3 md:grid-cols-2">
+          {files.map((file, index) => (
+            <li
+              key={`${file.account_id}/${file.name}/${index}`}
+              className="flex min-w-0 items-center gap-3 rounded-xl border bg-background p-3"
+            >
+              <FileIcon fileName={file.name} contentType={file.content_type} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{file.name}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {formatBytes(file.size)} · {file.account_name}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {isLoading ? 'Loading files…' : isError ? 'Could not load files.' : 'No files to show.'}
+        </p>
+      )}
     </section>
   )
 }

@@ -93,6 +93,7 @@ export function useStorageUsage(wsId?: string) {
   return {
     accounts,
     isLoading: accountsQuery.isLoading || providersQuery.isLoading,
+    isQuotaLoading: quotaQueries.some((query) => query.isLoading),
     usage,
     providerById,
     ...totals,
