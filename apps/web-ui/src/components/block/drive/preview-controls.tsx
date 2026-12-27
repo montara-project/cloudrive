@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, Ref } from 'react'
 
 import { formatBytes } from '@cloudrive/shared/lib'
 import { IconChevronLeft, IconChevronRight, IconX, type TablerIcon } from '@tabler/icons-react'
@@ -54,15 +54,24 @@ export function Pager({ index, total, move }: Navigation) {
   )
 }
 
-// This label describes the listing only. The preview service validates the bytes.
-export function typeLabel(file: DriveEntry) {
+// A converted document may be served as PDF or text. Only override the listing for raster images.
+export function typeLabel(file: DriveEntry, previewType?: string) {
+  if (previewType?.startsWith('image/')) return previewType
   const mime = file.content_type?.split(';')[0].trim()
   if (mime && mime !== 'application/octet-stream') return mime
   const suffix = /.+\.([a-z0-9]{1,12})$/i.exec(file.name)?.[1]
   return suffix ? suffix.toUpperCase() + ' file' : 'File'
 }
 
-export function Details({ file, close }: { file: DriveEntry; close: () => void }) {
+export function Details({
+  file,
+  close,
+  closeRef,
+}: {
+  file: DriveEntry
+  close: () => void
+  closeRef: Ref<HTMLButtonElement>
+}) {
   const date = new Date(file.last_modified)
   const fields = {
     'Storage account': file.account_name,
@@ -81,7 +90,7 @@ export function Details({ file, close }: { file: DriveEntry; close: () => void }
     >
       <div className="sticky top-0 flex items-center justify-between border-b bg-background py-2 pr-3 pl-5">
         <h3 className="font-semibold">File details</h3>
-        <Tool icon={IconX} label="Close details" onClick={close} />
+        <Tool ref={closeRef} icon={IconX} label="Close details" onClick={close} />
       </div>
       <dl className="grid gap-5 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-sm wrap-anywhere">
         {Object.entries(fields).map(

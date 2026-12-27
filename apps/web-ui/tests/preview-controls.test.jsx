@@ -34,3 +34,11 @@ test('a single resolved shortcut has no previous or next file', () => {
   const html = renderToStaticMarkup(<Pager index={0} total={1} />)
   expect(html.match(/aria-disabled="true"/g)).toHaveLength(2)
 })
+
+test('raster details use the verified MIME while converted documents retain their original type', () => {
+  expect(typeLabel({ name: '3D owl.png' }, 'image/jpeg')).toBe('image/jpeg')
+  expect(typeLabel({ name: '3D owl.png', content_type: 'image/jpeg' }, 'image/png')).toBe(
+    'image/png'
+  )
+  expect(typeLabel({ name: 'Book.epub' }, 'application/zip')).toBe('EPUB file')
+})

@@ -85,16 +85,26 @@ class Boundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
   }
 }
 
-function Viewer(source: Source) {
+function usePreviewContent(source: Source) {
   const { file, ws, fileKey } = source
-  const { kind, extension, limit } = format(file)
+  const { kind, limit } = format(file)
   const media = kind === 'video' || kind === 'audio'
-  const [failed, setFailed] = useState(false)
-  const fail = useCallback(() => setFailed(true), [])
   const { data, error } = useQuery({
     ...previewQuery(ws, file.account_id, fileKey, file.id, limit, false, source.readPath),
     enabled: !media && kind !== 'fallback',
   })
+  return { data, error }
+}
+
+function Viewer({
+  content,
+  ...source
+}: Source & { content: ReturnType<typeof usePreviewContent> }) {
+  const { file, ws, fileKey } = source
+  const { kind, extension } = format(file)
+  const { data, error } = content
+  const [failed, setFailed] = useState(false)
+  const fail = useCallback(() => setFailed(true), [])
   const fallback = (
     <Fallback
       {...source}
@@ -110,7 +120,7 @@ function Viewer(source: Source) {
   return (
     <Boundary fallback={fallback}>
       <Suspense fallback={loading}>
-        {media ? (
+        {kind === 'video' || kind === 'audio' ? (
           <Media
             kind={kind}
             ws={ws}
@@ -150,6 +160,7 @@ export function DrivePreview({
 }: Props) {
   const mobile = useIsMobile()
   const infoButton = useRef<HTMLButtonElement>(null)
+  const closeDetails = useRef<HTMLButtonElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [list] = useState(() =>
     readPath || navigation || !entries.includes(entry) ? [entry] : entries
@@ -161,6 +172,8 @@ export function DrivePreview({
   const key = readPath
     ? file.name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
     : (file.prefix ?? prefix) + file.name
+  const content = usePreviewContent({ file, ws: wsId, fileKey: key, readPath })
+  const label = typeLabel(file, content.data?.type)
   useEffect(() => {
     const el = dialog.current!
     const prev = document.activeElement
@@ -176,8 +189,12 @@ export function DrivePreview({
     total: list.length,
     move: (by) => setIndex((i) => Math.max(0, Math.min(list.length - 1, i + by))),
   }
+  const sheet = mobile && info
+  useEffect(() => {
+    if (sheet) closeDetails.current?.focus()
+  }, [sheet])
   function toggleDetails() {
-    if (info) infoButton.current?.focus()
+    if (info) requestAnimationFrame(() => infoButton.current?.focus())
     setInfo((value) => !value)
   }
   return createPortal(
@@ -198,6 +215,7 @@ export function DrivePreview({
           if (!event.repeat) toggleDetails()
           return
         }
+        if (sheet) return
         for (
           let el = event.target as HTMLElement;
           el && el !== event.currentTarget;
@@ -217,7 +235,10 @@ export function DrivePreview({
       }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black open:flex open:flex-col"
     >
-      <header className="grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-2 border-b px-2 py-2 md:grid-cols-[1fr_auto_1fr] md:px-5">
+      <header
+        inert={sheet}
+        className="grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-2 border-b px-2 py-2 md:grid-cols-[1fr_auto_1fr] md:px-5"
+      >
         <div className="flex min-w-0 items-center gap-2 md:gap-3">
           <FileIcon fileName={file.name} contentType={file.content_type} />
           <div className="min-w-0">
@@ -229,8 +250,8 @@ export function DrivePreview({
             >
               {file.name}
             </h2>
-            <p className="truncate text-xs text-muted-foreground" title={typeLabel(file)}>
-              {typeLabel(file)}
+            <p className="truncate text-xs text-muted-foreground" title={label}>
+              {label}
             </p>
           </div>
         </div>
@@ -268,16 +289,16 @@ export function DrivePreview({
       </header>
       <div className="relative flex min-h-0 flex-1">
         <div
-          inert={mobile && info}
+          inert={sheet}
           key={JSON.stringify([wsId, readPath, file.account_id, file.id, key, index])}
           className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:px-2 [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
         >
-          <Viewer ws={wsId} file={file} fileKey={key} readPath={readPath} />
+          <Viewer content={content} ws={wsId} file={file} fileKey={key} readPath={readPath} />
         </div>
         {info && (
           <>
             <div className="absolute inset-0 bg-black/20 md:hidden" onClick={toggleDetails} />
-            <Details file={file} close={toggleDetails} />
+            <Details closeRef={closeDetails} file={file} close={toggleDetails} />
           </>
         )}
       </div>

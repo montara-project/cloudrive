@@ -75,9 +75,15 @@ export function Picture({
               alt={name}
               src={url}
               onError={fail}
-              onLoad={({ currentTarget: img }) =>
-                setImage({ width: img.naturalWidth, height: img.naturalHeight })
-              }
+              onLoad={({ currentTarget: img }) => {
+                if (img.naturalWidth && img.naturalHeight) {
+                  setImage({ width: img.naturalWidth, height: img.naturalHeight })
+                } else if (blob.type === 'application/octet-stream') {
+                  // SVGs without an intrinsic size can report zero in Firefox.
+                  // Use the default replaced-element viewport without parsing the document.
+                  setImage({ width: 300, height: 150 })
+                } else fail()
+              }}
               className="absolute top-1/2 left-1/2 max-w-none"
               style={{
                 width: image.width * scale,
@@ -101,8 +107,8 @@ export function Picture({
           <Tool
             icon={IconMinus}
             label="Zoom out"
-            disabled={scale <= minimum}
-            onClick={() => change(0.8)}
+            aria-disabled={scale <= minimum}
+            onClick={() => scale > minimum && change(0.8)}
           />
           <button
             title="Actual size"
@@ -115,8 +121,8 @@ export function Picture({
           <Tool
             icon={IconPlus}
             label="Zoom in"
-            disabled={scale >= 4}
-            onClick={() => change(1.25)}
+            aria-disabled={scale >= 4}
+            onClick={() => scale < 4 && change(1.25)}
           />
           <span className="mx-1 h-5 border-l" />
           <Tool icon={IconMaximize} label="Fit to window" onClick={() => setZoom(undefined)} />

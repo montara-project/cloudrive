@@ -115,6 +115,7 @@ export function DriveDestinationPicker({
   const listing = useInfiniteQuery({
     ...queries.drive.list(wsId, prefix, account),
     enabled: !!target && !unavailable && !checking,
+    staleTime: 0,
     refetchOnMount: 'always',
   })
   const partial = listing.data?.pages.some((page) => page.metadata.partial)
@@ -126,6 +127,9 @@ export function DriveDestinationPicker({
   const loading = checking || listing.isFetching
   const failed = unavailable || listing.isError || partial
   const ready = !!target && !loading && !failed && listing.isSuccess
+  // React Query resets isFetchedAfterMount for each account/path key. Keep
+  // the live list during background refresh, but hide cached rows on entry.
+  const showLoading = loading && !listing.isFetchedAfterMount && !listing.isFetchingNextPage
   const pathRef = useRef<HTMLElement>(null)
   function navigate(prefix: string) {
     select({ account, prefix })
@@ -230,13 +234,18 @@ export function DriveDestinationPicker({
               className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1 text-sm"
               aria-busy={loading}
             >
-              {loading && !listing.isFetchingNextPage ? (
+              {showLoading ? (
                 <p role="status" className="py-5 text-center text-muted-foreground">
                   Loading folders…
                 </p>
               ) : failed ? (
                 <div role="alert" className="flex flex-wrap items-center justify-center gap-2 p-3">
                   <span>Can’t open this location.</span>
+                  {prefix && (
+                    <Button size="sm" variant="outline" onClick={() => navigate('')}>
+                      Back to Root
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"
