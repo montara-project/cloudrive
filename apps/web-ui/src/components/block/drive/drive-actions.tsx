@@ -13,6 +13,8 @@ import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
+import { useSession } from '@/hooks/use-session'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { syncStars } from './starred-store'
@@ -22,9 +24,14 @@ function validName(name: string) {
 }
 
 export function useDriveActions(wsId: string, prefix = '') {
+  const { orgId } = useWorkspaceContext()
+  const { data: session } = useSession()
+  const members = useQuery(queries.organizations.members.list(orgId, { limit: 100 }))
+  const role = members.data?.data.find((m) => m.user_id === session?.user.id)?.role
   const accounts = useQuery(queries.storageAccounts.list(wsId, { offset: 0, limit: 100 }))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
   const targets = (accounts.data?.data ?? []).flatMap((account) => {
+    if (role !== 'owner' && role !== 'admin') return []
     const provider = providers.data?.data.find((p) => p.id === account.provider_id)
     if (!provider?.is_active || account.status !== 'active') return []
     const kind = provider.slug === 'google_drive' ? 'google' : provider.protocol

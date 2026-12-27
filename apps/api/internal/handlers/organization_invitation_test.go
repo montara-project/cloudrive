@@ -1,14 +1,18 @@
 package handlers
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"cloudrive/api/internal/app"
 	"cloudrive/api/internal/lib"
 	"cloudrive/api/internal/lib/apperr"
+	"cloudrive/api/internal/models"
 	"cloudrive/api/internal/repositories"
 
 	"github.com/gofiber/fiber/v3"
@@ -22,6 +26,7 @@ func TestInvitation(t *testing.T) {
 		want                        int
 	}{
 		{"valid", "Member@example.org", "pending", "2099-01-01", 200},
+		{"unverified", "member@example.org", "pending", "2099-01-01", 403},
 		{"expired", "member@example.org", "pending", "2000-01-01", 403},
 		{"used", "member@example.org", "accepted", "2099-01-01", 403},
 		{"wrong email", "other@example.org", "pending", "2099-01-01", 403},
@@ -42,18 +47,29 @@ func TestInvitation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			exec(`CREATE TABLE users(id TEXT,email TEXT);
+			exec(`ATTACH DATABASE ':memory:' AS authula;
+ CREATE TABLE authula.users(id TEXT,email TEXT,email_verified BOOLEAN);
  CREATE TABLE organizations(id TEXT, deleted_at TIMESTAMP);
- CREATE TABLE organization_invitations(organization_id TEXT,email TEXT,role TEXT,token TEXT,status TEXT,expires_at TIMESTAMP,updated_at TIMESTAMP);
+ CREATE TABLE organization_invitations(id TEXT,invited_by TEXT,organization_id TEXT,email TEXT,role TEXT,token TEXT,status TEXT,expires_at TIMESTAMP,updated_at TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE organization_members(id TEXT,organization_id TEXT,user_id TEXT,role TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE(organization_id,user_id));`)
 			uid, org := uuid.New(), uuid.New()
 			token := strings.Repeat("a", 64)
-			exec("INSERT INTO users VALUES(?,?)", uid, tc.email)
+			exec("INSERT INTO authula.users VALUES(?,?,?)", uid, tc.email, tc.name != "unverified")
 			exec("INSERT INTO organizations VALUES(?,NULL)", org)
-			exec("INSERT INTO organization_invitations VALUES(?, 'member@example.org','admin',?,?,?,NULL)", org, token, tc.status, tc.expiry)
 			application := &app.Application{DB: db}
 			application.Repositories = repositories.New(application.Config.App, db, nil)
 			h := organizationInvitationHandler{app: application}
+			expiry, err := time.Parse("2006-01-02", tc.expiry)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = h.repo().Create(t.Context(), models.OrganizationInvitation{ID: uuid.New(), OrganizationID: org, Email: "member@example.org", Role: "admin", Token: token, Status: tc.status, ExpiresAt: expiry, InvitedBy: uid}); err != nil {
+				t.Fatal(err)
+			}
+			var stored string
+			if err = db.QueryRow("SELECT token FROM organization_invitations").Scan(&stored); err != nil || stored != fmt.Sprintf("%x", sha256.Sum256([]byte(token))) {
+				t.Fatal("expected SHA-256 digest", err)
+			}
 			api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error {
 				code, _ := apperr.From(err)
 				return c.Status(code).SendString(err.Error())

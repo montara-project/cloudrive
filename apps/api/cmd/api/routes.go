@@ -95,7 +95,8 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Organization invitations.
 	v1.Post("/invitations/accept", m.Authorization, h.OrganizationInvitation.Accept)
-	v1.Post("/organizations/:orgId/invitations", m.Authorization, m.Idempotency, h.OrganizationInvitation.Create)
+	// Never cache or replay the one-time invitation secret.
+	v1.Post("/organizations/:orgId/invitations", m.Authorization, h.OrganizationInvitation.Create)
 	v1.Get("/organizations/:orgId/invitations", m.Authorization, h.OrganizationInvitation.List)
 	v1.Patch("/organizations/:orgId/invitations/:invitationId", m.Authorization, m.Idempotency, h.OrganizationInvitation.UpdateStatus)
 	v1.Delete("/organizations/:orgId/invitations/:invitationId", m.Authorization, m.Idempotency, h.OrganizationInvitation.Delete)

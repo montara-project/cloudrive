@@ -90,6 +90,8 @@ func (h *organizationInvitationHandler) Create(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	invitation.Token = hex.EncodeToString(token)
+	c.Set("Cache-Control", "no-store")
 	sent := false
 	cfg := h.app.Config
 	if cfg.Resend.Enabled() {

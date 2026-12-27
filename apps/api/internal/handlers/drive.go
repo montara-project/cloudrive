@@ -46,7 +46,7 @@ func (h *s3GatewayHandler) DriveAction(action string) fiber.Handler {
 		if err != nil {
 			return err
 		}
-		if _, err = requireOrgMember(ctx, h.app, workspace.OrganizationID, user); err != nil {
+		if _, err = requireOrgMember(ctx, h.app, workspace.OrganizationID, user, "owner", "admin"); err != nil {
 			return err
 		}
 		accountID, err := pathID(c, "accountId", "Invalid account id")

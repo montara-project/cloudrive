@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+let role = 'owner'
 let quota
 let listing
 let accounts = []
@@ -8,9 +9,10 @@ mock.module('@/hooks/use-workspace-context', () => ({
   useWorkspaceContext: () => ({ wsId: 'ws' }),
 }))
 mock.module('@/hooks/use-storage-usage', () => ({ useStorageUsage: () => quota }))
-mock.module('@/hooks/use-session', () => ({ useSession: () => ({}) }))
+mock.module('@/hooks/use-session', () => ({ useSession: () => ({ data: { user: { id: 'me' } } }) }))
 mock.module('@/lib/api/queries', () => ({
   queries: {
+    organizations: { members: { list: () => 'members' } },
     drive: { list: (id) => id, execute: () => ({}) },
     storageAccounts: { list: () => 'accounts' },
     providers: { list: () => 'providers' },
@@ -19,11 +21,13 @@ mock.module('@/lib/api/queries', () => ({
 mock.module('@tanstack/react-query', () => ({
   useMutation: () => ({}),
   useQuery: (key) =>
-    key === 'accounts'
-      ? { data: { data: accounts } }
-      : key === 'providers'
-        ? { data: { data: [{ id: 'p', slug: 'google_drive', is_active: true }] } }
-        : listing,
+    key === 'members'
+      ? { data: { data: [{ user_id: 'me', role }] } }
+      : key === 'accounts'
+        ? { data: { data: accounts } }
+        : key === 'providers'
+          ? { data: { data: [{ id: 'p', slug: 'google_drive', is_active: true }] } }
+          : listing,
 }))
 mock.module('@tanstack/react-router', () => ({ Link: ({ children }) => children }))
 mock.module('@/components/layout/page-header', () => ({ default: ({ title }) => title }))
@@ -69,6 +73,11 @@ test('offers root actions only for connected supported accounts', () => {
   expect(html).toContain('Upload File')
   expect(html).toContain('Create folder')
   expect(html).toContain('Actions for note.txt')
+  role = 'member'
+  expect(render()).not.toMatch(/Upload File|Create folder|Actions for/)
+  role = 'admin'
+  expect(render()).toContain('Actions for note.txt')
+  role = 'owner'
   accounts[0].status = 'expired'
   expect(render()).not.toMatch(/Upload File|Create folder|Actions for/)
   accounts = []
