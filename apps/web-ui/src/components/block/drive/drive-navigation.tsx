@@ -44,6 +44,7 @@ export function DriveNavigation({
   brand,
   browse,
   segments,
+  folderIds,
 }: {
   filters: ReturnType<typeof useDriveFilters>
   browse?: {
@@ -56,6 +57,7 @@ export function DriveNavigation({
   brand?: string
   name: string
   segments: string[]
+  folderIds?: string[]
 }) {
   const [{ account, q }, set] = filters
   const { back, forward } = useContext(HistoryContext)
@@ -70,6 +72,7 @@ export function DriveNavigation({
     void set(
       {
         account: depth < 0 ? null : account,
+        folderId: depth > 0 ? (folderIds?.[depth - 1] ?? null) : null,
         prefix: depth > 0 ? segments.slice(0, depth).join('/') + '/' : null,
         q: null,
         type: null,

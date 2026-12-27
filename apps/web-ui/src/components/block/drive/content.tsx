@@ -11,6 +11,7 @@ import { listingLabels } from '@/components/layout/account-labels'
 import { accountName as cleanName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { childrenQuery701 } from '@/lib/api/queries/files701'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import { DriveMenu, DriveToolbar, useDriveActions } from './drive-actions'
@@ -21,22 +22,46 @@ import { groupEntries } from './drive-group'
 import { DriveNavigation } from './drive-navigation'
 import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
+import { Files701Toolbar } from './files701'
+import { Transfer702 } from './transfer702'
 
 export default function DriveContent() {
   const { wsId } = useWorkspaceContext()
   const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null)
   const filters = useDriveFilters()
-  const [{ account, prefix: raw, accounts, providers, q, group, type, time }, set] = filters
+  const [
+    { account, prefix: raw, folderId: rawId, accounts, providers, q, group, type, time },
+    set,
+  ] = filters
   const segments = account ? raw.split('/').filter(Boolean) : []
   const prefix = segments.length ? segments.join('/') + '/' : ''
+  const folderId = account && prefix ? rawId : ''
   const term = q.trim()
   const searching = !!term
-  const actions = useDriveActions(wsId, searching ? '' : prefix)
+  const actions = useDriveActions(wsId, searching ? '' : prefix, true)
   const { view, setView, sort, changeSort } = useDriveDisplay()
-  const context = JSON.stringify([wsId, account, prefix, accounts, providers, q, time, type])
-  const [selection, setSelection] = useState({ context, id: '' })
-  const selected = selection.context === context ? selection.id : ''
-  const select = (id: string) => setSelection({ context, id })
+  const context = JSON.stringify([
+    wsId,
+    account,
+    prefix,
+    folderId,
+    accounts,
+    providers,
+    q,
+    time,
+    type,
+  ])
+  const [selection, setSelection] = useState({ context, ids: new Set<string>() })
+  if (selection.context !== context) setSelection({ context, ids: new Set() })
+  const checked = selection.context === context ? selection.ids : new Set<string>()
+  const select = (id: string) => setSelection({ context, ids: new Set(id ? [id] : []) })
+  const clearSelection = () => select('')
+  const toggle = (id: string) => {
+    const ids = new Set(checked)
+    if (!ids.delete(id)) ids.add(id)
+    setSelection({ context, ids })
+  }
+  const selected = checked.size === 1 ? [...checked][0] : ''
   const starredSet = new Set(actions.local.ids)
   const star = actions.star
   const toggleStar = actions.local.toggle
@@ -62,12 +87,16 @@ export default function DriveContent() {
   const scope = [account, account ? '' : accounts, account ? '' : providers] as const
   const list = useInfiniteQuery({
     ...queries.drive.list(wsId, prefix, ...scope),
-    enabled: !!wsId && !searching,
+    enabled: !!wsId && !searching && !folderId,
   })
   const search = useInfiniteQuery(
     queries.drive.search(wsId, term === debounced ? term : '', ...scope)
   )
-  const query = searching ? search : list
+  const children = useInfiniteQuery({
+    ...childrenQuery701(wsId, account, folderId, prefix),
+    enabled: !!wsId && !!folderId && !searching,
+  })
+  const query = searching ? search : folderId ? children : list
   const pages = query.data?.pages ?? []
   const listing = pages.flatMap((page) => page.data)
   const names = listingLabels(actions.names, listing)
@@ -84,10 +113,18 @@ export default function DriveContent() {
   }
   const accountName = (id: string) => names.get(id) ?? 'Account · ' + id.slice(-6)
   const filtered = matchingEntries(entries, type, time, sort)
+  const selectedEntries = filtered.filter((e) => checked.has(entryKey(e, actions.prefix)))
   const current = filtered.find((entry) => entryKey(entry, actions.prefix) === selected)
-  const openFolder = (path: string, id: string) =>
+  const openFolder = (path: string, id: string, folderId?: string) =>
     void set(
-      { account: id, prefix: path + '/', q: null, type: null, time: null },
+      {
+        account: id,
+        folderId: folderId ?? null,
+        prefix: path + '/',
+        q: null,
+        type: null,
+        time: null,
+      },
       { history: 'push' }
     )
   const props = {
@@ -129,6 +166,7 @@ export default function DriveContent() {
           brand={actions.byAccount.get(account)?.brand}
           slug={actions.byAccount.get(account)?.slug ?? entries[0]?.provider_slug}
           segments={segments}
+          folderIds={children.data?.pages[0].metadata.ids ?? undefined}
         />
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t [&_button_svg]:max-w-[20px] [&_button_svg]:max-h-[20px] py-[8px]">
           <div className="flex flex-wrap items-center gap-1">
@@ -138,6 +176,21 @@ export default function DriveContent() {
               queueHost={queueHost}
               filter={writeAccount(filters[0])}
               context={context}
+            />
+            <Transfer702
+              key={context}
+              wsId={wsId}
+              prefix={prefix}
+              entries={selectedEntries}
+              clearSelection={clearSelection}
+            />
+            <Files701Toolbar
+              files={actions.files}
+              entries={selectedEntries}
+              account={writeAccount(filters[0])}
+              folder={{ id: folderId, prefix }}
+              clearSelection={clearSelection}
+              editable={actions.targets.map((t) => t.id)}
             />
             {current && !current.read_only && !current.unlinked && (
               <>
@@ -152,7 +205,8 @@ export default function DriveContent() {
                       ? () =>
                           openFolder(
                             (current.prefix ?? actions.prefix) + current.name,
-                            current.account_id
+                            current.account_id,
+                            current.provider_slug === 'google_drive' ? current.id : undefined
                           )
                       : undefined
                   }
@@ -226,7 +280,7 @@ export default function DriveContent() {
                 className="underline"
                 onClick={() =>
                   void set(
-                    { account: id, prefix: null, q: null, type: null, time: null },
+                    { account: id, folderId: null, prefix: null, q: null, type: null, time: null },
                     { history: 'push' }
                   )
                 }
@@ -253,6 +307,8 @@ export default function DriveContent() {
                 {...props}
                 grid={view === 'grid'}
                 showAccount={!account && group !== 'account'}
+                checked={checked}
+                toggle={toggle}
                 selected={selected}
                 select={select}
                 sort={sort}
@@ -267,9 +323,26 @@ export default function DriveContent() {
             className="flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
             role="status"
           >
-            {current && (
+            {selectedEntries.length > 0 && (
               <button className="flex items-center gap-1 text-primary" onClick={() => select('')}>
-                1 selected <IconX className="size-3" />
+                {selectedEntries.length} selected <IconX className="size-3" />
+              </button>
+            )}
+            {filtered.length > 0 && actions.targets.length > 0 && (
+              <button
+                className="underline"
+                onClick={() =>
+                  setSelection({
+                    context,
+                    ids: new Set(
+                      filtered
+                        .filter((e) => !e.unlinked && (!e.read_only || e.shortcut))
+                        .map((e) => entryKey(e, actions.prefix))
+                    ),
+                  })
+                }
+              >
+                Select loaded
               </button>
             )}
             {filtered.length}{' '}

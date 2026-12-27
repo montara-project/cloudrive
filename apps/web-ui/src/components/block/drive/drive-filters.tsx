@@ -52,6 +52,7 @@ export function useDriveFilters() {
   return useQueryStates({
     account: str,
     prefix: str,
+    folderId: str,
     accounts: str,
     providers: str,
     q: str,

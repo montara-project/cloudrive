@@ -13,6 +13,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import { DriveMenu, useDriveActions } from './drive-actions'
 import { DriveRowsSkeleton } from './drive-views'
+import { Files701Panel } from './files701'
 import { readHref } from './google-read-link'
 import { ShortcutIcon } from './shortcut-icon'
 
@@ -92,9 +93,17 @@ export default function DriveFileList({
       entry: f.entry ? { ...f.entry, account_name: label } : undefined,
     }
   })
+  function origin(file: DriveFileRow) {
+    const href = hrefFor(file)
+    const entry = file.entry
+    if (entry?.provider_slug !== 'google_drive' || !href.startsWith('/drive?')) return href
+    const id = entry.type === 'folder' ? entry.id : entry.parent_id
+    return id ? href + '&folderId=' + encodeURIComponent(id) : href
+  }
   const entries = files.flatMap((f) => (f.entry ? [f.entry] : []))
   return (
     <div className="@container">
+      <Files701Panel files={actions.files} />
       <div className="min-w-0 text-sm">
         <div className="flex items-center gap-3 border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground">
           <span className="flex-1">Name</span>
@@ -113,7 +122,7 @@ export default function DriveFileList({
               {...hrefToLocation(
                 file.entry?.read_only
                   ? readHref(orgId, wsId, file.entry.account_id, file.entry.id, false)
-                  : hrefFor(file)
+                  : origin(file)
               )}
               className="flex min-w-0 flex-1 @max-[16rem]:basis-full items-center gap-2 px-2 @2xl:gap-3 @2xl:px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
             >

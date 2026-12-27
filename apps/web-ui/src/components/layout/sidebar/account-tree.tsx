@@ -8,12 +8,14 @@ import { useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { queries } from '@/lib/api/queries'
+import { childrenQuery701 } from '@/lib/api/queries/files701'
 
 type Branch = {
   org: string
   ws: string
   account: string
   current: string | null
+  folderId?: string
   prefix: string
   depth: number
   onVisit?: () => void
@@ -43,6 +45,7 @@ export default function AccountTree({
   const open = override?.location === current ? override.open : !!ancestor
   const search = new URLSearchParams({ org, ws, account })
   if (prefix) search.set('prefix', prefix)
+  if (branch.folderId) search.set('folderId', branch.folderId)
   const Icon = open ? FolderOpen : Folder
 
   return (
@@ -100,18 +103,28 @@ export default function AccountTree({
 
 function ChildrenList(branch: Branch) {
   const { ws, prefix, account, depth } = branch
-  const listing = useInfiniteQuery(queries.drive.list(ws, prefix, account))
+  const byPath = useInfiniteQuery({
+    ...queries.drive.list(ws, prefix, account),
+    enabled: !!ws && !branch.folderId,
+  })
+  const byId = useInfiniteQuery({
+    ...childrenQuery701(ws, account, branch.folderId ?? '', prefix),
+    enabled: !!ws && !!branch.folderId,
+  })
+  const listing = branch.folderId ? byId : byPath
   const pages = listing.data?.pages ?? []
   const failed =
     listing.isError ||
     pages.some(
       (page) =>
         page.metadata.partial ||
-        (page.metadata.failed_accounts as { account_id: string }[] | undefined)?.some(
-          (f) => f.account_id === account
-        )
+        (
+          ('failed_accounts' in page.metadata ? page.metadata.failed_accounts : undefined) as
+            | { account_id: string }[]
+            | undefined
+        )?.some((f) => f.account_id === account)
     )
-  const folders = new Set<string>()
+  const folders = new Map<string, { name: string; id?: string }>()
   for (const page of pages) {
     for (const entry of page.data) {
       if (
@@ -123,8 +136,10 @@ function ChildrenList(branch: Branch) {
         !/[\\/]/.test(entry.name) &&
         entry.name !== '.' &&
         entry.name !== '..'
-      )
-        folders.add(entry.name)
+      ) {
+        const id = entry.provider_slug === 'google_drive' ? entry.id : undefined
+        folders.set(id || entry.name, { name: entry.name, id })
+      }
     }
   }
   return (
@@ -142,11 +157,12 @@ function ChildrenList(branch: Branch) {
         </li>
       ) : (
         <>
-          {[...folders].map((name) => (
+          {[...folders.values()].map(({ name, id }) => (
             <AccountTree
-              key={name}
+              key={id || name}
               {...branch}
               name={name}
+              folderId={id}
               prefix={prefix + name + '/'}
               depth={depth + 1}
             />

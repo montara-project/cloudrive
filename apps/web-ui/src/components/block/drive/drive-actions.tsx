@@ -23,6 +23,7 @@ import { queries } from '@/lib/api/queries'
 
 import { rememberDestination } from './drive-destination'
 import { DriveUploads } from './drive-uploads'
+import { Files701Panel, Files701Menu, useFiles701 } from './files701'
 import { useStarred, starredId, syncStars } from './starred-store'
 import { Tools704 } from './tools704'
 
@@ -46,7 +47,8 @@ function validName(name: string) {
   return name.trim() && !name.includes('/') && !name.includes('\\') && name !== '.' && name !== '..'
 }
 
-export function useDriveActions(wsId: string, prefix = '') {
+export function useDriveActions(wsId: string, prefix = '', clipboard701 = false) {
+  const files = useFiles701(wsId, prefix)
   const { orgId } = useWorkspaceContext()
   const { data: session } = useSession()
   const members = useQuery(queries.organizations.members.list(orgId, { limit: 100 }))
@@ -101,6 +103,9 @@ export function useDriveActions(wsId: string, prefix = '') {
       },
     })
   return {
+    role,
+    files,
+    clipboard701,
     accounts: accounts.data?.data ?? [],
     names,
     byAccount: new Map(readable.map((t) => [t.id, t])),
@@ -140,18 +145,21 @@ export function DriveToolbar({
 }) {
   if (!actions.targets.length) return null
   return (
-    <DriveUploads
-      key={actions.wsId}
-      wsId={actions.wsId}
-      queueHost={queueHost}
-      targets={actions.targets}
-      account={filter}
-      prefix={actions.prefix}
-      context={context}
-      busy={actions.busy}
-      creatingFolder={actions.pendingAction?.action === 'folder'}
-      create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}
-    />
+    <>
+      {!actions.clipboard701 && <Files701Panel files={actions.files} />}
+      <DriveUploads
+        key={actions.wsId}
+        wsId={actions.wsId}
+        queueHost={queueHost}
+        targets={actions.targets}
+        account={filter}
+        prefix={actions.prefix}
+        context={context}
+        busy={actions.busy}
+        creatingFolder={actions.pendingAction?.action === 'folder'}
+        create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}
+      />
+    </>
   )
 }
 
@@ -182,7 +190,7 @@ export function DriveMenu({
   const target = actions.byAccount.get(entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
-  const hasTools = google && !!entry.id && !entry.unlinked
+  const hasTools = google && !!entry.id && !entry.read_only && !entry.shortcut
   const hasTrash = google
   const canOrganize = hasTrash || target?.kind === 'local'
   const [open, setOpen] = useState(false)
@@ -197,7 +205,9 @@ export function DriveMenu({
     },
   }))
   if (
-    entry.read_only ||
+    (entry.read_only && !(entry.shortcut && editable && actions.clipboard701)) ||
+    (entry.shortcut && !editable && !openFolder) ||
+    entry.unlinked ||
     !target ||
     (!openFolder && !hasTools && (!editable || !canOrganize) && entry.type === 'folder') ||
     !validName(entry.name)
@@ -218,7 +228,7 @@ export function DriveMenu({
     )
   const filename = entry.name + (pdf ? '.pdf' : '')
   const download = () => run({ ...base, action: 'download', filename })
-  const previewable = entry.type === 'file'
+  const previewable = entry.type === 'file' && !entry.shortcut
   function rename() {
     const destination = window.prompt('New name', entry.name)
     if (destination === null || destination === entry.name) return
@@ -296,12 +306,12 @@ export function DriveMenu({
           {previewable && (
             <DropdownMenuItem onSelect={() => setPreview(true)}>Preview</DropdownMenuItem>
           )}
-          {entry.type === 'file' && (!native || pdf) && (
+          {previewable && (!native || pdf) && (
             <DropdownMenuItem onSelect={download}>
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
-          {editable && google && entry.id && (
+          {editable && hasTools && (
             <DropdownMenuItem onSelect={() => setAccess703(true)}>Google access</DropdownMenuItem>
           )}
           {hasTools && (
@@ -312,9 +322,13 @@ export function DriveMenu({
           {editable && (canOrganize || previewable) && (
             <>
               {' '}
-              {google && entry.id && entry.type === 'file' && (!native || pdf) && (
-                <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
-              )}
+              {google &&
+                !entry.shortcut &&
+                entry.id &&
+                entry.type === 'file' &&
+                (!native || pdf) && (
+                  <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
+                )}
               <DropdownMenuItem
                 disabled={actions.star.isPending}
                 onSelect={() => {
@@ -327,16 +341,26 @@ export function DriveMenu({
               >
                 {active ? 'Unstar' : 'Star'}
               </DropdownMenuItem>
-              {canOrganize && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
-              {canOrganize && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={remove} className="text-destructive">
-                {hasTrash ? 'Move to Trash' : 'Delete permanently'}
-              </DropdownMenuItem>
+              {google ? (
+                <Files701Menu
+                  files={actions.files}
+                  entry={entry}
+                  clipboard={actions.clipboard701}
+                />
+              ) : (
+                <>
+                  {canOrganize && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
+                  {canOrganize && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={remove} className="text-destructive">
+                    {hasTrash ? 'Move to Trash' : 'Delete permanently'}
+                  </DropdownMenuItem>
+                </>
+              )}
             </>
           )}{' '}
         </DropdownMenuContent>
       </DropdownMenu>
-      {editable && google && entry.id && access703 && (
+      {editable && hasTools && access703 && (
         <Suspense fallback={opening}>
           <Access703
             wsId={actions.wsId}

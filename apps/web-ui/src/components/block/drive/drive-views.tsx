@@ -1,5 +1,5 @@
 import { cn, formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
-import { LoadingRows, Skeleton } from '@cloudrive/shared/ui'
+import { Checkbox, LoadingRows, Skeleton } from '@cloudrive/shared/ui'
 import { IconArrowDown, IconArrowUp, IconFolderFilled } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
@@ -57,6 +57,8 @@ type DriveEntriesViewProps = {
   entries: DriveEntry[]
   grid: boolean
   showAccount: boolean
+  checked?: Set<string>
+  toggle?: (id: string) => void
   selected: string
   select: (id: string) => void
   sort: SortOrder
@@ -66,7 +68,7 @@ type DriveEntriesViewProps = {
   | {
       openReadEntry?: never
       starredSet: ReadonlySet<string>
-      onOpenFolder: (name: string, account: string) => void
+      onOpenFolder: (name: string, account: string, folderId?: string) => void
       starBusy: boolean
       onToggleStar: (entry: DriveEntry, prefix: string, id: string) => void
     }
@@ -114,7 +116,8 @@ function Entry({
       return
     }
     if (entry.unlinked) return
-    if (folder) options.onOpenFolder(prefix + entry.name, entry.account_id)
+    if (folder)
+      options.onOpenFolder(prefix + entry.name, entry.account_id, google ? entry.id : undefined)
     else menu.current?.preview()
   }
   return (
@@ -124,7 +127,7 @@ function Entry({
       tabIndex={active ? 0 : -1}
       onFocus={focus}
       role="row"
-      aria-selected={selected === key}
+      aria-selected={options.checked?.has(key) ?? selected === key}
       className={cn(
         'group cursor-default select-none outline-offset-[-2px] hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary aria-selected:bg-primary/10 aria-selected:ring-1 aria-selected:ring-primary/30 aria-selected:ring-inset',
         grid
@@ -135,6 +138,7 @@ function Entry({
         touch.current = e.pointerType !== 'mouse'
       }}
       onClick={(e) => {
+        if ((e.ctrlKey || e.metaKey) && options.toggle) return options.toggle(key)
         select(key)
         if (
           touch.current ||
@@ -156,8 +160,10 @@ function Entry({
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return
         if (e.key === 'Enter') open()
-        else if (e.key === ' ') select(key)
-        else if (e.key === 'Escape') select('')
+        else if (e.key === ' ') {
+          if (options.toggle) options.toggle(key)
+          else select(key)
+        } else if (e.key === 'Escape') select('')
         else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
           select(key)
           if (!options.openReadEntry && !entry.read_only && !entry.unlinked) menu.current?.show()
@@ -194,6 +200,15 @@ function Entry({
             : 'flex min-w-0 flex-1 items-center gap-2.5 @max-[17rem]:basis-full'
         }
       >
+        {options.toggle && !entry.unlinked && (!entry.read_only || entry.shortcut) && (
+          <Checkbox
+            aria-label={'Select ' + entry.name}
+            checked={options.checked?.has(key)}
+            onClick={(e) => e.stopPropagation()}
+            onCheckedChange={() => options.toggle?.(key)}
+            tabIndex={active ? 0 : -1}
+          />
+        )}
         <ShortcutIcon shortcut={entry.shortcut}>
           {folder ? (
             <IconFolderFilled
@@ -275,7 +290,7 @@ function Entry({
           tabIndex={-1}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          {!entry.read_only && !entry.unlinked && (
+          {(!entry.read_only || entry.shortcut) && !entry.unlinked && (
             <>
               <StarToggle
                 tabIndex={active ? 0 : -1}
@@ -341,7 +356,13 @@ export function DriveEntries(options: DriveEntriesViewProps) {
     )
   }
   return (
-    <div role="grid" aria-label="Files" data-entries="" className={grid ? gridLayout : ''}>
+    <div
+      role="grid"
+      aria-multiselectable={!!options.toggle}
+      aria-label="Files"
+      data-entries=""
+      className={grid ? gridLayout : ''}
+    >
       {!grid && (
         <div className="sticky top-0 z-10 flex min-h-9 @max-[17rem]:static items-center gap-3 border-y bg-muted px-3 text-xs font-medium text-muted-foreground">
           {heading('name', 'Name', 'flex flex-1')}

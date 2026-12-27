@@ -152,6 +152,8 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Get("/workspaces/:wsId/s3/buckets", m.Authorization, h.S3Gateway.ListBuckets)
 	v1.Delete("/workspaces/:wsId/s3/buckets/:bucketId", m.Authorization, m.Idempotency, h.S3Gateway.DeleteBucket)
 	v1.Get("/workspaces/:wsId/s3/recent-files", m.Authorization, h.S3Gateway.RecentFiles)
+	registerDrive701(v1, app)
+	registerDrive702(v1, app)
 	registerDrive703(v1, app)
 	registerDrive704(v1, app)
 	v1.Get("/workspaces/:wsId/drive", m.Authorization, h.S3Gateway.Drive)
