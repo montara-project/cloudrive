@@ -35,6 +35,7 @@ type DriveOperation struct {
 	Thumbnail, Replace                        bool
 	ID, Action, Key, Destination, ContentType string
 	Body                                      io.Reader
+	UploadProgress                            func()
 	Size                                      int64
 }
 

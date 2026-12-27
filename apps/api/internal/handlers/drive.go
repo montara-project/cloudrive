@@ -10,6 +10,7 @@ import (
 	"mime"
 	"path"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -130,6 +131,7 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 			stream.Reader = op.Body
 			stream.refresh()
 			op.Body = io.LimitReader(stream, op.Size)
+			op.UploadProgress = stream.refresh
 			defer stream.Close()
 		}
 	}
@@ -262,6 +264,8 @@ func driveError(err error) error {
 // fasthttp sets its response deadline after the handler returns. Refresh it
 // as the stream is consumed, and cancel provider I/O if progress stops.
 type driveStream struct {
+	mu     sync.Mutex
+	closed bool
 	io.Reader
 	body     io.Closer
 	deadline func(time.Time) error
@@ -271,6 +275,11 @@ type driveStream struct {
 }
 
 func (s *driveStream) refresh() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	_ = s.deadline(time.Now().Add(s.idle))
 	s.timer.Reset(s.idle)
 }
@@ -284,7 +293,10 @@ func (s *driveStream) Read(p []byte) (int, error) {
 }
 
 func (s *driveStream) Close() error {
+	s.mu.Lock()
+	s.closed = true
 	s.timer.Stop()
+	s.mu.Unlock()
 	s.cancel()
 	if s.body != nil {
 		return s.body.Close()

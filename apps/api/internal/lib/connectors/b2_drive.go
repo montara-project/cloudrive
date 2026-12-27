@@ -18,14 +18,28 @@ import (
 
 // A reservation covers all Drive connectors in this API process, even aliases
 // with different credentials or root prefixes pointing at the same object.
-// B2 does not document conditional Complete. External writers and other API
-// processes can still race between the final HEAD and Complete.
+// B2 lacks a documented atomic create here. External writers and other API
+// processes can still race between the final HEAD and PUT or Complete.
 var b2Reservations sync.Map
 
 func newB2DriveCore(endpoint string, opts minio.Options) (*minio.Core, error) {
-	// Never let the SDK silently replay Complete after an ambiguous response.
+	// Never let the SDK silently replay PUT or Complete after an ambiguous response.
 	opts.MaxRetries = 1
 	return minio.NewCore(endpoint, &opts)
+}
+
+// Keep the idle deadline moving while a buffered chunk is in flight.
+type b2Body struct {
+	io.Reader
+	progress func()
+}
+
+func (b b2Body) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if n > 0 && b.progress != nil {
+		b.progress()
+	}
+	return n, err
 }
 
 func (c *s3Connector) uploadB2(ctx context.Context, op DriveOperation) error {
@@ -55,6 +69,31 @@ func (c *s3Connector) uploadB2(ctx context.Context, op DriveOperation) error {
 	if err := check(errUploadName); err != nil {
 		return err
 	}
+	// A single final part (especially an empty one) is not portable to B2.
+	// Buffer and sign before the second HEAD to minimize the external race.
+	const partSize = 8 << 20
+	buf := make([]byte, min(op.Size, partSize))
+	read := func(chunk []byte) (string, string, error) {
+		if _, err := io.ReadFull(op.Body, chunk); err != nil {
+			return "", "", b2Failure("read", err)
+		}
+		md, sha := md5.Sum(chunk), sha256.Sum256(chunk)
+		return base64.StdEncoding.EncodeToString(md[:]), hex.EncodeToString(sha[:]), nil
+	}
+	if op.Size <= partSize {
+		md, sha, err := read(buf)
+		if err != nil {
+			return err
+		}
+		if err := check(ErrCollision); err != nil {
+			return err
+		}
+		result, err := core.PutObject(ctx, c.bucket, key, b2Body{bytes.NewReader(buf), op.UploadProgress}, op.Size, md, sha, minio.PutObjectOptions{ContentType: op.ContentType, DisableContentSha256: true})
+		if err != nil || result.ETag == "" {
+			return b2Failure("put", err)
+		}
+		return nil
+	}
 	id, err := core.NewMultipartUpload(ctx, c.bucket, key, minio.PutObjectOptions{ContentType: op.ContentType})
 	if err != nil || id == "" {
 		return b2Failure("start", err)
@@ -71,24 +110,31 @@ func (c *s3Connector) uploadB2(ctx context.Context, op DriveOperation) error {
 		}
 	}()
 
-	// Hash bounded parts before signing. Core sends exact lengths, without
-	// aws-chunked framing or automatic CRC trailers. Include an empty final part.
-	const partSize = 8 << 20
-	buf := make([]byte, min(op.Size, partSize))
+	// All non-final parts are 8 MiB and the last part is nonempty.
 	var parts []minio.CompletePart
-	for left := op.Size; left > 0 || len(parts) == 0; {
+	for left := op.Size; left > 0; {
 		chunk := buf[:min(left, partSize)]
-		if _, err := io.ReadFull(op.Body, chunk); err != nil {
-			return b2Failure("read", err)
+		md, sha, err := read(chunk)
+		if err != nil {
+			return err
 		}
-		md := md5.Sum(chunk)
-		sha := sha256.Sum256(chunk)
 		n := len(parts) + 1
-		part, err := core.PutObjectPart(ctx, c.bucket, key, id, n, bytes.NewReader(chunk), int64(len(chunk)), minio.PutObjectPartOptions{
-			Md5Base64:            base64.StdEncoding.EncodeToString(md[:]),
-			Sha256Hex:            hex.EncodeToString(sha[:]),
-			DisableContentSha256: true,
-		})
+		send := func() (minio.ObjectPart, error) {
+			return core.PutObjectPart(ctx, c.bucket, key, id, n, b2Body{bytes.NewReader(chunk), op.UploadProgress}, int64(len(chunk)), minio.PutObjectPartOptions{
+				Md5Base64: md, Sha256Hex: sha, DisableContentSha256: true,
+			})
+		}
+		part, err := send()
+		// A numbered part can safely be resent with the same bytes and upload ID.
+		// Only retry explicit throttling or unavailability, at most once.
+		if status := minio.ToErrorResponse(err).StatusCode; status == 429 || status == 503 {
+			select {
+			case <-ctx.Done():
+				return b2Failure("part", ctx.Err())
+			case <-time.After(250 * time.Millisecond):
+				part, err = send()
+			}
+		}
 		if err != nil || part.ETag == "" {
 			return b2Failure("part", err)
 		}
@@ -154,11 +200,13 @@ func b2Failure(stage string, err error) error {
 		}
 	}
 	slog.Warn("B2 Drive upload failed", "stage", stage, "code", code, "status", e.StatusCode)
-	if stage == "complete" {
+	if stage == "complete" || stage == "put" {
 		if e.StatusCode == 409 || e.StatusCode == 412 {
 			return ErrCollision
 		}
-		return ErrB2Unconfirmed
+		if stage == "complete" || e.StatusCode < 400 || e.StatusCode >= 500 || e.StatusCode == 408 {
+			return ErrB2Unconfirmed
+		}
 	}
 	return &B2UploadError{message}
 }

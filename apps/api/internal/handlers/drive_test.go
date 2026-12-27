@@ -271,3 +271,26 @@ func TestDriveEarlyB2Failure(t *testing.T) {
 		}
 	}
 }
+
+func TestDriveBufferedUploadIdle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		s := &driveStream{idle: time.Minute, cancel: cancel, deadline: func(time.Time) error { return nil }}
+		s.timer = time.AfterFunc(s.idle, cancel)
+		defer s.Close()
+		// The client has already sent the entire part. Progress now comes only
+		// from the provider transport reading the buffered bytes.
+		for range 3 {
+			time.Sleep(45 * time.Second)
+			s.refresh()
+			if ctx.Err() != nil {
+				t.Fatal("active transfer was canceled")
+			}
+		}
+		time.Sleep(61 * time.Second)
+		synctest.Wait()
+		if ctx.Err() == nil {
+			t.Fatal("stalled transfer remained active")
+		}
+	})
+}
