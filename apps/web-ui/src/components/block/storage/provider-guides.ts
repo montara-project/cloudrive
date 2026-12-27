@@ -1,4 +1,7 @@
+import { s3Guide } from './s3-guides'
+
 type Guide = {
+  example?: { endpoint: string; region: string }
   consoleLink?: [string, string]
   steps: string[]
   troubleshooting: string
@@ -48,20 +51,6 @@ const guides = new Map<string, Guide>([
     },
   ],
   [
-    's3_compatible',
-    {
-      consoleLink: ['AWS S3 console', 'https://s3.console.aws.amazon.com/s3/'],
-      steps: [
-        'Choose or create a bucket in AWS or your S3 provider’s console. Give the access key permission to list the bucket, read, write and delete objects, and manage multipart uploads.',
-        'Enter a display name and a unique external account ID, such as the bucket name.',
-        'In Credentials, enter endpoint (host with optional port), bucket, access_key_id and secret_access_key as JSON.',
-        'In Settings, optionally set region and root_prefix. TLS is on by default.',
-      ],
-      troubleshooting:
-        'Omit https:// and paths from endpoint. Check the region and bucket if requests fail. The external ID alone does not select a bucket.',
-    },
-  ],
-  [
     'mega',
     {
       consoleLink: ['MEGA account', 'https://mega.nz/fm/account'],
@@ -73,7 +62,7 @@ const guides = new Map<string, Guide>([
       ],
       troubleshooting:
         'Check the email and password in MEGA. Two-factor authentication (2FA) requires a code this form cannot send. Session limits or expired sessions can also block access. Review active sessions in MEGA and retry.',
-      },
+    },
   ],
   [
     'pcloud',
@@ -117,6 +106,7 @@ const guides = new Map<string, Guide>([
   ],
 ])
 
-export function providerGuide(slug: string) {
+export function providerGuide(slug: string, brand = 'other'): Guide | undefined {
+  if (slug === 's3_compatible') return s3Guide(brand)
   return guides.get(slug)
 }

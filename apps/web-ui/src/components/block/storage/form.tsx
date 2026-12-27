@@ -150,8 +150,10 @@ export function ConnectStorageAccountForm({
   const isSMBProvider = selectedProvider?.slug === 'smb'
   const credentialsPlaceholder = isSMBProvider
     ? '{"host": "192.168.1.10", "share": "media", "username": "user", "password": "…"}'
-    : '{"endpoint": "s3.amazonaws.com", "bucket": "my-bucket", "access_key_id": "…", "secret_access_key": "…"}'
-  const settingsPlaceholder = isSMBProvider ? '{"root_prefix": "music"}' : '{"region": "us-east-1"}'
+    : '{"endpoint": "s3.example.org", "bucket": "my-bucket", "access_key_id": "…", "secret_access_key": "…"}'
+  const settingsPlaceholder = isSMBProvider
+    ? '{"root_prefix": "music"}'
+    : '{"region": "your-region"}'
 
   return (
     <SimpleAlertScrollableDialogForm
