@@ -211,6 +211,7 @@ func (r *Registry) Forget(id uuid.UUID) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.cache, id)
+	takeParents(id.String())
 }
 
 // tokenSource returns the OAuth manager's managed token source when wired,

@@ -41,10 +41,11 @@ const driveAPI = "https://www.googleapis.com/drive/v3"
 // tree, so the connector keeps an in-memory path → file-id cache built lazily
 // from Drive's name-based search.
 type gdriveConnector struct {
-	reg        *Registry
-	accountID  string
-	rootFolder string // Drive folder id acting as the bucket root
-	tokenSrc   oauth2.TokenSource
+	reg           *Registry
+	accountID     string
+	rootFolder    string // Drive folder id acting as the bucket root
+	tokenSrc      oauth2.TokenSource
+	categoryScope [32]byte
 
 	edit    sync.Mutex
 	uploads map[string]driveReservation // guarded by edit
@@ -92,11 +93,12 @@ func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credenti
 	}
 
 	return &gdriveConnector{
-		reg:        reg,
-		accountID:  account.ID.String(),
-		rootFolder: rootFolder,
-		tokenSrc:   reg.tokenSource(account.ID, "google_drive", creds.OAuth(), conf),
-		paths:      map[string]driveFile{},
+		reg:           reg,
+		accountID:     account.ID.String(),
+		rootFolder:    rootFolder,
+		categoryScope: categoryScope(reg, account, creds),
+		tokenSrc:      reg.tokenSource(account.ID, "google_drive", creds.OAuth(), conf),
+		paths:         map[string]driveFile{},
 	}, nil
 }
 
