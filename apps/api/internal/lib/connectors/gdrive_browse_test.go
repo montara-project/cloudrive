@@ -33,14 +33,14 @@ func TestBrowseGoogleTrail(t *testing.T) {
 			if revoked {
 				return driveReply(403, "")
 			}
-			return driveReply(200, `{"id":"external","name":"Real","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
+			return driveReply(200, `{"id":"external","sharedWithMeTime":"2026-01-01T00:00:00Z","name":"Real","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
 		case "shared":
 			return driveReply(200, `{"id":"shared","name":"Direct","mimeType":"application/vnd.google-apps.folder","sharedWithMeTime":"2026-01-01T00:00:00Z","trashed":false}`)
 		case "doc":
 			if q.Get("alt") == "media" {
 				return driveReply(200, "sample")
 			}
-			return driveReply(200, `{"id":"doc","parents":["external"],"trashed":false,"name":"same.txt","mimeType":"text/plain","size":"6"}`)
+			return driveReply(200, `{"id":"doc","sharedWithMeTime":"2026-01-01T00:00:00Z","parents":["external"],"trashed":false,"name":"same.txt","mimeType":"text/plain","size":"6"}`)
 		case "nested":
 			return driveReply(200, `{"id":"nested","parents":["external"],"trashed":false,"name":"nested","mimeType":"application/vnd.google-apps.folder"}`)
 		case "loop":

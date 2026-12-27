@@ -139,13 +139,15 @@ func TestUnifiedDrive(t *testing.T) {
 	}}
 	h := s3GatewayHandler{app: application}
 	api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error { status, _ := apperr.From(err); return c.SendStatus(status) }})
+	googleClient := &http.Client{Transport: searchTransport{}}
 	api.Use(func(c fiber.Ctx) error {
 		lib.ContextSetUID(c, uid)
-		c.SetContext(context.WithValue(c.Context(), oauth2.HTTPClient, &http.Client{Transport: searchTransport{}}))
+		c.SetContext(context.WithValue(c.Context(), oauth2.HTTPClient, googleClient))
 		return c.Next()
 	})
 	api.Get("/:wsId", h.Drive)
 	api.Get("/:wsId/search", h.DriveSearch)
+	api.Get("/:wsId/:accountId/download", h.DriveAction("download"))
 	api.Patch("/:wsId/:accountId/restore", h.DriveAction("restore"))
 	api.Put("/:wsId/:accountId/upload", h.DriveAction("upload"))
 	call := func(method, endpoint string, want int) driveResponse {
@@ -186,6 +188,9 @@ func TestUnifiedDrive(t *testing.T) {
 	call("GET", "/search?term="+strings.Repeat("x", 201), 400)
 	call("GET", "/search?term=ab&cursor=bad", 400)
 	google := add(ws, "b")
+	t.Run("GoogleReadPath", func(t *testing.T) {
+		testGoogleDownload(t, api, googleClient, ws.String(), google, foreign, exec)
+	})
 	browse := "?view=browse&term=shortcut&account="
 	if got := call("GET", browse+google, 200); len(got.Data) != 1 || !got.Data[0].ReadOnly || !got.Data[0].Shortcut || got.Data[0].Type != "folder" {
 		t.Fatal(got)
