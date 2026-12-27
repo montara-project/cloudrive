@@ -232,14 +232,6 @@ func validateFlag(cfg *config.Config) {
 		}
 	}
 
-	if cfg.Resend.ApiKey == "" {
-		log.Fatal("flag resend-api-key must be provided")
-	}
-
-	if cfg.Resend.FromEmail == "" {
-		log.Fatal("flag resend-from-email must be provided")
-	}
-
 	// Fail closed: without encryption keys the server must not start, or
 	// provider credentials could end up stored in plaintext.
 	if cfg.Storage.CredentialsKeys == "" {

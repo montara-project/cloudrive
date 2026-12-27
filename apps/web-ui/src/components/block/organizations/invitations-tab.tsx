@@ -11,7 +11,7 @@ import {
 } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Field } from '@cloudrive/shared/ui'
+import { Button, Field, Input } from '@cloudrive/shared/ui'
 import { IconMail, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -42,6 +42,7 @@ function InvitationDialog({
   const create = useMutation(queries.organizations.invitations.create(orgId))
   const [isLoading, setIsLoading] = useState(false)
 
+  const [link, setLink] = useState<{ url: string; sent: boolean } | null>(null)
   const form = useAppForm({
     defaultValues: {
       email: '',
@@ -53,9 +54,11 @@ function InvitationDialog({
     onSubmit: async ({ value }) => {
       setIsLoading(true)
       try {
-        await create.mutateAsync({ email: value.email, role: value.role })
-        toast.success(`Invitation sent to ${value.email}`)
-        onOpenChange(false)
+        const result = await create.mutateAsync({ email: value.email, role: value.role })
+        setLink({
+          url: window.location.origin + '/invite#' + result.data.token,
+          sent: result.data.email_sent,
+        })
       } catch (error) {
         toastAxiosError(error)
       } finally {
@@ -64,10 +67,46 @@ function InvitationDialog({
     },
   })
 
+  if (link)
+    return (
+      <SimpleDialog
+        title="Invitation created"
+        description={
+          link.sent
+            ? 'Email accepted for delivery.'
+            : 'Email was not sent. Share this link directly.'
+        }
+        open={open}
+        onOpenChange={onOpenChange}
+      >
+        <p className="text-sm">
+          Only {form.state.values.email} can accept this link. It expires in seven days. Copy it
+          before closing.
+        </p>
+        <Input
+          readOnly
+          aria-label="Invitation link"
+          value={link.url}
+          onFocus={(e) => e.target.select()}
+        />
+        <Button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(link.url)
+              toast.success('Link copied')
+            } catch {
+              toast.error('Select the link and copy it manually.')
+            }
+          }}
+        >
+          Copy link
+        </Button>
+      </SimpleDialog>
+    )
   return (
     <SimpleDialog
       title="Invite member"
-      description="They'll receive an email with a link to join this organization."
+      description="Create a one-time link. Email delivery depends on server configuration."
       open={open}
       onOpenChange={onOpenChange}
     >
@@ -102,7 +141,7 @@ function InvitationDialog({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading}>
-            {isLoading ? 'Sending…' : 'Send invitation'}
+            {isLoading ? 'Creating…' : 'Create invitation'}
           </Button>
         </Field>
       </form>
@@ -218,7 +257,7 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
             emptyMessage={
               <EmptyState
                 icon={IconMail}
-                title="No invitations sent"
+                title="No invitations yet"
                 description="Invite a teammate by email to add them to this organization."
                 className="py-10"
               />
@@ -228,13 +267,13 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
         </>
       )}
 
-      <InvitationDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
+      {creating && <InvitationDialog orgId={orgId} open onOpenChange={setCreating} />}
 
       <SimpleAlertDialog
         open={!!revoking}
         onOpenChange={(open) => !open && setRevoking(null)}
         title="Revoke invitation"
-        description={`Revoke the invitation sent to ${revoking?.email}?`}
+        description={`Revoke the invitation for ${revoking?.email}?`}
         confirmText="Revoke"
         onConfirm={async () => {
           if (!revoking) return
