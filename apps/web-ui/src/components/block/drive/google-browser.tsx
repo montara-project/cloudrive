@@ -243,7 +243,7 @@ function ReadFolder({
                 <p role="alert">Google returned incomplete results.</p>
               )}
               {!filtered.length ? (
-                <p className="py-12 text-center text-muted-foreground">
+                <p className="py-12 text-center text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
                   {entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
                     ? 'No matching entries on loaded pages.'
                     : 'This folder is empty.'}

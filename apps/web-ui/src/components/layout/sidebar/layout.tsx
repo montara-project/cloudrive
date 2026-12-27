@@ -51,9 +51,9 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
       {/* min-w-0: the inset is a flex item of the shell row — without it,
           wide fixed-width children (scrollable strips, data grids) block the
           shrink and push the whole row past the viewport.
-          h-svh + overflow-hidden: only #app-main scrolls, so its scrollbar
+          The mobile inset tracks browser controls with dvh. The scrollbar
           starts below the top bar instead of beside it. */}
-      <SidebarInset className="h-svh min-w-0 overflow-hidden">
+      <SidebarInset className="h-svh min-w-0 overflow-hidden max-md:h-dvh">
         <header
           className={`z-10 flex shrink-0 items-center gap-2 border-b bg-background ${drive ? 'h-12 px-2 md:px-4' : 'h-16 px-4'}`}
         >

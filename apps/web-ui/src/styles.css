@@ -149,6 +149,10 @@
     margin: 0;
     min-height: 100vh;
   }
+  /* Keep the mobile shell and document aligned as browser controls move. */
+  body:has(#app-main) {
+    @apply max-md:min-h-dvh;
+  }
 }
 
 /*

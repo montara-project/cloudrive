@@ -238,7 +238,7 @@ export default function DriveContent() {
             ) : query.isLoading || (searching && term !== debounced) ? (
               <DriveRowsSkeleton />
             ) : !filtered.length ? (
-              <p className="py-12 text-center text-sm text-muted-foreground">
+              <p className="py-12 text-center text-sm text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
                 {query.isError || failures.size
                   ? 'No entries available.'
                   : entries.length || searching

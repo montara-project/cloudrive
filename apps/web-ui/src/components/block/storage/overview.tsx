@@ -1,4 +1,5 @@
 import { ReactTable } from '@cloudrive/shared/block'
+import { useIsMobile } from '@cloudrive/shared/hooks'
 import { Button } from '@cloudrive/shared/ui'
 import {
   Empty,
@@ -12,7 +13,7 @@ import { Skeleton } from '@cloudrive/shared/ui'
 import { IconCloudUp, IconPlugConnected } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
@@ -66,6 +67,7 @@ export default function StorageOverview({ onConnect, syncAt }: Props) {
 }
 
 function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: string }) {
+  const accounts = useRef<HTMLElement>(null)
   const [state, set] = useQueryStates(parsers)
   const { q, provider, status, sort, dir } = state
   const page = Number.isSafeInteger(+state.page) && +state.page >= 0 ? +state.page : 0
@@ -152,11 +154,22 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
         <Skeleton className="h-64" />
       ) : (
         <section
+          ref={accounts}
           aria-busy={result.isFetching}
           className="min-w-0 overflow-hidden rounded-lg border"
         >
           <Accounts
             key={result.isPlaceholderData ? 'loading' : JSON.stringify(params)}
+            scrollToAccounts={() => {
+              const table = accounts.current
+              const main = table?.closest('#app-main')
+              if (table && main) {
+                main.scrollBy(
+                  0,
+                  table.getBoundingClientRect().top - main.getBoundingClientRect().top
+                )
+              }
+            }}
             wsId={wsId}
             rows={rows}
             syncAt={syncAt}
@@ -190,6 +203,7 @@ function Accounts({
   sort,
   dir,
   onSort,
+  scrollToAccounts,
   reset,
 }: {
   wsId: string
@@ -203,8 +217,12 @@ function Accounts({
   sort: string
   dir: string
   onSort: (id: string, desc: boolean) => void
+  scrollToAccounts: () => void
   reset: () => void
 }) {
+  const mobile = useIsMobile()
+  // On mobile the page owns vertical scrolling, including pagination resets.
+  const resetScroll = mobile ? scrollToAccounts : undefined
   const refresh = useUsageRefresh(wsId, pending ? [] : rows, providers, syncAt)
   const { menu, dialogs } = useRowActions(wsId, refresh)
   return (
@@ -216,7 +234,9 @@ function Accounts({
         pageIndex={page}
         pageSize={limit}
         pageSizes={[25, 50, 100]}
-        stickyHeader
+        stickyHeader={!mobile}
+        onPageChange={resetScroll}
+        onPageSizeChange={resetScroll}
         tableClassName="table-fixed md:min-w-[780px]"
         columnSort={[{ id: sort, desc: dir === 'desc' }]}
         onSortChange={(next) => {
