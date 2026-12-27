@@ -19,6 +19,7 @@ import { useQueryState } from 'nuqs'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 type NavMainProps = {
+  compact?: boolean
   title: string
   items: NavMainItem[]
 }
@@ -28,7 +29,7 @@ type NavMainProps = {
  * `items` becomes a collapsible parent instead, kept because a nested entry's
  * own URL is not a destination the user can land on.
  */
-export default function NavMain({ title, items }: NavMainProps) {
+export default function NavMain({ title, items, compact }: NavMainProps) {
   const [account] = useQueryState('account')
   const pathname = useLocation().pathname
   const { orgId, wsId } = useWorkspaceContext()
@@ -59,7 +60,11 @@ export default function NavMain({ title, items }: NavMainProps) {
             tooltip={item.title}
             asChild
             isActive={active}
-            className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
+            className={
+              compact
+                ? 'h-8 gap-2.5 rounded-md text-[13px] text-sidebar-foreground hover:bg-sidebar-accent data-active:bg-primary/10! data-active:text-blue-700! dark:data-active:text-blue-300!'
+                : 'h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
+            }
           >
             <Link
               {...hrefToLocation(scopedHref(item.url, item.scope))}
@@ -124,10 +129,12 @@ export default function NavMain({ title, items }: NavMainProps) {
   }
 
   return (
-    <SidebarGroup className={cn('gap-1 px-3 py-1.5')}>
-      <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
-        {title}
-      </SidebarGroupLabel>
+    <SidebarGroup className={cn('gap-1 px-3 py-1.5', compact && 'px-2')}>
+      {!compact && (
+        <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
+          {title}
+        </SidebarGroupLabel>
+      )}
       <SidebarMenu className="gap-0.5">{items.map((item) => renderSidebarMenu(item))}</SidebarMenu>
     </SidebarGroup>
   )

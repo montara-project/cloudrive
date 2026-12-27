@@ -1,0 +1,148 @@
+import { ProviderIcon } from '@cloudrive/shared/block'
+import { cn, hrefToLocation } from '@cloudrive/shared/lib'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { ChevronRight, Folder, FolderOpen } from 'lucide-react'
+import { useState } from 'react'
+
+import { queries } from '@/lib/api/queries'
+
+type Branch = {
+  org: string
+  ws: string
+  account: string
+  current: string | null
+  prefix: string
+  depth: number
+}
+
+export default function AccountTree({
+  name,
+  slug,
+  ...branch
+}: Branch & { name: string; slug?: string }) {
+  const { org, ws, account, current, prefix, depth } = branch
+  const active = current === prefix
+  const ancestor = !active && current?.startsWith(prefix)
+  const [override, setOverride] = useState<{ location: string | null; open: boolean }>()
+  const open = override?.location === current ? override.open : !!ancestor
+  const search = new URLSearchParams({ org, ws, account })
+  if (prefix) search.set('prefix', prefix)
+  // Keep the account discriminator visible when a long email is truncated.
+  const split = depth === 0 ? name.lastIndexOf(' · ') : -1
+  const Icon = open ? FolderOpen : Folder
+
+  return (
+    <li>
+      <div
+        className={cn(
+          'flex items-center rounded-md text-[13px] hover:bg-sidebar-accent',
+          ancestor && 'font-medium',
+          active &&
+            'bg-primary/10 font-semibold text-blue-700 hover:bg-primary/15 dark:text-blue-300'
+        )}
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={(open ? 'Collapse ' : 'Expand ') + name}
+          className="grid h-8 w-6 shrink-0 place-items-center rounded hover:bg-primary/10 max-md:w-10"
+          onClick={() => setOverride({ location: current, open: !open })}
+        >
+          <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
+        </button>
+        <Link
+          {...hrefToLocation('/drive?' + search)}
+          title={prefix || name}
+          aria-current={active ? 'page' : undefined}
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded pr-1"
+        >
+          {depth ? (
+            <Icon className="size-4 shrink-0 fill-primary/15 text-primary" />
+          ) : (
+            <ProviderIcon slug={slug} className="size-4 shrink-0 rounded" />
+          )}
+          <span className="truncate">{split < 0 ? name : name.slice(0, split)}</span>
+          {split >= 0 && <span className="shrink-0 text-[11px]">{name.slice(split)}</span>}
+        </Link>
+      </div>
+      {open && <ChildrenList {...branch} />}
+    </li>
+  )
+}
+
+function ChildrenList(branch: Branch) {
+  const { ws, prefix, account, depth } = branch
+  const listing = useInfiniteQuery(queries.drive.list(ws, prefix, account))
+  const pages = listing.data?.pages ?? []
+  const failed =
+    listing.isError ||
+    pages.some(
+      (page) =>
+        page.metadata.partial ||
+        (page.metadata.failed_accounts as { account_id: string }[] | undefined)?.some(
+          (f) => f.account_id === account
+        )
+    )
+  const folders = new Set<string>()
+  for (const page of pages) {
+    for (const entry of page.data) {
+      if (
+        entry.account_id === account &&
+        entry.type === 'folder' &&
+        !entry.unlinked &&
+        entry.name &&
+        !/[\\/]/.test(entry.name) &&
+        entry.name !== '.' &&
+        entry.name !== '..'
+      )
+        folders.add(entry.name)
+    }
+  }
+  return (
+    <ul className={cn('text-xs', depth < 5 && 'ml-3 border-l border-sidebar-border pl-0.5')}>
+      {failed ? (
+        <li role="alert" className="pl-4">
+          <button
+            type="button"
+            className="py-2 text-primary hover:underline"
+            disabled={listing.isFetching}
+            onClick={() => void listing.refetch()}
+          >
+            Retry folders
+          </button>
+        </li>
+      ) : (
+        <>
+          {[...folders].map((name) => (
+            <AccountTree
+              key={name}
+              {...branch}
+              name={name}
+              prefix={prefix + name + '/'}
+              depth={depth + 1}
+            />
+          ))}
+          {listing.hasNextPage ? (
+            <li>
+              <button
+                type="button"
+                className="py-2 pl-4 text-primary hover:underline"
+                disabled={listing.isFetching}
+                onClick={() => void listing.fetchNextPage()}
+              >
+                Load more
+              </button>
+            </li>
+          ) : (
+            folders.size === 0 && (
+              <li role="status" className="py-1.5 pl-4 text-muted-foreground">
+                {listing.isPending ? 'Loading…' : 'No subfolders'}
+              </li>
+            )
+          )}
+        </>
+      )}
+    </ul>
+  )
+}

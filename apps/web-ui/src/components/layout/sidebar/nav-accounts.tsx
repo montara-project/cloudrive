@@ -19,6 +19,8 @@ import { useState } from 'react'
 import { useAccountLinks } from '@/components/layout/use-account-links'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import AccountTree from './account-tree'
+
 const OPEN_KEY = 'sidebar:accounts'
 
 export default function NavAccounts() {
@@ -27,12 +29,14 @@ export default function NavAccounts() {
   const { setOpenMobile } = useSidebar()
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
   const [account] = useQueryState('account')
+  const [prefix] = useQueryState('prefix')
+  const path = prefix?.split('/').filter(Boolean).join('/')
   const inDrive = useLocation().pathname.replace(/\/$/, '') === '/drive'
   const manage = hrefToLocation(`/storage?${new URLSearchParams({ org: orgId, ws: wsId })}`)
   const close = () => setOpenMobile(false)
 
   return (
-    <SidebarGroup className="px-3 py-1.5">
+    <SidebarGroup className={inDrive ? 'border-t px-2 py-2' : 'px-3 py-1.5'}>
       <Collapsible
         open={open}
         onOpenChange={(next) => {
@@ -43,9 +47,13 @@ export default function NavAccounts() {
         <div className="flex items-center justify-between px-2">
           <CollapsibleTrigger className="flex min-h-7 items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
             <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
-            Storage Accounts
+            {inDrive ? 'Accounts' : 'Storage Accounts'}
           </CollapsibleTrigger>
-          <Link {...manage} onClick={close} className="flex items-center text-xs hover:underline">
+          <Link
+            {...manage}
+            onClick={close}
+            className={cn('flex items-center text-xs hover:underline', inDrive && 'text-primary')}
+          >
             Manage
           </Link>
         </div>
@@ -71,8 +79,22 @@ export default function NavAccounts() {
               links.map((link) => {
                 const location = hrefToLocation(link.href)
                 const inactive = location.to === '/storage'
+                if (inDrive && !inactive && wsId && link.id)
+                  return (
+                    <AccountTree
+                      key={wsId + ':' + link.id}
+                      name={link.label}
+                      slug={link.slug}
+                      org={orgId}
+                      ws={wsId}
+                      account={link.id}
+                      current={account === link.id ? (path ? path + '/' : '') : null}
+                      prefix=""
+                      depth={0}
+                    />
+                  )
                 const active = !inactive && inDrive && account === link.id
-                const name = link.display_name || link.account_email
+                const name = inDrive ? link.label : link.display_name || link.account_email
                 return (
                   <SidebarMenuItem key={link.id}>
                     <SidebarMenuButton

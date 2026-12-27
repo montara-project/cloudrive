@@ -4,7 +4,9 @@ import { IconHelpCircle } from '@tabler/icons-react'
 import ThemeToggle from './theme-toggle'
 import UserMenu from './user-menu'
 
-export default function HeaderActions() {
+export default function HeaderActions({
+  showMobileTheme = false,
+}: { showMobileTheme?: boolean } = {}) {
   return (
     <div className="ml-auto flex items-center gap-2">
       <Tooltip>
@@ -17,7 +19,7 @@ export default function HeaderActions() {
         </TooltipTrigger>
         <TooltipContent>Help center</TooltipContent>
       </Tooltip>
-      <ThemeToggle />
+      <ThemeToggle showOnMobile={showMobileTheme} />
       <UserMenu />
     </div>
   )

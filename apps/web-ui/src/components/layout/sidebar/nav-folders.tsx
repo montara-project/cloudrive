@@ -84,10 +84,12 @@ export default function NavFolders() {
   const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
   const currentPrefix = path ? path + '/' : ''
 
+  if (inDrive && !items.length && !incomplete && !pins.some((pin) => pin.data?.more)) return null
+
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
       <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
-        Folders
+        {inDrive ? 'Pinned folders' : 'Folders'}
       </SidebarGroupLabel>
       {wsId && pathname !== '/trash' && (
         <NewFolder
@@ -122,7 +124,11 @@ export default function NavFolders() {
                 <SidebarMenuButton
                   asChild
                   isActive={active}
-                  className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
+                  className={
+                    inDrive
+                      ? 'h-8 gap-2 text-[13px] data-active:bg-primary/10! data-active:text-primary!'
+                      : 'h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
+                  }
                 >
                   <Link
                     {...hrefToLocation(`/drive?${search}`)}

@@ -38,6 +38,7 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
   const { isMobile, open, setOpenMobile } = useSidebar()
   const menu = SIDEBAR_MENU
   const pathname = useLocation().pathname
+  const drive = pathname.replace(/\/$/, '') === '/drive'
   const inSettings =
     pathname === '/settings' ||
     pathname.startsWith('/settings/') ||
@@ -57,7 +58,13 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
           collapsible="none"
           className="w-14! shrink-0 border-r md:w-(--sidebar-width-icon)!"
         >
-          <SidebarHeader className="h-16 justify-center border-b px-1 md:px-2">
+          <SidebarHeader
+            className={
+              drive
+                ? 'h-12 justify-center border-b p-1'
+                : 'h-16 justify-center border-b px-1 md:px-2'
+            }
+          >
             <SidebarLogo />
           </SidebarHeader>
           <SidebarContent>
@@ -82,26 +89,43 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
             <SettingsSidebar />
           ) : (
             <Sidebar collapsible="none" className="min-w-0 flex-1">
-              <SidebarHeader className="h-16 justify-center border-b px-3">
+              <SidebarHeader
+                className={
+                  drive
+                    ? 'h-12 justify-center border-b p-2 [&_button]:h-8'
+                    : 'h-16 justify-center border-b px-3'
+                }
+              >
                 <WorkspaceSelect />
               </SidebarHeader>
-              <SidebarContent>
-                <div className="px-3 pt-4">
-                  <SearchButton
-                    onClick={() => {
-                      setOpenMobile(false)
-                      onSearch()
-                    }}
-                  />
-                </div>
-                <NavMain title="Main Menu" items={menu.navDrive} />
+              <SidebarContent className={drive ? 'gap-0 py-1' : undefined}>
+                {!drive && (
+                  <div className="px-3 pt-4">
+                    <SearchButton
+                      onClick={() => {
+                        setOpenMobile(false)
+                        onSearch()
+                      }}
+                    />
+                  </div>
+                )}
+                <NavMain compact={drive} title="Main Menu" items={menu.navDrive} />
                 <NavAccounts />
                 <NavFolders />
-                {menu.navSetting.length > 0 && <NavMain title="Other" items={menu.navSetting} />}
-                <SidebarFooter className="mt-auto p-3 pb-4">
-                  <NavStorageCard />
-                </SidebarFooter>
+                {!drive && menu.navSetting.length > 0 && (
+                  <NavMain title="Other" items={menu.navSetting} />
+                )}
+                {!drive && (
+                  <SidebarFooter className="mt-auto p-3 pb-4">
+                    <NavStorageCard />
+                  </SidebarFooter>
+                )}
               </SidebarContent>
+              {drive && menu.navSetting.length > 0 && (
+                <SidebarFooter className="border-t p-0">
+                  <NavMain compact title="Other" items={menu.navSetting} />
+                </SidebarFooter>
+              )}
             </Sidebar>
           ))}
       </div>

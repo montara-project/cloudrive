@@ -2,9 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 
 import { queries } from '@/lib/api/queries'
 
+import { accountLabels } from './account-labels'
+
 export function useAccountLinks(wsId: string) {
   const accounts = useQuery(queries.storageAccounts.list(wsId, { offset: 0, limit: 100 }))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
+  const labels = accountLabels(accounts.data?.data ?? [])
   return {
     loading: accounts.isLoading || providers.isLoading,
     failed: accounts.isError || providers.isError,
@@ -13,6 +16,7 @@ export function useAccountLinks(wsId: string) {
       const readable = account.status === 'active' && provider?.is_active
       return {
         ...account,
+        label: labels.get(account.id)!,
         slug: provider?.slug,
         href: readable ? `/drive?account=${encodeURIComponent(account.id)}` : '/storage',
       }
