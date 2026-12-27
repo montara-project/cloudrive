@@ -97,6 +97,7 @@ func serve(app *app.Application) error {
 
 	// Middleware
 	server.Use(recover.New())
+	server.Use("/v1/public-links", handlers.MaskPublicLink)
 	// Sentry reports panics, and only when a DSN is configured.
 	if dsn := app.Config.Sentry.DSN; dsn != "" {
 		if err := sentry.Init(sentry.ClientOptions{

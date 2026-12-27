@@ -13,7 +13,7 @@ import {
 } from '@cloudrive/shared/ui'
 import { IconDotsVertical, IconFolderPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
@@ -25,6 +25,10 @@ import { queries } from '@/lib/api/queries'
 import { DrivePreview } from './drive-preview'
 import { DriveUploads } from './drive-uploads'
 import { syncStars } from './starred-store'
+
+const ShareDialog = lazy(() =>
+  import('./public-links').then(({ ShareDialog }) => ({ default: ShareDialog }))
+)
 
 function validName(name: string) {
   return name.trim() && !name.includes('/') && !name.includes('\\') && name !== '.' && name !== '..'
@@ -127,6 +131,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
 }
 
 export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Actions }) {
+  const [sharing, setSharing] = useState(false)
   const { targets, run, prefix, busy } = actions
   const target = targets.find((t) => t.id === entry.account_id)
   const [preview, setPreview] = useState(false)
@@ -191,6 +196,9 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
+          {google && entry.type === 'file' && (!native || pdf) && (
+            <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
+          )}
           {google && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
           {google && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
           <DropdownMenuItem onSelect={remove} className="text-destructive">
@@ -208,6 +216,17 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
           close={() => setPreview(false)}
           download={download}
         />
+      )}
+      {sharing && (
+        <Suspense fallback={null}>
+          <ShareDialog
+            ws={actions.wsId}
+            account={base.account}
+            fileKey={base.key}
+            fileId={'id' in entry && typeof entry.id === 'string' ? entry.id : undefined}
+            close={() => setSharing(false)}
+          />
+        </Suspense>
       )}
     </span>
   )
