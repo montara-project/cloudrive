@@ -1,6 +1,7 @@
 import { Separator } from '@cloudrive/shared/ui'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@cloudrive/shared/ui'
 import { useRouterState } from '@tanstack/react-router'
+import { Command } from 'lucide-react'
 import React from 'react'
 
 import GlobalSearch from '@/components/layout/global-search'
@@ -30,6 +31,7 @@ const CONTAINER =
 export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const [searchOpen, setSearchOpen] = React.useState(false)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const drive = pathname.replace(/\/$/, '') === '/drive'
   const segment = pathname.split('/')[1] ?? ''
   const title = segment.charAt(0).toUpperCase() + segment.slice(1)
 
@@ -40,23 +42,42 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
         {
           // The org rail (icon width + 1px border) is carved out of the shell
           // width, so the main sidebar gets the full 18rem the design calls for.
-          '--sidebar-width': 'calc(18rem + var(--sidebar-width-icon) + 1px)',
+          '--sidebar-width': drive ? '15.5rem' : 'calc(18rem + var(--sidebar-width-icon) + 1px)',
         } as React.CSSProperties
       }
     >
       <AppSidebar onSearch={() => setSearchOpen(true)} />
-      <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
+      <GlobalSearch drive={drive} open={searchOpen} setOpen={setSearchOpen} />
       {/* min-w-0: the inset is a flex item of the shell row — without it,
           wide fixed-width children (scrollable strips, data grids) block the
           shrink and push the whole row past the viewport.
           h-svh + overflow-hidden: only #app-main scrolls, so its scrollbar
           starts below the top bar instead of beside it. */}
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
-        <header className="z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
+        <header
+          className={`z-10 flex shrink-0 items-center gap-2 border-b bg-background ${drive ? 'h-12 px-2 md:px-4' : 'h-16 px-4'}`}
+        >
           <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1 max-md:size-11" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-          <span className="truncate text-sm font-medium">{title}</span>
-          <HeaderActions />
+          {drive ? (
+            <button
+              type="button"
+              aria-label="Command palette"
+              aria-keyshortcuts="Control+k Meta+k"
+              title="Command palette (Ctrl/⌘ K)"
+              onClick={() => setSearchOpen(true)}
+              className="flex h-8 items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11 max-md:justify-center"
+            >
+              <Command className="size-4" />
+              <span className="hidden md:inline">Commands</span>
+              <kbd className="hidden rounded border px-1 text-[10px] md:inline">
+                {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K
+              </kbd>
+            </button>
+          ) : (
+            <span className="truncate text-sm font-medium">{title}</span>
+          )}
+          <HeaderActions showMobileTheme={drive} />
         </header>
         {/* main.tsx resets this element on navigation; the id lets the router
             restore its position on back/forward. */}
@@ -65,7 +86,9 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           data-scroll-restoration-id="app-main"
           className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
         >
-          <div className={CONTAINER}>{children}</div>
+          <div className={drive ? 'flex min-h-full min-w-0 flex-col gap-3 p-3 md:p-4' : CONTAINER}>
+            {children}
+          </div>
         </div>
       </SidebarInset>
     </SidebarProvider>
