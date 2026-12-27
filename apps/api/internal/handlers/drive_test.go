@@ -128,7 +128,7 @@ func TestDriveMemberForbidden(t *testing.T) {
 			api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error { status, _ := apperr.From(err); return c.SendStatus(status) }})
 			api.Use(func(c fiber.Ctx) error { lib.ContextSetUID(c, uid); return c.Next() })
 			api.Post("/:wsId", h.DriveAction(action))
-			res, err := api.Test(httptest.NewRequest("POST", "/"+ws.String(), nil))
+			res, err := api.Test(httptest.NewRequest("POST", "/"+ws.String()+"?preview=true", nil))
 			if err != nil {
 				t.Fatal(err)
 			}

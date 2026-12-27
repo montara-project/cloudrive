@@ -111,6 +111,29 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 			defer stream.Close()
 		}
 	}
+	if action == "upload" {
+		var saved string
+		var err error
+		if c.Query("keepBoth") == "true" {
+			saved, err = connectors.UploadCopy(ctx, editor, op)
+		} else {
+			_, _, err = editor.Drive(ctx, op)
+		}
+		if err != nil {
+			// A name check can fail before reading the first byte. Finish the
+			// bounded request so clients receive a 409 even on streaming PUTs.
+			if errors.Is(err, connectors.ErrCollision) || errors.Is(err, fs.ErrExist) {
+				if _, readErr := io.Copy(io.Discard, op.Body); readErr != nil {
+					c.RequestCtx().SetConnectionClose()
+				}
+			}
+			return driveError(err)
+		}
+		if saved != "" {
+			return c.JSON(fiber.Map{"key": saved})
+		}
+		return c.SendStatus(204)
+	}
 	body, obj, err := editor.Drive(ctx, op)
 	if err != nil {
 		if action == "download" {
@@ -125,6 +148,9 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	c.Set("Content-Type", "application/octet-stream")
 	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(obj.Key)}))
 	stream.Reader, stream.body = body, body
+	if c.Query("preview") == "true" {
+		return sendPreview(c, stream, obj)
+	}
 	return c.SendStream(stream, int(obj.Size))
 }
 

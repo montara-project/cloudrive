@@ -104,12 +104,16 @@ const driveResources = (): DriveResources => {
       switch (request.action) {
         case 'download':
           return download(url, key, request.filename)
-        case 'upload':
-          await api.put(url, request.file, {
-            params,
+        case 'upload': {
+          const { data } = await api.put<{ key: string } | ''>(url, request.file, {
+            params: { ...params, keepBoth: request.keepBoth || undefined },
+            signal: request.signal,
+            onUploadProgress: ({ loaded }) => request.onProgress?.(loaded),
             headers: { 'Content-Type': 'application/octet-stream' },
           })
+          if (data) request.onSaved?.(data.key)
           break
+        }
         case 'folder':
           await api.post(url, null, { params })
           break

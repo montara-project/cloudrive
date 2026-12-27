@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -17,9 +18,11 @@ import (
 )
 
 var (
-	ErrMissing     = errors.New("file or folder not found")
-	ErrDenied      = errors.New("provider denied access")
-	ErrCollision   = errors.New("name already exists or is ambiguous")
+	ErrMissing   = errors.New("file or folder not found")
+	ErrDenied    = errors.New("provider denied access")
+	ErrCollision = errors.New("name already exists or is ambiguous")
+	// Only a leaf conflict before any upload bytes are read is retryable.
+	errUploadName  = fmt.Errorf("upload name occupied: %w", ErrCollision)
 	ErrInvalidPath = errors.New("invalid file or folder path")
 )
 
@@ -77,6 +80,9 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 	for key := range c.uploads {
 		if key == op.Key || key == target || strings.HasPrefix(key, op.Key+"/") {
 			c.edit.Unlock()
+			if op.Action == "upload" {
+				return nil, Object{}, errUploadName
+			}
 			return nil, Object{}, ErrCollision
 		}
 	}
@@ -122,6 +128,9 @@ func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
 		return err
 	}
 	file, exists, err := c.lookup(ctx, client, op.Key, parent)
+	if op.Action == "upload" && (exists || errors.Is(err, ErrCollision)) {
+		return errUploadName
+	}
 	if err != nil {
 		return err
 	}
@@ -241,6 +250,9 @@ func (c *smbConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadClo
 	switch op.Action {
 	case "upload":
 		f, e := m.share.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
+		if errors.Is(e, os.ErrExist) {
+			return nil, Object{}, errUploadName
+		}
 		if e != nil {
 			err = e
 			break

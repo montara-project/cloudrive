@@ -11,9 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconUpload, IconFolderPlus } from '@tabler/icons-react'
+import { IconDotsVertical, IconFolderPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
@@ -22,6 +22,8 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { DrivePreview } from './drive-preview'
+import { DriveUploads } from './drive-uploads'
 import { syncStars } from './starred-store'
 
 function validName(name: string) {
@@ -62,7 +64,7 @@ export function useDriveActions(wsId: string, prefix = '') {
           }[request.action]
         ),
     })
-  return { targets, run, prefix, busy: mutation.isPending }
+  return { wsId, targets, run, prefix, busy: mutation.isPending }
 }
 type Actions = ReturnType<typeof useDriveActions>
 
@@ -74,8 +76,7 @@ export function createDriveFolder({ run, prefix }: Actions, target: Actions['tar
 }
 
 export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; filter?: string }) {
-  const { targets, run, prefix, busy } = actions
-  const input = useRef<HTMLInputElement>(null)
+  const { targets, prefix, busy } = actions
   const [chosen, setChosen] = useState('')
   const options = targets.filter((t) => filter === 'all' || t.id === filter)
   const target = options.find((t) => t.id === chosen) ?? options[0]
@@ -107,22 +108,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
       ) : (
         <span className="max-w-52 truncate text-sm text-muted-foreground">{target.name}</span>
       )}
-      <input
-        type="file"
-        ref={input}
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file) return
-          if (file.size > 64 * 1024 * 1024) return toast.error('Upload limit is 64 MiB per file.')
-          run({ account: target.id, action: 'upload', key: prefix + file.name, file })
-        }}
-      />
-      <Button disabled={busy} onClick={() => input.current?.click()}>
-        <IconUpload />
-        Upload File
-      </Button>
+      <DriveUploads key={actions.wsId} wsId={actions.wsId} target={target} prefix={prefix} />
       {target.kind !== 's3_compatible' && (
         <Button
           variant="outline"
@@ -134,7 +120,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
         </Button>
       )}
       <span className="text-xs text-muted-foreground" role="status">
-        {busy ? 'Working…' : 'Up to 64 MiB'}
+        {busy ? 'Working…' : 'Drop files on Upload · 64 MiB each'}
       </span>
     </div>
   )
@@ -143,6 +129,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
 export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Actions }) {
   const { targets, run, prefix, busy } = actions
   const target = targets.find((t) => t.id === entry.account_id)
+  const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
   if (!target || (!google && entry.type === 'folder') || !validName(entry.name)) return null
   const base = { account: entry.account_id, key: prefix + entry.name }
@@ -152,6 +139,10 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
     ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
       entry.content_type?.split('.').pop() ?? ''
     )
+  const filename = entry.name + (pdf ? '.pdf' : '')
+  const download = () => run({ ...base, action: 'download', filename })
+  const previewable =
+    entry.type === 'file' && (pdf || (!native && /\.(pdf|png|jpe?g|webp|gif)$/i.test(entry.name)))
   function rename() {
     const destination = window.prompt('New name', entry.name)
     if (destination === null || destination === entry.name) return
@@ -192,12 +183,11 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {previewable && (
+            <DropdownMenuItem onSelect={() => setPreview(true)}>Preview</DropdownMenuItem>
+          )}
           {entry.type === 'file' && (!native || pdf) && (
-            <DropdownMenuItem
-              onSelect={() =>
-                run({ ...base, action: 'download', filename: entry.name + (pdf ? '.pdf' : '') })
-              }
-            >
+            <DropdownMenuItem onSelect={download}>
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
@@ -208,6 +198,17 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {preview && previewable && (
+        <DrivePreview
+          key={base.account + '/' + base.key}
+          wsId={actions.wsId}
+          account={base.account}
+          fileKey={base.key}
+          filename={filename}
+          close={() => setPreview(false)}
+          download={download}
+        />
+      )}
     </span>
   )
 }
