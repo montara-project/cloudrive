@@ -70,6 +70,14 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Application routes that require a bearer token.
 	v1 := r.Group("/v1")
+	links := handlers.NewPublicLinks(app)
+	v1.Use("/public-links", limiter.New(limiter.Config{Max: 30, Expiration: time.Minute}))
+	v1.Get("/public-links/metadata", links.Public(false))
+	v1.Get("/public-links/download", links.Public(true))
+	// Never replay the one-time secret through the idempotency cache.
+	v1.Post("/workspaces/:wsId/public-links", m.Authorization, links.Create)
+	v1.Get("/workspaces/:wsId/public-links", m.Authorization, links.List)
+	v1.Delete("/workspaces/:wsId/public-links/:linkId", m.Authorization, links.Revoke)
 
 	v1.Get("/me", m.Authorization, h.User.Me)
 	v1.Patch("/me", m.Authorization, m.Idempotency, h.User.UpdateMe)

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { PublicLinkList } from '@/components/block/drive/public-links'
 import PageHeader from '@/components/layout/page-header'
 import { useSession, SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { services } from '@/lib/api/services'
@@ -91,12 +92,10 @@ export default function SharingContent() {
             &amp; Links
           </>
         }
-        description={
-          <>
-            File sharing and public links are unavailable. You can save preferences for future use.
-          </>
-        }
+        description={<>Owners and admins can share Google Drive files for 1, 7 or 30 days.</>}
       />
+      <PublicLinkList />
+      <h2 className="font-semibold">Saved preferences (for future use only)</h2>
       <section className="flex max-w-2xl flex-col divide-y rounded-2xl border bg-card px-6">
         {options.map(([key, label]) => (
           <label
