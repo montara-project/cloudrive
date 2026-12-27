@@ -23,7 +23,8 @@ import (
 )
 
 type s3GatewayHandler struct {
-	app *app.Application
+	categories categoryCursors
+	app        *app.Application
 }
 
 func (h *s3GatewayHandler) repo() *repositories.S3BucketRepository {

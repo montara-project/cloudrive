@@ -109,3 +109,47 @@ Errors are S3 XML error documents.
 
 Authorization on the data plane: the signed credential's workspace must own
 the bucket mapping, and the backing storage account must be `active`.
+
+## Drive categories
+
+Authenticated workspace members can list virtual file groups with
+`GET /v1/workspaces/:wsId/drive/categories?category=gallery`. Optional
+`accounts` and `providers` are comma-separated account UUIDs and provider
+slugs. Both filters apply together. `q` matches a case-insensitive substring
+of the filename (up to 200 characters). Results retain their source account,
+prefix (empty at root), provider ID where available, and Google parent ID.
+No file contents are read. Shortcuts and unlinked Google results are excluded.
+
+`gallery` includes image and video. `documents` includes PDF, document,
+spreadsheet and presentation. Each file carries one of the following
+categories, also usable directly as a filter. Native Google Docs, Sheets
+and Slides MIME types take precedence. Otherwise the final suffix is
+case-insensitive, with MIME fallback for missing or unknown suffixes.
+
+| Category | Suffixes |
+| --- | --- |
+| pdf | pdf |
+| document | doc docx txt md rtf pages odt |
+| spreadsheet | xls xlsx csv numbers ods |
+| presentation | ppt pptx key odp |
+| archive | zip rar 7z tar gz bz2 xz tgz |
+| image | png jpg jpeg gif webp svg heic bmp avif heif tif tiff |
+| video | mp4 mov avi mkv webm m4v mpg mpeg |
+| audio | mp3 wav ogg flac m4a aac opus |
+| code | js jsx ts tsx json go py rb rs java html css scss sh yml yaml toml sql c cpp h php xml |
+| other | No recognized suffix or MIME type |
+
+Pass `metadata.next_cursor` as `cursor` with unchanged filters until it is
+empty. A page can contain zero matches and still have a continuation.
+Accumulate `partial` and `failed_accounts` across pages. Listings follow
+account ID and provider traversal order. Concurrent storage changes can
+affect subsequent pages. The client sorts loaded results for the timeline.
+
+Each request visits up to eight provider pages within a 15-second budget,
+with a five-second timeout per listing. Local and SMB read the current
+directory in name order and resume after the last name. Pending paths and
+tokens are limited to 128 KiB per cursor. Overflow marks results partial
+and skips the rest of that account. Cursors are process-local for up to
+15 minutes (512 most recent positions per server). Use session affinity
+with multiple instances. On invalid or expired cursor (HTTP 400), restart
+the listing. Changes to account configuration can invalidate cursors.

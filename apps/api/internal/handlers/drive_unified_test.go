@@ -82,7 +82,25 @@ func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return reply(trashed)
 	}
+	if r.URL.Path == "/drive/v3/files/inside" {
+		return reply(`{"id":"inside","name":"Docs","mimeType":"application/vnd.google-apps.folder","parents":["custom"]}`)
+	}
+	if r.URL.Path == "/drive/v3/files/outside" {
+		return reply(`{"id":"outside","name":"Other","mimeType":"application/vnd.google-apps.folder"}`)
+	}
 	switch q.Get("q") {
+	case "mimeType != 'application/vnd.google-apps.folder' and trashed = false":
+		if r.Method != "GET" || r.URL.Path != "/drive/v3/files" || q.Has("alt") {
+			return nil, fmt.Errorf("unexpected media request")
+		}
+		if q.Get("pageToken") == "more" {
+			return reply(`{"files":[{"id":"second","name":"Twin.jpg","mimeType":"application/vnd.google-apps.presentation","parents":["inside"]}]}`)
+		}
+		return reply(`{"nextPageToken":"more","files":[
+ {"id":"first","name":"Twin.jpg","mimeType":"application/vnd.google-apps.presentation","parents":["inside"]},
+ {"id":"leak","name":"Twin.pdf","parents":["outside"]},
+ {"id":"alias","name":"Twin.pdf","parents":["custom"],"mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetMimeType":"application/vnd.google-apps.folder"}}
+ ]}`)
 	case "trashed = true":
 		return reply(`{"files":[` + trashed + `]}`)
 	case "name = 'file' and 'custom' in parents and trashed = false":
@@ -163,6 +181,7 @@ func TestUnifiedDrive(t *testing.T) {
 	})
 	api.Get("/:wsId", h.Drive)
 	api.Get("/:wsId/search", h.DriveSearch)
+	api.Get("/:wsId/categories", h.DriveCategories)
 	api.Get("/:wsId/:accountId/files/children", h.Files701)
 	api.Post("/:wsId/:accountId/files/change", h.Files701)
 	checkFiles701 := func(account, action string, want int) {
@@ -200,6 +219,9 @@ func TestUnifiedDrive(t *testing.T) {
 		}
 		if want == 200 && strings.HasPrefix(endpoint, "/search") && !strings.Contains(string(raw), `"prefix":""`) && strings.Contains(endpoint, "Report") {
 			t.Fatal("missing explicit root prefix", string(raw))
+		}
+		if want == 200 && strings.HasPrefix(endpoint, "/categories") && strings.Contains(string(raw), `"name":`) && (!strings.Contains(string(raw), `"category":`) || !strings.Contains(string(raw), `"prefix":`)) {
+			t.Fatal(string(raw))
 		}
 		var response driveResponse
 		if want == 200 || want == 409 {
@@ -240,6 +262,7 @@ func TestUnifiedDrive(t *testing.T) {
 	}
 	exec("UPDATE organization_members SET user_id='outsider'")
 	call("GET", browse+google, 403)
+	call("GET", "/categories?category=gallery", 403)
 	exec("UPDATE organization_members SET user_id=?", uid)
 	search := call("GET", "/search?term=%20Report%20", 200)
 	if len(search.Data) != 2 || search.Data[0].Prefix != "docs/" || search.Data[0].Name != "rEPort.txt" || len(search.Metadata.Failed) != 1 || !search.Metadata.Partial {
@@ -340,6 +363,82 @@ func TestUnifiedDrive(t *testing.T) {
 			if !paths[fmt.Sprintf("dir%d/inner/needle.txt", i)] {
 				t.Fatal(paths)
 			}
+		}
+	})
+	t.Run("Categories", func(t *testing.T) {
+		call("GET", "/categories", 400)
+		call("GET", "/categories?category=fake", 400)
+		call("GET", "/categories?category=image&cursor=bad", 400)
+		docs := call("GET", "/categories?category=documents&providers=google_drive&q=wIn", 200)
+		if len(docs.Data) != 2 || docs.Data[0].ID != "first" || docs.Data[1].ID != "second" || docs.Data[0].ParentID != "inside" || docs.Data[1].Prefix != "Docs/" || !docs.Metadata.Partial || len(docs.Metadata.Failed) != 1 || docs.Metadata.Failed[0].Reason != "quota" {
+			t.Fatal(docs)
+		}
+		write(a + "/dir7/inner/same.JPG")
+		write(b + "/same.JPG")
+		if err := os.Symlink(filepath.Join(root, b), filepath.Join(root, a, "link")); err != nil {
+			t.Fatal(err)
+		}
+		query := "/categories?category=gallery&providers=local&accounts=" + a + "," + b + "," + foreign + "," + off
+		seen := map[string]string{}
+		for cursor, i := "", 0; ; i++ {
+			if i > 9 {
+				t.Fatal("cursor loop")
+			}
+			got := call("GET", query+"&cursor="+cursor, 200)
+			if got.Metadata.Partial {
+				t.Fatal(got)
+			}
+			for _, e := range got.Data {
+				if _, ok := seen[e.AccountID]; ok {
+					t.Fatal("duplicate", e)
+				}
+				seen[e.AccountID] = e.Prefix + e.Name
+			}
+			cursor = got.Metadata.Next
+			if cursor == "" {
+				break
+			}
+		}
+		if seen[a] != "dir7/inner/same.JPG" || seen[b] != "same.JPG" || len(seen) != 2 {
+			t.Fatal(seen)
+		}
+		query = "/categories?category=other&accounts=" + b + "&q=mAtCh"
+		first := call("GET", query, 200)
+		if len(first.Data) != 100 || first.Metadata.Next == "" {
+			t.Fatal(first.Metadata)
+		}
+		resume := query + "&cursor=" + first.Metadata.Next
+		call("GET", resume+"x", 400)
+		call("GET", strings.Replace(resume, "other", "image", 1), 400)
+		call("GET", strings.Replace(resume, b, a, 1), 400)
+		exec("UPDATE storage_accounts SET status='inactive' WHERE id=?", b)
+		call("GET", resume, 400)
+		exec("UPDATE storage_accounts SET status='active' WHERE id=?", b)
+		second := call("GET", resume, 200)
+		last := call("GET", query+"&cursor="+second.Metadata.Next, 200)
+		if len(second.Data) != 100 || len(last.Data) != 5 || last.Metadata.Next != "" || second.Data[0].Name != "match100" || last.Data[4].Name != "match204" {
+			t.Fatal(second.Metadata, last.Metadata)
+		}
+		exec(`UPDATE storage_accounts SET settings='{}' WHERE id=?`, b)
+		call("GET", resume, 400)
+		exec(`UPDATE storage_accounts SET settings='{"root_folder_id":"custom"}' WHERE id=?`, b)
+		empty := call("GET", "/categories?category=video&accounts="+a, 200)
+		if len(empty.Data) != 0 || empty.Metadata.Next == "" || empty.Metadata.Partial {
+			t.Fatal(empty)
+		}
+		// Swap a pending directory for a link after the first page.
+		write(b + "/outside.mp4")
+		write(a + "/dir7/inside.mp4")
+		pending := filepath.Join(root, a, "dir4")
+		if err := os.Rename(pending, pending+"-old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(root, b), pending); err != nil {
+			t.Fatal(err)
+		}
+		denied := call("GET", "/categories?category=video&accounts="+a+"&cursor="+empty.Metadata.Next, 200)
+		if !denied.Metadata.Partial || len(denied.Metadata.Failed) != 1 || denied.Metadata.Failed[0].Reason != "denied" || len(denied.Data) != 1 || denied.Data[0].Name != "inside.mp4" {
+			t.Fatal(denied)
 		}
 	})
 }

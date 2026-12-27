@@ -5,12 +5,17 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"sort"
 	"strings"
 )
 
 // Like SMB, list one directory at a time. Use the same opaque offset token,
 // counting only visible entries. ReadDir returns entries in filename order.
 func (c *localConnector) ListObjects(ctx context.Context, prefix, delimiter, token string, limit int) (ListPage, error) {
+	return c.listObjects(ctx, prefix, token, limit, false)
+}
+
+func (c *localConnector) listObjects(ctx context.Context, prefix, token string, limit int, categories bool) (ListPage, error) {
 	root, err := c.open()
 	if err != nil {
 		return ListPage{}, err
@@ -31,7 +36,7 @@ func (c *localConnector) ListObjects(ctx context.Context, prefix, delimiter, tok
 		}
 	}
 	offset := 0
-	if token != "" {
+	if !categories && token != "" {
 		offset, err = decodeSMBListOffset(token)
 		if err != nil {
 			return ListPage{}, err
@@ -45,6 +50,17 @@ func (c *localConnector) ListObjects(ctx context.Context, prefix, delimiter, tok
 		return ListPage{}, err
 	}
 	var page ListPage
+	if categories {
+		// Resume after the last name, avoiding repeated stats and offset
+		// shifts if an earlier file disappears between requests.
+		start := sort.Search(len(entries), func(i int) bool { return entries[i].Name() > token })
+		entries = entries[start:]
+		if len(entries) > limit {
+			entries = entries[:limit]
+			page.IsTruncated = true
+			page.NextContinuationToken = entries[limit-1].Name()
+		}
+	}
 	count := 0
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
