@@ -29,6 +29,7 @@ import { Route as dashboardSettingsIndexRouteImport } from './routes/(dashboard)
 import { Route as dashboardSharedIndexRouteImport } from './routes/(dashboard)/shared/index'
 import { Route as dashboardStarredIndexRouteImport } from './routes/(dashboard)/starred/index'
 import { Route as dashboardStorageIndexRouteImport } from './routes/(dashboard)/storage/index'
+import { Route as dashboardTrashIndexRouteImport } from './routes/(dashboard)/trash/index'
 import { Route as dashboardWorkspacesIndexRouteImport } from './routes/(dashboard)/workspaces/index'
 import { Route as dashboardWorkspacesWsIdRouteImport } from './routes/(dashboard)/workspaces/$wsId'
 
@@ -133,6 +134,11 @@ const dashboardStorageIndexRoute = dashboardStorageIndexRouteImport.update({
   path: '/storage/',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
+const dashboardTrashIndexRoute = dashboardTrashIndexRouteImport.update({
+  id: '/trash/',
+  path: '/trash/',
+  getParentRoute: () => dashboardRouteRoute,
+} as any)
 const dashboardWorkspacesIndexRoute =
   dashboardWorkspacesIndexRouteImport.update({
     id: '/workspaces/',
@@ -166,6 +172,7 @@ export interface FileRoutesByFullPath {
   '/shared/': typeof dashboardSharedIndexRoute
   '/starred/': typeof dashboardStarredIndexRoute
   '/storage/': typeof dashboardStorageIndexRoute
+  '/trash/': typeof dashboardTrashIndexRoute
   '/workspaces/': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/shared': typeof dashboardSharedIndexRoute
   '/starred': typeof dashboardStarredIndexRoute
   '/storage': typeof dashboardStorageIndexRoute
+  '/trash': typeof dashboardTrashIndexRoute
   '/workspaces': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRoutesById {
@@ -214,6 +222,7 @@ export interface FileRoutesById {
   '/(dashboard)/shared/': typeof dashboardSharedIndexRoute
   '/(dashboard)/starred/': typeof dashboardStarredIndexRoute
   '/(dashboard)/storage/': typeof dashboardStorageIndexRoute
+  '/(dashboard)/trash/': typeof dashboardTrashIndexRoute
   '/(dashboard)/workspaces/': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRouteTypes {
@@ -239,6 +248,7 @@ export interface FileRouteTypes {
     | '/shared/'
     | '/starred/'
     | '/storage/'
+    | '/trash/'
     | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -262,6 +272,7 @@ export interface FileRouteTypes {
     | '/shared'
     | '/starred'
     | '/storage'
+    | '/trash'
     | '/workspaces'
   id:
     | '__root__'
@@ -286,6 +297,7 @@ export interface FileRouteTypes {
     | '/(dashboard)/shared/'
     | '/(dashboard)/starred/'
     | '/(dashboard)/storage/'
+    | '/(dashboard)/trash/'
     | '/(dashboard)/workspaces/'
   fileRoutesById: FileRoutesById
 }
@@ -443,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardStorageIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/trash/': {
+      id: '/(dashboard)/trash/'
+      path: '/trash'
+      fullPath: '/trash/'
+      preLoaderRoute: typeof dashboardTrashIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/workspaces/': {
       id: '/(dashboard)/workspaces/'
       path: '/workspaces'
@@ -473,6 +492,7 @@ interface dashboardRouteRouteChildren {
   dashboardSharedIndexRoute: typeof dashboardSharedIndexRoute
   dashboardStarredIndexRoute: typeof dashboardStarredIndexRoute
   dashboardStorageIndexRoute: typeof dashboardStorageIndexRoute
+  dashboardTrashIndexRoute: typeof dashboardTrashIndexRoute
   dashboardWorkspacesIndexRoute: typeof dashboardWorkspacesIndexRoute
 }
 
@@ -489,6 +509,7 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardSharedIndexRoute: dashboardSharedIndexRoute,
   dashboardStarredIndexRoute: dashboardStarredIndexRoute,
   dashboardStorageIndexRoute: dashboardStorageIndexRoute,
+  dashboardTrashIndexRoute: dashboardTrashIndexRoute,
   dashboardWorkspacesIndexRoute: dashboardWorkspacesIndexRoute,
 }
 

@@ -1,0 +1,104 @@
+import { ProviderIcon } from '@cloudrive/shared/block'
+import { cn, hrefToLocation } from '@cloudrive/shared/lib'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  useSidebar,
+} from '@cloudrive/shared/ui'
+import { Link, useLocation } from '@tanstack/react-router'
+import { ChevronRight } from 'lucide-react'
+import { useQueryState } from 'nuqs'
+import { useState } from 'react'
+
+import { useAccountLinks } from '@/components/layout/use-account-links'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+
+const OPEN_KEY = 'sidebar:accounts'
+
+export default function NavAccounts() {
+  const { orgId, wsId, isLoading } = useWorkspaceContext()
+  const { loading, failed, links } = useAccountLinks(wsId)
+  const { setOpenMobile } = useSidebar()
+  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
+  const [account] = useQueryState('account')
+  const inDrive = useLocation().pathname.replace(/\/$/, '') === '/drive'
+  const manage = hrefToLocation(`/storage?${new URLSearchParams({ org: orgId, ws: wsId })}`)
+  const close = () => setOpenMobile(false)
+
+  return (
+    <SidebarGroup className="px-3 py-1.5">
+      <Collapsible
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          localStorage.setItem(OPEN_KEY, String(next))
+        }}
+      >
+        <div className="flex items-center justify-between px-2">
+          <CollapsibleTrigger className="flex min-h-7 items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+            <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+            Storage Accounts
+          </CollapsibleTrigger>
+          <Link {...manage} onClick={close} className="flex items-center text-xs hover:underline">
+            Manage
+          </Link>
+        </div>
+        <CollapsibleContent>
+          <SidebarMenu className="gap-0.5">
+            {isLoading || loading ? (
+              <SidebarMenuItem>
+                <SidebarMenuSkeleton showIcon />
+              </SidebarMenuItem>
+            ) : failed ? (
+              <li role="alert" className="px-2 text-xs">
+                Could not load storage accounts.
+              </li>
+            ) : !links.length ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <Link {...manage} onClick={close}>
+                    Connect a storage account
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : (
+              links.map((link) => {
+                const location = hrefToLocation(link.href)
+                const inactive = location.to === '/storage'
+                const active = !inactive && inDrive && account === link.id
+                const name = link.display_name || link.account_email
+                return (
+                  <SidebarMenuItem key={link.id}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={active}
+                      className={cn('h-9 gap-3 rounded-lg', inactive && 'opacity-60')}
+                    >
+                      <Link
+                        to={location.to}
+                        search={{ org: orgId, ws: wsId, ...location.search }}
+                        onClick={close}
+                        title={link.account_email || name}
+                        aria-current={active ? 'page' : undefined}
+                      >
+                        <ProviderIcon slug={link.slug} className="size-5 shrink-0 rounded-md" />
+                        <span className="truncate">{name}</span>
+                        {inactive && <span className="ml-auto text-xs">Inactive</span>}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              })
+            )}
+          </SidebarMenu>
+        </CollapsibleContent>
+      </Collapsible>
+    </SidebarGroup>
+  )
+}

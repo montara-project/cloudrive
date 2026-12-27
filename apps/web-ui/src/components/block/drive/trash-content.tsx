@@ -1,0 +1,139 @@
+import { formatBytes } from '@cloudrive/shared/lib'
+import { Button, Skeleton } from '@cloudrive/shared/ui'
+import { IconFile, IconFolder } from '@tabler/icons-react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+
+import PageHeader from '@/components/layout/page-header'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
+
+import { useDriveActions } from './drive-actions'
+import { useGoogleAccounts } from './google-accounts'
+
+function TrashItems({
+  account,
+  actions,
+}: {
+  account: string
+  actions: ReturnType<typeof useDriveActions>
+}) {
+  const listing = useInfiniteQuery(queries.drive.metadata(actions.wsId, account, 'trash'))
+  const items = listing.data?.pages.flatMap((page) => page.data) ?? []
+  const writable = actions.targets.some((target) => target.id === account)
+  const partial = listing.data?.pages.some((page) => page.metadata.partial)
+  const row =
+    'flex items-center gap-3 px-3 py-2 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_7rem_6rem]'
+  return (
+    <div className="space-y-3">
+      {listing.isLoading && <Skeleton className="h-24" />}
+      {listing.isError && (
+        <p role="alert">
+          Could not load Trash.{' '}
+          <Button variant="outline" onClick={() => listing.refetch()}>
+            Retry
+          </Button>
+        </p>
+      )}
+      {partial && <p role="alert">Google returned incomplete results.</p>}
+      {listing.isSuccess && !partial && !items.length && !listing.hasNextPage && (
+        <p>Trash is empty</p>
+      )}
+      {!!items.length && (
+        <div className="divide-y rounded-xl border bg-card">
+          <div className={row + ' max-md:hidden text-muted-foreground'}>
+            <span>Name</span>
+            <span>Storage account</span>
+            <span>Size</span>
+            <span>Modified</span>
+          </div>
+          <ul className="divide-y">
+            {items.map((item) => {
+              const Icon = item.type === 'folder' ? IconFolder : IconFile
+              const size = item.type === 'folder' ? '—' : formatBytes(item.size)
+              const modified = new Date(item.last_modified).toLocaleDateString()
+              return (
+                <li key={entryKey(item)} className={row}>
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <Icon className="size-5 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium" title={item.name}>
+                        {item.name}
+                      </p>
+                      <p className="break-all text-xs text-muted-foreground md:hidden">
+                        {item.account_name} · {size} · {modified}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="truncate max-md:hidden">{item.account_name}</span>
+                  <span className="max-md:hidden">{size}</span>
+                  <time className="max-md:hidden" dateTime={item.last_modified}>
+                    {modified}
+                  </time>
+                  {writable && item.id && item.account_id === account && (
+                    <Button
+                      variant="outline"
+                      disabled={actions.busy}
+                      aria-label={`Restore ${item.name}`}
+                      onClick={() =>
+                        actions.run({
+                          account: item.account_id,
+                          action: 'restore',
+                          id: item.id,
+                          key: item.name,
+                        })
+                      }
+                    >
+                      Restore
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+      {listing.hasNextPage && (
+        <Button
+          variant="outline"
+          disabled={listing.isFetching}
+          onClick={() => listing.fetchNextPage()}
+        >
+          Load more
+        </Button>
+      )}
+    </div>
+  )
+}
+
+export default function TrashContent() {
+  const { wsId, isLoading } = useWorkspaceContext()
+  const google = useGoogleAccounts(wsId)
+  const actions = useDriveActions(wsId)
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title="Trash"
+        description="Only Google Drive keeps a trash. Other storage deletes permanently."
+      />
+      {isLoading || google.loading ? (
+        <Skeleton className="h-24" />
+      ) : !wsId ? (
+        <p>No workspace selected</p>
+      ) : google.failed ? (
+        <p role="alert">Could not load Google accounts.</p>
+      ) : !google.accounts.length ? (
+        <p>No active Google Drive accounts.</p>
+      ) : (
+        google.accounts.map((account) => (
+          <section key={account.id} className="space-y-2">
+            <h2 className="font-medium wrap-anywhere">
+              {account.account_email || account.display_name}
+            </h2>
+            <TrashItems account={account.id} actions={actions} />
+          </section>
+        ))
+      )}
+    </div>
+  )
+}

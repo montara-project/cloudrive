@@ -2,7 +2,7 @@ import type { NavMainItem, SidebarMenuData } from '@cloudrive/shared/types'
 
 import {
   IconClock,
-  IconCloud,
+  IconTrash,
   IconFolder,
   IconHome,
   IconSettings,
@@ -16,15 +16,6 @@ import {
 // organization/workspace; NavMain appends the current context to their links
 // so a click keeps the selection instead of dropping the user on an empty page.
 
-/**
- * The Drive group: Home is the workspace overview, the middle four are ways of
- * slicing the same merged drive (everything, shared, recent, starred), and
- * Storage covers the connected accounts and their quotas.
- *
- * Every entry but Home is workspace-scoped — the drive and its listings are a
- * provider fan-out per workspace, so a link without `ws` would land on an
- * empty page.
- */
 const NAV_DRIVE: NavMainItem[] = [
   {
     title: 'Home',
@@ -34,17 +25,9 @@ const NAV_DRIVE: NavMainItem[] = [
     items: [],
   },
   {
-    title: 'My Drive',
+    title: 'All Files',
     url: '/drive',
     icon: IconFolder,
-    isActive: false,
-    scope: 'workspace',
-    items: [],
-  },
-  {
-    title: 'Shared',
-    url: '/shared',
-    icon: IconUsers,
     isActive: false,
     scope: 'workspace',
     items: [],
@@ -66,9 +49,17 @@ const NAV_DRIVE: NavMainItem[] = [
     items: [],
   },
   {
-    title: 'Storage',
-    url: '/storage',
-    icon: IconCloud,
+    title: 'Shared',
+    url: '/shared',
+    icon: IconUsers,
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Trash',
+    url: '/trash',
+    icon: IconTrash,
     isActive: false,
     scope: 'workspace',
     items: [],

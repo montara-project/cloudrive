@@ -18,6 +18,7 @@ import React from 'react'
 import GlobalSearch from '@/components/layout/global-search'
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 
+import NavAccounts from './nav-accounts'
 import NavFolders from './nav-folders'
 import NavMain from './nav-main'
 import NavStorageCard from './nav-storage-card'
@@ -89,6 +90,7 @@ export default function AppSidebar(props: AppSidebarProps) {
                   <GlobalSearch />
                 </div>
                 <NavMain title="Main Menu" items={menu.navDrive} />
+                <NavAccounts />
                 <NavFolders />
                 {menu.navSetting.length > 0 && <NavMain title="Other" items={menu.navSetting} />}
                 <SidebarFooter className="mt-auto p-3 pb-4">
