@@ -47,7 +47,7 @@ type gdriveConnector struct {
 	tokenSrc   oauth2.TokenSource
 
 	edit    sync.Mutex
-	uploads map[string]bool // guarded by edit
+	uploads map[string]driveReservation // guarded by edit
 	mu      sync.Mutex
 	paths   map[string]driveFile // key → resolved file/folder
 }

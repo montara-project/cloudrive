@@ -8,18 +8,47 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
+	"strings"
 )
+
+// A zero reservation protects the requested path while Google resolves it.
+// After lookup, IDs disambiguate equal names and follow externally renamed folders.
+type driveReservation struct {
+	parent string
+	ids    map[string]bool
+}
+
+// Caller holds edit. Only an affected source or the exact destination name
+// (including an ancestor of the pending file) overlaps the upload.
+func (s *files701Session) reserved(key, parent, source string) bool {
+	for upload, r := range s.uploads {
+		if r.parent == "" {
+			if upload == key || strings.HasPrefix(upload, key+"/") {
+				return true
+			}
+			continue
+		}
+		if source != "" && r.ids[source] {
+			return true
+		}
+		p := r.parent
+		if p == "root" {
+			p = s.root.ID
+		}
+		if p == parent && baseName(upload) == baseName(key) {
+			return true
+		}
+	}
+	return false
+}
 
 var ErrPartial701 = errors.New("copy may be incomplete")
 
 func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessage, op File701Change) error {
 	c.edit.Lock()
 	defer c.edit.Unlock()
-	// Never race a reserved upload path, even through an ambiguous ancestor.
-	if len(c.uploads) > 0 {
-		return ErrCollision
-	}
 	defer func() { c.mu.Lock(); clear(c.paths); c.mu.Unlock() }()
 	legacy := settings == nil
 	if legacy {
@@ -37,6 +66,9 @@ func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessag
 	legacyRestore := legacy && op.Action == "restore" && op.Key == f.Name && op.Parent == ""
 	if f.ID == s.root.ID || (!legacyRestore && key != op.Key) || (op.Parent != "" && op.Parent != f.Parents[0]) {
 		return ErrMissing
+	}
+	if op.Action != "star" && op.Action != "unstar" && op.Action != "shortcut" && s.reserved(key, f.Parents[0], f.ID) {
+		return ErrCollision
 	}
 	cap := f.Capabilities
 	patch := map[string]any{}
@@ -82,7 +114,7 @@ func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessag
 			name = op.Name
 			patch["name"] = name
 		}
-		if _, err = s.available(f.Parents[0], name, false); err != nil {
+		if _, err = s.available(f.Parents[0], pathDir(key), name, false); err != nil {
 			return err
 		}
 	case "move", "copy", "duplicate", "shortcut":
@@ -102,7 +134,7 @@ func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessag
 		}
 		if op.Action != "move" {
 			seen := map[string]bool{}
-			return s.copyItem(f, dst.ID, op.Action, seen)
+			return s.copyItem(f, dst.ID, op.Destination, op.Action, seen)
 		}
 		if f.MimeType == shortcutMime {
 			target, _, _, err := s.path(f.ShortcutDetails.TargetID, false)
@@ -113,7 +145,7 @@ func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessag
 		if !cap.CanMoveItemWithinDrive || op.Confirm != f.ID {
 			return ErrDenied
 		}
-		if _, err = s.available(dst.ID, f.Name, false); err != nil {
+		if _, err = s.available(dst.ID, op.Destination, f.Name, false); err != nil {
 			return err
 		}
 		params.Set("addParents", dst.ID)
@@ -124,7 +156,7 @@ func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessag
 	return c.patchDrive(ctx, s.client, f.ID, op.Action, params, patch)
 }
 
-func (s *files701Session) available(parent, name string, allowSuffix bool) (string, error) {
+func (s *files701Session) available(parent, prefix, name string, allowSuffix bool) (string, error) {
 	if !file701Name(name) {
 		return "", ErrInvalidPath
 	}
@@ -135,7 +167,7 @@ func (s *files701Session) available(parent, name string, allowSuffix bool) (stri
 		if err != nil && !errors.Is(err, ErrAmbiguousPath) {
 			return "", err
 		}
-		if !found && err == nil {
+		if !found && err == nil && !s.reserved(path.Join(prefix, candidate), parent, "") {
 			return candidate, nil
 		}
 		if !allowSuffix {
@@ -146,7 +178,7 @@ func (s *files701Session) available(parent, name string, allowSuffix bool) (stri
 	return "", ErrCollision
 }
 
-func (s *files701Session) copyItem(f file701, parent, action string, seen map[string]bool) error {
+func (s *files701Session) copyItem(f file701, parent, prefix, action string, seen map[string]bool) error {
 	if seen[f.ID] || len(seen) >= 1000 {
 		return ErrInvalidPath
 	}
@@ -158,7 +190,7 @@ func (s *files701Session) copyItem(f file701, parent, action string, seen map[st
 	if action == "shortcut" {
 		name += " (shortcut)"
 	}
-	name, err := s.available(parent, name, true)
+	name, err := s.available(parent, prefix, name, true)
 	if err != nil {
 		return err
 	}
@@ -241,11 +273,11 @@ func (s *files701Session) copyChildren(source, dest, parent string, seen map[str
 			if err != nil || f.ID == s.root.ID || f.Parents[0] != source || f.Name != item.Name {
 				return ErrMissing
 			}
-			dst, _, ids, err := s.path(dest, false)
+			dst, prefix, ids, err := s.path(dest, false)
 			if err != nil || dst.ID == s.root.ID || dst.Parents[0] != parent || !dst.Capabilities.CanAddChildren || slices.Contains(ids, source) || slices.Contains(ids, f.ID) {
 				return ErrDenied
 			}
-			if err = s.copyItem(f, dest, "copy", seen); err != nil {
+			if err = s.copyItem(f, dest, prefix, "copy", seen); err != nil {
 				return err
 			}
 		}

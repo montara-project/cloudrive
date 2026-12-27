@@ -112,9 +112,9 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 	}
 	if op.Action == "upload" {
 		if c.uploads == nil {
-			c.uploads = make(map[string]bool)
+			c.uploads = make(map[string]driveReservation)
 		}
-		c.uploads[op.Key] = true
+		c.uploads[op.Key] = driveReservation{}
 		c.edit.Unlock()
 		defer func() { c.edit.Lock(); delete(c.uploads, op.Key); c.edit.Unlock() }()
 	} else {
@@ -124,7 +124,7 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 	if op.Action == "restore" {
 		err = fresh.restore(ctx, op, c.uploads)
 	} else {
-		err = fresh.change(ctx, op)
+		err = fresh.change(ctx, op, c)
 	}
 	if err == nil {
 		c.mu.Lock()
@@ -134,7 +134,7 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 	return nil, Object{}, err
 }
 
-func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
+func (c *gdriveConnector) change(ctx context.Context, op DriveOperation, owner *gdriveConnector) error {
 	client, err := c.client(ctx)
 	if err != nil {
 		return err
@@ -158,6 +158,15 @@ func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
 	}
 	file, exists, err := c.lookup(ctx, client, op.Key, parent)
 	if op.Action == "upload" && err == nil {
+		// Publish the exact folder chain from this upload's private lookup
+		// cache before streaming. Never use the shared, name-based cache.
+		reservation := driveReservation{parent: parent, ids: make(map[string]bool)}
+		for _, item := range c.paths {
+			reservation.ids[item.ID] = true
+		}
+		owner.edit.Lock()
+		owner.uploads[op.Key] = reservation
+		owner.edit.Unlock()
 		replaceable := exists && file.ID != "" && file.Name == baseName(op.Key) &&
 			(op.ID == "" || op.ID == file.ID) && file.MimeType != "" && !strings.HasPrefix(file.MimeType, "application/vnd.google-apps.")
 		if op.Replace {
@@ -424,7 +433,7 @@ func (c *gdriveConnector) replaceMedia(ctx context.Context, client *http.Client,
 	return nil
 }
 
-func (c *gdriveConnector) restore(ctx context.Context, op DriveOperation, uploads map[string]bool) error {
+func (c *gdriveConnector) restore(ctx context.Context, op DriveOperation, uploads map[string]driveReservation) error {
 	if op.ID == "" || op.ID == "." || op.ID == ".." || strings.Contains(op.ID, "/") {
 		return ErrMissing
 	}
@@ -450,7 +459,7 @@ func (c *gdriveConnector) restore(ctx context.Context, op DriveOperation, upload
 		return ErrMissing
 	}
 	key := prefix + file.Name
-	if uploads[key] {
+	if _, busy := uploads[key]; busy {
 		return ErrCollision
 	}
 	if _, found, err := c.lookup(ctx, client, key, file.Parents[0]); err != nil {

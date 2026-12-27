@@ -12,6 +12,19 @@ import { toast } from 'sonner'
 import type { Action701 } from '@/lib/api/services/files701'
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
+import { entryKey } from '@/lib/api/services/types/s3'
+
+// Offset and cursor pagination can overlap after a provider change.
+export function uniqueEntries701(entries: DriveEntry[], prefix: string) {
+  const seen = new Set<string>()
+  return entries.filter((entry) => {
+    const key = entryKey(entry, prefix)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 const Confirmation = lazy(() => import('./files701-confirm'))
 
 export type Directory = { id: string; prefix: string }
@@ -45,7 +58,7 @@ export function useFiles701(ws: string, prefix: string) {
     setClipboard(undefined)
   }
   function prepare(entries: DriveEntry[]) {
-    return entries.map((e) => ({ ...e, prefix: e.prefix ?? prefix }))
+    return uniqueEntries701(entries, prefix).map((e) => ({ ...e, prefix: e.prefix ?? prefix }))
   }
   function stage(action: Clipboard701['action'], entries: DriveEntry[]) {
     setClipboard({ action, entries: prepare(entries) })

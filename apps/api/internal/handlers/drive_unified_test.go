@@ -40,6 +40,13 @@ type driveResponse struct {
 type searchTransport struct{}
 
 func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.URL.Path == "/drive/v3/files/legacy" {
+		data := `{"id":"legacy","name":"file","parents":["custom"],"mimeType":"text/plain","trashed":false,"capabilities":{"canTrash":true,"canMoveItemWithinDrive":true}}`
+		if r.Method == "PATCH" {
+			data = "{}"
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
+	}
 	if r.Method == "PATCH" && r.URL.Path != "/drive/v3/files/deleted" {
 		return nil, fmt.Errorf("unexpected patch to %s", r.URL.Path)
 	}
@@ -47,6 +54,12 @@ func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
 	}
 	q := r.URL.Query()
+	if r.URL.Path == "/drive/v3/files/dest" {
+		return reply(`{"id":"dest","name":"folder","parents":["custom"],"mimeType":"application/vnd.google-apps.folder","trashed":false,"capabilities":{"canAddChildren":true}}`)
+	}
+	if q.Get("q") == "name = 'file' and 'dest' in parents and trashed = false" {
+		return reply(`{"files":[]}`)
+	}
 	if r.URL.Path == "/drive/v3/files/changed" {
 		return reply(`{"id":"changed","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
 	}
@@ -170,6 +183,8 @@ func TestUnifiedDrive(t *testing.T) {
 		}
 	}
 	api.Get("/:wsId/:accountId/download", h.DriveAction("download"))
+	api.Patch("/:wsId/:accountId/move", h.DriveAction("move"))
+	api.Delete("/:wsId/:accountId/trash", h.DriveAction("trash"))
 	api.Patch("/:wsId/:accountId/restore", h.DriveAction("restore"))
 	api.Put("/:wsId/:accountId/upload", h.DriveAction("upload"))
 	call := func(method, endpoint string, want int) driveResponse {
@@ -255,6 +270,14 @@ func TestUnifiedDrive(t *testing.T) {
 	call("PATCH", "/"+foreign+"/restore?key=file&id=deleted", 404)
 	call("PATCH", "/"+google+"/restore?key=file&id=target", 404)
 	checkFiles701(google, "delete", 403)
+	for method, suffix := range map[string]string{"PATCH": "move?destination=folder&folder_id=dest&key=file", "DELETE": "trash?key=file"} {
+		endpoint := "/" + google + "/" + suffix
+		call(method, endpoint, 400)
+		call(method, endpoint+"&id=legacy", 403)
+		call(method, endpoint+"&id=legacy&confirm=wrong", 403)
+		call(method, endpoint+"&id=legacy&confirm=legacy&parent_id=wrong", 404)
+		call(method, endpoint+"&id=legacy&confirm=legacy", 204)
+	}
 	checkFiles701(google, "restore", 200)
 	checkFiles701(foreign, "restore", 404)
 	checkFiles701(off, "restore", 404)
