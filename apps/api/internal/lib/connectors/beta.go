@@ -73,7 +73,11 @@ func (r *Registry) Probe(ctx context.Context, a AccountInput, protocol string, r
 		return nil, err
 	}
 	key := identity(protocol, a, creds)
-	loginKey := identity(protocol, AccountInput{}, Credentials{"email": creds.string("email"), "auth": creds.string("auth")})
+	email := creds.string("email")
+	if pc, ok := c.(*pcloudConnector); ok {
+		email = pc.email
+	}
+	loginKey := identity(protocol, AccountInput{}, Credentials{"email": email, "auth": creds.string("auth")})
 	r.mu.Lock()
 	if r.attempts == nil {
 		r.attempts = make(map[[32]byte]time.Time)

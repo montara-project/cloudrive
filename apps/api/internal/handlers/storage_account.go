@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"cloudrive/api/internal/app"
 	"cloudrive/api/internal/config"
@@ -82,6 +83,7 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	req.Credentials = normalizeStorageCredentials(provider.Protocol, req.Credentials)
 	if err = h.validateLocal(c.Context(), userID, provider, req.Credentials); err != nil {
 		return err
 	}
@@ -266,6 +268,7 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 	if len(req.Settings) > 0 {
 		account.Settings = req.Settings
 	}
+	replacement = normalizeStorageCredentials(p.Protocol, replacement)
 	raw := replacement
 	if raw == nil && (p.Protocol == "local" || p.Protocol == "s3_compatible" || len(req.Settings) > 0 && (p.Protocol == "smb" || p.Protocol == "mega" || p.Protocol == "pcloud")) {
 		raw, err = h.repo().Credentials(ctx, account.ID)
@@ -396,4 +399,19 @@ func (h *storageAccountHandler) checkDuplicate(c fiber.Ctx, a models.StorageAcco
 		return apperr.New(apperr.KindConflict, "Duplicate source: %q already points to this storage in your organization. Continue anyway?", name)
 	}
 	return nil
+}
+
+// Normalize before probing and sealing. Leave passwords and tokens untouched.
+func normalizeStorageCredentials(protocol string, raw json.RawMessage) json.RawMessage {
+	if protocol != "pcloud" || len(raw) == 0 {
+		return raw
+	}
+	var fields map[string]json.RawMessage
+	var email string
+	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(fields["email"], &email) != nil || email == strings.TrimSpace(email) {
+		return raw
+	}
+	fields["email"], _ = json.Marshal(strings.TrimSpace(email))
+	normalized, _ := json.Marshal(fields)
+	return normalized
 }

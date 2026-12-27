@@ -13,11 +13,14 @@ const jsonObject = (attribute: string, optional = false) => {
         return false
       }
     }, `${attribute} must be a valid JSON object`)
-    .refine(
-      (value) => !value.includes('REPLACE_'),
-      'Replace every REPLACE_ example with your own value before saving.'
-    )
     .transform((value) => (value.trim() ? JSON.parse(value) : undefined))
+    .refine((value) => {
+      const keys =
+        attribute === 'settings' ? ['region'] : ['endpoint', 'bucket', 'region', 'host', 'share']
+      return !keys.some(
+        (key) => typeof value?.[key] === 'string' && value[key].startsWith('REPLACE_')
+      )
+    }, 'Replace every REPLACE_ example with your own value before saving.')
 
   return optional ? base.optional() : base
 }
@@ -48,3 +51,9 @@ export type UpdateStorageAccountDto = z.infer<typeof UpdateStorageAccountSchema>
 export type RotateStorageAccountCredentialsDto = z.infer<
   typeof RotateStorageAccountCredentialsSchema
 >
+
+export function normalizePCloudCredentials(credentials: Record<string, unknown>) {
+  return typeof credentials.email === 'string'
+    ? { ...credentials, email: credentials.email.trim() }
+    : credentials
+}

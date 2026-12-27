@@ -11,9 +11,10 @@ var errPCBackoff = fmt.Errorf("pCloud login cooldown: %w", ErrDenied)
 var errPCRegion = errors.New("invalid pCloud region")
 
 type pcFailure struct {
-	code   int
-	region string
-	cause  error
+	code        int
+	region      string
+	phase, mode string
+	cause       error
 }
 
 func (e *pcFailure) Error() string { return fmt.Sprintf("pCloud result %d: %v", e.code, e.cause) }
@@ -55,10 +56,14 @@ func (out pcResponse) region() string {
 	return ""
 }
 
-func (c *pcloudConnector) failure(method string, out pcResponse) error {
+func (c *pcloudConnector) failure(method, phase string, out pcResponse) error {
 	code := *out.Result
 	region := out.region()
-	slog.Warn("pCloud API failure", "host", c.host, "method", method, "result", code, "error", pcLogMessage(out.Error), "region_hint", region)
+	mode := "api_token"
+	if c.password != "" {
+		mode = "password"
+	}
+	slog.Warn("pCloud API failure", "phase", phase, "mode", mode, "host", c.host, "method", method, "result", code, "error", pcLogMessage(out.Error), "region_hint", region)
 	var cause error
 	switch code {
 	case 1000, 2000, 2003, 2094, 2205, 2229, 2297, 2306, 2321, 2330, 4000:
@@ -74,7 +79,7 @@ func (c *pcloudConnector) failure(method string, out pcResponse) error {
 	default:
 		cause = errPCResponse
 	}
-	return &pcFailure{code, region, cause}
+	return &pcFailure{code: code, region: region, phase: phase, mode: mode, cause: cause}
 }
 
 // PCloudConnectMessage is safe to render. Never forward upstream text.
@@ -89,6 +94,12 @@ func PCloudConnectMessage(err error) string {
 			msg = "Login required. Provide a valid API auth token or email and password."
 		case 2000:
 			msg = "Login failed. Check the region and your pCloud credentials. If you signed up with Google, use Forgot password on pCloud to set a separate password."
+			if e.phase == "token_quota" {
+				msg = "pCloud rejected the API token during the quota check. Check the token and data region."
+				if e.mode == "password" {
+					msg = "pCloud issued a login token but rejected it during the quota check. Check the session in pCloud."
+				}
+			}
 		case 2003:
 			msg = "Access denied. Check account and folder permissions."
 		case 2005:

@@ -15,7 +15,7 @@ func ValidSettings(protocol string, raw json.RawMessage) bool {
 		return false
 	}
 	for k, v := range obj {
-		if text, ok := v.(string); ok && strings.HasPrefix(text, "REPLACE_") {
+		if text, ok := v.(string); ok && protocol == "s3_compatible" && k == "region" && strings.HasPrefix(text, "REPLACE_") {
 			return false
 		}
 		switch strings.ToLower(k) {
@@ -40,7 +40,14 @@ func ValidStaticConfig(protocol string, account AccountInput, raw []byte) bool {
 	if json.Unmarshal(raw, &c) != nil || len(c) == 0 {
 		return false
 	}
-	for _, key := range []string{"host", "share", "endpoint", "bucket", "region"} {
+	var keys []string
+	switch protocol {
+	case "s3_compatible":
+		keys = []string{"endpoint", "bucket", "region"}
+	case "smb":
+		keys = []string{"host", "share"}
+	}
+	for _, key := range keys {
 		if strings.HasPrefix(c.string(key), "REPLACE_") {
 			return false
 		}

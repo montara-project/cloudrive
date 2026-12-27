@@ -33,7 +33,7 @@ func newPCloudConnector(account AccountInput, creds Credentials) (*pcloudConnect
 	}
 	c := &pcloudConnector{
 		host: creds.string("host"), root: settings.Root,
-		auth: creds.string("auth"), email: creds.string("email"), password: creds.string("password"),
+		auth: creds.string("auth"), email: strings.TrimSpace(creds.string("email")), password: creds.string("password"),
 		client: &http.Client{
 			Timeout:       5 * time.Minute,
 			Transport:     pcTransportWithTimeout(),
@@ -88,7 +88,7 @@ var errPCResponse = errors.New("invalid pCloud response")
 
 // Keep passwords and auth tokens out of URLs. Never forward provider error text
 // or transport errors containing signed URLs to the gateway.
-func (c *pcloudConnector) post(ctx context.Context, method, contentType string, body io.Reader, length int64) (pcResponse, error) {
+func (c *pcloudConnector) post(ctx context.Context, method, phase, contentType string, body io.Reader, length int64) (pcResponse, error) {
 	var out pcResponse
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://"+c.host+"/"+method, body)
 	if err != nil {
@@ -112,7 +112,7 @@ func (c *pcloudConnector) post(ctx context.Context, method, contentType string, 
 		err = json.Unmarshal(data, &out)
 	}
 	if err == nil && out.Result != nil && *out.Result != 0 {
-		return out, c.failure(method, out)
+		return out, c.failure(method, phase, out)
 	}
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return out, ErrDenied
@@ -126,7 +126,15 @@ func (c *pcloudConnector) post(ctx context.Context, method, contentType string, 
 func (c *pcloudConnector) form(ctx context.Context, method string, v url.Values) (pcResponse, error) {
 	v.Set("timeformat", "timestamp")
 	data := v.Encode()
-	return c.post(ctx, method, "application/x-www-form-urlencoded", strings.NewReader(data), int64(len(data)))
+	phase := "operation"
+	if method == "userinfo" {
+		if v.Has("getauth") {
+			phase = "password_login"
+		} else if v.Has("getquota") {
+			phase = "token_quota"
+		}
+	}
+	return c.post(ctx, method, phase, "application/x-www-form-urlencoded", strings.NewReader(data), int64(len(data)))
 }
 
 func (c *pcloudConnector) token(ctx context.Context) (string, error) {

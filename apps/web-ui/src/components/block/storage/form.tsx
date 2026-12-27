@@ -13,6 +13,7 @@ import type { Models } from '@/lib/api/models'
 
 import {
   ConnectStorageAccountSchema,
+  normalizePCloudCredentials,
   UpdateStorageAccountSchema,
 } from '@/lib/api/dtos/storage-account/schema'
 import { queries } from '@/lib/api/queries'
@@ -100,7 +101,7 @@ export function ConnectStorageAccountForm({
             credentials: JSON.stringify(
               pcMode === 'auth'
                 ? { host, auth: pcSecret }
-                : { host, email: pcEmail, password: pcSecret }
+                : normalizePCloudCredentials({ host, email: pcEmail, password: pcSecret })
             ),
           }
         }
@@ -434,7 +435,14 @@ export function EditStorageAccountForm({
         if (
           !(await confirmSource((confirm_duplicate) =>
             !oauth && credentials
-              ? rotate.mutateAsync({ ...edit, credentials, confirm_duplicate })
+              ? rotate.mutateAsync({
+                  ...edit,
+                  credentials:
+                    provider.protocol === 'pcloud'
+                      ? normalizePCloudCredentials(credentials)
+                      : credentials,
+                  confirm_duplicate,
+                })
               : update.mutateAsync({ ...edit, confirm_duplicate })
           ))
         )
