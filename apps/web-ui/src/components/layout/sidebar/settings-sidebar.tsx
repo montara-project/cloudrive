@@ -29,10 +29,12 @@ import {
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { CircleHelp } from 'lucide-react'
 import { useQueryState } from 'nuqs'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { useStorageUsage } from '@/hooks/use-storage-usage'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+
+const SEARCH_LABEL = 'Search settings'
 
 type SettingsNav = {
   tab: string
@@ -114,6 +116,22 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
   const { workspace, wsId, orgId } = useWorkspaceContext()
   const { isLoading, used, total, hasUsage } = useStorageUsage(wsId ?? undefined)
   const [query, setQuery] = useState('')
+  const searchLabel = useRef<HTMLSpanElement>(null)
+  const fitPlaceholder = useCallback((input: HTMLInputElement | null) => {
+    const label = searchLabel.current
+    if (!input || !label) return
+
+    // Font loading and custom text spacing can change the label without resizing the input.
+    const observer = new ResizeObserver(() => {
+      input.placeholder =
+        label.getBoundingClientRect().width <= input.getBoundingClientRect().width
+          ? SEARCH_LABEL
+          : 'Search'
+    })
+    observer.observe(label)
+    observer.observe(input)
+    return () => observer.disconnect()
+  }, [])
   const [, setTabParam] = useQueryState('tab')
   const [, setViewParam] = useQueryState('view')
 
@@ -203,15 +221,22 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
       </SidebarHeader>
 
       <SidebarContent className="gap-0 max-md:[@media(max-height:25rem)]:flex-none max-md:[@media(max-height:25rem)]:overflow-visible">
-        <div className="px-4 pt-4 pb-1">
-          <label className="flex h-9 items-center gap-2.5 rounded-lg border border-input max-md:gap-[8px] bg-background px-[13px] shadow-xs focus-within:ring-2 focus-within:ring-ring">
+        <div className="px-4 pt-4 pb-1 max-md:px-[12px]">
+          <label className="relative flex h-9 items-center gap-2.5 rounded-lg border border-input max-md:gap-[8px] bg-background px-[13px] max-md:px-[8px] shadow-xs focus-within:ring-2 focus-within:ring-ring">
             <IconSearch className="size-[15px] shrink-0 text-muted-foreground" />
+            <span
+              ref={searchLabel}
+              aria-hidden="true"
+              className="invisible absolute right-0 w-max text-base whitespace-nowrap md:text-sm"
+            >
+              {SEARCH_LABEL}
+            </span>
             <input
+              ref={fitPlaceholder}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search settings"
               className="min-w-0 flex-1 scroll-my-4 bg-transparent text-base md:text-sm outline-none placeholder:text-muted-foreground"
-              aria-label="Search settings"
+              aria-label={SEARCH_LABEL}
             />
             <kbd className="hidden md:block shrink-0 rounded-md border border-border bg-muted px-1.5 py-px font-geist-mono text-xs font-medium text-muted-foreground">
               ⌘ ,
