@@ -25,14 +25,14 @@ export default function MobileAccounts({ drive }: { drive: boolean }) {
   const key = preferenceKey(session?.user.id || '', orgId, wsId)
   return (
     <section className="mx-3 border-y pb-3">
-      <div className="flex items-center justify-between px-2">
+      <div className="flex flex-wrap items-center justify-between px-2">
         <h2 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
           Accounts
         </h2>
         <Link
           to="/storage"
           search={{ org: orgId, ws: wsId }}
-          className="flex items-center font-semibold text-primary"
+          className="flex items-center text-sm font-semibold text-primary"
         >
           Manage
         </Link>
@@ -110,7 +110,7 @@ function Accounts({
                 onClick={() => {
                   if (!a.inactive) visit(a.id)
                 }}
-                className="flex items-center gap-3 rounded-lg px-3 text-[15px] font-medium hover:bg-muted"
+                className="flex items-center gap-3 rounded-lg px-3 text-base font-medium hover:bg-muted"
               >
                 <ProviderIcon slug={a.slug} className="size-6 bg-transparent [&_svg]:size-6" />
                 <span className="truncate">{a.name}</span>
@@ -121,7 +121,7 @@ function Accounts({
         )}
       </ul>
       <Sheet>
-        <SheetTrigger className="mt-2 flex w-full items-center justify-between rounded-lg border border-input px-4 text-[15px] font-medium hover:bg-muted">
+        <SheetTrigger className="mt-2 flex w-full wrap-anywhere items-center justify-between rounded-lg border border-input px-4 text-base font-medium hover:bg-muted">
           All accounts ({accounts.length}) <ChevronRight className="size-5" />
         </SheetTrigger>
         <MobileAccountSheet

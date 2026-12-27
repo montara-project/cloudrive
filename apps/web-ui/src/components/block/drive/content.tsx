@@ -124,15 +124,15 @@ export default function DriveContent() {
   const invalid = searching && ([...term].length < 2 || [...term].length > 200)
   return (
     <div className="relative min-h-0 min-w-0 flex-1">
-      <div className="absolute inset-0 flex flex-col text-sm">
+      <div className="@container/toolbar absolute inset-0 flex flex-col overflow-y-auto text-sm">
         <DriveNavigation
           key={wsId}
           filters={filters}
           name={accountName(account)}
           segments={segments}
         />
-        <div className="flex shrink-0 items-center justify-between gap-1 border-t py-2">
-          <div className="flex min-w-0 items-center gap-1">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t [&_button_svg]:max-w-[20px] [&_button_svg]:max-h-[20px] py-[8px]">
+          <div className="flex flex-wrap items-center gap-1">
             <DriveToolbar
               key={wsId}
               actions={actions}
@@ -170,7 +170,7 @@ export default function DriveContent() {
               </>
             )}
           </div>
-          <div className="flex items-center">
+          <div className="flex flex-wrap items-center">
             <DriveFilters
               filters={filters}
               readable={actions.readable}
@@ -182,7 +182,7 @@ export default function DriveContent() {
         </div>
         <div
           key={context}
-          className="@container min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
+          className="@container min-h-[min(27dvh,120px)] flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
         >
           {searching && (
             <p className="break-words pb-2 text-sm text-muted-foreground">
@@ -261,7 +261,7 @@ export default function DriveContent() {
         <div ref={setQueueHost} className="flex max-h-[35%] shrink-0 justify-end overflow-y-auto" />
         {pages.length > 0 && (
           <div
-            className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
+            className="flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
             role="status"
           >
             {current && (

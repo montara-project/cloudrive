@@ -71,7 +71,7 @@ export default function ProviderGroup({
         <span className="truncate" title={provider}>
           {provider}
         </span>
-        <span className="ml-auto rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+        <span className="ml-auto rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
           {rows.length}
         </span>
       </button>
@@ -121,15 +121,13 @@ export default function ProviderGroup({
                   to={a.issue ? '/storage' : '/drive'}
                   search={a.issue ? { org, ws } : { org, ws, account: a.id }}
                   title={a.issue ? a.title + ' · Inactive · ' + a.issue : a.title}
-                  className="flex h-8 min-w-0 flex-1 items-center gap-1 pl-6 text-[13px]"
+                  className="flex h-8 min-w-0 flex-1 items-center gap-1 pl-6 text-sm"
                 >
                   <span className="truncate">{split < 0 ? a.name : a.name.slice(0, split)}</span>
-                  {split >= 0 && (
-                    <span className="shrink-0 text-[11px]">{a.name.slice(split)}</span>
-                  )}
+                  {split >= 0 && <span className="shrink-0 text-xs">{a.name.slice(split)}</span>}
                   {a.issue && (
                     <>
-                      <TriangleAlert className="ml-auto size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <TriangleAlert className="ml-auto size-3.5 shrink-0 text-amber-800 dark:text-amber-400" />
                       <span className="sr-only">Inactive · {a.issue} · Manage</span>
                     </>
                   )}

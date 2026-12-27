@@ -38,7 +38,7 @@ function GoogleAccountBadge({ short, suffix, full }: ReturnType<typeof googleAcc
         <TooltipTrigger asChild>
           <PopoverTrigger
             aria-label={full}
-            className="flex h-7 min-w-0 max-w-56 items-center gap-1.5 rounded-md bg-emerald-500/10 px-2 text-xs font-medium text-emerald-900 hover:bg-emerald-500/15 focus-visible:ring-2 focus-visible:ring-ring dark:text-emerald-200"
+            className="flex h-7 min-w-0 max-w-56 items-center gap-1.5 rounded-md bg-success px-2 text-xs font-medium text-success-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ProviderIcon slug="google_drive" className="size-4 bg-transparent [&_svg]:size-4" />
             <span className="truncate">{short}</span>
@@ -163,7 +163,7 @@ function ReadFolder({
         }
   return (
     <section className="relative min-h-0 min-w-0 flex-1">
-      <div className="absolute inset-0 flex flex-col text-sm">
+      <div className="@container/toolbar absolute inset-0 flex flex-col overflow-y-auto text-sm">
         <DriveNavigation
           key={trail}
           filters={filters}
@@ -176,8 +176,8 @@ function ReadFolder({
             navigate: (depth) => void openPath(ids.slice(0, depth).join('.')),
           }}
         />
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t py-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t [&_button_svg]:max-w-[20px] [&_button_svg]:max-h-[20px] py-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-sm:basis-full">
             <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs font-medium">
               <IconLock className="size-3.5" aria-hidden />
               Read only
@@ -196,7 +196,7 @@ function ReadFolder({
             </Button>
           </div>
           {!failed && !target && (
-            <div className="flex items-center">
+            <div className="flex flex-wrap items-center">
               <DriveFilters
                 filters={filters}
                 readable={actions.readable}
@@ -209,7 +209,7 @@ function ReadFolder({
         </div>
         <div
           key={navigation ? 'preview' : JSON.stringify([trail, q, type, time])}
-          className="@container min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
+          className="@container min-h-[min(27dvh,120px)] flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
         >
           {failed ? (
             <p role="alert">
@@ -272,7 +272,7 @@ function ReadFolder({
         {!failed && !target && pages.length > 0 && (
           <div
             role="status"
-            className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
+            className="flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
           >
             {filtered.length} of {entries.length} loaded items
             {query.hasNextPage && (

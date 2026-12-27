@@ -72,7 +72,7 @@ export function DriveNavigation({
       { history: 'push' }
     )
   return (
-    <div className="flex items-center gap-1 pb-2">
+    <div className="flex shrink-0 items-center gap-1 [&_button_svg]:max-w-[20px] [&_button_svg]:max-h-[20px] pb-[8px]">
       <div className={expanded ? 'hidden sm:flex' : 'flex'}>
         {(
           [
@@ -95,7 +95,7 @@ export function DriveNavigation({
             key={label}
             variant="ghost"
             size="icon"
-            className="size-8 disabled:opacity-35"
+            className="size-[32px] disabled:opacity-35"
             aria-label={label}
             title={label}
             disabled={disabled}
@@ -117,16 +117,16 @@ export function DriveNavigation({
           ? [browse.root, ...segments]
           : ['All Files', ...(account ? [name, ...segments] : [])]
         ).map((label, i, all) => (
-          <span key={i} className="flex items-center">
+          <span key={i} className="flex min-w-0 shrink-0 max-w-full items-center">
             {i > 0 && <IconChevronRight className="size-3.5 text-muted-foreground" />}
             <button
               type="button"
               title={label}
               aria-current={i === all.length - 1 ? 'page' : undefined}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded px-2 text-muted-foreground hover:bg-muted aria-[current]:font-semibold aria-[current]:text-foreground"
+              className="flex min-w-0 min-h-[32px] @max-[17rem]/toolbar:px-0 cursor-pointer items-center gap-2 rounded px-2 text-muted-foreground hover:bg-muted aria-[current]:font-semibold aria-[current]:text-foreground"
               onClick={() => (browse ? browse.navigate(i) : navigate(i - 1))}
             >
-              {!i && <IconCloud className="size-4.5 text-primary" />}
+              {!i && <IconCloud className="size-4.5 text-primary @max-[17rem]/toolbar:hidden" />}
               <span className="max-w-[36vw] truncate">{label}</span>
             </button>
           </span>
@@ -136,7 +136,7 @@ export function DriveNavigation({
         <Button
           variant="ghost"
           size="icon"
-          className="sm:hidden"
+          className="size-[36px] sm:hidden"
           disabled={browse?.disableSearch}
           aria-label="Show search"
           onClick={() => {
@@ -150,14 +150,14 @@ export function DriveNavigation({
       <div
         className={
           'relative sm:ml-2 sm:block sm:w-[28%] sm:max-w-96 sm:flex-none ' +
-          (expanded ? 'flex-1' : 'hidden')
+          (expanded ? 'min-w-0 flex-1' : 'hidden')
         }
       >
-        <IconSearch className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+        <IconSearch className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-3 size-4 text-muted-foreground" />
         <Input
           ref={search}
           type="search"
-          className="h-[34px] rounded-lg pl-9"
+          className="min-h-[34px] rounded-lg text-base md:text-sm pl-9"
           disabled={browse?.disableSearch}
           aria-label={browse ? 'Search loaded items in this folder' : 'Search files'}
           placeholder={
@@ -177,7 +177,7 @@ export function DriveNavigation({
         <Button
           variant="ghost"
           size="icon"
-          className="sm:hidden"
+          className="size-[36px] sm:hidden"
           aria-label="Close search"
           onClick={() => expand(false)}
         >

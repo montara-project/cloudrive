@@ -127,14 +127,19 @@ export function DriveFilters({
             size="sm"
             aria-label="Filters"
             title="Filters"
-            className={active ? 'bg-primary/10 text-primary' : 'max-lg:size-8'}
+            className={
+              active ? 'bg-primary/10 text-primary max-lg:px-1' : 'max-lg:size-[32px] max-lg:p-0'
+            }
           >
             <IconFilter />
             <span className="hidden lg:inline">Filters</span>
             {active && <span className="size-1.5 rounded-full bg-primary" />}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="grid w-64 gap-2">
+        <PopoverContent
+          align="end"
+          className="grid max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[95vw] gap-2 overflow-auto"
+        >
           <div className="flex items-center justify-between text-sm font-medium">
             Filters
             <Button
@@ -188,7 +193,7 @@ export function DriveFilters({
           <Button
             size="sm"
             variant="ghost"
-            className="max-lg:size-8"
+            className="max-lg:size-[32px] max-lg:p-0"
             aria-label="Sort by"
             title="Sort by"
           >
@@ -210,7 +215,7 @@ export function DriveFilters({
           <Button
             size="sm"
             variant="ghost"
-            className="max-lg:size-8 data-[active=true]:text-primary"
+            className="max-lg:size-[32px] max-lg:p-0 data-[active=true]:text-primary"
             data-active={state.group !== 'none'}
             aria-label="Group by"
             title="Group by"

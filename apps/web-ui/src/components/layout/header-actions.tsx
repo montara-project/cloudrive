@@ -8,7 +8,7 @@ export default function HeaderActions({
   showMobileTheme = false,
 }: { showMobileTheme?: boolean } = {}) {
   return (
-    <div className="ml-auto flex items-center gap-2">
+    <div className="ml-auto flex items-center gap-[8px] [&_button]:max-w-[40px] [&_button]:max-h-[40px] [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="icon" asChild>

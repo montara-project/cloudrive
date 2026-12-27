@@ -33,7 +33,7 @@ export function SearchButton({ onClick }: { onClick: () => void }) {
     >
       <IconSearch className="size-4 shrink-0" />
       <span className="flex-1 truncate text-left">Search</span>
-      <kbd className="hidden rounded-md bg-muted px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground sm:inline-block">
+      <kbd className="hidden rounded-md bg-muted px-1.5 py-0.5 font-sans text-xs font-semibold text-foreground sm:inline-block">
         ⌘ K
       </kbd>
     </button>

@@ -25,7 +25,7 @@ function TrashItems({
   const writable = actions.targets.some((target) => target.id === account)
   const partial = listing.data?.pages.some((page) => page.metadata.partial)
   const row =
-    'flex items-center gap-3 px-3 py-2 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_7rem_6rem]'
+    'flex flex-wrap items-center gap-3 px-3 py-2 text-sm @2xl:grid @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_7rem_6rem]'
   return (
     <div className="space-y-3">
       {listing.isLoading && <Skeleton className="h-24" />}
@@ -42,8 +42,8 @@ function TrashItems({
         <p>Trash is empty</p>
       )}
       {!!items.length && (
-        <div className="divide-y rounded-xl border bg-card">
-          <div className={row + ' max-md:hidden text-muted-foreground'}>
+        <div className="@container divide-y rounded-xl border bg-card">
+          <div className={row + ' @max-2xl:hidden text-muted-foreground'}>
             <span>Name</span>
             <span>Storage account</span>
             <span>Size</span>
@@ -57,22 +57,25 @@ function TrashItems({
               const modified = new Date(item.last_modified).toLocaleDateString()
               return (
                 <li key={entryKey(item)} className={row}>
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 @max-[22rem]:basis-full items-center gap-2">
                     <Icon className="size-5 shrink-0" />
                     <div className="min-w-0">
-                      <p className="truncate font-medium" title={item.name}>
+                      <p
+                        className="text-base font-medium wrap-anywhere @2xl:truncate @2xl:text-sm"
+                        title={item.name}
+                      >
                         {item.name}
                       </p>
-                      <p className="break-all text-xs text-muted-foreground md:hidden">
+                      <p className="break-all text-xs text-muted-foreground @2xl:hidden">
                         {actions.names.get(account) ?? item.account_name} · {size} · {modified}
                       </p>
                     </div>
                   </div>
-                  <span className="truncate max-md:hidden">
+                  <span className="truncate @max-2xl:hidden">
                     {actions.names.get(account) ?? item.account_name}
                   </span>
-                  <span className="max-md:hidden">{size}</span>
-                  <time className="max-md:hidden" dateTime={item.last_modified}>
+                  <span className="@max-2xl:hidden">{size}</span>
+                  <time className="@max-2xl:hidden" dateTime={item.last_modified}>
                     {modified}
                   </time>
                   {restore && (

@@ -18,7 +18,7 @@ export function Tool({
       type="button"
       title={label}
       aria-label={label}
-      className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-muted enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 aria-disabled:opacity-35 aria-disabled:cursor-default aria-expanded:bg-primary/10 aria-expanded:text-primary"
+      className="inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-muted enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 aria-disabled:opacity-35 aria-disabled:cursor-default aria-expanded:bg-primary/10 aria-expanded:text-primary"
       {...props}
     >
       <Icon aria-hidden size={20} stroke={1.75} />
@@ -41,7 +41,7 @@ export function Pager({ index, total, move }: Navigation) {
         aria-disabled={index <= 0}
         onClick={() => index > 0 && move(-1)}
       />
-      <span className="min-w-14 text-center text-sm tabular-nums">
+      <span className="min-w-0 px-1 text-center text-sm tabular-nums">
         {index + 1} <span className="text-muted-foreground">/ {total}</span>
       </span>
       <Tool

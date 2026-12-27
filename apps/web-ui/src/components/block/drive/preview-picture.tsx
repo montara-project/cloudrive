@@ -64,7 +64,7 @@ export function Picture({
       <img className="mx-auto max-h-48 object-contain" alt={name} src={url} onError={fail} />
     ) : null
   return (
-    <div className="flex h-full flex-col items-center gap-3 p-3 md:gap-5 md:p-6">
+    <div className="flex h-full flex-col items-center gap-3 p-[12px] md:gap-5 md:p-6">
       <div ref={viewport} className="flex min-h-0 w-full flex-1 overflow-auto">
         <div
           className="relative m-auto shrink-0 overflow-hidden"
@@ -102,7 +102,7 @@ export function Picture({
         <div
           role="group"
           aria-label="Image controls"
-          className="flex items-center rounded-xl border bg-background p-1 shadow-sm"
+          className="flex max-w-full flex-wrap items-center justify-center rounded-xl border bg-background p-[4px] shadow-sm"
         >
           <Tool
             icon={IconMinus}
@@ -113,7 +113,7 @@ export function Picture({
           <button
             title="Actual size"
             aria-label="Actual size"
-            className="h-10 w-16 cursor-pointer rounded-lg text-sm tabular-nums hover:bg-muted"
+            className="min-h-[40px] min-w-16 cursor-pointer rounded-lg text-sm tabular-nums hover:bg-muted"
             onClick={() => setZoom(1)}
           >
             {Math.max(1, Math.round(scale * 100))}%
@@ -124,7 +124,7 @@ export function Picture({
             aria-disabled={scale >= 4}
             onClick={() => scale < 4 && change(1.25)}
           />
-          <span className="mx-1 h-5 border-l" />
+          <span className="mx-[4px] h-5 border-l" />
           <Tool icon={IconMaximize} label="Fit to window" onClick={() => setZoom(undefined)} />
           <Tool
             icon={IconRotateClockwise}

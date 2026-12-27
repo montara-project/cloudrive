@@ -29,20 +29,24 @@ export default function MobileSidebar({ drive, inSettings, onSearch }: Props) {
         onClick={(event) => {
           if ((event.target as Element).closest('a[href]')) setOpenMobile(false)
         }}
-        className="gap-0 bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] data-[side=left]:w-full data-[side=left]:max-w-[26rem] [&_a]:min-h-11 [&_button]:min-h-11"
+        className="@container gap-0 bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] data-[side=left]:w-full data-[side=left]:max-w-[26rem] [&_a]:min-h-[44px] [&_button]:min-h-[44px]"
       >
         <SheetTitle className="sr-only">Sidebar</SheetTitle>
         <header className="flex shrink-0 items-center gap-2 px-2 py-2">
-          <Link to="/dashboard" className="flex items-center gap-1 pl-1 text-lg font-bold">
+          <Link
+            to="/dashboard"
+            aria-label="Cloudrive"
+            className="flex items-center gap-1 pl-1 text-lg font-bold"
+          >
             <img src="/images/cloudrive.png" alt="" className="size-9" />
-            Cloudrive
+            <span className="@max-[19rem]:hidden">Cloudrive</span>
           </Link>
           <div className="ml-auto min-w-0 max-w-[42%]">
             <WorkspaceSelect mobile />
           </div>
           <SheetClose
             aria-label="Close sidebar"
-            className="grid size-11 shrink-0 place-items-center border-l"
+            className="grid size-[44px] shrink-0 place-items-center border-l"
           >
             <X className="size-5" />
           </SheetClose>

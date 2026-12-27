@@ -62,8 +62,8 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
             isActive={active}
             className={
               compact
-                ? 'h-8 gap-2.5 rounded-md text-[13px] max-md:rounded-lg max-md:px-4 max-md:gap-4 max-md:text-base max-md:font-medium max-md:[&_svg]:size-5! max-md:data-active:font-semibold! text-sidebar-foreground hover:bg-sidebar-accent data-active:bg-primary/10! data-active:text-primary!'
-                : 'h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
+                ? 'h-8 gap-2.5 rounded-md text-sm max-md:rounded-lg max-md:px-[16px] max-md:gap-[16px] max-md:h-auto max-md:py-1 max-md:text-base max-md:font-medium max-md:[&_svg]:size-5! max-md:data-active:font-semibold! text-sidebar-foreground hover:bg-sidebar-accent data-active:bg-primary/10! data-active:text-primary!'
+                : 'h-9! gap-3 rounded-lg! border border-transparent text-sm font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
             }
           >
             <Link
@@ -71,7 +71,7 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
               aria-current={active ? 'page' : undefined}
             >
               {item.icon && <item.icon />}
-              <span>{item.title}</span>
+              <span className="max-md:whitespace-normal max-md:wrap-anywhere">{item.title}</span>
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -92,10 +92,10 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
             <SidebarMenuButton
               tooltip={item.title}
               isActive={groupActive}
-              className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
+              className="h-9! gap-3 rounded-lg! border border-transparent text-sm font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
             >
               {item.icon && <item.icon />}
-              <span>{item.title}</span>
+              <span className="max-md:whitespace-normal max-md:wrap-anywhere">{item.title}</span>
               <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
             </SidebarMenuButton>
           </CollapsibleTrigger>
@@ -131,7 +131,7 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
   return (
     <SidebarGroup className={cn('gap-1 px-3 py-1.5', compact && 'px-2 max-md:py-0')}>
       {!compact && (
-        <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
+        <SidebarGroupLabel className="h-7 px-2 text-xs! font-semibold tracking-wider text-muted-foreground! uppercase">
           {title}
         </SidebarGroupLabel>
       )}

@@ -60,7 +60,7 @@ export default function NavStorageCard() {
           </div>
         )}
 
-        <p className="mt-2.5 truncate text-xs text-muted-foreground">
+        <p className="mt-2.5 wrap-anywhere text-xs text-muted-foreground">
           {isLoading ? (
             'Loading usage…'
           ) : hasUsage ? (
@@ -75,7 +75,7 @@ export default function NavStorageCard() {
 
         {/* Part of the card link, not its own button: the emphasis tracks the
             card hover so the card stays one honest target. */}
-        <span className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-950 text-sm font-medium text-white transition-colors group-hover:bg-zinc-950/90 dark:bg-zinc-300 dark:text-black dark:group-hover:bg-zinc-300/90">
+        <span className="mt-3 flex min-h-9 w-full text-center wrap-anywhere items-center justify-center gap-1.5 rounded-lg bg-zinc-950 text-sm font-medium text-white transition-colors group-hover:bg-zinc-950/90 dark:bg-zinc-300 dark:text-black dark:group-hover:bg-zinc-300/90">
           Expand Storage
         </span>
       </div>

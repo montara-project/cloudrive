@@ -84,7 +84,7 @@ export default function PDF({ blob, fail }: { blob: Blob; fail: () => void }) {
   }, [doc, zoom, page, fail])
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-center gap-1 p-1">
+      <div className="flex max-h-[45%] flex-wrap items-center justify-center gap-1 overflow-auto p-1">
         <button aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>
           ‹
         </button>

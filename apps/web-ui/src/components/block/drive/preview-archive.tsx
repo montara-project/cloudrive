@@ -189,13 +189,13 @@ export default function Archive({
           80 cells, 3,000 paragraphs per section
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {pages.length > 1 && (
           <button disabled={!index} onClick={() => setIndex(index - 1)}>
             Previous
           </button>
         )}
-        <h3 className="font-semibold">{section.title}</h3>
+        <h3 className="font-semibold wrap-anywhere">{section.title}</h3>
         {pages.length > 1 && (
           <button disabled={index + 1 >= pages.length} onClick={() => setIndex(index + 1)}>
             Next

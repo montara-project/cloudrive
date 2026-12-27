@@ -77,14 +77,14 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
       aria-label="Upload queue"
       className={
         (props.context ? '' : 'fixed right-3 bottom-3 z-30 ') +
-        'w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-lg'
+        'w-96 max-w-[calc(100vw-1.5rem)] max-h-[70dvh] overflow-auto rounded-xl border bg-popover text-sm text-popover-foreground shadow-lg'
       }
     >
       <div className="flex flex-wrap items-center gap-1 px-2 py-1">
         <Button
           variant="ghost"
           size="sm"
-          className="flex-1 justify-start"
+          className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal wrap-anywhere"
           aria-expanded={!collapsed}
           onClick={() => collapse(collapsed ? undefined : issues)}
         >
@@ -105,7 +105,7 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
         )}
         {jobs.map((job, index) => (
           <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
-            <div className="min-w-32 flex-1">
+            <div className="min-w-[min(8rem,100%)] flex-1">
               <p className="break-all" title={job.key}>
                 {job.target.name} / {job.key}
               </p>
@@ -162,7 +162,7 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
     <div
       className={
         props.context
-          ? 'flex shrink-0 items-center gap-1'
+          ? 'flex flex-wrap items-center gap-1'
           : 'flex min-w-0 flex-wrap items-center gap-2'
       }
     >

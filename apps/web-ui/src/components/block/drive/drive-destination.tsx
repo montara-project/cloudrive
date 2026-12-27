@@ -143,9 +143,9 @@ export function DriveDestinationPicker({
         if (!open) close()
       }}
     >
-      <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1.5rem)] gap-4 overflow-hidden rounded-xl p-4 sm:p-6 [@media(max-height:450px)]:gap-2 [@media(max-height:450px)]:py-3">
-        <DialogHeader className="mb-0 shrink-0 pe-6 text-start">
-          <DialogTitle>Choose destination</DialogTitle>
+      <DialogContent className="@container max-h-[calc(100dvh-1rem)] w-[calc(100%-24px)] gap-4 overflow-y-auto rounded-xl p-[16px] sm:p-6 [@media(max-height:450px)]:gap-2 [@media(max-height:450px)]:py-3">
+        <DialogHeader className="mb-0 shrink-0 pe-[36px] text-start wrap-anywhere">
+          <DialogTitle className="text-lg sm:text-xl">Choose destination</DialogTitle>
           <DialogDescription className="[@media(max-height:360px)]:sr-only">
             {files.length
               ? files.length +
@@ -159,19 +159,22 @@ export function DriveDestinationPicker({
             value={target?.id ?? ''}
             onValueChange={(account) => select({ account, prefix: '' })}
           >
-            <SelectTrigger className="w-full min-w-0" aria-label="Destination account">
+            <SelectTrigger
+              title={target?.name}
+              className="w-full min-w-0 text-left [&>span]:min-w-0 [&>span]:flex-1"
+              aria-label="Destination account"
+            >
+              {target && <IconCloud className="size-4 shrink-0 text-primary" />}
               <SelectValue placeholder="Select an account" />
             </SelectTrigger>
-            <SelectContent className="max-w-[85vw]">
+            <SelectContent className="min-w-0 max-w-[calc(100vw-16px)]">
               {targets.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  <span
-                    title={t.name}
-                    className="flex min-w-0 max-w-[min(65vw,24rem)] items-center gap-2"
-                  >
-                    <IconCloud className="size-4 shrink-0 text-primary" />
-                    <span className="truncate">{t.name}</span>
-                  </span>
+                <SelectItem
+                  key={t.id}
+                  value={t.id}
+                  className="py-[6px] ps-[32px] pe-[8px] wrap-anywhere [&>span:first-child]:start-[4px] [&>span:first-child]:w-[20px] [&_svg]:size-[16px]"
+                >
+                  {t.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -179,12 +182,12 @@ export function DriveDestinationPicker({
           {target && <DriveQuota account={account} />}
         </div>
         {target && (
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border">
+          <div className="flex min-h-[max(130px,6rem)] flex-col overflow-y-auto @max-[18rem]:shrink-0 rounded-lg border">
             <nav
               ref={pathRef}
               tabIndex={-1}
               aria-label="Destination path"
-              className="flex shrink-0 items-center gap-1 border-b bg-muted/50 px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="flex shrink-0 @max-[18rem]:flex-wrap items-center gap-1 border-b bg-muted/50 px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               {prefix && (
                 <Button
@@ -223,7 +226,7 @@ export function DriveDestinationPicker({
                   <span
                     aria-current="location"
                     title={prefix}
-                    className="min-w-0 flex-1 truncate font-medium"
+                    className="min-w-0 flex-1 truncate @max-[18rem]:basis-full font-medium"
                   >
                     {segments.at(-1)}
                   </span>
@@ -232,7 +235,7 @@ export function DriveDestinationPicker({
             </nav>
             <div
               key={JSON.stringify([account, prefix])}
-              className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1 text-sm"
+              className="@max-[18rem]:max-h-[40dvh] max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1 text-sm"
               aria-busy={loading}
             >
               {showLoading ? (
@@ -261,13 +264,13 @@ export function DriveDestinationPicker({
                     folders.map((folder) => (
                       <Button
                         variant="ghost"
-                        className="w-full justify-start"
+                        className="h-auto min-h-9 w-full justify-start whitespace-normal text-left @max-[18rem]:px-1 [&_svg]:max-w-[20px]"
                         key={folder.id || folder.name}
                         title={folder.name}
                         onClick={() => navigate(prefix + folder.name + '/')}
                       >
                         <IconFolder className="shrink-0 text-primary" />
-                        <span className="truncate">{folder.name}</span>
+                        <span className="min-w-0 wrap-anywhere">{folder.name}</span>
                         <IconChevronRight className="ms-auto shrink-0 text-muted-foreground" />
                       </Button>
                     ))
@@ -303,11 +306,12 @@ export function DriveDestinationPicker({
             </div>
           </div>
         )}
-        <div className="flex shrink-0 justify-end gap-2 border-t pt-4 max-[350px]:[&>button]:px-2 [@media(max-height:450px)]:pt-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t pt-4 max-[350px]:[&>button]:px-2 [@media(max-height:450px)]:pt-2">
           <Button variant="outline" onClick={close}>
             Cancel
           </Button>
           <Button
+            className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
             disabled={!ready}
             onClick={() => {
               if (!ready) return
@@ -392,7 +396,11 @@ export function DriveDestination({
       />
       {!context && (
         <>
-          <Button variant="outline" onClick={() => setPending('choose')}>
+          <Button
+            className="h-auto min-h-9 whitespace-normal wrap-anywhere"
+            variant="outline"
+            onClick={() => setPending('choose')}
+          >
             {target ? 'Change destination' : 'Choose destination'}
           </Button>
           {target && (
@@ -408,7 +416,7 @@ export function DriveDestination({
       {folderTargets.length > 0 && target?.kind !== 's3_compatible' && (
         <Button
           size="sm"
-          className={context ? 'max-sm:size-8' : ''}
+          className={context ? 'max-sm:size-[32px] max-sm:p-0' : ''}
           variant={context ? 'ghost' : 'outline'}
           aria-label={context ? 'New folder' : 'Create folder'}
           title="New folder"
@@ -424,6 +432,9 @@ export function DriveDestination({
         disabled={!context && !target}
         title="Drop files or upload · 64 MiB each"
         aria-label="Upload files"
+        className={
+          context ? '@max-[17rem]/toolbar:size-[36px] @max-[17rem]/toolbar:p-0' : undefined
+        }
         onClick={() => (target ? input.current?.click() : setPending('upload'))}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -432,7 +443,8 @@ export function DriveDestination({
           add(Array.from(e.dataTransfer.files))
         }}
       >
-        <IconUpload className="size-4" /> Upload
+        <IconUpload className="size-4" />{' '}
+        <span className="@max-[17rem]/toolbar:hidden">Upload</span>
       </Button>
       {!context && (
         <span className="text-xs text-muted-foreground">Drop files on Upload · 64 MiB each</span>

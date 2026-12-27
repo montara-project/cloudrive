@@ -41,8 +41,8 @@ export default function AccountTree({
     <li>
       <div
         className={cn(
-          'flex items-center rounded-md text-[13px] hover:bg-sidebar-accent',
-          isMobile && !depth && 'rounded-lg pl-3 text-[15px] font-medium',
+          'flex items-center rounded-md text-sm hover:bg-sidebar-accent',
+          isMobile && !depth && 'rounded-lg pl-3 text-base font-medium',
           !depth && ancestor && 'bg-primary/10',
           ancestor && 'font-medium',
           active && 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
@@ -78,7 +78,7 @@ export default function AccountTree({
             )
           )}
           <span className="truncate">{split < 0 ? name : name.slice(0, split)}</span>
-          {split >= 0 && <span className="shrink-0 text-[11px]">{name.slice(split)}</span>}
+          {split >= 0 && <span className="shrink-0 text-xs">{name.slice(split)}</span>}
           {isMobile && !depth && current !== null && (
             <Check className="ml-auto size-5 shrink-0 text-primary" />
           )}

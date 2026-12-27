@@ -23,15 +23,20 @@ export default function MobileAccountSheet(props: Props) {
       side="bottom"
       showCloseButton={false}
       aria-describedby={undefined}
-      className="gap-0 rounded-t-2xl bg-background pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(15_23_42/0.36)] data-[side=bottom]:h-[86dvh]"
+      className="@container gap-0 overflow-y-auto rounded-t-2xl bg-background pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(15_23_42/0.36)] data-[side=bottom]:h-[86dvh]"
     >
       <div className="mx-auto my-2 h-1.5 w-12 shrink-0 rounded-full bg-muted-foreground/30" />
-      <div className="mb-2 flex shrink-0 items-center gap-2 pl-1">
-        <SheetTitle className="text-xl font-bold">All accounts</SheetTitle>
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium">
+      <div className="mb-2 flex shrink-0 items-center gap-[8px] pl-1">
+        <SheetTitle className="min-w-0 text-xl @max-[15rem]:text-base font-bold wrap-anywhere">
+          All accounts
+        </SheetTitle>
+        <span className="rounded-full bg-primary/10 px-[6px] py-0.5 text-sm font-medium">
           {props.accounts.length}
         </span>
-        <SheetClose aria-label="Close accounts" className="ml-auto grid size-11 place-items-center">
+        <SheetClose
+          aria-label="Close accounts"
+          className="ml-auto grid size-[44px] shrink-0 place-items-center"
+        >
           <X className="size-5" />
         </SheetClose>
       </div>
@@ -76,14 +81,14 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
   ]
   return (
     <>
-      <label className="mx-1 flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-input bg-muted/40 px-3 focus-within:ring-2 focus-within:ring-ring">
+      <label className="mx-1 flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg border border-input bg-muted/40 px-3 focus-within:ring-2 focus-within:ring-ring">
         <Search className="size-5 text-muted-foreground" />
         <input
           type="search"
           aria-label="Find account"
           placeholder="Find account"
           autoComplete="off"
-          className="min-w-0 flex-1 text-base outline-none"
+          className="min-w-0 flex-1 text-base outline-none placeholder:text-muted-foreground"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value)
@@ -92,7 +97,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
         />
       </label>
       <div
-        className="flex shrink-0 gap-2 overflow-x-auto px-1 py-2"
+        className="flex shrink-0 gap-2 overflow-auto px-1 py-2"
         aria-label="Filter by provider"
         role="group"
       >
@@ -101,7 +106,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
             key={name}
             type="button"
             aria-pressed={name === provider}
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-input px-4 font-medium aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border border-input px-4 font-medium aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             onClick={() => {
               setProvider(name)
               list.current?.scrollTo(0, 0)
@@ -120,7 +125,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
           </button>
         ))}
       </div>
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={list} className="min-h-[100px] flex-1 overflow-y-auto overscroll-contain">
         {!matches.length && (
           <p role="status" className="p-4 text-center text-muted-foreground">
             No matching accounts
@@ -149,20 +154,18 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
                           to={a.inactive ? '/storage' : '/drive'}
                           search={a.inactive ? { org, ws } : { org, ws, account: a.id }}
                           aria-current={active ? 'page' : undefined}
-                          className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 pl-2 hover:bg-muted"
+                          className="flex min-h-14 min-w-0 flex-1 items-center gap-[12px] rounded-lg py-2 pl-[8px] hover:bg-muted"
                           onClick={() => {
                             if (!a.inactive) visit(a.id)
                           }}
                         >
                           <ProviderIcon
                             slug={a.slug}
-                            className="size-6 bg-transparent [&_svg]:size-6"
+                            className="size-[24px] bg-transparent [&_svg]:size-[24px]"
                           />
                           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                            <span className="block text-base leading-5 font-semibold">
-                              {a.name}
-                            </span>
-                            <span className="block text-[13px] leading-4 text-muted-foreground">
+                            <span className="block text-base font-semibold">{a.name}</span>
+                            <span className="block text-xs text-muted-foreground">
                               {a.identity}
                             </span>
                             {a.inactive ? (
@@ -180,7 +183,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
                           aria-label={(pin ? 'Unpin ' : 'Pin ') + a.name}
                           aria-pressed={pin}
                           data-pin={a.id}
-                          className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted aria-pressed:text-primary"
+                          className="grid size-[44px] shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted aria-pressed:text-primary"
                           onClick={() => {
                             toggle(a.id)
                             // The row moves between groups. Keep keyboard focus on the same account.

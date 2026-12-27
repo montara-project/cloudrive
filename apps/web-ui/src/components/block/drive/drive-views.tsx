@@ -114,7 +114,7 @@ function Entry({
         'group cursor-default select-none outline-offset-[-2px] hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary aria-selected:bg-primary/10 aria-selected:ring-1 aria-selected:ring-primary/30 aria-selected:ring-inset',
         grid
           ? 'relative rounded-lg border p-3'
-          : 'flex h-16 items-center gap-3 border-b border-border/60 px-2 @2xl:h-10 @2xl:px-3'
+          : 'flex min-h-16 items-center gap-3 border-b border-border/60 px-2 py-0.5 @max-[17rem]:flex-wrap @max-[17rem]:gap-1 @2xl:min-h-10 @2xl:px-3'
       )}
       onPointerDown={(e) => {
         touch.current = e.pointerType !== 'mouse'
@@ -174,7 +174,9 @@ function Entry({
       <div
         role="gridcell"
         className={
-          grid ? 'flex min-w-0 flex-col gap-2' : 'flex min-w-0 flex-1 items-center gap-2.5'
+          grid
+            ? 'flex min-w-0 flex-col gap-2'
+            : 'flex min-w-0 flex-1 items-center gap-2.5 @max-[17rem]:basis-full'
         }
       >
         <ShortcutIcon shortcut={entry.shortcut}>
@@ -195,7 +197,7 @@ function Entry({
             data-name=""
             title={name}
             className={cn(
-              'truncate text-[13px] font-medium',
+              'text-base font-medium wrap-anywhere @2xl:truncate @2xl:text-sm',
               options.openReadEntry && 'cursor-pointer hover:underline'
             )}
           >
@@ -204,7 +206,7 @@ function Entry({
           <div className={cn('text-xs text-muted-foreground', !grid && '@2xl:hidden')}>
             {showAccount && <p className="truncate">{entry.account_name}</p>}
             {!folder && (
-              <p className="text-[11px]">
+              <p className="tabular-nums">
                 {size} · {date}
               </p>
             )}
@@ -216,7 +218,7 @@ function Entry({
           {showAccount && (
             <div
               role="gridcell"
-              className="hidden w-[23%] items-center gap-2 text-xs text-muted-foreground @2xl:flex"
+              className="hidden min-w-0 w-[23%] items-center gap-2 text-xs text-muted-foreground @2xl:flex"
             >
               <ProviderIcon slug={entry.provider_slug} className="size-5 shrink-0 rounded" />
               <span className="truncate" title={entry.account_name}>
@@ -226,13 +228,13 @@ function Entry({
           )}
           <span
             role="gridcell"
-            className="hidden w-20 text-right text-xs text-muted-foreground tabular-nums @2xl:block"
+            className="hidden w-20 wrap-anywhere text-right text-xs text-muted-foreground tabular-nums @2xl:block"
           >
             {size}
           </span>
           <span
             role="gridcell"
-            className="hidden w-28 text-right text-xs text-muted-foreground tabular-nums @2xl:block"
+            className="hidden w-28 wrap-anywhere text-right text-xs text-muted-foreground tabular-nums @2xl:block"
           >
             {date}
           </span>
@@ -241,7 +243,7 @@ function Entry({
       {!options.openReadEntry && (
         <div
           className={cn(
-            'flex w-16 shrink-0 items-center justify-end',
+            'ml-auto flex w-16 shrink-0 items-center justify-end',
             grid && 'absolute top-2 right-2'
           )}
           role="gridcell"
@@ -320,12 +322,12 @@ export function DriveEntries(options: DriveEntriesViewProps) {
       data-entries=""
       className={
         grid
-          ? 'grid grid-cols-[repeat(auto-fill,minmax(min(145px,100%),1fr))] gap-2 py-3 @2xl:grid-cols-[repeat(auto-fill,minmax(185px,1fr))]'
+          ? 'grid grid-cols-[repeat(auto-fill,minmax(min(9.0625rem,100%),1fr))] gap-2 py-3 @2xl:grid-cols-[repeat(auto-fill,minmax(11.5625rem,1fr))]'
           : ''
       }
     >
       {!grid && (
-        <div className="sticky top-0 z-10 flex h-9 items-center gap-3 border-y bg-muted px-3 text-xs font-medium text-muted-foreground">
+        <div className="sticky top-0 z-10 flex min-h-9 @max-[17rem]:static items-center gap-3 border-y bg-muted px-3 text-xs font-medium text-muted-foreground">
           {heading('name', 'Name', 'flex flex-1')}
           {showAccount && (
             <span role="gridcell" className="hidden w-[23%] @2xl:block">
@@ -334,7 +336,7 @@ export function DriveEntries(options: DriveEntriesViewProps) {
           )}
           {heading('size', 'Size', 'hidden w-20 justify-end @2xl:flex')}
           {heading('modified', 'Modified', 'hidden w-28 justify-end @2xl:flex')}
-          {!options.openReadEntry && <span className="w-16" />}
+          {!options.openReadEntry && <span className="hidden w-16 @2xl:block" />}
         </div>
       )}
       {groups.map((group) => (

@@ -84,12 +84,12 @@ function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws
   }
   return (
     <SidebarGroup className="border-t px-2 py-2">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between px-1">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => update({ open: !open })}
-          className="flex h-7 items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+          className="flex h-7 items-center gap-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
         >
           <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
           Accounts
@@ -123,10 +123,10 @@ function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws
                 placeholder="Find account"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="min-w-0 flex-1 text-xs outline-none"
+                className="min-w-0 flex-1 text-sm outline-none placeholder:text-muted-foreground"
               />
             </label>
-            <div className="flex h-8 items-center justify-between px-1 text-[11px] text-muted-foreground">
+            <div className="flex min-h-8 flex-wrap items-center justify-between px-1 text-xs text-muted-foreground">
               <span>Provider A–Z</span>
               <select
                 aria-label="Sort within provider"

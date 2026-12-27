@@ -244,20 +244,20 @@ export function DrivePreview({
           pager.move(by)
         }
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black open:flex open:flex-col"
+      className="@container fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black open:flex open:flex-col"
     >
       <header
         inert={sheet}
-        className="grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-2 border-b px-2 py-2 md:grid-cols-[1fr_auto_1fr] md:px-5"
+        className="grid max-h-[65dvh] shrink-0 overflow-auto grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-2 py-2 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5"
       >
-        <div className="flex min-w-0 items-center gap-2 md:gap-3">
+        <div className="flex min-w-0 items-center gap-2 @max-[19rem]:col-span-2 md:gap-3">
           {file && <FileIcon fileName={file.name} contentType={file.content_type} />}
           <div className="min-w-0">
             <h2
               id="preview-title"
               aria-live="polite"
               title={file?.name}
-              className="truncate text-sm font-semibold"
+              className="truncate text-base md:text-sm font-semibold"
             >
               {file?.name ?? 'Loading preview…'}
             </h2>
@@ -266,10 +266,10 @@ export function DrivePreview({
             </p>
           </div>
         </div>
-        <div className="col-span-2 row-start-2 mt-1 border-t pt-1 md:col-span-1 md:row-start-auto md:mt-0 md:border-none md:pt-0">
+        <div className="col-span-2 row-start-2 mt-1 border-t pt-1 @3xl:col-span-1 @3xl:row-start-auto @3xl:mt-0 @3xl:border-none @3xl:pt-0">
           <Pager {...pager} />
         </div>
-        <div className="flex items-center justify-end md:gap-1">
+        <div className="flex items-center justify-end @max-[19rem]:col-span-2 md:gap-1">
           {file && options?.download && (
             <Tool
               icon={IconDownload}
@@ -305,7 +305,7 @@ export function DrivePreview({
         <div
           inert={sheet}
           key={JSON.stringify([wsId, readPath, file?.account_id, file?.id, key, index])}
-          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button]:min-h-10 [&_button]:min-w-10 [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:px-2 [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
+          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button]:min-h-[40px] [&_button]:min-w-[40px] [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:px-[6px] [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
         >
           {file ? (
             <Viewer content={content} ws={wsId} file={file} fileKey={key} readPath={readPath} />

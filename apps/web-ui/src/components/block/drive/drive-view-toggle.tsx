@@ -37,7 +37,7 @@ export function DriveViewToggle({
   setView,
 }: Pick<ReturnType<typeof useDriveDisplay>, 'view' | 'setView'>) {
   return (
-    <div className="ml-1 flex rounded-lg bg-muted p-0.5">
+    <div className="ml-[4px] flex rounded-lg bg-muted p-[2px]">
       {(
         [
           ['list', IconList, 'List view'],
@@ -48,7 +48,7 @@ export function DriveViewToggle({
           key={value}
           variant="ghost"
           size="icon"
-          className={cn('size-7', view === value && 'bg-background text-primary shadow-sm')}
+          className={cn('size-[28px]', view === value && 'bg-background text-primary shadow-sm')}
           aria-label={label}
           aria-pressed={view === value}
           title={label}

@@ -17,10 +17,10 @@ export function GoogleAccountPage({
   return (
     <>
       {accounts.length > size && (
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex flex-wrap items-center gap-2 text-sm">
           Google accounts
           <select
-            className="rounded-md border bg-background p-2"
+            className="max-w-full rounded-md border border-input bg-background p-2 text-base md:text-sm"
             value={page}
             onChange={(e) => setIndex(Number(e.target.value))}
           >

@@ -55,10 +55,10 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           starts below the top bar instead of beside it. */}
       <SidebarInset className="h-svh min-w-0 overflow-hidden max-md:h-dvh">
         <header
-          className={`z-10 flex shrink-0 items-center gap-2 border-b bg-background ${drive ? 'h-12 px-2 md:px-4' : 'h-16 px-4'}`}
+          className={`@container/topbar z-10 flex shrink-0 items-center gap-[8px] border-b bg-background ${drive ? 'min-h-[48px] px-[8px] md:px-4' : 'h-16 px-4'}`}
         >
-          <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1 max-md:size-11" />
-          <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+          <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1 max-md:size-[44px]" />
+          <Separator orientation="vertical" className="mr-[8px] data-[orientation=vertical]:h-4" />
           {drive ? (
             <button
               type="button"
@@ -66,11 +66,11 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
               aria-keyshortcuts="Control+k Meta+k"
               title="Command palette (Ctrl/⌘ K)"
               onClick={() => setSearchOpen(true)}
-              className="flex h-8 items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11 max-md:justify-center"
+              className="flex h-8 items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-[44px] max-md:justify-center @max-lg/topbar:size-[44px] @max-lg/topbar:p-0 @max-lg/topbar:justify-center"
             >
               <Command className="size-4" />
-              <span className="hidden md:inline">Commands</span>
-              <kbd className="hidden rounded border px-1 text-[10px] md:inline">
+              <span className="hidden @lg/topbar:inline">Commands</span>
+              <kbd className="hidden rounded border px-1 text-xs @lg/topbar:inline">
                 {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K
               </kbd>
             </button>
@@ -86,7 +86,9 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           data-scroll-restoration-id="app-main"
           className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
         >
-          <div className={drive ? 'flex min-h-full min-w-0 flex-col gap-3 p-3 md:p-4' : CONTAINER}>
+          <div
+            className={drive ? 'flex min-h-full min-w-0 flex-col gap-3 p-[12px] md:p-4' : CONTAINER}
+          >
             {children}
           </div>
         </div>

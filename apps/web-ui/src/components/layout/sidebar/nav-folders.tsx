@@ -104,7 +104,7 @@ export default function NavFolders() {
 
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
-      <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase max-md:text-xs! max-md:text-muted-foreground!">
+      <SidebarGroupLabel className="h-11 md:h-7 px-2 text-xs! font-semibold tracking-wider text-muted-foreground! uppercase">
         {inDrive && !isMobile ? 'Pinned folders' : 'Folders'}
       </SidebarGroupLabel>
       {wsId && !googlePath && pathname !== '/trash' && (
@@ -146,8 +146,8 @@ export default function NavFolders() {
                   isActive={active}
                   className={
                     inDrive || isMobile
-                      ? 'max-md:text-[15px] max-md:gap-3 h-8 gap-2 text-[13px] data-active:bg-primary/10! data-active:text-primary!'
-                      : 'h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
+                      ? 'max-md:text-base max-md:gap-3 h-8 gap-2 text-sm data-active:bg-primary/10! data-active:text-primary!'
+                      : 'h-9! gap-3 rounded-lg! border border-transparent text-sm font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
                   }
                 >
                   <Link

@@ -141,8 +141,8 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
         search={{ ws: wsId || undefined }}
         className="block rounded-2xl border border-border bg-background p-3.5 shadow-xs transition-colors hover:bg-accent/40"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
+        <div className="flex flex-wrap items-center justify-between wrap-anywhere">
+          <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
             {wsBadge ?? 'Workspace'} storage
           </span>
           <span className="text-sm font-semibold text-foreground">
@@ -162,7 +162,7 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
               ? `${percent}% of ${formatBytes(total)} used`
               : 'Connect an account to see usage'}
         </p>
-        <span className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary">
+        <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary">
           Manage storage
           <span aria-hidden="true">→</span>
         </span>
@@ -174,12 +174,12 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
     <Sidebar collapsible="none" className="min-w-0 flex-1" {...props}>
       <SidebarHeader className="h-16 justify-center border-b px-4">
         <div className="flex items-center gap-2.5">
-          <SidebarMenu className="max-md:w-11 w-9 shrink-0">
+          <SidebarMenu className="max-md:w-[44px] w-9 shrink-0">
             <SidebarMenuItem>
               <SidebarMenuButton
                 size="lg"
                 tooltip="Back to Drive"
-                className="max-md:w-11 w-9 justify-center rounded-[10px] border border-border bg-background shadow-xs md:h-9 md:p-0"
+                className="max-md:w-[44px] w-9 justify-center rounded-[10px] border border-border bg-background shadow-xs md:h-9 md:p-0"
                 onClick={() => {
                   void navigate({ to: '/dashboard' })
                   setOpenMobile(false)
@@ -191,10 +191,8 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
             </SidebarMenuItem>
           </SidebarMenu>
           <div className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="truncate text-[15px] font-semibold text-foreground">Settings</span>
-            <span className="truncate text-[11.5px] text-muted-foreground">
-              Back to Drive · Esc
-            </span>
+            <span className="truncate text-base font-semibold text-foreground">Settings</span>
+            <span className="truncate text-xs text-muted-foreground">Back to Drive · Esc</span>
           </div>
           {wsBadge && (
             <span className="shrink-0 rounded-lg bg-sidebar-accent px-2 py-[3px] text-xs font-medium text-sidebar-accent-foreground">
@@ -212,10 +210,10 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search settings"
-              className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 bg-transparent text-base md:text-sm outline-none placeholder:text-muted-foreground"
               aria-label="Search settings"
             />
-            <kbd className="shrink-0 rounded-md border border-border bg-muted px-1.5 py-px font-geist-mono text-[11px] font-medium text-muted-foreground">
+            <kbd className="hidden md:block shrink-0 rounded-md border border-border bg-muted px-1.5 py-px font-geist-mono text-xs font-medium text-muted-foreground">
               ⌘ ,
             </kbd>
           </label>
@@ -227,8 +225,8 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
             if (items.length === 0) return null
             return (
               <SidebarGroup key={group.label} className="gap-1 px-0 py-1.5">
-                <div className="flex h-7 items-center px-2">
-                  <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
+                <div className="flex min-h-7 items-center px-2 wrap-anywhere">
+                  <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
                     {group.label}
                   </span>
                 </div>
@@ -247,12 +245,14 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
                               goTab(item.tab)
                               setOpenMobile(false)
                             }}
-                            className="h-9 gap-3 rounded-xl border border-transparent px-[9px] text-[13.5px] font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-active:border-border data-active:bg-background data-active:text-foreground data-active:shadow-xs"
+                            className="min-h-9 h-auto gap-3 rounded-xl border border-transparent px-[9px] text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-active:border-border data-active:bg-background data-active:text-foreground data-active:shadow-xs"
                           >
                             <Icon className="size-4 shrink-0" />
-                            <span className="flex-1 truncate">{item.label}</span>
+                            <span className="flex-1 whitespace-normal wrap-anywhere">
+                              {item.label}
+                            </span>
                             {badge && (
-                              <span className="shrink-0 rounded-full bg-primary px-[7px] py-px text-[10.5px] font-semibold text-white">
+                              <span className="shrink-0 rounded-full bg-primary px-[7px] py-px text-xs font-semibold text-primary-foreground">
                                 {badge}
                               </span>
                             )}
