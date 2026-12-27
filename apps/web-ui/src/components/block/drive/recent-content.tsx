@@ -126,7 +126,10 @@ function RecentPage({ wsId }: { wsId: string }) {
       </div>
 
       {(offset > 0 || total > pageSize) && (
-        <nav aria-label="Recent files" className="flex items-center justify-end gap-3 text-sm">
+        <nav
+          aria-label="Recent files"
+          className="flex flex-wrap items-center justify-end gap-3 text-sm"
+        >
           <Button variant="outline" disabled={!offset} onClick={() => setOffset(offset - pageSize)}>
             Previous
           </Button>

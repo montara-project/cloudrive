@@ -19,7 +19,11 @@ export function GoogleReadLink({
   return (
     <Link
       {...hrefToLocation(readHref(orgId, wsId, entry.account_id, trail, shared))}
-      className="block truncate font-medium hover:underline focus-visible:underline"
+      className={
+        shared
+          ? 'block text-base font-medium wrap-anywhere hover:underline focus-visible:underline @sm:text-sm'
+          : 'block truncate font-medium hover:underline focus-visible:underline'
+      }
       onClick={(event) => event.stopPropagation()}
     >
       {entry.name}

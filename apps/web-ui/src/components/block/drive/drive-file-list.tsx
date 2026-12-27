@@ -93,7 +93,10 @@ export default function DriveFileList({
         </div>
 
         {files.map((file) => (
-          <div key={file.id} className="flex items-center border-b last:border-b-0">
+          <div
+            key={file.id}
+            className="flex flex-wrap justify-end items-center border-b last:border-b-0"
+          >
             <Link
               disabled={file.unlinked && !file.entry?.read_only}
               {...hrefToLocation(
@@ -101,9 +104,9 @@ export default function DriveFileList({
                   ? readHref(orgId, wsId, file.entry.account_id, file.entry.id, false)
                   : hrefFor(file)
               )}
-              className="flex min-w-0 flex-1 items-center gap-2 px-2 @2xl:gap-3 @2xl:px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
+              className="flex min-w-0 flex-1 @max-[16rem]:basis-full items-center gap-2 px-2 @2xl:gap-3 @2xl:px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
             >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-[12px] @max-[12rem]:flex-col @max-[12rem]:items-start">
                 <ShortcutIcon shortcut={file.entry?.shortcut}>
                   {file.type === 'folder' ? (
                     <IconFolder className="size-5 shrink-0" />
@@ -111,7 +114,7 @@ export default function DriveFileList({
                     <FileIcon fileName={file.name} contentType={file.content_type} />
                   )}
                 </ShortcutIcon>
-                <div className="min-w-0">
+                <div className="min-w-0 max-w-full">
                   <p className="text-base font-medium wrap-anywhere @2xl:truncate @2xl:text-sm">
                     {basename(file.name)}
                     {!file.entry?.shortcut && file.unlinked && ' (outside My Drive)'}

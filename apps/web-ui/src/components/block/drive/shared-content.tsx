@@ -30,9 +30,12 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
       {listing.isSuccess && !items.length && !listing.hasNextPage && (
         <p>No items shared with this account.</p>
       )}
-      <ul className="divide-y rounded-xl bg-card">
+      <ul className="@container divide-y rounded-xl bg-card">
         {items.map((item) => (
-          <li className="flex items-center gap-3 p-3 text-sm" key={item.id}>
+          <li
+            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[12px] p-[12px] text-sm @sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+            key={item.id}
+          >
             <ShortcutIcon shortcut={item.shortcut}>
               {item.type === 'folder' ? (
                 <IconFolder className="size-5 shrink-0" />
@@ -40,13 +43,16 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
                 <IconFile className="size-5 shrink-0" />
               )}
             </ShortcutIcon>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 max-w-full flex-1">
               <GoogleReadLink entry={item} shared />
-              <p className="truncate text-xs text-muted-foreground">
+              <p className="wrap-anywhere text-xs text-muted-foreground">
                 {item.owner || 'Unknown owner'}
               </p>
             </div>
-            <time dateTime={item.last_modified}>
+            <time
+              className="col-start-2 text-xs text-muted-foreground wrap-anywhere @sm:col-auto"
+              dateTime={item.last_modified}
+            >
               {new Date(item.last_modified).toLocaleDateString()}
             </time>
           </li>
@@ -55,6 +61,7 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
       {listing.hasNextPage && (
         <Button
           variant="outline"
+          className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
           disabled={listing.isFetchingNextPage}
           onClick={() => listing.fetchNextPage()}
         >
@@ -80,7 +87,7 @@ function SharedWithMe({ wsId }: { wsId: string }) {
           const root = a.settings?.root_folder_id
           return (
             <section key={a.id} className="space-y-2">
-              <h2 className="font-medium">{google.names.get(a.id)!}</h2>
+              <h2 className="font-medium wrap-anywhere">{google.names.get(a.id)!}</h2>
               {root && root !== 'root' ? (
                 <p className="text-sm text-muted-foreground">
                   Unavailable for accounts restricted to a folder.
@@ -148,7 +155,7 @@ export default function SharedContent() {
         value={tab === 'shared' ? 'shared' : 'members'}
         onValueChange={(value) => void setTab(value === 'shared' ? 'shared' : null)}
       >
-        <TabsList className="mb-4">
+        <TabsList className="mb-4 flex-wrap [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:wrap-anywhere">
           <TabsTrigger value="members">Workspace members</TabsTrigger>
           <TabsTrigger value="shared">Shared with me</TabsTrigger>
         </TabsList>
@@ -188,8 +195,8 @@ export default function SharedContent() {
                 const role = ROLE_LABELS[member.role] ?? member.role
 
                 return (
-                  <Card key={member.id} className="rounded-2xl">
-                    <CardContent className="flex items-center gap-3">
+                  <Card key={member.id} className="@container rounded-2xl">
+                    <CardContent className="flex flex-wrap items-center gap-3 @max-[15rem]:flex-col @max-[15rem]:items-start @max-[15rem]:px-[12px]">
                       <Avatar className="size-10 rounded-xl">
                         <AvatarImage
                           src={isCurrentUser ? session?.user.image : undefined}
@@ -202,13 +209,13 @@ export default function SharedContent() {
                           )?.toUpperCase() ?? 'U'}
                         </AvatarFallback>
                       </Avatar>
-                      <div className="min-w-0">
-                        <p className="truncate font-medium">
+                      <div className="min-w-0 max-w-full flex-1">
+                        <p className="font-medium wrap-anywhere">
                           {isCurrentUser
                             ? `You (${session?.user.email})`
                             : `Member ${member.user_id}`}
                         </p>
-                        <p className="truncate text-xs text-muted-foreground">{role}</p>
+                        <p className="wrap-anywhere text-xs text-muted-foreground">{role}</p>
                       </div>
                     </CardContent>
                   </Card>

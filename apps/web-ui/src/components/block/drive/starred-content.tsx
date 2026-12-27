@@ -32,7 +32,7 @@ function GoogleStars({ account, label }: { account: string; label: string }) {
     ) ?? []
   return (
     <section className="space-y-2">
-      <h2 className="font-medium">Google Drive · {label}</h2>
+      <h2 className="font-medium wrap-anywhere">Google Drive · {label}</h2>
       {stars.isError && <p role="alert">Could not load Google stars.</p>}
       {stars.data?.pages.some((p) => p.metadata.partial) && (
         <p role="alert">Some stars could not be verified.</p>
@@ -54,6 +54,7 @@ function GoogleStars({ account, label }: { account: string; label: string }) {
       {stars.hasNextPage && (
         <Button
           variant="outline"
+          className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
           disabled={stars.isFetchingNextPage}
           onClick={() => stars.fetchNextPage()}
         >
