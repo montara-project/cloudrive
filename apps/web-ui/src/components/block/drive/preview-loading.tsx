@@ -21,8 +21,8 @@ export function PreviewLoading({
   if (kind === 'image') {
     return (
       <div className="absolute inset-0 grid place-items-center p-3">
-        <Skeleton className="grid h-3/4 w-4/5 max-w-[52rem] place-content-center justify-items-center gap-3 rounded-xl text-center text-sm text-balance">
-          <IconPhoto aria-hidden className="size-9 text-muted-foreground" />
+        <Skeleton className="grid h-3/4 min-h-min w-4/5 py-2 max-w-[52rem] place-content-center justify-items-center gap-1 rounded-xl text-center text-sm text-balance">
+          <IconPhoto aria-hidden className="size-7 text-muted-foreground" />
           <span role="status">Loading image…</span>
         </Skeleton>
       </div>

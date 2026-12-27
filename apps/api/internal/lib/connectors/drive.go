@@ -62,17 +62,17 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 		if op.ReadPath != "" {
 			f, _, err = fresh.walkReadPath(ctx, client, op.ReadPath)
 			ok = op.ID != "" && f.MimeType != folderMime
-			if err == nil && f.Capabilities.CanDownload != nil && !*f.Capabilities.CanDownload {
-				return nil, Object{}, ErrDenied
-			}
 		} else {
-			f, ok, err = fresh.resolve(ctx, client, op.Key)
+			f, ok, err = fresh.resolveDownload(ctx, client, op.Key, op.ID)
 		}
 		if err != nil {
 			return nil, Object{}, err
 		}
 		if !ok || op.ID != "" && op.ID != f.ID {
 			return nil, Object{}, ErrMissing
+		}
+		if f.Capabilities.CanDownload != nil && !*f.Capabilities.CanDownload {
+			return nil, Object{}, ErrDenied
 		}
 		if op.Thumbnail {
 			return fresh.thumbnail(ctx, client, f)

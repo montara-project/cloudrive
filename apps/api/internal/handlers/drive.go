@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"mime"
 	"path"
 	"strings"
@@ -207,6 +208,7 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	if err != nil {
 		if action == "download" {
 			stream.Close()
+			return downloadError(c, op, err)
 		}
 		return driveError(err)
 	}
@@ -238,6 +240,28 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 		}
 	}
 	return c.SendStream(stream, int(obj.Size))
+}
+
+func downloadError(c fiber.Ctx, op connectors.DriveOperation, err error) error {
+	mapped := driveError(err)
+	if status, _ := apperr.From(mapped); status != 409 {
+		return mapped
+	}
+	cause := "storage"
+	switch {
+	case errors.Is(err, connectors.ErrAmbiguousPath):
+		cause = "ambiguous_path"
+	case errors.Is(err, syscall.ENOTEMPTY):
+		cause = "not_empty"
+	case errors.Is(err, fs.ErrExist):
+		cause = "exists"
+	}
+	return downloadConflict(c, op, cause)
+}
+
+func downloadConflict(c fiber.Ctx, op connectors.DriveOperation, cause string) error {
+	slog.Warn("drive download conflict", "cause", cause, "preview", c.Query("preview") == "true", "thumbnail", op.Thumbnail, "range", op.Range != "", "read_path", op.ReadPath != "", "has_id", op.ID != "")
+	return apperr.New(apperr.KindConflict, "Could not verify the selected file. Refresh the folder and select it again.")
 }
 
 func driveError(err error) error {

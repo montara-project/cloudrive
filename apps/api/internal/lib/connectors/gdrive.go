@@ -269,8 +269,8 @@ func (c *gdriveConnector) lookup(ctx context.Context, client *http.Client, key, 
 		return file, true, nil
 	}
 
-	q := fmt.Sprintf("name = %s and %s in parents and trashed = false", driveQuote(baseName(key)), driveQuote(parentID))
-	endpoint := driveAPI + "/files?q=" + url.QueryEscape(q) + "&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime)&pageSize=2"
+	q := driveNameQuery(baseName(key), parentID)
+	endpoint := driveAPI + "/files?q=" + url.QueryEscape(q) + "&fields=nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime)&pageSize=2"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -288,15 +288,16 @@ func (c *gdriveConnector) lookup(ctx context.Context, client *http.Client, key, 
 	}
 
 	var result struct {
-		Files []driveFile `json:"files"`
-		Next  string      `json:"nextPageToken"`
+		Files            []driveFile `json:"files"`
+		Next             string      `json:"nextPageToken"`
+		IncompleteSearch bool
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return driveFile{}, false, (err)
 	}
 
-	if len(result.Files) > 1 || result.Next != "" {
-		return driveFile{}, false, ErrCollision
+	if result.IncompleteSearch || len(result.Files) > 1 || result.Next != "" {
+		return driveFile{}, false, ErrAmbiguousPath
 	}
 	if len(result.Files) == 0 {
 		return driveFile{}, false, nil

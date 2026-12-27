@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom'
 import type { DriveEntry, DriveAction } from '@/lib/api/services/types/s3'
 
 import { previewQuery } from '@/lib/api/queries/drive-preview'
+import { PreviewConflictError } from '@/lib/api/services/drive-preview'
 
 import FileIcon from '../dashboard/file-icon'
 import { Tool, Details, Pager, typeLabel, type Navigation } from './preview-controls'
@@ -40,16 +41,23 @@ type Props = {
   run: (request: DriveAction) => void
 }
 type Source = { file: DriveEntry; ws: string; fileKey: string; readPath?: string }
-function Fallback({ file, ws, fileKey, readPath, message }: { message: string } & Source) {
+function Fallback({
+  file,
+  ws,
+  fileKey,
+  readPath,
+  message,
+  conflict,
+}: { message: string; conflict: boolean } & Source) {
   const [broken, setBroken] = useState(false)
   const fail = useCallback(() => setBroken(true), [])
   const thumb = useQuery({
     ...previewQuery(ws, file.account_id, fileKey, file.id, 2, true, readPath),
-    enabled: file.provider_slug === 'google_drive' && !!file.id,
+    enabled: !conflict && file.provider_slug === 'google_drive' && !!file.id,
   })
   return (
     <section className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-3 p-3 text-center wrap-anywhere md:p-6">
-      {thumb.data && !broken ? (
+      {!conflict && thumb.data && !broken ? (
         <>
           <Picture blob={thumb.data} name={file.name} fail={fail} thumb />
           <p>Google Drive thumbnail</p>
@@ -112,6 +120,7 @@ function Viewer({
   const fallback = (
     <Fallback
       {...source}
+      conflict={error instanceof PreviewConflictError}
       message={
         error?.message ??
         (kind === 'fallback'
