@@ -31,6 +31,7 @@ const folderMime = "application/vnd.google-apps.folder"
 
 // DriveOperation uses account-relative paths. An empty destination folder means root.
 type DriveOperation struct {
+	ReadPath                                  string
 	Range                                     string
 	Thumbnail, Replace                        bool
 	ID, Action, Key, Destination, ContentType string
@@ -47,13 +48,26 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 	// Serialize name checks and writes per account. Resolve from the configured
 	// root afresh, since external edits can invalidate any cached ancestor.
 
+	if op.ReadPath != "" && op.Action != "download" {
+		return nil, Object{}, ErrDenied
+	}
 	fresh := &gdriveConnector{rootFolder: c.rootFolder, tokenSrc: c.tokenSrc, paths: map[string]driveFile{}}
 	if op.Action == "download" {
 		client, err := fresh.client(ctx)
 		if err != nil {
 			return nil, Object{}, err
 		}
-		f, ok, err := fresh.resolve(ctx, client, op.Key)
+		var f driveFile
+		var ok bool
+		if op.ReadPath != "" {
+			f, _, err = fresh.walkReadPath(ctx, client, op.ReadPath)
+			ok = op.ID != "" && f.MimeType != folderMime
+			if err == nil && f.Capabilities.CanDownload != nil && !*f.Capabilities.CanDownload {
+				return nil, Object{}, ErrDenied
+			}
+		} else {
+			f, ok, err = fresh.resolve(ctx, client, op.Key)
+		}
 		if err != nil {
 			return nil, Object{}, err
 		}

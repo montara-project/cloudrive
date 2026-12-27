@@ -12,6 +12,7 @@ import { entryKey } from '@/lib/api/services/types/s3'
 import type { groupEntries } from './drive-group'
 
 import { DriveMenu, type useDriveActions } from './drive-actions'
+import { GoogleReadLink } from './google-read-link'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
 
@@ -102,7 +103,8 @@ export function DriveListView({
             </h2>
           )}
           {group.entries.map((entry) => {
-            const isFolder = entry.type === 'folder' && !entry.unlinked
+            const isFolder = entry.type === 'folder'
+            const openByName = isFolder && !entry.read_only && !entry.unlinked
             const prefix = entry.prefix ?? actions.prefix
             const starKey = starredId(entry.account_id, entry.name, prefix, entry.type)
             return (
@@ -110,35 +112,39 @@ export function DriveListView({
                 key={entryKey(entry, prefix)}
                 className={cn(
                   'flex items-center gap-3 border-b border-border/60 px-5 py-3 last:border-b-0',
-                  isFolder && 'cursor-pointer hover:bg-muted/40'
+                  openByName && 'cursor-pointer hover:bg-muted/40'
                 )}
                 onClick={
-                  isFolder ? () => onOpenFolder(prefix + entry.name, entry.account_id) : undefined
+                  openByName ? () => onOpenFolder(prefix + entry.name, entry.account_id) : undefined
                 }
                 onKeyDown={
-                  isFolder
+                  openByName
                     ? (e) =>
                         handleFolderKeyDown(e, () =>
                           onOpenFolder(prefix + entry.name, entry.account_id)
                         )
                     : undefined
                 }
-                role={isFolder ? 'button' : undefined}
-                tabIndex={isFolder ? 0 : undefined}
+                role={openByName ? 'button' : undefined}
+                tabIndex={openByName ? 0 : undefined}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <EntryIcon entry={entry} />
                   <div className="min-w-0">
                     <p className="truncate font-medium">
-                      {entry.unlinked
-                        ? entry.name + ' (outside My Drive)'
-                        : (entry.prefix ?? '') + entry.name}
+                      {entry.read_only ? (
+                        <GoogleReadLink entry={entry} />
+                      ) : entry.unlinked ? (
+                        entry.name + ' (outside My Drive)'
+                      ) : (
+                        (entry.prefix ?? '') + entry.name
+                      )}
                     </p>
                     <p className="text-xs text-muted-foreground break-words md:hidden">
                       {entry.account_name} ·{' '}
                       {isFolder
                         ? 'Folder'
-                        : formatBytes(entry.size) +
+                        : (entry.shortcut ? 'Shortcut' : formatBytes(entry.size)) +
                           ' · ' +
                           format(new Date(entry.last_modified), 'd MMM yyyy')}
                     </p>
@@ -151,18 +157,18 @@ export function DriveListView({
                 </div>
 
                 <span className="hidden md:block w-20 text-right text-muted-foreground tabular-nums">
-                  {isFolder ? '—' : formatBytes(entry.size)}
+                  {isFolder ? '—' : entry.shortcut ? 'Shortcut' : formatBytes(entry.size)}
                 </span>
                 <span className="hidden md:block w-36 truncate text-muted-foreground">
                   {isFolder ? '—' : format(new Date(entry.last_modified), 'd MMM yyyy')}
                 </span>
                 <span className="w-8 shrink-0">
-                  {!entry.unlinked && (
+                  {!entry.read_only && !entry.unlinked && (
                     <DriveMenu entry={entry} entries={entries} actions={actions} />
                   )}
                 </span>
                 <span className="w-8">
-                  {!entry.unlinked && (
+                  {!entry.read_only && !entry.unlinked && (
                     <StarToggle
                       disabled={
                         entry.provider_slug === 'google_drive' &&
@@ -210,7 +216,8 @@ export function DriveGridView({
             </h2>
           )}
           {group.entries.map((entry) => {
-            const isFolder = entry.type === 'folder' && !entry.unlinked
+            const isFolder = entry.type === 'folder'
+            const openByName = isFolder && !entry.read_only && !entry.unlinked
             const prefix = entry.prefix ?? actions.prefix
             const starKey = starredId(entry.account_id, entry.name, prefix, entry.type)
             return (
@@ -218,30 +225,30 @@ export function DriveGridView({
                 key={entryKey(entry, prefix)}
                 className={cn(
                   'group relative rounded-xl border p-3 transition-colors',
-                  isFolder && 'cursor-pointer hover:border-primary/40 hover:bg-muted/40'
+                  openByName && 'cursor-pointer hover:border-primary/40 hover:bg-muted/40'
                 )}
                 onClick={
-                  isFolder ? () => onOpenFolder(prefix + entry.name, entry.account_id) : undefined
+                  openByName ? () => onOpenFolder(prefix + entry.name, entry.account_id) : undefined
                 }
                 onKeyDown={
-                  isFolder
+                  openByName
                     ? (e) =>
                         handleFolderKeyDown(e, () =>
                           onOpenFolder(prefix + entry.name, entry.account_id)
                         )
                     : undefined
                 }
-                role={isFolder ? 'button' : undefined}
-                tabIndex={isFolder ? 0 : undefined}
+                role={openByName ? 'button' : undefined}
+                tabIndex={openByName ? 0 : undefined}
               >
                 <span className="absolute top-2 right-10">
-                  {!entry.unlinked && (
+                  {!entry.read_only && !entry.unlinked && (
                     <DriveMenu entry={entry} entries={entries} actions={actions} />
                   )}
                 </span>
 
                 <span className="absolute top-2 right-2 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-pressed:opacity-100">
-                  {!entry.unlinked && (
+                  {!entry.read_only && !entry.unlinked && (
                     <StarToggle
                       disabled={
                         entry.provider_slug === 'google_drive' &&
@@ -263,15 +270,19 @@ export function DriveGridView({
                 </span>
                 <EntryIcon entry={entry} />
                 <p className="mt-2.5 truncate text-sm font-medium">
-                  {entry.unlinked
-                    ? entry.name + ' (outside My Drive)'
-                    : (entry.prefix ?? '') + entry.name}
+                  {entry.read_only ? (
+                    <GoogleReadLink entry={entry} />
+                  ) : entry.unlinked ? (
+                    entry.name + ' (outside My Drive)'
+                  ) : (
+                    (entry.prefix ?? '') + entry.name
+                  )}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">{entry.account_name}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
                   {isFolder
                     ? 'Folder'
-                    : `${formatBytes(entry.size)} · ${format(new Date(entry.last_modified), 'd MMM yyyy')}`}
+                    : `${entry.shortcut ? 'Shortcut' : formatBytes(entry.size)} · ${format(new Date(entry.last_modified), 'd MMM yyyy')}`}
                 </p>
               </div>
             )

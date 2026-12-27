@@ -12,16 +12,24 @@ import (
 // Use a fresh path cache and the database root even when the registry has
 // a connector created before an account settings update.
 func (c *gdriveConnector) FileReferences(settings json.RawMessage) (FileReferences, error) {
+	root, err := googleRoot(settings)
+	if err != nil {
+		return nil, err
+	}
+	return &gdriveConnector{rootFolder: root, tokenSrc: c.tokenSrc, paths: map[string]driveFile{}}, nil
+}
+
+func googleRoot(settings json.RawMessage) (string, error) {
 	var cfg struct {
 		Root string `json:"root_folder_id"`
 	}
 	if len(settings) > 0 && json.Unmarshal(settings, &cfg) != nil {
-		return nil, ErrInvalidPath
+		return "", ErrInvalidPath
 	}
 	if cfg.Root == "" {
 		cfg.Root = "root"
 	}
-	return &gdriveConnector{rootFolder: cfg.Root, tokenSrc: c.tokenSrc, paths: map[string]driveFile{}}, nil
+	return cfg.Root, nil
 }
 
 func (c *gdriveConnector) ResolveFile(ctx context.Context, key string) (string, error) {

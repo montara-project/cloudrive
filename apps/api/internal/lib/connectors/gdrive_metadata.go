@@ -13,9 +13,11 @@ import (
 // MetadataPage contains one provider page. Even an empty page can have a
 // continuation token, particularly when filtering by a configured subtree.
 type MetadataPage struct {
-	Items   []MetadataItem
-	Next    string
-	Partial bool
+	Breadcrumbs []string
+	File        bool
+	Items       []MetadataItem
+	Next        string
+	Partial     bool
 }
 type MetadataItem struct {
 	Object
@@ -47,6 +49,9 @@ func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client,
 }
 
 func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
+	if view == "browse" {
+		return c.browse(ctx, term, token)
+	}
 	var filter string
 	switch view {
 	case "trash":
@@ -77,10 +82,10 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		"q":        {filter},
 		"pageSize": {"100"},
 		"orderBy":  {"modifiedTime desc"},
-		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred)"},
+		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred,shortcutDetails(targetMimeType))"},
 	}
 	if view == "shared" {
-		params.Set("fields", "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,owners(displayName),trashed)")
+		params.Set("fields", "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,owners(displayName),trashed,shortcutDetails(targetMimeType))")
 	}
 	if token != "" {
 		params.Set("pageToken", token)
@@ -105,7 +110,7 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		return page, nil
 	}
 
-	// Shared items need not have a traversable parent. They are metadata only.
+	// A shared item can be an independent read-only entry point.
 	if view == "shared" {
 		for _, f := range result.Files {
 			if f.ID == "" || f.Trashed {
@@ -206,7 +211,7 @@ func metadataPrefix(f driveFile, root string, parent func(string) (driveFile, er
 
 func (f driveFile) metadataItem(prefix string, linked bool) MetadataItem {
 	return MetadataItem{
-		Object: Object{Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
+		Object: Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
 		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked,
 	}
 }

@@ -60,7 +60,13 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 	if err != nil {
 		return driveError(err)
 	}
-	return dtos.List(c, metadataEntries(page, a), dtos.Metadata{"next_token": page.Next, "partial": page.Partial})
+	meta := dtos.Metadata{"next_token": page.Next, "partial": page.Partial}
+	if c.Query("view") == "browse" {
+		c.Set("Cache-Control", "private, no-store")
+		meta["breadcrumbs"] = page.Breadcrumbs
+		meta["file"] = page.File
+	}
+	return dtos.List(c, metadataEntries(page, a), meta)
 }
 
 func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []DriveEntry {
@@ -71,10 +77,11 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 			kind = "folder"
 		}
 		entries = append(entries, DriveEntry{
-			Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
+			ReadOnly: f.Unlinked, Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
 			Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified,
 			AccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive",
 		})
+		entries[len(entries)-1].markShortcut(f.Object)
 	}
 	return entries
 }
@@ -82,6 +89,8 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 type DriveEntry struct {
+	Shortcut     bool      `json:"shortcut,omitempty"`
+	ReadOnly     bool      `json:"read_only,omitempty"`
 	Owner        string    `json:"owner,omitempty"`
 	Starred      bool      `json:"starred,omitempty"`
 	ID           string    `json:"id"`
@@ -97,6 +106,16 @@ type DriveEntry struct {
 	ProviderSlug string    `json:"provider_slug,omitempty"`
 }
 
+func (e *DriveEntry) markShortcut(obj connectors.Object) {
+	if e.ProviderSlug != "google_drive" || obj.ContentType != "application/vnd.google-apps.shortcut" {
+		return
+	}
+	e.Shortcut = true
+	e.ReadOnly = true
+	if obj.ShortcutMime == "application/vnd.google-apps.folder" {
+		e.Type = "folder"
+	}
+}
 func (h *s3GatewayHandler) DriveStar(c fiber.Ctx) error {
 	user, err := currentUser(c)
 	if err != nil {
@@ -169,6 +188,7 @@ func drivePageEntries(page connectors.ListPage, account models.StorageAccount, p
 			LastModified: object.LastModified,
 			AccountID:    account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
 		})
+		entries[len(entries)-1].markShortcut(object)
 	}
 	return entries
 }

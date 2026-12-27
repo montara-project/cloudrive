@@ -30,6 +30,7 @@ const loading = (
   </p>
 )
 type Props = {
+  readPath?: string
   wsId: string
   entry: DriveEntry
   entries: DriveEntry[]
@@ -37,7 +38,7 @@ type Props = {
   close: () => void
   run: (request: DriveAction) => void
 }
-type Source = { file: DriveEntry; ws: string; fileKey: string }
+type Source = { file: DriveEntry; ws: string; fileKey: string; readPath?: string }
 function details(file: DriveEntry) {
   return (
     <dl className="grid gap-2 text-sm wrap-anywhere">
@@ -119,11 +120,11 @@ function Picture({
   )
 }
 
-function Fallback({ file, ws, fileKey, message }: { message: string } & Source) {
+function Fallback({ file, ws, fileKey, readPath, message }: { message: string } & Source) {
   const [broken, setBroken] = useState(false)
   const fail = useCallback(() => setBroken(true), [])
   const thumb = useQuery({
-    ...previewQuery(ws, file.account_id, fileKey, file.id, 2, true),
+    ...previewQuery(ws, file.account_id, fileKey, file.id, 2, true, readPath),
     enabled: file.provider_slug === 'google_drive' && !!file.id,
   })
   return (
@@ -159,7 +160,7 @@ function Viewer(source: Source) {
   const [failed, setFailed] = useState(false)
   const fail = useCallback(() => setFailed(true), [])
   const { data, error } = useQuery({
-    ...previewQuery(ws, file.account_id, fileKey, file.id, limit),
+    ...previewQuery(ws, file.account_id, fileKey, file.id, limit, false, source.readPath),
     enabled: !media && kind !== 'fallback',
   })
   const fallback = (
@@ -184,6 +185,7 @@ function Viewer(source: Source) {
             account={file.account_id}
             fileKey={fileKey}
             id={file.id}
+            readPath={source.readPath}
             fail={fail}
           />
         ) : !data ? (
@@ -204,14 +206,16 @@ function Viewer(source: Source) {
   )
 }
 
-export function DrivePreview({ wsId, entry, entries, prefix, close, run }: Props) {
+export function DrivePreview({ wsId, entry, entries, prefix, close, run, readPath }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [list] = useState(entries)
   const [index, setIndex] = useState(() => Math.max(0, list.indexOf(entry)))
   const [info, setInfo] = useState(false)
   const file = list[index] ?? entry
   const { filename, download } = format(file)
-  const key = (file.prefix ?? prefix) + file.name
+  const key = readPath
+    ? file.name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
+    : (file.prefix ?? prefix) + file.name
   useEffect(() => {
     const el = dialog.current!
     const prev = document.activeElement
@@ -276,7 +280,14 @@ export function DrivePreview({ wsId, entry, entries, prefix, close, run }: Props
         {download && (
           <button
             onClick={() =>
-              run({ account: file.account_id, key, id: file.id, action: 'download', filename })
+              run({
+                account: file.account_id,
+                key,
+                id: file.id,
+                action: 'download',
+                filename: readPath ? key + filename.slice(file.name.length) : filename,
+                readPath,
+              })
             }
           >
             Download
@@ -288,7 +299,7 @@ export function DrivePreview({ wsId, entry, entries, prefix, close, run }: Props
       </header>
       <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
         <div className="min-w-0 flex-1 overflow-auto bg-muted/30">
-          <Viewer key={index} ws={wsId} file={file} fileKey={key} />
+          <Viewer key={index} ws={wsId} file={file} fileKey={key} readPath={readPath} />
         </div>
         {info && (
           <aside

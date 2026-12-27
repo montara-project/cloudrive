@@ -47,7 +47,13 @@ const s3BucketResources = (): S3BucketResources => {
 
 // Axios uses the fetch adapter for a ReadableStream. Stage on disk so even
 // browsers without showSaveFilePicker can save an authenticated download.
-async function download(url: string, key: string, filename: string, fileId?: string) {
+async function download(
+  url: string,
+  key: string,
+  filename: string,
+  fileId?: string,
+  readPath?: string
+) {
   const picker = (
     window as Window & {
       showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
@@ -56,7 +62,7 @@ async function download(url: string, key: string, filename: string, fileId?: str
   const stream = async (handle: FileSystemFileHandle) => {
     try {
       const res = await api.get<ReadableStream<Uint8Array>>(url, {
-        params: { key, id: fileId },
+        params: { key, id: fileId, read_path: readPath },
         adapter: 'fetch',
         responseType: 'stream',
       })
@@ -105,7 +111,7 @@ const driveResources = (): DriveResources => {
       const params = { key, id: request.id }
       switch (request.action) {
         case 'download':
-          return download(url, key, request.filename, request.id)
+          return download(url, key, request.filename, request.id, request.readPath)
         case 'upload': {
           const { data } = await api.put<{ key: string } | ''>(url, request.file, {
             params: {

@@ -102,6 +102,7 @@ export function DriveDestinationPicker({
         (e) =>
           e.account_id === account &&
           e.type === 'folder' &&
+          !e.read_only &&
           !e.unlinked &&
           parent + e.name + '/' === prefix
       ),
@@ -119,6 +120,7 @@ export function DriveDestinationPicker({
         (e) =>
           e.account_id === account &&
           e.type === 'folder' &&
+          !e.read_only &&
           !e.unlinked &&
           !/[\\/]/.test(e.name) &&
           e.name !== '.' &&

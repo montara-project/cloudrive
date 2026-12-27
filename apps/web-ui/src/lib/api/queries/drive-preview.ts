@@ -8,11 +8,13 @@ export function previewQuery(
   key: string,
   id: string,
   limit: number,
-  thumbnail = false
+  thumbnail = false,
+  readPath?: string
 ) {
   return queryOptions({
-    queryKey: ['drive-preview', wsId, account, key, id, limit, thumbnail],
-    queryFn: ({ signal }) => previewFile(wsId, account, key, signal, id, limit, thumbnail),
+    queryKey: ['drive-preview', wsId, account, key, id, limit, thumbnail, readPath],
+    queryFn: ({ signal }) =>
+      previewFile(wsId, account, key, signal, id, limit, thumbnail, readPath),
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,

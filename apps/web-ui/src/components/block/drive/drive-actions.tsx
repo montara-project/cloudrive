@@ -136,7 +136,12 @@ export function DriveMenu({
   const google = target?.kind === 'google'
   const hasTrash = google
   const canOrganize = hasTrash || target?.kind === 'local'
-  if (!target || ((!editable || !canOrganize) && entry.type === 'folder') || !validName(entry.name))
+  if (
+    entry.read_only ||
+    !target ||
+    ((!editable || !canOrganize) && entry.type === 'folder') ||
+    !validName(entry.name)
+  )
     return null
   const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const active = google ? entry.starred : actions.local.ids.includes(localKey)
@@ -231,6 +236,7 @@ export function DriveMenu({
             entry={entry}
             entries={entries.filter(
               (e) =>
+                !e.read_only &&
                 !e.unlinked &&
                 e.type === 'file' &&
                 validName(e.name) &&
