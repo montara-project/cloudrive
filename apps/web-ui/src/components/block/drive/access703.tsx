@@ -111,7 +111,7 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
               const who =
                 p.type === 'anyone'
                   ? 'Anyone with the Google link'
-                  : p.emailAddress || p.domain || p.type
+                  : p.emailAddress || p.domain || p.type + ' (' + p.id + ')'
               const request = { permission: p.id, email: p.emailAddress, previous: p.role }
               const canEdit =
                 manage &&
@@ -162,20 +162,24 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
                     )}
                     {item.ownerRole && !item.restricted && !item.driveId && p.type === 'user' && (
                       <>
-                        {p.pendingOwner && p.self && (
-                          <Button
-                            onClick={() =>
-                              change(
-                                { ...request, action: 'accept' },
-                                'Accept ownership for ' +
-                                  who +
-                                  '? The previous owner becomes an editor.'
-                              )
-                            }
-                          >
-                            Accept ownership
-                          </Button>
-                        )}
+                        {p.pendingOwner &&
+                          p.direct &&
+                          p.self &&
+                          p.role === 'writer' &&
+                          !item.ownedByMe && (
+                            <Button
+                              onClick={() =>
+                                change(
+                                  { ...request, action: 'accept' },
+                                  'Accept ownership for ' +
+                                    who +
+                                    '? The previous owner becomes an editor.'
+                                )
+                              }
+                            >
+                              Accept ownership
+                            </Button>
+                          )}
                         {item.ownedByMe &&
                           canEdit &&
                           p.emailAddress &&
@@ -194,14 +198,18 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
                             </Button>
                           ) : (
                             <>
+                              <p className="basis-full text-xs text-muted-foreground">
+                                Personal accounts require acceptance. Within one Google Workspace
+                                organization, transfer is immediate.
+                              </p>
                               <Button
                                 variant="outline"
                                 onClick={() =>
                                   change(
                                     { ...request, action: 'offer' },
-                                    'Make ' +
+                                    'Personal accounts only. Give editor access to ' +
                                       who +
-                                      ' an editor and offer ownership? Personal accounts require acceptance.'
+                                      ' and offer ownership? You remain the owner until they accept.'
                                   )
                                 }
                               >
@@ -212,9 +220,9 @@ function Panel({ target, close }: { target: Target; close: () => void }) {
                                 onClick={() =>
                                   change(
                                     { ...request, action: 'transfer' },
-                                    'Immediately transfer ownership to ' +
+                                    'Google Workspace only. Immediately transfer ownership to ' +
                                       who +
-                                      ' within the same Google Workspace organization? You will become an editor. This cannot be undone here.'
+                                      ' in your organization without waiting for acceptance? You will become an editor. This cannot be undone here.'
                                   )
                                 }
                               >

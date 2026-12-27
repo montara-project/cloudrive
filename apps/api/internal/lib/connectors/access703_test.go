@@ -78,7 +78,7 @@ func TestAccess703ACL(t *testing.T) {
 					if q.Get("pageToken") == "" {
 						return driveReply(200, `{"nextPageToken":"next"}`)
 					}
-					return driveReply(200, fmt.Sprintf(`{"permissions":[{"id":"p","emailAddress":"pat@example.test","type":"user","role":"writer","permissionDetails":[{"inherited":false}],"pendingOwner":%t}]}`, tc.action == "accept" || tc.action == "cancel"))
+					return driveReply(200, fmt.Sprintf(`{"permissions":[{"id":"p","emailAddress":"pat@example.test","type":"user","role":"writer","pendingOwner":%t}]}`, tc.action == "accept" || tc.action == "cancel"))
 				}
 				t.Fatal(path)
 				return nil, nil
