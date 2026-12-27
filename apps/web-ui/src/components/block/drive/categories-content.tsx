@@ -105,7 +105,7 @@ export default function CategoriesContent() {
   const expired = query.isFetchNextPageError && responseStatus === 400
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
-  useCategoryStatus(wsId, categoryFilters, !!progress?.indexing)
+  useCategoryStatus(wsId, categoryFilters, !!progress?.indexing && !query.isError)
   const pending = progress?.indexing_accounts ?? []
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),

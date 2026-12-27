@@ -64,11 +64,12 @@ export function CategoryLoading({ query, count, partial, denied, expired, refres
           </Button>
         )
       )}
-      {!step && (meta?.indexing || (!hasNextPage && (meta?.retryable || partial))) && (
-        <Button variant="outline" onClick={refresh}>
-          Refresh
-        </Button>
-      )}
+      {!step &&
+        (pages.length > 3 || meta?.indexing || (!hasNextPage && (meta?.retryable || partial))) && (
+          <Button variant="outline" onClick={() => void query.refetch({ cancelRefetch: false })}>
+            Refresh
+          </Button>
+        )}
       {!count && !hasNextPage && !meta?.indexing && (
         <p>
           {partial || meta?.retryable

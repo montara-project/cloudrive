@@ -1,11 +1,12 @@
-import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { useEffect } from 'react'
 
-import type { CategoryFilters, CategoryPage, CategoryStatus } from '../services/types/s3'
+import type { CategoryFilters, CategoryStatus } from '../services/types/s3'
 
 import { services } from '../services'
 import { readCategoryStream } from '../services/category-stream'
+import { categoryRefresh } from './category-refresh'
 import { driveQueries } from './drive'
 
 export function useCategoryStatus(
@@ -21,29 +22,17 @@ export function useCategoryStatus(
     let request: AbortController
     let timer: ReturnType<typeof setTimeout>
     let failures = 0
-    const refresh = () => {
+    const listing = categoryRefresh(client, queryKey)
+    const revoke = () => {
       if (stopped) return
       stopped = true
-      // Drop stale pages on revocation and restart pagination on completion.
+      listing.cancel()
       void client.resetQueries({ queryKey, exact: true })
     }
     const update = (status: CategoryStatus) => {
       if (stopped || request.signal.aborted) return
-      if (!status.indexing) {
-        refresh()
-        return
-      }
-      client.setQueryData<InfiniteData<CategoryPage>>(queryKey, (old) => {
-        const page = old?.pages.at(-1)
-        if (!old || !page?.metadata.indexing) return old
-        return {
-          ...old,
-          pages: [
-            ...old.pages.slice(0, -1),
-            { ...page, metadata: { ...page.metadata, ...status } },
-          ],
-        }
-      })
+      listing.update(status)
+      if (!status.indexing) stopped = true
     }
     async function connect() {
       if (stopped) return
@@ -66,11 +55,11 @@ export function useCategoryStatus(
           if (!String(response.headers['content-type']).includes('text/event-stream'))
             throw new Error('Stream unavailable')
           const result = await readCategoryStream(response.data, heartbeat, update)
-          if (result === 'revoked') refresh()
+          if (result === 'revoked') revoke()
           if (Date.now() - start > 30000) failures = 0
         }
       } catch (error) {
-        if (isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) refresh()
+        if (isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) revoke()
       } finally {
         clearTimeout(timer)
         request.abort()
@@ -83,6 +72,7 @@ export function useCategoryStatus(
     }
     void connect()
     return () => {
+      listing.cancel()
       stopped = true
       clearTimeout(timer)
       request.abort()
