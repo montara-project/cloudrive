@@ -60,8 +60,8 @@ export default function PrivacyContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
           <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
       </div>
@@ -70,8 +70,8 @@ export default function PrivacyContent() {
 
   if (!user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
           Could not load your privacy settings.
         </div>
       </div>
@@ -79,15 +79,15 @@ export default function PrivacyContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
       <PageHeader
         title="Privacy"
-        breadcrumb={<>Settings&nbsp;&nbsp;/&nbsp;&nbsp;Account&nbsp;&nbsp;/&nbsp;&nbsp;Privacy</>}
+        breadcrumb={<>Settings / Account / Privacy</>}
         description={
           <>These preferences are saved but do not yet change who can see your information.</>
         }
       />
-      <section className="flex max-w-2xl flex-col divide-y rounded-2xl border bg-card px-6">
+      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-2xl border bg-card px-3 sm:px-6">
         {options.map(([key, label]) => (
           <label
             key={key}
@@ -103,20 +103,20 @@ export default function PrivacyContent() {
         ))}
       </section>
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
           Activity history, data export, transfer and account deletion are unavailable.
         </p>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="outline"
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!dirty || save.isPending}
             onClick={() => setDraft(saved)}
           >
             Cancel
           </Button>
           <Button
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!dirty || save.isPending}
             onClick={() => save.mutate(draft)}
           >

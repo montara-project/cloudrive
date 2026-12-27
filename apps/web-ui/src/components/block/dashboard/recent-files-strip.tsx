@@ -26,14 +26,14 @@ export default function RecentFilesStrip() {
     }))
 
   return (
-    <section className="min-w-0 rounded-xl border bg-card px-5 py-4 shadow-xs">
-      <div className="flex items-center justify-between gap-3">
+    <section className="min-w-0 rounded-xl border bg-card wrap-anywhere px-2 sm:px-5 py-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold tracking-tight">Recent files at account roots</h2>
         <Link to="/drive" className="text-sm font-medium text-primary hover:underline">
           Open All Files
         </Link>
       </div>
-      <div className="mt-3">
+      <div className="mt-3 [&_button]:max-w-full [&_button]:h-auto [&_button]:min-h-9 [&_button]:whitespace-normal">
         <DriveToolbar actions={actions} />
       </div>
       {files.length ? (
@@ -41,7 +41,7 @@ export default function RecentFilesStrip() {
           {files.map((file) => (
             <li
               key={entryKey(file)}
-              className="flex min-w-0 items-center gap-3 rounded-xl border bg-background p-3"
+              className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-background p-2 sm:p-3"
             >
               <ShortcutIcon shortcut={file.shortcut}>
                 {file.type === 'folder' ? (
@@ -50,13 +50,13 @@ export default function RecentFilesStrip() {
                   <FileIcon fileName={file.name} contentType={file.content_type} />
                 )}
               </ShortcutIcon>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-auto basis-24">
                 {file.read_only ? (
                   <GoogleReadLink entry={file} />
                 ) : (
-                  <p className="truncate text-sm font-medium">{file.name}</p>
+                  <p className="wrap-anywhere text-base md:text-sm font-medium">{file.name}</p>
                 )}
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="wrap-anywhere text-xs text-muted-foreground">
                   {file.type === 'folder'
                     ? 'Folder'
                     : file.shortcut

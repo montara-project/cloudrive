@@ -64,8 +64,8 @@ export default function SharingContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
           <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
       </div>
@@ -74,8 +74,8 @@ export default function SharingContent() {
 
   if (!user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
           Could not load your sharing settings.
         </div>
       </div>
@@ -83,20 +83,15 @@ export default function SharingContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
       <PageHeader
         title="Sharing &amp; Links"
-        breadcrumb={
-          <>
-            Settings&nbsp;&nbsp;/&nbsp;&nbsp;Sharing &amp; Other&nbsp;&nbsp;/&nbsp;&nbsp;Sharing
-            &amp; Links
-          </>
-        }
+        breadcrumb={<>Settings / Sharing &amp; Other / Sharing &amp; Links</>}
         description={<>Owners and admins can share Google Drive files for 1, 7 or 30 days.</>}
       />
       <PublicLinkList />
       <h2 className="font-semibold">Saved preferences (for future use only)</h2>
-      <section className="flex max-w-2xl flex-col divide-y rounded-2xl border bg-card px-6">
+      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-2xl border bg-card px-3 sm:px-6">
         {options.map(([key, label]) => (
           <label
             key={key}
@@ -126,20 +121,20 @@ export default function SharingContent() {
         </fieldset>
       </section>
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
           Saving these choices does not grant or restrict access to files.
         </p>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="outline"
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!dirty || save.isPending}
             onClick={() => setDraft(saved)}
           >
             Cancel
           </Button>
           <Button
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!dirty || save.isPending}
             onClick={() => save.mutate(draft)}
           >

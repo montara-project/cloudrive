@@ -310,7 +310,7 @@ function SortableAccountRow({
         aria-label={`Reorder ${label}`}
         {...attributes}
         {...listeners}
-        className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
+        className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
       >
         <IconGripVertical className="size-4" />
       </button>

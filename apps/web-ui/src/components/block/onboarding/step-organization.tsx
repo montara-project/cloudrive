@@ -122,7 +122,7 @@ export default function StepOrganization({
         children={(field) => <field.TextField label="Logo URL" placeholder="https://…" />}
       />
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <form.Subscribe selector={(state) => state.values}>
           {(values) => (
             <Button type="button" variant="ghost" onClick={() => onBack(values)}>
@@ -133,7 +133,13 @@ export default function StepOrganization({
         </form.Subscribe>
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
-            <Button type="submit" variant="primary" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              variant="primary"
+              autoHeight
+              className="max-w-full whitespace-normal"
+              disabled={isSubmitting}
+            >
               {isSubmitting && (
                 <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
               )}

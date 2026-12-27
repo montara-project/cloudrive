@@ -27,7 +27,7 @@ export function RoomTile({
         if (e.key === 'Enter' || e.key === ' ') onSelect()
       }}
       className={cn(
-        'relative flex min-w-[220px] max-w-[560px] flex-1 cursor-pointer flex-col rounded-md border-2 bg-white p-3 shadow-xs transition-colors dark:bg-card',
+        'relative flex min-w-[min(100%,220px)] max-w-[560px] flex-1 cursor-pointer flex-col rounded-md border-2 bg-white p-3 shadow-xs transition-colors dark:bg-card',
         selected
           ? 'border-primary ring-1 ring-primary/30'
           : 'border-[#d6dee8] hover:border-primary/60',
@@ -36,17 +36,15 @@ export function RoomTile({
       style={{ minHeight: 280 }}
       aria-label={`${room.workspace.name}, ${room.usedGB} of ${room.totalGB} GB used${room.isCurrent ? ', current' : ''}`}
     >
-      <div className="mb-2 flex items-baseline gap-2">
-        <span className="font-nunito text-base font-extrabold tracking-tight">
-          {room.workspace.name}
-        </span>
+      <div className="mb-2 flex flex-wrap items-baseline gap-2">
+        <span className="text-base font-extrabold tracking-tight">{room.workspace.name}</span>
         {room.isCurrent && (
-          <span className="rounded-full bg-primary px-2 py-px text-[10px] font-bold text-white">
+          <span className="rounded-full bg-primary px-2 py-px text-xs font-bold text-primary-foreground">
             Current
           </span>
         )}
       </div>
-      <p className="mb-2.5 text-[11.5px] font-bold">
+      <p className="mb-2.5 text-xs font-bold">
         {room.usedGB} / {room.totalGB} GB
         <span className="font-normal text-muted-foreground">
           {' '}
@@ -79,9 +77,9 @@ export function RoomTile({
         ))}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {room.isCurrent ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0f172b] px-2.5 py-1 text-[12px] font-bold text-white">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0f172b] px-2.5 py-1 text-xs font-bold text-white">
             <IconMapPin className="size-3" aria-hidden="true" />
             You&apos;re in {room.workspace.name}
           </span>
@@ -97,7 +95,7 @@ export function RoomTile({
             Switch here
           </Button>
         )}
-        <span className="font-geist-mono text-[10px] text-muted-foreground">
+        <span className="font-geist-mono text-xs text-muted-foreground">
           {rows}×{cols}
         </span>
       </div>

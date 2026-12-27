@@ -72,7 +72,7 @@ export default function OnboardingWizard() {
     <div className="flex w-full max-w-xl flex-col gap-6">
       <Stepper steps={STEPS} current={step} />
 
-      <Card className="gap-6 p-6 sm:p-8">
+      <Card className="gap-6 p-3 sm:p-8 wrap-anywhere">
         {/* key={step} retriggers the enter animation on every step change */}
         <div
           key={step}

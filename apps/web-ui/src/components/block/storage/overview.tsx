@@ -237,7 +237,7 @@ function Accounts({
         stickyHeader={!mobile}
         onPageChange={resetScroll}
         onPageSizeChange={resetScroll}
-        tableClassName="table-fixed md:min-w-[780px]"
+        tableClassName="table-fixed min-w-[17.5rem] md:min-w-[49rem]"
         columnSort={[{ id: sort, desc: dir === 'desc' }]}
         onSortChange={(next) => {
           if (next[0]) onSort(next[0].id, next[0].desc)

@@ -74,7 +74,7 @@ export default function CredentialsTab({
         header: 'Access key ID',
         cell: (info) => {
           const value = info.getValue() as string
-          return <span className="font-mono text-xs">{value}</span>
+          return <span className="font-mono text-base md:text-sm">{value}</span>
         },
       },
       {
@@ -224,7 +224,11 @@ export default function CredentialsTab({
               <div>
                 <p className="mb-1 text-xs font-medium text-muted-foreground">Access key ID</p>
                 <div className="flex gap-2">
-                  <Input readOnly value={created.access_key_id} className="font-mono text-xs" />
+                  <Input
+                    readOnly
+                    value={created.access_key_id}
+                    className="font-mono text-base md:text-sm"
+                  />
                   <Button
                     variant="outline"
                     size="icon"
@@ -238,7 +242,11 @@ export default function CredentialsTab({
                 <div>
                   <p className="mb-1 text-xs font-medium text-muted-foreground">Secret key</p>
                   <div className="flex gap-2">
-                    <Input readOnly value={created.secret_key} className="font-mono text-xs" />
+                    <Input
+                      readOnly
+                      value={created.secret_key}
+                      className="font-mono text-base md:text-sm"
+                    />
                     <Button
                       variant="outline"
                       size="icon"

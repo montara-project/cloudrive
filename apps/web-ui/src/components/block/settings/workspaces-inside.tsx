@@ -44,11 +44,11 @@ export function InsideRoom({
 }) {
   const updateRole = useMutation(queries.workspaces.members.update(room.workspace.id))
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[1fr_420px]">
-      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs">
+    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="font-nunito text-[17px] font-bold">Inside {room.workspace.name}</h3>
+            <h3 className="text-lg font-bold">Inside {room.workspace.name}</h3>
             <p className="text-xs text-muted-foreground">
               Opened{' '}
               {new Date(room.workspace.created_at).toLocaleDateString('en-US', {
@@ -59,11 +59,11 @@ export function InsideRoom({
               ·{room.isCurrent ? ' you are here now' : ' switch to enter'}
             </p>
           </div>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
-              className="h-[34px] rounded-full px-3 text-xs font-bold"
+              className="h-auto min-h-9 whitespace-normal rounded-full px-3 text-xs font-bold"
               onClick={onRename}
             >
               <IconPencil className="size-3.5" aria-hidden="true" />
@@ -72,7 +72,7 @@ export function InsideRoom({
             <Button
               variant="outline"
               size="sm"
-              className="h-[34px] rounded-full px-3 text-xs font-bold"
+              className="h-auto min-h-9 whitespace-normal rounded-full px-3 text-xs font-bold"
               onClick={onInvite}
             >
               <IconUserPlus className="size-3.5" aria-hidden="true" />
@@ -82,7 +82,7 @@ export function InsideRoom({
         </div>
 
         <div>
-          <p className="font-geist-mono text-[11px] font-bold tracking-[0.8px] text-muted-foreground">
+          <p className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
             WHAT FILLS THE {room.usedGB} GB
           </p>
           <div
@@ -105,28 +105,28 @@ export function InsideRoom({
                 />
               ))}
           </div>
-          <p className="mt-2 text-[11.5px] text-muted-foreground">
+          <p className="mt-2 text-xs text-muted-foreground">
             `${formatGB(room.usedBytes)} used of ${formatGB(room.totalBytes)} reported by connected
             providers.`
           </p>
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-6">
           <div className="flex flex-col gap-2">
-            <p className="font-geist-mono text-[11px] font-bold tracking-[0.8px] text-muted-foreground">
+            <p className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
               {members.length} {members.length === 1 ? 'PERSON' : 'PEOPLE'}
             </p>
             {members.slice(0, 4).map((m) => (
               <div key={m.user_id} className="flex flex-wrap items-center gap-2.5">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-white">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                   {initialsFor(humanizeUserId(m.user_id))}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">
+                <span className="min-w-0 flex-auto basis-20 wrap-anywhere text-sm font-semibold">
                   {m.user_id === currentUserId
                     ? `${humanizeUserId(m.user_id)} (you)`
                     : humanizeUserId(m.user_id)}
                 </span>
-                <span className="text-[11px] text-muted-foreground capitalize">{m.role}</span>
+                <span className="text-xs text-muted-foreground capitalize">{m.role}</span>
                 <Select
                   value={m.role}
                   onValueChange={async (role) => {
@@ -144,7 +144,7 @@ export function InsideRoom({
                   <SelectTrigger
                     aria-label={`Role for ${humanizeUserId(m.user_id)}`}
                     size="xs"
-                    className="w-auto shrink-0 capitalize"
+                    className="w-auto max-w-full capitalize"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -160,7 +160,7 @@ export function InsideRoom({
                   <button
                     type="button"
                     aria-label={`Remove ${humanizeUserId(m.user_id)}`}
-                    className="shrink-0 cursor-pointer text-[11px] font-bold text-[#c02626] hover:underline"
+                    className="shrink-0 cursor-pointer text-xs font-bold text-destructive hover:underline"
                     onClick={() => onRemoveMember(m)}
                   >
                     Remove
@@ -172,13 +172,11 @@ export function InsideRoom({
               <p className="text-xs text-muted-foreground">No members listed yet.</p>
             )}
             {members.length > 4 && (
-              <p className="text-[12.5px] font-semibold text-primary">
-                + {members.length - 4} more
-              </p>
+              <p className="text-sm font-semibold text-primary">+ {members.length - 4} more</p>
             )}
             <button
               type="button"
-              className="w-fit cursor-pointer text-[12.5px] font-semibold text-primary hover:underline"
+              className="w-fit cursor-pointer text-sm font-semibold text-primary hover:underline"
               onClick={onInvite}
             >
               Manage members — invite by user ID
@@ -186,7 +184,7 @@ export function InsideRoom({
           </div>
 
           <div className="flex flex-col gap-2">
-            <p className="font-geist-mono text-[11px] font-bold tracking-[0.8px] text-muted-foreground">
+            <p className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
               WHERE THE FILES STAY
             </p>
             {accounts.length === 0 && (
@@ -201,10 +199,8 @@ export function InsideRoom({
               >
                 <span className="h-6 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-bold">
-                    {acct.display_name}
-                  </span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
+                  <span className="block wrap-anywhere text-sm font-bold">{acct.display_name}</span>
+                  <span className="block wrap-anywhere text-xs text-muted-foreground">
                     {acct.account_email ?? acct.external_account_id}
                   </span>
                 </span>
@@ -217,9 +213,9 @@ export function InsideRoom({
         </div>
       </section>
 
-      <section className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-6 shadow-xs">
+      <section className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
         <div className="flex flex-col gap-0.5">
-          <h3 className="font-nunito text-[17px] font-bold">{room.workspace.name} usage</h3>
+          <h3 className="text-lg font-bold">{room.workspace.name} usage</h3>
           <p className="text-xs text-muted-foreground">
             `${formatGB(room.usedBytes)} used of ${formatGB(room.totalBytes)} across connected
             providers.`
@@ -234,19 +230,19 @@ export function InsideRoom({
             }}
           />
         </div>
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {room.totalGB - room.usedGB} GB free of the reported quota. Growth forecasts need history
           the API doesn&apos;t keep yet.
         </p>
 
-        <div className="flex flex-col gap-2 border-t border-border pt-3 opacity-70">
-          <p className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-white px-3 py-2.5 text-xs font-bold dark:bg-card">
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <p className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-white px-3 py-2.5 text-xs font-bold dark:bg-card">
             Move the wall — quota is the provider&apos;s, not ours
-            <span className="font-geist-mono text-[10px] text-muted-foreground">NOT AVAILABLE</span>
+            <span className="font-geist-mono text-xs text-muted-foreground">NOT AVAILABLE</span>
           </p>
-          <p className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-white px-3 py-2.5 text-xs font-bold dark:bg-card">
+          <p className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-white px-3 py-2.5 text-xs font-bold dark:bg-card">
             Add from unassigned storage
-            <span className="font-geist-mono text-[10px] text-muted-foreground">
+            <span className="font-geist-mono text-xs text-muted-foreground">
               {orphanCount} ACCOUNT{orphanCount === 1 ? '' : 'S'}
             </span>
           </p>

@@ -140,7 +140,7 @@ export function columns(
     {
       ...sortable('status', 'Status'),
       meta: meta(
-        'w-[4.5rem] md:w-28 max-md:[&_span]:whitespace-normal max-md:[&_span]:h-auto max-md:[&_span]:px-1'
+        'w-[4.5rem] md:w-28 [&_span]:whitespace-normal [&_span]:h-auto [&_span]:wrap-anywhere max-md:[&_span]:px-1'
       ),
       cell: ({ row }) => (
         <>
@@ -167,11 +167,7 @@ export function columns(
           <span
             className={cn(
               'tabular-nums',
-              pct >= 95
-                ? 'text-red-600 dark:text-red-400'
-                : pct >= 85
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : ''
+              pct >= 95 ? 'text-destructive' : pct >= 85 ? 'text-amber-950 dark:text-amber-200' : ''
             )}
           >
             {formatBytes(Math.max(0, u.total_bytes - u.used_bytes))}

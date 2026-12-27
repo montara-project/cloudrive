@@ -107,8 +107,8 @@ export default function StepReferral({ defaultValues, onSubmit }: StepReferralPr
         }
       </form.Subscribe>
 
-      <div className="flex items-center justify-end">
-        <Button type="submit" variant="primary">
+      <div className="flex flex-wrap gap-2 items-center justify-end">
+        <Button type="submit" variant="primary" autoHeight className="max-w-full whitespace-normal">
           Continue
           <ArrowRight aria-hidden />
         </Button>
