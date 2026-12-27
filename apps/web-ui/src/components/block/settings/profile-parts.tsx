@@ -57,60 +57,6 @@ export function changeTitle(field: keyof ProfileDraft, draft: ProfileDraft): str
   }
 }
 
-export function maskPhone(phone: string): string {
-  const digits = phone.replace(/[^\d+]/g, '')
-  if (digits.length <= 5) return phone
-  return `${digits.slice(0, 4)} •••• ${digits.slice(-4)}`
-}
-
-export function Satellite({
-  color,
-  label,
-  where,
-  note,
-  footer,
-  children,
-}: {
-  color: string
-  label: string
-  where: string
-  note?: string
-  footer?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
-      <div className="flex items-center gap-1.5">
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-          aria-hidden="true"
-        />
-        <span className="font-geist-mono text-[10px] font-bold tracking-[0.8px]" style={{ color }}>
-          {label}
-        </span>
-        <span className="flex-1" aria-hidden="true" />
-        <span className="text-[11px] whitespace-nowrap text-muted-foreground">{where}</span>
-      </div>
-      <div className="rounded-xl border border-border bg-card p-3 shadow-xs">{children}</div>
-      {note && <p className="text-[11.5px] leading-relaxed text-muted-foreground">{note}</p>}
-      {footer}
-    </div>
-  )
-}
-
-export function MiniAvatar({ initials, color }: { initials: string; color: string }) {
-  return (
-    <span
-      className="flex size-7 shrink-0 items-center justify-center rounded-full text-[10.5px] font-extrabold text-white"
-      style={{ backgroundColor: color }}
-      aria-hidden="true"
-    >
-      {initials}
-    </span>
-  )
-}
-
 export function BadgeField({
   meta,
   tag,

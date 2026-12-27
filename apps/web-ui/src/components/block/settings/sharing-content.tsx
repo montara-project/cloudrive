@@ -1,4 +1,4 @@
-import { Button } from '@cloudrive/shared/ui'
+import { Button, Switch } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -10,21 +10,18 @@ import { services } from '@/lib/api/services'
 import { setStoredUser } from '@/lib/auth/token-storage'
 import { getQueryClient } from '@/lib/providers/query-client'
 
-import { LiveLinksCard } from './sharing-live'
-import { resolveSharingPrefs, sameSharingPrefs } from './sharing-parts'
-import { SharePathCard } from './sharing-path'
-import { VisitorPreview } from './sharing-preview'
-import { SharingTicket } from './sharing-ticket'
+import { resolveSharingPrefs, sameSharingPrefs, VALID_OPTIONS, validLabel } from './sharing-parts'
 
-/**
- * Settings — Sharing & Links (Redesign): the default public-link ticket
- * (left) with the visitor specimen it produces (right), then where a
- * person-share can travel and the live-links specimen. The four ticket
- * switches, the validity ruler and the path switches edit a draft that
- * Save persists as sharing_prefs via PATCH /v1/me; the visitor page and
- * diagram badges follow the draft live. No link/share service exists in
- * the API yet, so live links + diagram people stay the design specimen.
- */
+const options = [
+  ['anyone_with_link', 'Allow anyone with the link'],
+  ['allow_downloads', 'Allow downloads'],
+  ['require_password', 'Require a password'],
+  ['show_file_names', 'Show file names'],
+  ['members_only', 'Members only'],
+  ['editors_reshare', 'Allow editors to share again'],
+  ['notify_shares', 'Notify me of new shares'],
+] as const
+
 export default function SharingContent() {
   const { data: session, isLoading } = useSession()
   const user = session?.user
@@ -94,39 +91,43 @@ export default function SharingContent() {
           <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
             Sharing &amp; Links
           </h2>
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-            Every new link starts as this ticket. Change it here, check what a visitor will see.
+          <p className="text-sm text-muted-foreground">
+            File sharing and public links are unavailable. You can save preferences for future use.
           </p>
         </div>
-        <p className="flex shrink-0 items-center gap-2 rounded-full bg-[#e8f1fd] px-3 py-[7px] text-[12.5px] font-semibold text-primary">
-          <span className="size-[7px] rounded-full bg-primary" aria-hidden="true" />4 live links ·
-          61 visits this week
-        </p>
       </header>
-
-      <div className="flex flex-wrap items-start gap-5">
-        <SharingTicket
-          draft={draft}
-          onToggle={(key, value) => setDraft((d) => ({ ...d, [key]: value }))}
-          onValidDays={(days) => setDraft((d) => ({ ...d, valid_days: days }))}
-        />
-        <div className="min-w-[280px] flex-1">
-          <VisitorPreview draft={draft} />
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-start gap-5">
-        <SharePathCard
-          draft={draft}
-          onToggle={(key, value) => setDraft((d) => ({ ...d, [key]: value }))}
-        />
-        <LiveLinksCard />
-      </div>
-
+      <section className="flex max-w-2xl flex-col divide-y rounded-2xl border bg-card px-6">
+        {options.map(([key, label]) => (
+          <label
+            key={key}
+            className="flex items-center justify-between gap-4 py-4 text-sm font-medium"
+          >
+            {label}
+            <Switch
+              aria-label={label}
+              checked={draft[key]}
+              onCheckedChange={(value) => setDraft((d) => ({ ...d, [key]: value }))}
+            />
+          </label>
+        ))}
+        <fieldset className="flex flex-wrap gap-5 py-3">
+          <legend className="font-bold">Link expiration</legend>
+          {VALID_OPTIONS.map(({ days }) => (
+            <label key={days} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="expiry"
+                checked={draft.valid_days === days}
+                onChange={() => setDraft((d) => ({ ...d, valid_days: days }))}
+              />
+              {validLabel(days)}
+            </label>
+          ))}
+        </fieldset>
+      </section>
       <footer className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
-          New defaults apply to links and shares you create from now on. Live links keep their own
-          settings.
+          Saving these choices does not grant or restrict access to files.
         </p>
         <div className="flex shrink-0 items-center gap-2.5">
           <Button

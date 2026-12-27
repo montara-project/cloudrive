@@ -90,8 +90,8 @@ export default function GeneralContent() {
           General
         </h2>
         <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-          Language, defaults and everyday upload behaviour, shown on one file from the moment it
-          reads in a list to the moment it&apos;s deleted.
+          Preview only. Cloudrive saves these preferences but does not apply them to the app or your
+          files. The file, dates and actions below are examples.
         </p>
       </header>
 
@@ -105,8 +105,7 @@ export default function GeneralContent() {
 
       <footer className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
-          Language, time zone and date format follow your account to every device. Upload settings
-          apply to this account only.
+          Saving updates your preferences only.
         </p>
         <div className="flex shrink-0 items-center gap-2.5">
           <Button
