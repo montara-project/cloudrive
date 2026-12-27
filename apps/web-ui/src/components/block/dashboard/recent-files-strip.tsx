@@ -5,10 +5,12 @@ import { Link } from '@tanstack/react-router'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { DriveMenu, DriveToolbar, useDriveActions } from '../drive/drive-actions'
 import FileIcon from './file-icon'
 
 export default function RecentFilesStrip() {
   const { wsId } = useWorkspaceContext()
+  const actions = useDriveActions(wsId)
   const { data, isLoading, isError } = useQuery(queries.drive.list(wsId))
   // The Drive endpoint returns folders first, then files by modification time.
   const files = (data?.data ?? []).filter((entry) => entry.type === 'file').slice(0, 8)
@@ -20,6 +22,9 @@ export default function RecentFilesStrip() {
         <Link to="/drive" className="text-sm font-medium text-primary hover:underline">
           Open My Drive
         </Link>
+      </div>
+      <div className="mt-3">
+        <DriveToolbar actions={actions} />
       </div>
       {files.length ? (
         <ul className="mt-3 grid gap-3 md:grid-cols-2">
@@ -35,6 +40,7 @@ export default function RecentFilesStrip() {
                   {formatBytes(file.size)} · {file.account_name}
                 </p>
               </div>
+              <DriveMenu entry={file} actions={actions} />
             </li>
           ))}
         </ul>

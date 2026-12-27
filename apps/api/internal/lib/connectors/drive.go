@@ -1,0 +1,281 @@
+package connectors
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/minio/minio-go/v7"
+)
+
+var (
+	ErrMissing     = errors.New("file or folder not found")
+	ErrDenied      = errors.New("provider denied access")
+	ErrCollision   = errors.New("name already exists or is ambiguous")
+	ErrInvalidPath = errors.New("invalid file or folder path")
+)
+
+const folderMime = "application/vnd.google-apps.folder"
+
+// DriveOperation uses account-relative paths. An empty destination folder means root.
+type DriveOperation struct {
+	Action, Key, Destination, ContentType string
+	Body                                  io.Reader
+	Size                                  int64
+}
+
+type DriveEditor interface {
+	Drive(context.Context, DriveOperation) (io.ReadCloser, Object, error)
+}
+
+func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
+	// Serialize name checks and writes per account. Resolve from the configured
+	// root afresh, since external edits can invalidate any cached ancestor.
+	c.edit.Lock()
+	defer c.edit.Unlock()
+	fresh := &gdriveConnector{rootFolder: c.rootFolder, tokenSrc: c.tokenSrc, paths: map[string]driveFile{}}
+	if op.Action == "download" {
+		client, err := fresh.client(ctx)
+		if err != nil {
+			return nil, Object{}, err
+		}
+		f, ok, err := fresh.resolve(ctx, client, op.Key)
+		if err != nil {
+			return nil, Object{}, err
+		}
+		if !ok {
+			return nil, Object{}, ErrMissing
+		}
+		if strings.HasPrefix(f.MimeType, "application/vnd.google-apps.") {
+			switch strings.TrimPrefix(f.MimeType, "application/vnd.google-apps.") {
+			case "document", "spreadsheet", "presentation", "drawing":
+				f.Size = -1
+				return fresh.download(ctx, client, op.Key+".pdf", f, "/export?mimeType=application%2Fpdf")
+			default:
+				return nil, Object{}, ErrNotSupported
+			}
+		}
+		return fresh.download(ctx, client, op.Key, f, "?alt=media")
+	}
+	err := fresh.change(ctx, op)
+	if err == nil {
+		c.mu.Lock()
+		clear(c.paths)
+		c.mu.Unlock()
+	}
+	return nil, Object{}, err
+}
+
+func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
+	client, err := c.client(ctx)
+	if err != nil {
+		return err
+	}
+	folder := func(key string) (string, error) {
+		if key == "" {
+			return c.rootFolder, nil
+		}
+		f, ok, err := c.resolve(ctx, client, key)
+		if err != nil {
+			return "", err
+		}
+		if !ok || f.MimeType != folderMime {
+			return "", ErrMissing
+		}
+		return f.ID, nil
+	}
+	parent, err := folder(pathDir(op.Key))
+	if err != nil {
+		return err
+	}
+	file, exists, err := c.lookup(ctx, client, op.Key, parent)
+	if err != nil {
+		return err
+	}
+	if op.Action == "upload" || op.Action == "folder" {
+		if exists {
+			return ErrCollision
+		}
+		if op.Action == "folder" {
+			_, err = c.createFolder(ctx, client, parent, baseName(op.Key))
+		} else {
+			if op.Size > 5<<20 {
+				return c.uploadLarge(ctx, client, parent, op)
+			}
+			_, err = c.upload(ctx, client, op.Key, parent, op.Body, op.Size, op.ContentType)
+		}
+		return err
+	}
+	if !exists {
+		return ErrMissing
+	}
+	params := url.Values{}
+	patch := map[string]any{}
+	switch op.Action {
+	case "trash":
+		patch["trashed"] = true
+	case "rename", "move":
+		target := op.Destination
+		if op.Action == "rename" {
+			target = pathDir(op.Key)
+		}
+		if target == op.Key || strings.HasPrefix(target, op.Key+"/") {
+			return ErrInvalidPath
+		}
+		next, err := folder(target)
+		if err != nil {
+			return err
+		}
+		name := baseName(op.Key)
+		if op.Action == "rename" {
+			name = op.Destination
+			patch["name"] = name
+		} else {
+			params.Set("addParents", next)
+			params.Set("removeParents", parent)
+		}
+		key := name
+		if target != "" {
+			key = target + "/" + name
+		}
+		if _, found, err := c.lookup(ctx, client, key, next); err != nil {
+			return err
+		} else if found {
+			return ErrCollision
+		}
+	default:
+		return ErrNotSupported
+	}
+	data, _ := json.Marshal(patch)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, driveAPI+"/files/"+url.PathEscape(file.ID)+"?"+params.Encode(), bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return c.driveError(resp, op.Action)
+	}
+	return nil
+}
+
+func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
+	var err error
+	var obj Object
+	var body io.ReadCloser
+	switch op.Action {
+	case "upload":
+		opts := minio.PutObjectOptions{ContentType: op.ContentType}
+		opts.SetMatchETagExcept("*")
+		_, err = c.core.PutObject(ctx, c.bucket, c.fullKey(op.Key), op.Body, op.Size, "", "", opts)
+	case "download":
+		body, obj, err = c.GetObject(ctx, op.Key)
+	case "delete":
+		if _, err = c.StatObject(ctx, op.Key); err == nil {
+			err = c.DeleteObject(ctx, op.Key)
+		}
+	default:
+		err = ErrNotSupported
+	}
+	switch minio.ToErrorResponse(err).StatusCode {
+	case 404:
+		err = ErrMissing
+	case 409, 412:
+		err = ErrCollision
+	case 403:
+		err = ErrDenied
+	}
+	return body, obj, err
+}
+
+func (c *smbConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
+	if op.Action == "download" {
+		return c.GetObject(ctx, op.Key)
+	}
+	path, err := c.fullKey(op.Key)
+	if err != nil {
+		return nil, Object{}, ErrInvalidPath
+	}
+	m, err := c.dial(ctx)
+	if err != nil {
+		return nil, Object{}, err
+	}
+	defer m.close()
+	switch op.Action {
+	case "upload":
+		f, e := m.share.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
+		if e != nil {
+			err = e
+			break
+		}
+		_, err = io.CopyN(f, op.Body, op.Size)
+		err = errors.Join(err, f.Close())
+		if err != nil {
+			_ = m.share.Remove(path)
+		}
+	case "folder":
+		err = m.share.Mkdir(path, 0755)
+	case "delete":
+		info, e := m.share.Stat(path)
+		if e != nil {
+			err = e
+		} else if info.IsDir() {
+			err = ErrNotSupported
+		} else {
+			err = m.share.Remove(path)
+		}
+	default:
+		err = ErrNotSupported
+	}
+	return nil, Object{}, err
+}
+
+// Initiate a resumable session and stream the full body in one PUT.
+func (c *gdriveConnector) uploadLarge(ctx context.Context, client *http.Client, parent string, op DriveOperation) error {
+	meta, _ := json.Marshal(map[string]any{"name": baseName(op.Key), "parents": []string{parent}})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable", bytes.NewReader(meta))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Upload-Content-Type", op.ContentType)
+	req.Header.Set("X-Upload-Content-Length", strconv.FormatInt(op.Size, 10))
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return c.driveError(resp, "start upload")
+	}
+	location, err := resp.Location()
+	if err != nil || location.Scheme != "https" || location.Host != "www.googleapis.com" {
+		return errors.New("unexpected Drive upload URL")
+	}
+	put, err := http.NewRequestWithContext(ctx, http.MethodPut, location.String(), op.Body)
+	if err != nil {
+		return err
+	}
+	put.ContentLength = op.Size
+	put.Header.Set("Content-Type", op.ContentType)
+	result, err := client.Do(put)
+	if err != nil {
+		return err
+	}
+	defer result.Body.Close()
+	if result.StatusCode >= 300 {
+		return c.driveError(result, "upload")
+	}
+	return nil
+}

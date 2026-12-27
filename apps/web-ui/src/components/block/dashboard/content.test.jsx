@@ -3,11 +3,28 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 let quota
 let listing
-mock.module('@/hooks/use-workspace-context', () => ({ useWorkspaceContext: () => ({ wsId: 'ws' }) }))
+let accounts = []
+mock.module('@/hooks/use-workspace-context', () => ({
+  useWorkspaceContext: () => ({ wsId: 'ws' }),
+}))
 mock.module('@/hooks/use-storage-usage', () => ({ useStorageUsage: () => quota }))
 mock.module('@/hooks/use-session', () => ({ useSession: () => ({}) }))
-mock.module('@/lib/api/queries', () => ({ queries: { drive: { list: (id) => id } } }))
-mock.module('@tanstack/react-query', () => ({ useQuery: () => listing }))
+mock.module('@/lib/api/queries', () => ({
+  queries: {
+    drive: { list: (id) => id, execute: () => ({}) },
+    storageAccounts: { list: () => 'accounts' },
+    providers: { list: () => 'providers' },
+  },
+}))
+mock.module('@tanstack/react-query', () => ({
+  useMutation: () => ({}),
+  useQuery: (key) =>
+    key === 'accounts'
+      ? { data: { data: accounts } }
+      : key === 'providers'
+        ? { data: { data: [{ id: 'p', slug: 'google_drive', is_active: true }] } }
+        : listing,
+}))
 mock.module('@tanstack/react-router', () => ({ Link: ({ children }) => children }))
 mock.module('@/components/layout/page-header', () => ({ default: ({ title }) => title }))
 
@@ -42,4 +59,17 @@ test('distinguishes loading, unavailable quota, empty results and errors', () =>
   expect(render()).toContain('No files to show')
   listing = { isError: true }
   expect(render()).toContain('Could not load files')
+})
+
+test('offers root actions only for connected supported accounts', () => {
+  quota = { hasUsage: false }
+  listing = { data: { data: [{ type: 'file', name: 'note.txt', size: 10, account_id: 'one' }] } }
+  accounts = [{ id: 'one', provider_id: 'p', display_name: 'Drive', status: 'active' }]
+  const html = render()
+  expect(html).toContain('Upload File')
+  expect(html).toContain('Create folder')
+  expect(html).toContain('Actions for note.txt')
+  accounts[0].status = 'expired'
+  expect(render()).not.toMatch(/Upload File|Create folder|Actions for/)
+  accounts = []
 })

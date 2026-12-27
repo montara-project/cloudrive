@@ -33,10 +33,11 @@ func serve(app *app.Application) error {
 
 	// Fiber Configuration
 	server := fiber.New(fiber.Config{
-		BodyLimit:    2 * 1024 * 1024, // 2MB
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  20 * time.Second,
-		WriteTimeout: 3 * time.Minute,
+		BodyLimit:         2 * 1024 * 1024, // buffered requests
+		StreamRequestBody: true,            // Drive uploads enforce a separate limit while streaming
+		IdleTimeout:       time.Minute,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      3 * time.Minute,
 		// TrustProxy requires an explicit proxy allow-list to be meaningful;
 		// without one it treats every connection as a direct client, so the
 		// real remote IP is used. Configure proxy addresses via TRUSTED_PROXIES.
@@ -106,7 +107,7 @@ func serve(app *app.Application) error {
 		HSTSMaxAge: 31536000,
 	}))
 	server.Use(requestid.New())
-	server.Use(compress.New())
+	server.Use(compress.New(compress.Config{Next: func(c fiber.Ctx) bool { return strings.HasSuffix(c.Path(), "/download") }}))
 
 	// CORS — CORS_ALLOWED_ORIGINS is a comma-separated list; Fiber rejects the
 	// whole value as one malformed origin unless it is split first. Authula

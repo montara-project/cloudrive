@@ -1,4 +1,5 @@
 import { AUTH_STORAGE_KEYS } from '@cloudrive/shared/constants'
+import { isAxiosError } from 'axios'
 
 import { env } from '@/config/env'
 
@@ -44,9 +45,78 @@ const s3BucketResources = (): S3BucketResources => {
   }
 }
 
+// Axios uses the fetch adapter for a ReadableStream. Stage on disk so even
+// browsers without showSaveFilePicker can save an authenticated download.
+async function download(url: string, key: string, filename: string) {
+  const picker = (
+    window as Window & {
+      showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
+    }
+  ).showSaveFilePicker
+  const stream = async (handle: FileSystemFileHandle) => {
+    try {
+      const res = await api.get<ReadableStream<Uint8Array>>(url, {
+        params: { key },
+        adapter: 'fetch',
+        responseType: 'stream',
+      })
+      await res.data.pipeTo(await handle.createWritable())
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.data instanceof ReadableStream) {
+        const body = await new Response(error.response.data).json().catch(() => null)
+        throw new Error(body?.message ?? 'Download failed')
+      }
+      throw error
+    }
+  }
+  if (picker) return stream(await picker.call(window, { suggestedName: filename }))
+  if (!navigator.storage?.getDirectory) throw new Error('Download requires browser file storage.')
+  const dir = await navigator.storage.getDirectory()
+  const id = crypto.randomUUID()
+  const handle = await dir.getFileHandle(id, { create: true })
+  try {
+    await stream(handle)
+    const link = document.createElement('a')
+    link.download = filename
+    link.href = URL.createObjectURL(await handle.getFile())
+    link.click()
+    setTimeout(() => {
+      URL.revokeObjectURL(link.href)
+      void dir.removeEntry(id)
+    }, 60_000)
+  } catch (error) {
+    await dir.removeEntry(id)
+    throw error
+  }
+}
+
 // My Drive — browse provider accounts' drives one level at a time.
 const driveResources = (): DriveResources => {
   return {
+    execute: async (wsId, request) => {
+      const { account, action, key } = request
+      const url = `/v1/workspaces/${wsId}/drive/${account}/${action}`
+      const params = { key }
+      switch (request.action) {
+        case 'download':
+          return download(url, key, request.filename)
+        case 'upload':
+          await api.put(url, request.file, {
+            params,
+            headers: { 'Content-Type': 'application/octet-stream' },
+          })
+          break
+        case 'folder':
+          await api.post(url, null, { params })
+          break
+        case 'move':
+        case 'rename':
+          await api.patch(url, null, { params: { key, destination: request.destination } })
+          break
+        default:
+          await api.delete(url, { params })
+      }
+    },
     list: (wsId, params) => {
       return api.get(`/v1/workspaces/${wsId}/drive`, {
         params: {

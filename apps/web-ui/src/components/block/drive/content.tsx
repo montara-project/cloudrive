@@ -16,6 +16,7 @@ import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { DriveToolbar, useDriveActions } from './drive-actions'
 import { DriveGridView, DriveListView, DriveRowsSkeleton } from './drive-views'
 import { useStarred } from './starred-store'
 
@@ -201,16 +202,24 @@ function DrivePathBreadcrumb({
 export default function DriveContent() {
   const { wsId } = useWorkspaceContext()
   const [prefix, setPrefix] = useQueryState('prefix')
+  const segments = useMemo(() => (prefix ?? '').split('/').filter(Boolean), [prefix])
+  const actions = useDriveActions(wsId, segments.length ? segments.join('/') + '/' : '')
   const [view, setView] = useState<'list' | 'grid'>('list')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
-  const [accountFilter, setAccountFilter] = useState<string>('all')
+  const [accountFilter, setAccountFilter] = useQueryState('account', { defaultValue: 'all' })
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all')
   const [search, setSearch] = useState('')
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
   const { ids: starred, toggle: toggleStar } = useStarred(wsId)
   const starredSet = useMemo(() => new Set(starred), [starred])
 
-  const entriesQuery = useQuery(queries.drive.list(wsId, prefix ?? undefined))
+  const entriesQuery = useQuery(
+    queries.drive.list(
+      wsId,
+      prefix ?? undefined,
+      accountFilter === 'all' ? undefined : accountFilter
+    )
+  )
   const entries = useMemo(
     () => (entriesQuery.data?.data ?? []) as DriveEntry[],
     [entriesQuery.data]
@@ -218,9 +227,12 @@ export default function DriveContent() {
 
   const accounts = useMemo(() => {
     const map = new Map<string, string>()
+    actions.targets.forEach((t) => map.set(t.id, t.name))
     entries.forEach((entry) => map.set(entry.account_id, entry.account_name))
+    if (accountFilter !== 'all' && !map.has(accountFilter))
+      map.set(accountFilter, 'Selected account')
     return [...map.entries()]
-  }, [entries])
+  }, [entries, actions.targets, accountFilter])
 
   const filtered = useMemo(() => {
     const cutoff = timeCutoff(timeFilter)
@@ -241,8 +253,10 @@ export default function DriveContent() {
     return [...folders, ...files]
   }, [entries, accountFilter, timeFilter, typeFilter, search, sortDir])
 
-  const segments = useMemo(() => (prefix ?? '').split('/').filter(Boolean), [prefix])
-  const openFolder = (name: string) => setPrefix([...segments, name].join('/') + '/')
+  const openFolder = (name: string, account: string) => {
+    setAccountFilter(account)
+    return setPrefix([...segments, name].join('/') + '/')
+  }
 
   const header = (
     <PageHeader
@@ -304,6 +318,7 @@ export default function DriveContent() {
   return (
     <div className="flex flex-col gap-5">
       {header}
+      <DriveToolbar actions={actions} filter={accountFilter} />
       <DriveFilterBar
         typeFilter={typeFilter}
         accountFilter={accountFilter}
@@ -315,7 +330,13 @@ export default function DriveContent() {
         onTimeChange={setTimeFilter}
         onSearchChange={setSearch}
       />
-      <DrivePathBreadcrumb segments={segments} onSelect={setPrefix} />
+      <DrivePathBreadcrumb
+        segments={segments}
+        onSelect={(path) => {
+          if (!path) void setAccountFilter(null)
+          void setPrefix(path)
+        }}
+      />
 
       <div className="rounded-2xl border bg-card">
         {entriesQuery.isLoading ? (
@@ -324,6 +345,7 @@ export default function DriveContent() {
           <p className="py-12 text-center text-sm text-muted-foreground">{emptyText}</p>
         ) : view === 'list' ? (
           <DriveListView
+            actions={actions}
             entries={filtered}
             starredSet={starredSet}
             sortDir={sortDir}
@@ -333,6 +355,7 @@ export default function DriveContent() {
           />
         ) : (
           <DriveGridView
+            actions={actions}
             entries={filtered}
             starredSet={starredSet}
             onOpenFolder={openFolder}

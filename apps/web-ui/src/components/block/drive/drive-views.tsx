@@ -9,6 +9,7 @@ import type { DriveEntry } from '@/lib/api/services/types/s3'
 
 import FileIcon from '@/components/block/dashboard/file-icon'
 
+import { DriveMenu, type useDriveActions } from './drive-actions'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
 
@@ -46,9 +47,10 @@ function EntryIcon({ entry }: { entry: DriveEntry }) {
 }
 
 type DriveEntriesViewProps = {
+  actions: ReturnType<typeof useDriveActions>
   entries: DriveEntry[]
   starredSet: ReadonlySet<string>
-  onOpenFolder: (name: string) => void
+  onOpenFolder: (name: string, account: string) => void
   onToggleStar: (id: string) => void
 }
 
@@ -58,6 +60,7 @@ function useFileStarId() {
 }
 
 export function DriveListView({
+  actions,
   entries,
   starredSet,
   sortDir,
@@ -89,19 +92,21 @@ export function DriveListView({
         <span className="w-20 text-right">Size</span>
       </div>
 
-      {entries.map((entry) => {
+      {entries.map((entry, index) => {
         const isFolder = entry.type === 'folder'
         const starKey = fileStarId(entry)
         return (
           <div
-            key={`${entry.account_id}/${entry.name}`}
+            key={`${entry.account_id}/${entry.name}/${index}`}
             className={cn(
               'flex items-center gap-3 border-b border-border/60 px-5 py-3 last:border-b-0',
               isFolder && 'cursor-pointer hover:bg-muted/40'
             )}
-            onClick={isFolder ? () => onOpenFolder(entry.name) : undefined}
+            onClick={isFolder ? () => onOpenFolder(entry.name, entry.account_id) : undefined}
             onKeyDown={
-              isFolder ? (e) => handleFolderKeyDown(e, () => onOpenFolder(entry.name)) : undefined
+              isFolder
+                ? (e) => handleFolderKeyDown(e, () => onOpenFolder(entry.name, entry.account_id))
+                : undefined
             }
             role={isFolder ? 'button' : undefined}
             tabIndex={isFolder ? 0 : undefined}
@@ -124,6 +129,7 @@ export function DriveListView({
               {isFolder ? '—' : formatBytes(entry.size)}
             </span>
 
+            <DriveMenu entry={entry} actions={actions} />
             <span className="w-8">
               {!isFolder && (
                 <StarToggle
@@ -141,6 +147,7 @@ export function DriveListView({
 }
 
 export function DriveGridView({
+  actions,
   entries,
   starredSet,
   onOpenFolder,
@@ -149,23 +156,28 @@ export function DriveGridView({
   const fileStarId = useFileStarId()
   return (
     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
-      {entries.map((entry) => {
+      {entries.map((entry, index) => {
         const isFolder = entry.type === 'folder'
         const starKey = fileStarId(entry)
         return (
           <div
-            key={`${entry.account_id}/${entry.name}`}
+            key={`${entry.account_id}/${entry.name}/${index}`}
             className={cn(
               'group relative rounded-xl border p-3 transition-colors',
               isFolder && 'cursor-pointer hover:border-primary/40 hover:bg-muted/40'
             )}
-            onClick={isFolder ? () => onOpenFolder(entry.name) : undefined}
+            onClick={isFolder ? () => onOpenFolder(entry.name, entry.account_id) : undefined}
             onKeyDown={
-              isFolder ? (e) => handleFolderKeyDown(e, () => onOpenFolder(entry.name)) : undefined
+              isFolder
+                ? (e) => handleFolderKeyDown(e, () => onOpenFolder(entry.name, entry.account_id))
+                : undefined
             }
             role={isFolder ? 'button' : undefined}
             tabIndex={isFolder ? 0 : undefined}
           >
+            <span className="absolute top-2 right-10">
+              <DriveMenu entry={entry} actions={actions} />
+            </span>
             {!isFolder && (
               <span className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                 <StarToggle
