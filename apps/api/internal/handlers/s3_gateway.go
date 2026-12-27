@@ -332,10 +332,11 @@ func randomToken(n int) string {
 
 // --- Recent files ---
 
-// RecentFile is one object aggregated across the workspace's gateway buckets.
-// Key is relative to the bucket's root prefix, so it reads like the path the
-// uploader used.
+// RecentFile uses a bucket-relative or Google account-relative key.
 type RecentFile struct {
+	ID               string    `json:"id,omitempty"`
+	AccountName      string    `json:"account_name,omitempty"`
+	Unlinked         bool      `json:"unlinked,omitempty"`
 	Key              string    `json:"key"`
 	Bucket           string    `json:"bucket"`
 	Size             int64     `json:"size"`
@@ -409,7 +410,13 @@ func (h *s3GatewayHandler) RecentFiles(c fiber.Ctx) error {
 		}
 	}
 
+	failedAccounts, partialAccounts, err := h.mergeGoogleRecent(ctx, wsID, q, &result)
+	if err != nil {
+		return err
+	}
 	files, meta := result.page(q)
+	meta["failed_accounts"] = failedAccounts
+	meta["partial_accounts"] = partialAccounts
 	meta["failed_buckets"] = failed
 	return dtos.List(c, files, meta)
 }
@@ -430,7 +437,13 @@ func (r *recentListing) keepNewest(q dtos.ListQuery) {
 		if a.Bucket != b.Bucket {
 			return a.Bucket < b.Bucket
 		}
-		return a.Key < b.Key
+		if a.StorageAccountID != b.StorageAccountID {
+			return a.StorageAccountID < b.StorageAccountID
+		}
+		if a.Key != b.Key {
+			return a.Key < b.Key
+		}
+		return a.ID < b.ID
 	})
 	if len(r.files)-q.Offset > q.Limit {
 		r.files = r.files[:q.Offset+q.Limit]
@@ -453,6 +466,9 @@ func (h *s3GatewayHandler) recentFilesForBucket(
 	if err != nil {
 		return recentListing{}, err
 	}
+	if provider.Slug == "google_drive" {
+		return recentListing{}, nil
+	} // listed once per account
 	if account.Status != "active" {
 		return recentListing{}, errors.New("storage account is not active")
 	}
@@ -476,15 +492,9 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 	if scope != "" && !strings.HasSuffix(scope, "/") {
 		scope += "/"
 	}
-	// Drive returns folders as objects unless a directory delimiter is set.
-	delimiter := ""
-	if slug == "google_drive" {
-		delimiter = "/"
-	}
-
 	var result recentListing
 	pages := 0
-	err := walkObjectPages(ctx, conn, scope, delimiter, 1000, recentPageLimit, func(page connectors.ListPage) {
+	err := walkObjectPages(ctx, conn, scope, "", 1000, recentPageLimit, func(page connectors.ListPage) {
 		pages++
 		if pages == recentPageLimit && page.IsTruncated {
 			result.partial = 1

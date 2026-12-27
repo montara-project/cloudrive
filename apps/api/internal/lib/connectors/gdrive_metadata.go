@@ -48,6 +48,8 @@ func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client,
 func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
 	var filter string
 	switch view {
+	case "recent":
+		filter = "mimeType != " + driveQuote(folderMime)
 	case "search":
 		if strings.TrimSpace(term) == "" || len(term) > 512 {
 			return MetadataPage{}, ErrInvalidPath

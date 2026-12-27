@@ -25,22 +25,29 @@ export default function RecentContent() {
 
 function RecentPage({ wsId }: { wsId: string }) {
   const [offset, setOffset] = useState(0)
+  const { orgId } = useWorkspaceContext()
   const hrefFor = useDriveFileHref()
 
   const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { offset, limit: pageSize }))
 
   const total = filesQuery.data?.metadata.total ?? 0
-  const failed = Number(filesQuery.data?.metadata.failed_buckets) > 0
-  const partial = Number(filesQuery.data?.metadata.partial_buckets) > 0
+  const failed =
+    Number(filesQuery.data?.metadata.failed_buckets) > 0 ||
+    Number(filesQuery.data?.metadata.failed_accounts) > 0
+  const partial =
+    Number(filesQuery.data?.metadata.partial_buckets) > 0 ||
+    Number(filesQuery.data?.metadata.partial_accounts) > 0
   const files = useMemo<DriveFileRow[]>(
     () =>
       (filesQuery.data?.data ?? []).map((file) => ({
-        id: `${file.bucket}/${file.key}`,
+        id: file.id ? `${file.storage_account_id}/${file.id}` : `${file.bucket}/${file.key}`,
+        account: file.id ? file.storage_account_id : undefined,
+        unlinked: file.unlinked,
         name: file.key,
         size: file.size,
         content_type: file.content_type,
         last_modified: file.last_modified,
-        source_name: file.bucket,
+        source_name: file.account_name || file.bucket,
         provider_slug: file.provider_slug,
       })),
     [filesQuery.data]
@@ -49,7 +56,7 @@ function RecentPage({ wsId }: { wsId: string }) {
   const header = (
     <PageHeader
       title="Recent"
-      description="Files modified in this workspace’s mapped S3 buckets."
+      description="Recently modified files from connected Google accounts and mapped buckets."
     />
   )
 
@@ -79,26 +86,30 @@ function RecentPage({ wsId }: { wsId: string }) {
       <div className="rounded-2xl border bg-card">
         {failed && (
           <p role="alert" className="p-4 text-sm">
-            Some buckets could not be read. Results may be incomplete.
+            Some sources could not be read. Results may be incomplete.
           </p>
         )}
         {partial && (
           <p role="alert" className="p-4 text-sm">
-            Only part of some buckets was scanned. Newer files may be missing.
+            Only part of the available files was retrieved. Results may be incomplete.
           </p>
         )}
         <DriveFileList
           files={files}
           isLoading={filesQuery.isLoading}
-          sourceLabel="Bucket"
+          sourceLabel="Source"
           emptyMessage={
             filesQuery.isError
               ? 'Could not load recent files.'
               : failed || partial || offset
                 ? 'No files available on this page.'
-                : 'No files found in mapped buckets.'
+                : 'No files found.'
           }
-          hrefFor={(file) => hrefFor(file.source_name)}
+          hrefFor={(file) =>
+            file.account
+              ? `/drive?${new URLSearchParams({ org: orgId, ws: wsId, account: file.account, prefix: file.name.slice(0, file.name.lastIndexOf('/') + 1) })}`
+              : hrefFor(file.source_name)
+          }
         />
       </div>
 
@@ -119,7 +130,7 @@ function RecentPage({ wsId }: { wsId: string }) {
       )}
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconFolderOpen className="size-3.5" />
-        Select a file to view its bucket mapping in Settings.
+        Select a file to view its Google folder or its bucket mapping in Settings.
       </p>
     </div>
   )

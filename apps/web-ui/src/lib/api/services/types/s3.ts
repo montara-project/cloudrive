@@ -30,6 +30,9 @@ export type S3BucketResources = {
 // S3RecentFile is one object aggregated across the workspace's gateway
 // buckets, keyed relative to the bucket's root prefix.
 export type S3RecentFile = {
+  id?: string
+  account_name?: string
+  unlinked?: boolean
   key: string
   bucket: string
   size: number

@@ -13,6 +13,8 @@ import { DriveRowsSkeleton } from './drive-views'
 export type DriveFileRow = {
   /** Stable key — callers build it from whatever makes the row unique. */
   id: string
+  account?: string
+  unlinked?: boolean
   type?: 'file' | 'folder'
   /** Path or file name; the basename is what the row displays. */
   name: string
@@ -74,6 +76,7 @@ export default function DriveFileList({
         {files.map((file) => (
           <Link
             key={file.id}
+            disabled={file.unlinked}
             {...hrefToLocation(hrefFor(file))}
             className="flex items-center gap-3 border-b border-border/60 px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
           >
@@ -84,7 +87,10 @@ export default function DriveFileList({
                 <FileIcon fileName={file.name} contentType={file.content_type} />
               )}
               <div className="min-w-0">
-                <p className="truncate font-medium">{basename(file.name)}</p>
+                <p className="truncate font-medium">
+                  {basename(file.name)}
+                  {file.unlinked && ' (outside My Drive)'}
+                </p>
                 {/* Only worth a second line when the path adds information the
                     basename does not already show. */}
                 {file.name !== basename(file.name) && (
