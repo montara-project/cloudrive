@@ -31,7 +31,7 @@ RUN bun run --filter @cloudrive/web-ui build
 
 # Static files only, as a non-root user on port 3000.
 FROM nginxinc/nginx-unprivileged:1.29-alpine
-COPY apps/web-ui/deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=644 apps/web-ui/deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/apps/web-ui/dist /usr/share/nginx/html
 # env.sh rewrites env.js from API_URL and MAIN_URL at start, as the unprivileged nginx user.
 COPY --from=build --chown=101:101 /src/apps/web-ui/dist/env.js /usr/share/nginx/html/env.js
