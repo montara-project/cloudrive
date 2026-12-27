@@ -174,6 +174,8 @@ func serve(app *app.Application) error {
 	// in-flight requests drain before the shutdown completes.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	stopCategories := handlers.StartCategoryWorker(ctx, app)
+	defer stopCategories()
 
 	// S3-compatible gateway: a separate Fiber app with its own listener —
 	// different dialect (XML, path-style, SigV4) from the JSON REST API, so
