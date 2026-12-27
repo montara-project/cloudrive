@@ -22,6 +22,8 @@ import type { Models } from '@/lib/api/models'
 import { EditStorageAccountForm } from '@/components/block/storage/form'
 import { queries } from '@/lib/api/queries'
 
+import { sourceLabel } from './storage-source'
+
 type AccountCardProps = {
   account: Models.StorageAccount
   provider?: Models.Provider
@@ -63,7 +65,8 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
       ? account.account_email
       : providerName
 
-  const percent = usage ? (usage.used / usage.total) * 100 : 0
+  const isS3 = provider?.protocol === 's3_compatible'
+  const percent = usage?.total ? (usage.used / usage.total) * 100 : 0
   const saturated = percent >= 95
   const warning = percent >= 85
   const barColor = saturated ? 'bg-red-500' : warning ? 'bg-amber-500' : color
@@ -80,7 +83,13 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
           <ProviderIcon slug={provider?.slug} name={provider?.name} protocol={provider?.protocol} />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{account.display_name}</p>
-            <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+            {account.source ? (
+              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {sourceLabel(account.source, account.settings?.brand)}
+              </p>
+            ) : (
+              <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+            )}
             {account.account_email && subtitle !== account.account_email && (
               <p className="truncate text-xs text-muted-foreground/80">{account.account_email}</p>
             )}
@@ -88,16 +97,18 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          <div className="hidden flex-col gap-1 text-xs text-muted-foreground sm:flex">
-            <span className="inline-flex items-center justify-end gap-1.5">
-              <span className={cn('size-2 rounded-full', barColor)} />
-              Used
-            </span>
-            <span className="inline-flex items-center justify-end gap-1.5">
-              <span className="size-2 rounded-full bg-muted-foreground/25" />
-              Free
-            </span>
-          </div>
+          {!isS3 && (
+            <div className="hidden flex-col gap-1 text-xs text-muted-foreground sm:flex">
+              <span className="inline-flex items-center justify-end gap-1.5">
+                <span className={cn('size-2 rounded-full', barColor)} />
+                Used
+              </span>
+              <span className="inline-flex items-center justify-end gap-1.5">
+                <span className="size-2 rounded-full bg-muted-foreground/25" />
+                Free
+              </span>
+            </div>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -129,28 +140,38 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
         </div>
       </div>
 
-      <div className="mt-4">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-          {usage && (
-            <div
-              className={cn('h-full rounded-full transition-[width]', barColor)}
-              style={{ width: `${Math.min(100, Math.max(1.5, percent))}%` }}
-            />
-          )}
-        </div>
-        <div className="mt-2.5 flex items-center justify-between text-xs">
-          <span className="text-muted-foreground tabular-nums">
-            {usage
-              ? `${formatBytes(usage.used)} / ${formatBytes(usage.total)}`
+      {isS3 ? (
+        <p className="mt-4 text-sm tabular-nums">
+          {usage?.pending
+            ? 'Calculating usage…'
+            : usage
+              ? 'Used ' + (usage.partial ? '≥ ' : '') + formatBytes(usage.used)
               : 'Usage unavailable'}
-          </span>
-          {usage && (
-            <span className={cn('font-medium tabular-nums', freeColor)}>
-              {formatBytes(usage.total - usage.used)} free
+        </p>
+      ) : (
+        <div className="mt-4">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            {usage && (
+              <div
+                className={cn('h-full rounded-full transition-[width]', barColor)}
+                style={{ width: `${Math.min(100, Math.max(1.5, percent))}%` }}
+              />
+            )}
+          </div>
+          <div className="mt-2.5 flex items-center justify-between text-xs">
+            <span className="text-muted-foreground tabular-nums">
+              {usage
+                ? `${formatBytes(usage.used)} / ${formatBytes(usage.total)}`
+                : 'Usage unavailable'}
             </span>
-          )}
+            {usage && (
+              <span className={cn('font-medium tabular-nums', freeColor)}>
+                {formatBytes(usage.total - usage.used)} free
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
         <button

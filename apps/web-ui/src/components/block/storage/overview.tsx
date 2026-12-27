@@ -43,7 +43,8 @@ type StorageOverviewProps = {
 export default function StorageOverview({ onConnect }: StorageOverviewProps) {
   const { wsId } = useWorkspaceContext()
   const { accounts, usage, providerById, used, total, hasUsage, isLoading } = useStorageUsage(
-    wsId ?? undefined
+    wsId ?? undefined,
+    true
   )
 
   // Segment colors must match each card's color, so index against the full
@@ -53,7 +54,7 @@ export default function StorageOverview({ onConnect }: StorageOverviewProps) {
       account,
       color: USAGE_PALETTE[index % USAGE_PALETTE.length],
     }))
-    .filter(({ account }) => usage.has(account.id))
+    .filter(({ account }) => !!usage.get(account.id)?.total)
     .map(({ account, color }) => ({
       account,
       color,

@@ -47,7 +47,9 @@ func consumeStateOnce(nonce string, now time.Time) bool {
 }
 
 type storageAccountOAuthHandler struct {
-	app *app.Application
+	pending pendingConnections
+	usage   connectors.S3UsageCache
+	app     *app.Application
 }
 
 // Authorize starts the OAuth connect flow: it verifies the caller may manage
@@ -164,7 +166,7 @@ func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 
 	// The state was issued by an owner/admin up to ten minutes ago; re-verify
 	// the user still belongs to the organization before writing anything.
-	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID); err != nil {
+	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID, "owner", "admin"); err != nil {
 		return redirectErr("forbidden")
 	}
 
@@ -173,6 +175,14 @@ func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 		return redirectErr("provider_not_found")
 	}
 
+	candidate := models.StorageAccount{OrganizationID: workspace.OrganizationID, ProviderID: provider.ID, ExternalAccountID: provideroauth.ExternalAccountID(provider.Slug, profile.Identifier)}
+	name, err := h.app.Repositories.StorageAccount.DuplicateSource(c.Context(), candidate, provider.Protocol, nil)
+	if err != nil {
+		return redirectErr("persist_failed")
+	}
+	if name != "" {
+		return h.prompt(c, name, pendingOAuth{workspace: workspace.ID, user: userID, provider: provider, profile: profile}, credentialsMap(creds))
+	}
 	if err := h.upsertConnectedAccount(c.Context(), workspace, provider, userID, credentialsMap(creds), profile); err != nil {
 		h.app.Logger.Error("provider oauth connect failed", "provider", slug, "error", err)
 		return redirectErr("persist_failed")
@@ -206,9 +216,6 @@ func (h *storageAccountOAuthHandler) upsertConnectedAccount(
 	if existing.ID != uuid.Nil {
 		// Reconnect: refresh credentials, quota-driven settings, and flip the
 		// status back to active.
-		if err := h.app.Repositories.StorageAccount.UpdateCredentials(ctx, existing.ID, marshalCredentials(creds)); err != nil {
-			return err
-		}
 		var merged map[string]any
 		if json.Unmarshal(existing.Settings, &merged) == nil && merged != nil {
 			for k, v := range profile.Extra {
@@ -224,7 +231,7 @@ func (h *storageAccountOAuthHandler) upsertConnectedAccount(
 		if profile.Email != "" {
 			existing.AccountEmail = &profile.Email
 		}
-		return h.app.Repositories.StorageAccount.Update(ctx, existing)
+		return h.app.Repositories.StorageAccount.Rotate(ctx, existing.ID, marshalCredentials(creds), &existing)
 	}
 
 	account := models.StorageAccount{
@@ -349,6 +356,13 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
+	if slug == "s3_compatible" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, slug, slug)
+		if err != nil {
+			return dtos.OK(c, connectors.S3Usage{Unavailable: true})
+		}
+		return dtos.OK(c, h.usage.Get(account.ID.String()+account.UpdatedAt.UTC().Format(time.RFC3339Nano), conn))
+	}
 	if slug == "mega" || slug == "pcloud" {
 		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, slug, slug)
 		reporter, ok := conn.(interface {
@@ -433,7 +447,7 @@ func (h *storageAccountOAuthHandler) authorizeProviderAccount(c fiber.Ctx, accou
 	if err != nil {
 		return models.StorageAccount{}, "", err
 	}
-	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "mega" || provider.Slug == "pcloud" || provider.Slug == "local") {
+	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "s3_compatible" || provider.Slug == "mega" || provider.Slug == "pcloud" || provider.Slug == "local") {
 		if account.Status != "active" || account.DeletedAt != nil || !provider.IsActive || provider.DeletedAt != nil {
 			return models.StorageAccount{}, "", apperr.ErrNotFound
 		}

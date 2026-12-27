@@ -1,12 +1,12 @@
-import type z from 'zod'
-
 import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
 import { useSelector } from '@tanstack/react-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { toast } from 'sonner'
+import z from 'zod'
 
 import type { UpdateStorageAccountDto } from '@/lib/api/dtos/storage-account/schema'
 import type { Models } from '@/lib/api/models'
@@ -19,6 +19,7 @@ import { queries } from '@/lib/api/queries'
 
 import { providerGuide } from './provider-guides'
 import { ProviderSetup } from './provider-setup'
+import { brandFor, sourceLabel, template, changeBrand, confirmSource } from './storage-source'
 
 type ConnectFormValues = z.input<typeof ConnectStorageAccountSchema> & {
   pcHost: string
@@ -38,6 +39,7 @@ export function ConnectStorageAccountForm({
   open,
   onOpenChange,
 }: ConnectStorageAccountFormProps) {
+  const [brand, setBrand] = useState('other')
   const providers = useQuery(queries.providers.list())
   const mutation = useMutation(queries.storageAccounts.connect())
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
@@ -116,20 +118,30 @@ export function ConnectStorageAccountForm({
               }
             : value
         )
-        await mutation.mutateAsync({
-          workspace_id: dto.workspace_id,
-          provider_id: dto.provider_id,
-          display_name: dto.display_name,
-          external_account_id: dto.external_account_id,
-          credentials: dto.credentials,
-          ...(dto.account_email ? { account_email: dto.account_email } : {}),
-          ...(dto.settings ? { settings: dto.settings } : {}),
-        })
+        if (
+          !(await confirmSource((confirm_duplicate) =>
+            mutation.mutateAsync({
+              confirm_duplicate,
+              workspace_id: dto.workspace_id,
+              provider_id: dto.provider_id,
+              display_name: dto.display_name,
+              external_account_id: dto.external_account_id,
+              credentials: dto.credentials,
+              ...(dto.account_email ? { account_email: dto.account_email } : {}),
+              ...(provider.protocol === 's3_compatible'
+                ? { settings: { ...dto.settings, brand } }
+                : dto.settings
+                  ? { settings: dto.settings }
+                  : {}),
+            })
+          ))
+        )
+          return
+        form.reset()
         onOpenChange(false)
       } catch (error) {
-        toastAxiosError(error)
-      } finally {
-        form.reset()
+        if (error instanceof z.ZodError) toast.error(error.issues[0].message)
+        else toastAxiosError(error)
       }
     },
   })
@@ -163,7 +175,10 @@ export function ConnectStorageAccountForm({
         form.handleSubmit()
       }}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(open) => {
+        if (!open) form.reset()
+        onOpenChange(open)
+      }}
       title="Connect storage account"
       description="Link a cloud storage provider account to this workspace."
       confirmText={
@@ -188,22 +203,36 @@ export function ConnectStorageAccountForm({
               value: p.id,
             }))}
             loading={providers.isLoading}
-            onSelect={() => {
+            onSelect={(id) => {
               form.resetField('external_account_id')
               form.resetField('pcSecret')
               form.resetField('account_email')
               form.resetField('pcEmail')
               form.resetField('pcMode')
               form.resetField('pcHost')
-              form.resetField('credentials')
-              form.resetField('settings')
+              setBrand('other')
+              const initial = template(available.find((p) => p.id === id)?.protocol)
+              form.setFieldValue('credentials', initial.credentials)
+              form.setFieldValue('settings', initial.settings)
             }}
             asterisk
           />
         )}
       />
 
-      {selectedProvider && <ProviderSetup key={selectedProvider.id} provider={selectedProvider} />}
+      {selectedProvider && (
+        <ProviderSetup
+          key={selectedProvider.id}
+          provider={selectedProvider}
+          brand={brand}
+          onBrand={(next) => {
+            const fields = changeBrand(form.state.values, brand, next)
+            form.setFieldValue('credentials', fields.credentials)
+            form.setFieldValue('settings', fields.settings)
+            setBrand(next)
+          }}
+        />
+      )}
 
       {selectedProvider && !isOAuthProvider && (
         <>
@@ -326,8 +355,8 @@ export function ConnectStorageAccountForm({
                           <field.TextareaField
                             label="Credentials (JSON)"
                             placeholder={credentialsPlaceholder}
-                            note="Stored encrypted. Shape depends on the provider's auth type."
-                            rows={4}
+                            note="Stored encrypted. Replace all REPLACE_ values and fill in the required keys."
+                            rows={7}
                             asterisk
                           />
                         )}
@@ -375,6 +404,8 @@ export function EditStorageAccountForm({
   const rotate = useMutation(queries.storageAccounts.rotate(wsId))
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
   const oauth = provider.auth_type === 'oauth2'
+  const initialBrand = brandFor(record.source?.endpoint, record.settings?.brand)
+  const [brand, setBrand] = useState(initialBrand)
   const initialSettings = JSON.stringify(record.settings ?? {}, null, 2)
   const defaultValues: z.input<typeof UpdateStorageAccountSchema> = {
     display_name: record.display_name,
@@ -394,10 +425,20 @@ export function EditStorageAccountForm({
         const edit = {
           accountId: record.id,
           ...fields,
-          ...(value.settings !== initialSettings && settings ? { settings } : {}),
+          ...(brand !== initialBrand
+            ? { settings: { ...(settings ?? record.settings), brand } }
+            : value.settings !== initialSettings && settings
+              ? { settings }
+              : {}),
         }
-        if (!oauth && credentials) await rotate.mutateAsync({ ...edit, credentials })
-        else await update.mutateAsync(edit)
+        if (
+          !(await confirmSource((confirm_duplicate) =>
+            !oauth && credentials
+              ? rotate.mutateAsync({ ...edit, credentials, confirm_duplicate })
+              : update.mutateAsync({ ...edit, confirm_duplicate })
+          ))
+        )
+          return
         toast.success('Storage account updated')
         onOpenChange(false)
       } catch (error) {
@@ -439,7 +480,12 @@ export function EditStorageAccountForm({
           />
         )}
       />
-      <ProviderSetup provider={provider} />
+      {record.source && (
+        <p className="text-sm [overflow-wrap:anywhere]">
+          {sourceLabel(record.source, record.settings?.brand)}
+        </p>
+      )}
+      <ProviderSetup provider={provider} brand={brand} onBrand={setBrand} />
       <form.AppField
         name="settings"
         children={(field) => <field.TextareaField label="Settings (JSON)" rows={4} />}

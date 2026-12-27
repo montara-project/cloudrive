@@ -8,6 +8,7 @@ import type {
 import type { Models } from '../../models'
 
 export type ConnectStorageAccountBody = {
+  confirm_duplicate?: boolean
   workspace_id: string
   provider_id?: string
   provider_slug?: string
@@ -29,6 +30,9 @@ export type AuthorizeStorageOAuthResponse = {
 
 // StorageAccountQuota is the body of GET /v1/storage/accounts/:id/quota.
 export type StorageAccountQuota = {
+  pending?: boolean
+  partial?: boolean
+  unavailable?: boolean
   quota_group?: string
   total_bytes: number
   used_bytes: number

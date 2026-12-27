@@ -64,6 +64,7 @@ const update = (wsId: string) =>
       ...reqBody
     }: {
       accountId: string
+      confirm_duplicate?: boolean
       display_name?: string
       status?: string
       settings?: Record<string, unknown>
@@ -84,6 +85,7 @@ const rotate = (wsId: string) =>
       credentials,
       ...edit
     }: {
+      confirm_duplicate?: boolean
       display_name?: string
       status?: string
       settings?: Record<string, unknown>
@@ -144,6 +146,7 @@ const quota = (accountId: string) =>
       const res = await services.storageAccount.quota(accountId)
       return res.data.data
     },
+    refetchInterval: (query) => (query.state.data?.pending ? 2000 : false),
     enabled: !!accountId,
   })
 

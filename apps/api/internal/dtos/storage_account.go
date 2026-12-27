@@ -9,6 +9,7 @@ import (
 )
 
 type CreateStorageAccountRequest struct {
+	ConfirmDuplicate  bool            `json:"confirm_duplicate"`
 	WorkspaceID       uuid.UUID       `json:"workspace_id"`
 	ProviderID        uuid.UUID       `json:"provider_id"`
 	ProviderSlug      string          `json:"provider_slug"`
@@ -33,9 +34,10 @@ func (dto CreateStorageAccountRequest) Validate(v *validator.MapValidator) {
 }
 
 type UpdateStorageAccountRequest struct {
-	DisplayName string          `json:"display_name"`
-	Status      string          `json:"status"`
-	Settings    json.RawMessage `json:"settings"`
+	ConfirmDuplicate bool            `json:"confirm_duplicate"`
+	DisplayName      string          `json:"display_name"`
+	Status           string          `json:"status"`
+	Settings         json.RawMessage `json:"settings"`
 }
 
 func (dto UpdateStorageAccountRequest) Validate(v *validator.MapValidator) {

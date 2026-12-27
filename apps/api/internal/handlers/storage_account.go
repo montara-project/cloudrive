@@ -103,6 +103,11 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 		return err
 	}
 
+	if !req.ConfirmDuplicate {
+		if err = h.checkDuplicate(c, account, provider, req.Credentials); err != nil {
+			return err
+		}
+	}
 	finish, err := h.probe(c.Context(), account, provider, req.Credentials)
 	if err != nil {
 		return err
@@ -165,6 +170,9 @@ func (h *storageAccountHandler) List(c fiber.Ctx) error {
 		return err
 	}
 
+	if err = h.repo().DescribeS3(c.Context(), accounts); err != nil {
+		return err
+	}
 	for i := range accounts {
 		if accounts[i].Status == "active" && h.app.Connectors != nil && h.app.Connectors.NeedsAttention(accounts[i].ID) {
 			accounts[i].Status = "expired"
@@ -238,7 +246,7 @@ func (h *storageAccountHandler) Rotate(c fiber.Ctx) error {
 		return err
 	}
 	if len(req.Credentials) == 0 {
-		return apperr.ErrForbidden
+		return apperr.New(apperr.KindBadRequest, "Credentials are required")
 	}
 	return h.edit(c, userID, account, req.UpdateStorageAccountRequest, req.Credentials)
 }
@@ -259,7 +267,7 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 		account.Settings = req.Settings
 	}
 	raw := replacement
-	if raw == nil && (p.Protocol == "local" || len(req.Settings) > 0 && (p.Protocol == "s3_compatible" || p.Protocol == "smb" || p.Protocol == "mega" || p.Protocol == "pcloud")) {
+	if raw == nil && (p.Protocol == "local" || p.Protocol == "s3_compatible" || len(req.Settings) > 0 && (p.Protocol == "smb" || p.Protocol == "mega" || p.Protocol == "pcloud")) {
 		raw, err = h.repo().Credentials(ctx, account.ID)
 		if err != nil {
 			return err
@@ -267,6 +275,11 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 	}
 	if err = h.validateLocal(ctx, userID, p, raw); err != nil {
 		return err
+	}
+	if !req.ConfirmDuplicate {
+		if err = h.checkDuplicate(c, account, p, raw); err != nil {
+			return err
+		}
 	}
 	finish := func(bool) {}
 	if replacement != nil || len(req.Settings) > 0 {
@@ -366,4 +379,21 @@ func (h *storageAccountHandler) probe(ctx context.Context, a models.StorageAccou
 		return nil, apperr.New(apperr.KindBadRequest, "%s account needs attention. Check credentials, region and folder settings. Wait a minute before retrying.", p.Name)
 	}
 	return finish, nil
+}
+
+func (h *storageAccountHandler) checkDuplicate(c fiber.Ctx, a models.StorageAccount, p models.Provider, raw []byte) error {
+	if p.Protocol == "local" {
+		var local struct{ Subfolder string }
+		if json.Unmarshal(raw, &local) == nil {
+			a.ExternalAccountID = local.Subfolder
+		}
+	}
+	name, err := h.repo().DuplicateSource(c.Context(), a, p.Protocol, raw)
+	if err != nil {
+		return err
+	}
+	if name != "" {
+		return apperr.New(apperr.KindConflict, "Duplicate source: %q already points to this storage in your organization. Continue anyway?", name)
+	}
+	return nil
 }

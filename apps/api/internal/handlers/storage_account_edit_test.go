@@ -68,6 +68,7 @@ func TestAccountEdit(t *testing.T) {
 	h := storageAccountHandler{app: a}
 	api := fiber.New(fiber.Config{ErrorHandler: middlewares.ErrorHandler(slog.Default())})
 	api.Use(func(c fiber.Ctx) error { lib.ContextSetUID(c, uid); return c.Next() })
+	api.Post("/:accountId", h.Connect)
 	api.Patch("/:accountId", h.Update)
 	api.Put("/:accountId/credentials", h.Rotate)
 	api.Get("/:accountId", h.Get)
@@ -123,7 +124,83 @@ func TestAccountEdit(t *testing.T) {
 	if err != nil || !bytes.Contains(raw, []byte("private-new")) || prev == cached() || !strings.Contains(request("GET", "", 200), "rotated") {
 		t.Fatal("rotation not applied")
 	}
+	rows := []models.StorageAccount{{ID: id, Settings: []byte(`{"bucket":"rotated"}`)}}
+	if err := repo.DescribeS3(ctx, rows); err != nil || rows[0].Source == nil || rows[0].Source.Bucket != "rotated" {
+		t.Fatalf("summary: %v", err)
+	}
+	create := `{"workspace_id":"` + ws.String() + `","provider_id":"` + pid.String() + `","display_name":"Another","external_account_id":"another","credentials":{"endpoint":"NEW.example.org","bucket":"rotated","access_key_id":"a","secret_access_key":"private-new"}}`
+	if !strings.Contains(request("POST", create, 409), "test") {
+		t.Fatal("no duplicate warning on create")
+	}
+	another := models.StorageAccount{ID: uuid.New(), OrganizationID: org, WorkspaceID: ws, ProviderID: pid, OwnerUserID: uid, DisplayName: "Duplicate test", ExternalAccountID: "second", Status: "active", Settings: []byte(`{"bucket":"rotated"}`)}
+	if name, err := repo.DuplicateSource(ctx, another, "s3_compatible", raw); err != nil || name != "test" {
+		t.Fatal(name, err)
+	}
+	another.OrganizationID = uuid.New()
+	if name, err := repo.DuplicateSource(ctx, another, "s3_compatible", raw); err != nil || name != "" {
+		t.Fatal("cross-tenant duplicate")
+	}
+	another.OrganizationID = org
+	another.Settings = []byte(`{"bucket":"rotated","root_prefix":"other/"}`)
+	if name, err := repo.DuplicateSource(ctx, another, "s3_compatible", raw); err != nil || name != "" {
+		t.Fatal("prefix mismatch")
+	}
+	another.Settings = []byte(`{"bucket":"rotated"}`)
+	if err := repo.Create(ctx, another, raw); err != nil {
+		t.Fatal(err)
+	}
+	defer exec("DELETE FROM storage_accounts WHERE id=$1", another.ID)
+	if !strings.Contains(request("PATCH", `{"settings":{"bucket":"rotated"}}`, 409), "Duplicate test") {
+		t.Fatal("no warning")
+	}
+	request("PATCH", `{"settings":{"bucket":"rotated"},"confirm_duplicate":true}`, 200)
+	another.ExternalAccountID = "test"
+	if name, err := repo.DuplicateSource(ctx, another, "oauth2_cloud", nil); err != nil || name != "test" {
+		t.Fatal(name, err)
+	}
 	exec("UPDATE organization_members SET role='member' WHERE organization_id=$1", org)
 	request("PATCH", `{"settings":{}}`, 403)
 	request("PUT", rotate, 403)
+}
+
+func TestOAuthConfirmation(t *testing.T) {
+	key := make([]byte, 32)
+	rand.Read(key)
+	box, err := secretbox.NewSecretBox("v1:" + base64.StdEncoding.EncodeToString(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := storageAccountOAuthHandler{app: &app.Application{Repositories: repositories.New(config.ConfigApp{}, nil, box)}}
+	api := fiber.New(fiber.Config{ErrorHandler: middlewares.ErrorHandler(slog.Default())})
+	api.Get("/", func(c fiber.Ctx) error {
+		return h.prompt(c, "<b>Test</b>", pendingOAuth{provider: models.Provider{Slug: "google_drive"}}, connectors.Credentials{"access_token": "private-token"})
+	})
+	api.Post("/:provider_slug", h.Confirm)
+	res, err := api.Test(httptest.NewRequest("GET", "/", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 || bytes.Contains(data, []byte("private-token")) || !bytes.Contains(data, []byte("&lt;b&gt;Test")) {
+		t.Fatal("unsafe confirmation")
+	}
+	h.pending.Lock()
+	var ticket string
+	for k := range h.pending.entries {
+		ticket = k
+	}
+	h.pending.Unlock()
+	if ticket == "" {
+		t.Fatal("no ticket")
+	}
+	for _, slug := range []string{"dropbox", "google_drive"} {
+		req := httptest.NewRequest("POST", "/"+slug, strings.NewReader("ticket="+ticket))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := api.Test(req)
+		if err != nil || resp.StatusCode != 400 {
+			t.Fatal("wrong provider or replay accepted")
+		}
+		resp.Body.Close()
+	}
 }

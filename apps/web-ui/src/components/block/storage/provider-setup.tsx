@@ -7,7 +7,6 @@ import {
   SelectItem,
 } from '@cloudrive/shared/ui'
 import { IconCopy, IconExternalLink } from '@tabler/icons-react'
-import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
@@ -40,8 +39,15 @@ function RedirectURL({ url }: { url: string }) {
   )
 }
 
-export function ProviderSetup({ provider }: { provider: Models.Provider }) {
-  const [brand, setBrand] = useState('other')
+export function ProviderSetup({
+  provider,
+  brand = 'other',
+  onBrand,
+}: {
+  provider: Models.Provider
+  brand?: string
+  onBrand?: (brand: string) => void
+}) {
   const guide = providerGuide(provider.slug, brand)
   if (!guide) return null
   const oauth = provider.auth_type === 'oauth2'
@@ -65,9 +71,9 @@ export function ProviderSetup({ provider }: { provider: Models.Provider }) {
           {guide.example && (
             <div className="space-y-1">
               <label htmlFor="s3-brand" className="font-medium">
-                S3 service (guide only)
+                S3 service
               </label>
-              <Select value={brand} onValueChange={setBrand}>
+              <Select value={brand} onValueChange={onBrand}>
                 <SelectTrigger id="s3-brand">
                   <SelectValue />
                 </SelectTrigger>
@@ -80,7 +86,8 @@ export function ProviderSetup({ provider }: { provider: Models.Provider }) {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                These examples do not change your form. Live compatibility has not been tested.
+                Replace every REPLACE_ value with your own, including the region. Brand changes
+                preserve edited fields.
               </p>
             </div>
           )}

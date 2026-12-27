@@ -17,6 +17,7 @@ export interface StorageAccount {
   display_name: string
   account_email?: string
   external_account_id: string
+  source?: { endpoint: string; bucket: string; region: string }
   settings?: Record<string, unknown>
   status: StorageAccountStatus
   last_synced_at?: ISO8601DateString | null

@@ -15,6 +15,9 @@ func ValidSettings(protocol string, raw json.RawMessage) bool {
 		return false
 	}
 	for k, v := range obj {
+		if text, ok := v.(string); ok && strings.HasPrefix(text, "REPLACE_") {
+			return false
+		}
 		switch strings.ToLower(k) {
 		case "credentials", "password", "access_key_id", "secret_access_key", "auth", "token", "access_token", "refresh_token", "client_secret", "session_token", "endpoint", "subfolder", "username", "email":
 			return false
@@ -36,6 +39,11 @@ func ValidStaticConfig(protocol string, account AccountInput, raw []byte) bool {
 	var c Credentials
 	if json.Unmarshal(raw, &c) != nil || len(c) == 0 {
 		return false
+	}
+	for _, key := range []string{"host", "share", "endpoint", "bucket", "region"} {
+		if strings.HasPrefix(c.string(key), "REPLACE_") {
+			return false
+		}
 	}
 	var err error
 	switch protocol {

@@ -6,6 +6,8 @@ import type { Models } from '@/lib/api/models'
 import { queries } from '@/lib/api/queries'
 
 export type AccountUsage = {
+  partial?: boolean
+  pending?: boolean
   group?: string
   used: number
   total: number
@@ -18,7 +20,7 @@ export type AccountUsage = {
  * skipped, and failed provider calls are excluded instead of failing the
  * aggregate. React Query's 5-minute staleTime keeps the fan-out cheap.
  */
-export function useStorageUsage(wsId?: string) {
+export function useStorageUsage(wsId?: string, includeS3 = false) {
   const accountsQuery = useQuery(
     queries.storageAccounts.list(wsId ?? '', { offset: 0, limit: 100 })
   )
@@ -37,11 +39,12 @@ export function useStorageUsage(wsId?: string) {
           (p) =>
             p.protocol === 'oauth2_cloud' ||
             p.protocol === 'local' ||
+            (includeS3 && p.protocol === 's3_compatible') ||
             p.capabilities?.quota === true
         )
         .map((p) => p.id)
     )
-  }, [providersQuery.data])
+  }, [providersQuery.data, includeS3])
 
   const quotaAccounts = useMemo(
     () => accounts.filter((a) => a.status === 'active' && quotaProviderIds.has(a.provider_id)),
@@ -59,6 +62,15 @@ export function useStorageUsage(wsId?: string) {
     const map = new Map<string, AccountUsage>()
     quotaQueries.forEach((query, index) => {
       const data = query.data
+      if (data && !data.unavailable && typeof data.partial === 'boolean') {
+        map.set(quotaAccounts[index].id, {
+          pending: data.pending,
+          partial: data.partial,
+          used: data.used_bytes,
+          total: 0,
+        })
+        return
+      }
       if (!data || typeof data.total_bytes !== 'number' || data.total_bytes <= 0) return
       map.set(quotaAccounts[index].id, {
         group: data.quota_group,
@@ -93,6 +105,7 @@ export function useStorageUsage(wsId?: string) {
     let total = 0
     const counted = new Set<string>()
     usage.forEach((value) => {
+      if (!value.total) return
       if (value.group) {
         if (counted.has(value.group)) return
         counted.add(value.group)
@@ -100,7 +113,7 @@ export function useStorageUsage(wsId?: string) {
       used += value.used
       total += value.total
     })
-    return { used, total, hasUsage: usage.size > 0 }
+    return { used, total, hasUsage: total > 0 }
   }, [usage])
 
   const providerById = useMemo(() => {

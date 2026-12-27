@@ -135,6 +135,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	// parameter instead. Refresh/Quota require a bearer token.
 	v1.Post("/storage/oauth/:provider_slug/authorize", m.Authorization, m.Idempotency, h.StorageAccountOAuth.Authorize)
 	v1.Get("/storage/oauth/:provider_slug/callback", h.StorageAccountOAuth.Callback)
+	v1.Post("/storage/oauth/:provider_slug/confirm", h.StorageAccountOAuth.Confirm)
 	v1.Post("/storage/accounts/:accountId/refresh", m.Authorization, m.Idempotency, h.StorageAccountOAuth.Refresh)
 	v1.Get("/storage/accounts/:accountId/quota", m.Authorization, h.StorageAccountOAuth.Quota)
 

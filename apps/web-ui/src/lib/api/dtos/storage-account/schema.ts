@@ -13,6 +13,10 @@ const jsonObject = (attribute: string, optional = false) => {
         return false
       }
     }, `${attribute} must be a valid JSON object`)
+    .refine(
+      (value) => !value.includes('REPLACE_'),
+      'Replace every REPLACE_ example with your own value before saving.'
+    )
     .transform((value) => (value.trim() ? JSON.parse(value) : undefined))
 
   return optional ? base.optional() : base
