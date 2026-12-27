@@ -96,6 +96,18 @@ func (c *dropboxConnector) dropboxFull(key string) string {
 }
 
 func (c *dropboxConnector) rpcError(resp *http.Response, op string) error {
+	if strings.HasPrefix(op, "/files/list_folder") {
+		switch resp.StatusCode {
+		case 401, 403:
+			return ErrDenied
+		case 409:
+			if op == "/files/list_folder/continue" {
+				return ErrCategoryCursor
+			}
+		case 429:
+			return ErrCategoryQuota
+		}
+	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	return fmt.Errorf("dropbox %s failed: status %d: %s", op, resp.StatusCode, strings.TrimSpace(string(body)))
 }

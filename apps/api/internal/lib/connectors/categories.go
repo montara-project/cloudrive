@@ -2,12 +2,15 @@ package connectors
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
 )
+
+var ErrCategoryQuota = errors.New("category rate limit exceeded")
 
 // CategoryConnector checks that the cached connector still represents the
 // selected root even before a registry generation change propagates.
@@ -47,7 +50,20 @@ func CategoryObjects(ctx context.Context, conn Connector, prefix, token string, 
 		}
 		pageClient := *c
 		pageClient.core = core
-		return pageClient.listObjects(prefix, "", token, limit, true)
+		page, err := pageClient.listObjects(prefix, "", token, limit, true)
+		if err != nil {
+			switch minio.ToErrorResponse(err).Code {
+			case "AccessDenied", "InvalidAccessKeyId", "NoSuchBucket":
+				return ListPage{}, ErrDenied
+			case "SlowDown", "Throttling", "TooManyRequests":
+				return ListPage{}, ErrCategoryQuota
+			case "InvalidArgument", "InvalidToken":
+				if token != "" {
+					return ListPage{}, ErrCategoryCursor
+				}
+			}
+		}
+		return page, err
 	case *smbConnector:
 		return c.listObjects(ctx, prefix, token, limit, true)
 	default:
