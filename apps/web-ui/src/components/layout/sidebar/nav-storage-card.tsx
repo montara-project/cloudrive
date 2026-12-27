@@ -62,7 +62,9 @@ export default function NavStorageCard() {
 
         <p className="mt-2.5 wrap-anywhere text-xs text-muted-foreground">
           {isLoading ? (
-            'Loading usage…'
+            <span className="inline-block h-3 w-2/3 rounded bg-foreground/10" data-slot="skeleton">
+              <span className="sr-only">Loading usage…</span>
+            </span>
           ) : hasUsage ? (
             <>
               <span className="font-semibold text-foreground">{formatBytes(total - used)}</span>{' '}

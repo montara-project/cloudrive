@@ -1,4 +1,4 @@
-import { Button } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -65,7 +65,7 @@ export default function GeneralContent() {
     return (
       <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
         <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
-          <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <LoadingRows label="Loading settings…" count={3} />
         </div>
       </div>
     )
@@ -120,7 +120,7 @@ export default function GeneralContent() {
             disabled={!dirty || save.isPending}
             onClick={() => save.mutate(draft)}
           >
-            {save.isPending ? 'Saving…' : 'Save general'}
+            {save.isPending ? <BusyLabel>Saving…</BusyLabel> : 'Save general'}
           </Button>
         </div>
       </footer>

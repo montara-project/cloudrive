@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
+import { BusyLabel, Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,7 +101,7 @@ export default function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" disabled={isSigningOut} onClick={signOut}>
           <LogOut />
-          {isSigningOut ? 'Signing out…' : 'Log out'}
+          {isSigningOut ? <BusyLabel>Signing out…</BusyLabel> : 'Log out'}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

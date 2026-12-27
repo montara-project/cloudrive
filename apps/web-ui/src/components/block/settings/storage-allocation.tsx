@@ -1,7 +1,7 @@
 import { providerBrandName } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import { cn } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { LoadingRows, Button } from '@cloudrive/shared/ui'
 import {
   DndContext,
   PointerSensor,
@@ -209,11 +209,12 @@ export default function StorageAllocation() {
           </p>
 
           {isLoading ? (
-            <div className="mt-3 space-y-2">
-              {Array.from({ length: 3 }, (_, index) => (
-                <div key={index} className="h-14 animate-pulse rounded-xl bg-background" />
-              ))}
-            </div>
+            <LoadingRows
+              count={3}
+              label="Loading account order…"
+              className="mt-3 space-y-2"
+              rowClassName="min-h-14 rounded-xl bg-background p-2"
+            />
           ) : orderedAccounts.length === 0 ? (
             <p className="mt-3 rounded-xl border border-dashed bg-background px-4 py-6 text-center text-xs text-muted-foreground">
               Connect a storage account first — its position in the upload order is set here.

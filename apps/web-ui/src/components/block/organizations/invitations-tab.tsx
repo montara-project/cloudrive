@@ -11,7 +11,7 @@ import {
 } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Field, Input } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Field, Input } from '@cloudrive/shared/ui'
 import { IconMail, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -141,7 +141,7 @@ function InvitationDialog({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading}>
-            {isLoading ? 'Creating…' : 'Create invitation'}
+            {isLoading ? <BusyLabel>Creating…</BusyLabel> : 'Create invitation'}
           </Button>
         </Field>
       </form>

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bindPreviewURL } from '@/lib/api/services/drive-preview'
 
 import { Tool } from './preview-controls'
+import { PreviewLoading } from './preview-loading'
 
 export function Picture({
   blob,
@@ -11,7 +12,7 @@ export function Picture({
   fail,
   thumb = false,
 }: {
-  blob: Blob
+  blob: Blob | undefined
   name: string
   fail: () => void
   thumb?: boolean
@@ -30,6 +31,7 @@ export function Picture({
     return () => observer.disconnect()
   }, [url])
   useEffect(() => {
+    if (!blob) return
     // SVG is only ever decoded as an image. A data URL avoids a same-origin
     // executable document even if someone opens the image in a separate tab.
     if (blob.type === 'application/octet-stream') {
@@ -65,7 +67,8 @@ export function Picture({
     ) : null
   return (
     <div className="flex h-full flex-col items-center gap-3 p-[12px] md:gap-5 md:p-6">
-      <div ref={viewport} className="flex min-h-0 w-full flex-1 overflow-auto">
+      <div ref={viewport} className="relative flex min-h-0 w-full flex-1 overflow-auto">
+        {!image.width && <PreviewLoading kind="image" />}
         <div
           className="relative m-auto shrink-0 overflow-hidden"
           style={{ width: width * scale, height: height * scale }}
@@ -78,7 +81,8 @@ export function Picture({
               onLoad={({ currentTarget: img }) => {
                 if (img.naturalWidth && img.naturalHeight) {
                   setImage({ width: img.naturalWidth, height: img.naturalHeight })
-                } else if (blob.type === 'application/octet-stream') {
+                } else if (blob?.type === 'application/octet-stream') {
+                  if (!blob) return
                   // SVGs without an intrinsic size can report zero in Firefox.
                   // Use the default replaced-element viewport without parsing the document.
                   setImage({ width: 300, height: 150 })
@@ -94,45 +98,40 @@ export function Picture({
           )}
         </div>
       </div>
-      {!image.width ? (
-        <p role="status" className="absolute top-1/2 text-sm text-muted-foreground">
-          Loading image…
-        </p>
-      ) : (
-        <div
-          role="group"
-          aria-label="Image controls"
-          className="flex max-w-full flex-wrap items-center justify-center rounded-xl border bg-background p-[4px] shadow-sm"
+      <div
+        style={{ visibility: image.width ? undefined : 'hidden' }}
+        role="group"
+        aria-label="Image controls"
+        className="flex max-w-full flex-wrap items-center justify-center rounded-xl border bg-background p-[4px] shadow-sm"
+      >
+        <Tool
+          icon={IconMinus}
+          label="Zoom out"
+          aria-disabled={scale <= minimum}
+          onClick={() => scale > minimum && change(0.8)}
+        />
+        <button
+          title="Actual size"
+          aria-label="Actual size"
+          className="min-h-[40px] min-w-16 cursor-pointer rounded-lg text-sm tabular-nums hover:bg-muted"
+          onClick={() => setZoom(1)}
         >
-          <Tool
-            icon={IconMinus}
-            label="Zoom out"
-            aria-disabled={scale <= minimum}
-            onClick={() => scale > minimum && change(0.8)}
-          />
-          <button
-            title="Actual size"
-            aria-label="Actual size"
-            className="min-h-[40px] min-w-16 cursor-pointer rounded-lg text-sm tabular-nums hover:bg-muted"
-            onClick={() => setZoom(1)}
-          >
-            {Math.max(1, Math.round(scale * 100))}%
-          </button>
-          <Tool
-            icon={IconPlus}
-            label="Zoom in"
-            aria-disabled={scale >= 4}
-            onClick={() => scale < 4 && change(1.25)}
-          />
-          <span className="mx-[4px] h-5 border-l" />
-          <Tool icon={IconMaximize} label="Fit to window" onClick={() => setZoom(undefined)} />
-          <Tool
-            icon={IconRotateClockwise}
-            label="Rotate clockwise"
-            onClick={() => setAngle((angle + 90) % 360)}
-          />
-        </div>
-      )}
+          {Math.max(1, Math.round(scale * 100))}%
+        </button>
+        <Tool
+          icon={IconPlus}
+          label="Zoom in"
+          aria-disabled={scale >= 4}
+          onClick={() => scale < 4 && change(1.25)}
+        />
+        <span className="mx-[4px] h-5 border-l" />
+        <Tool icon={IconMaximize} label="Fit to window" onClick={() => setZoom(undefined)} />
+        <Tool
+          icon={IconRotateClockwise}
+          label="Rotate clockwise"
+          onClick={() => setAngle((angle + 90) % 360)}
+        />
+      </div>
     </div>
   )
 }

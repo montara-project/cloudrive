@@ -159,7 +159,7 @@ function DataGridPagination({
       )}
     >
       <div className="order-2 flex flex-wrap items-center space-x-2.5 pb-2.5 sm:order-1 sm:pb-0">
-        {isLoading ? (
+        {isLoading && !recordCount ? (
           sizesSkeleton
         ) : (
           <>
@@ -190,7 +190,7 @@ function DataGridPagination({
         )}
       </div>
       <div className="order-1 flex flex-col items-center justify-center gap-2.5 pt-2.5 sm:order-2 sm:flex-row sm:justify-end sm:pt-0">
-        {isLoading ? (
+        {isLoading && !recordCount ? (
           infoSkeleton
         ) : (
           <>

@@ -9,6 +9,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import SessionLoading from '@/components/block/auth/session-loading'
 import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
@@ -27,9 +28,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
     return (
       <div className="flex flex-col gap-5">
         <PageHeader title="Organization" />
-        <div className="flex justify-center py-20">
-          <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <SessionLoading className="static py-20" message="Loading details…" />
       </div>
     )
   }

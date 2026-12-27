@@ -1,5 +1,5 @@
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { Button } from '@cloudrive/shared/ui'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 
@@ -116,7 +116,7 @@ export function ChangePassword({ token }: { token?: string }) {
             className="py-1.5 whitespace-normal wrap-anywhere"
             disabled={pending}
           >
-            {pending ? 'Saving…' : 'Change password'}
+            {pending ? <BusyLabel>Saving…</BusyLabel> : 'Change password'}
           </Button>
         )}
       />

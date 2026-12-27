@@ -1,4 +1,4 @@
-import { Button, Input } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button, Input } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -91,7 +91,7 @@ export default function ProfileContent() {
 
       {isLoading && !user ? (
         <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
-          <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <LoadingRows label="Loading settings…" count={3} />
         </div>
       ) : !user ? (
         <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
@@ -232,7 +232,7 @@ export default function ProfileContent() {
                 disabled={!dirty || save.isPending}
                 onClick={handleSave}
               >
-                {save.isPending ? 'Saving…' : 'Save changes'}
+                {save.isPending ? <BusyLabel>Saving…</BusyLabel> : 'Save changes'}
               </Button>
             </div>
           </footer>

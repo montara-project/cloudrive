@@ -1,7 +1,7 @@
 import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { useSelector } from '@tanstack/react-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -382,7 +382,7 @@ export function EditStorageAccountForm({
               )
             }
           >
-            Reconnect
+            {authorize.isPending ? <BusyLabel>Connecting…</BusyLabel> : 'Reconnect'}
           </Button>
         </>
       ) : (

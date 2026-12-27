@@ -1,6 +1,6 @@
 import { ReactTable } from '@cloudrive/shared/block'
 import { useIsMobile } from '@cloudrive/shared/hooks'
-import { Button } from '@cloudrive/shared/ui'
+import { LoadingRows, Skeleton, Button } from '@cloudrive/shared/ui'
 import {
   Empty,
   EmptyContent,
@@ -9,7 +9,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
 import { IconCloudUp, IconPlugConnected } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
@@ -151,7 +150,7 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
           Could not load accounts. <button onClick={() => void result.refetch()}>Retry</button>
         </p>
       ) : !result.data || providers.isLoading ? (
-        <Skeleton className="h-64" />
+        <LoadingRows className="@container p-4" details count={5} label="Loading accounts…" />
       ) : (
         <section
           ref={accounts}

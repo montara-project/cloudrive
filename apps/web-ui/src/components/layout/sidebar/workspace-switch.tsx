@@ -1,4 +1,5 @@
 import {
+  BusyLabel,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -56,9 +57,11 @@ export default function WorkspaceSelect({ mobile = false }: { mobile?: boolean }
           className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg bg-sidebar-accent px-3 text-left text-sm font-medium text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent/80"
         >
           <span className="flex-1 truncate">
-            {isLoading
-              ? 'Loading…'
-              : (workspace?.name ?? (orgId ? 'No workspace' : 'No organization'))}
+            {isLoading ? (
+              <BusyLabel>Loading…</BusyLabel>
+            ) : (
+              (workspace?.name ?? (orgId ? 'No workspace' : 'No organization'))
+            )}
           </span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </button>

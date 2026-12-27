@@ -1,4 +1,4 @@
-import { Button } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button } from '@cloudrive/shared/ui'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
 import PageHeader from '@/components/layout/page-header'
@@ -22,7 +22,7 @@ export default function SecurityContent() {
     <div className="flex max-w-2xl wrap-anywhere flex-col gap-5 pb-6">
       <PageHeader title="Security" />
       {session.isPending || providers.isPending ? (
-        <p>Loading…</p>
+        <LoadingRows label="Loading settings…" count={3} />
       ) : !user ? (
         <p>Could not load your session.</p>
       ) : (
@@ -42,7 +42,7 @@ export default function SecurityContent() {
                   disabled={request.isPending}
                   onClick={() => request.mutate(user.email)}
                 >
-                  {request.isPending ? 'Requesting…' : 'Request reset link'}
+                  {request.isPending ? <BusyLabel>Requesting…</BusyLabel> : 'Request reset link'}
                 </Button>
                 {request.isError && <p role="alert">Could not request a reset link. Try again.</p>}
                 {request.isSuccess && (

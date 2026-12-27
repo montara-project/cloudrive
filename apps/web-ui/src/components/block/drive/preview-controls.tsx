@@ -21,7 +21,7 @@ export function Tool({
       type="button"
       title={label}
       aria-label={label}
-      className="inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-muted enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 aria-disabled:opacity-35 aria-disabled:cursor-default aria-expanded:bg-primary/10 aria-expanded:text-primary"
+      className="motion-safe:aria-busy:[&_svg]:animate-spin inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors enabled:cursor-pointer enabled:hover:bg-muted enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 aria-disabled:opacity-35 aria-disabled:cursor-default aria-expanded:bg-primary/10 aria-expanded:text-primary"
       {...props}
     >
       <Icon aria-hidden size={20} stroke={1.75} />

@@ -1,5 +1,5 @@
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 
@@ -17,7 +17,7 @@ export default function AcceptInvitation() {
       {!/^[a-f0-9]{64}$/.test(token) ? (
         <p>Open the complete invitation link.</p>
       ) : session.isPending ? (
-        <p>Checking your session…</p>
+        <BusyLabel>Checking your session…</BusyLabel>
       ) : !session.data ? (
         <>
           <p>Sign in with the invited email address in a new tab, then return here to accept.</p>
@@ -49,7 +49,7 @@ export default function AcceptInvitation() {
             disabled={accept.isPending}
             onClick={() => accept.mutate(token)}
           >
-            Accept invitation
+            {accept.isPending ? <BusyLabel>Accepting…</BusyLabel> : 'Accept invitation'}
           </Button>
         </>
       )}

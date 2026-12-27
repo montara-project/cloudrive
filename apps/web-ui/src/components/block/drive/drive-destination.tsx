@@ -1,5 +1,8 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import {
+  LoadingRows,
+  BusyLabel,
+  Spinner,
   Button,
   Dialog,
   DialogContent,
@@ -36,6 +39,7 @@ export type DestinationProps = Location & {
   wsId: string
   targets: Target[]
   busy: boolean
+  creatingFolder?: boolean
   create: (target: Target, prefix: string) => void
   context: string
 }
@@ -242,12 +246,10 @@ export function DriveDestinationPicker({
             <div
               key={JSON.stringify([account, prefix])}
               className="@max-[18rem]:max-h-[40dvh] max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1 text-sm"
-              aria-busy={loading}
+              aria-busy={loading && !showLoading}
             >
               {showLoading ? (
-                <p role="status" className="py-5 text-center text-muted-foreground">
-                  Loading folders…
-                </p>
+                <LoadingRows label="Loading folders…" count={3} className="px-2" />
               ) : failed ? (
                 <div role="alert" className="flex flex-wrap items-center justify-center gap-2 p-3">
                   <span>Can’t open this location.</span>
@@ -304,7 +306,7 @@ export function DriveDestinationPicker({
                       disabled={loading}
                       onClick={() => void listing.fetchNextPage()}
                     >
-                      {loading ? 'Loading…' : 'Load more'}
+                      {loading ? <BusyLabel>Loading…</BusyLabel> : 'Load more'}
                     </Button>
                   )}
                 </>
@@ -339,6 +341,7 @@ export function DriveDestination({
   account,
   prefix,
   busy,
+  creatingFolder,
   send,
   create,
   context,
@@ -431,12 +434,15 @@ export function DriveDestination({
           size="sm"
           className={context ? 'max-sm:size-[32px] max-sm:p-0' : ''}
           variant={context ? 'ghost' : 'outline'}
-          aria-label={context ? 'New folder' : 'Create folder'}
+          aria-busy={creatingFolder}
+          aria-label={
+            creatingFolder ? 'Creating folder…' : context ? 'New folder' : 'Create folder'
+          }
           title="New folder"
           disabled={busy || (!context && !target)}
           onClick={() => (target ? create(target, path) : setPending('folder'))}
         >
-          <IconFolderPlus className="size-4.5 text-primary" />
+          {creatingFolder ? <Spinner /> : <IconFolderPlus className="size-4.5 text-primary" />}
           {context ? <span className="hidden sm:inline">New folder</span> : 'Create folder'}
         </Button>
       )}

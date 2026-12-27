@@ -1,5 +1,7 @@
 import { hrefToLocation } from '@cloudrive/shared/lib'
 import {
+  Spinner,
+  BusyLabel,
   Button,
   Popover,
   PopoverContent,
@@ -195,7 +197,7 @@ function ReadFolder({
               disabled={query.isFetching || !wsId || !account}
               onClick={() => void query.refetch()}
             >
-              <IconRefresh />
+              {query.isRefetching ? <Spinner /> : <IconRefresh />}
             </Button>
           </div>
           {!failed && !target && (
@@ -222,7 +224,8 @@ function ReadFolder({
           ) : file || (navigation && query.isPending) ? (
             <DrivePreview
               wsId={wsId}
-              entry={query.isFetching ? undefined : file}
+              entry={file}
+              pendingAction={actions.pendingAction}
               entries={[]}
               prefix=""
               readPath={trail}
@@ -231,7 +234,7 @@ function ReadFolder({
               {...{ navigation }}
             />
           ) : query.isLoading ? (
-            <DriveRowsSkeleton />
+            <DriveRowsSkeleton grid={view === 'grid'} />
           ) : (
             <>
               {term && (
@@ -286,7 +289,7 @@ function ReadFolder({
                   disabled={query.isFetching}
                   onClick={() => void query.fetchNextPage()}
                 >
-                  Load more
+                  {query.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more'}
                 </Button>
                 <span>Search, filters, grouping and sorting apply to loaded items.</span>
               </>

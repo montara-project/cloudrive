@@ -1,5 +1,5 @@
 import { StatusBadge } from '@cloudrive/shared/block'
-import { Card, CardContent } from '@cloudrive/shared/ui'
+import { LoadingRows, Card, CardContent } from '@cloudrive/shared/ui'
 import { IconCloud } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 
@@ -13,7 +13,7 @@ export default function ProviderContent() {
       <div className="p-4">
         {providers.isLoading ? (
           <div className="py-10 text-center">
-            <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+            <LoadingRows label="Loading providers…" count={3} />
           </div>
         ) : (providers.data?.data ?? []).length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">

@@ -1,10 +1,11 @@
-import { IconLoader2, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { type VariantProps } from 'class-variance-authority'
 
 import type { buttonVariants } from '../../ui/button-variants'
 
 import { cn } from '../../../lib/utils'
 import { Button } from '../../ui/button'
+import { Spinner } from '../../ui/loading'
 
 type ButtonProps = React.ComponentProps<'button'> & VariantProps<typeof buttonVariants>
 
@@ -26,18 +27,14 @@ export function ButtonRemove({
 }: ButtonRemoveProps) {
   const renderIcon = () => {
     if (withIcon) {
-      return loading ? (
-        <IconLoader2 className="animate-spin" />
-      ) : (
-        <IconTrash className="size-4 text-destructive" />
-      )
+      return loading ? <Spinner /> : <IconTrash className="size-4 text-destructive" />
     }
     return null
   }
 
   const renderText = () => {
     if (withText) {
-      return loading ? <span>Removing...</span> : <span>Remove</span>
+      return loading ? <span>Removing…</span> : <span>Remove</span>
     }
     return null
   }
@@ -52,6 +49,7 @@ export function ButtonRemove({
         className
       )}
       onClick={onClick}
+      aria-busy={loading}
       disabled={disabled || loading}
       {...props}
     >

@@ -1,4 +1,5 @@
 import { formatBytes } from '@cloudrive/shared/lib'
+import { Skeleton } from '@cloudrive/shared/ui'
 import { Link } from '@tanstack/react-router'
 
 import { useStorageUsage } from '@/hooks/use-storage-usage'
@@ -18,7 +19,11 @@ export default function DataStorageCard() {
       </div>
       <div className="mt-3 text-sm text-muted-foreground">
         {isLoading || isQuotaLoading ? (
-          'Loading storage usage…'
+          <div role="status">
+            <span className="sr-only">Loading storage usage…</span>
+            <Skeleton className="mb-3 h-3 rounded-full" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
         ) : hasUsage ? (
           <>
             <div className="mb-3 h-3 overflow-hidden rounded-full bg-muted">

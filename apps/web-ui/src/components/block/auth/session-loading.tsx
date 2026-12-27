@@ -22,21 +22,20 @@ export default function SessionLoading({
   return (
     <div
       role="status"
-      aria-live="polite"
       className={cn(
-        'bg-background animate-in fade-in-0 fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 duration-200',
+        'bg-background cloudrive-loading overflow-auto p-3 wrap-anywhere fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 duration-200',
         className
       )}
     >
       <div className="flex flex-col items-center gap-1 text-center">
-        <CloudriveLogo size="lg" />
+        <div aria-hidden>
+          <CloudriveLogo
+            size="lg"
+            className="max-w-full flex-wrap justify-center max-[22rem]:[&>span]:text-2xl"
+          />
+        </div>
         <p className="text-sm text-muted-foreground">{message}</p>
       </div>
-
-      <span
-        aria-hidden
-        className="size-5 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none"
-      />
     </div>
   )
 }

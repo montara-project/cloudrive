@@ -20,23 +20,16 @@ import { previewQuery } from '@/lib/api/queries/drive-preview'
 import FileIcon from '../dashboard/file-icon'
 import { Tool, Details, Pager, typeLabel, type Navigation } from './preview-controls'
 import { format, step } from './preview-format'
+import { PreviewLoading } from './preview-loading'
 import { Picture } from './preview-picture'
 
 const PDF = lazy(() => import('./preview-pdf'))
 const TextView = lazy(() => import('./preview-text'))
 const Archive = lazy(() => import('./preview-archive'))
 const Media = lazy(() => import('./preview-media'))
-const loading = (
-  <p
-    role="status"
-    className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
-  >
-    <IconLoader2 aria-hidden className="motion-safe:animate-spin" size={18} />
-    Loading preview…
-  </p>
-)
 type Props = {
   byAccount?: ReadonlyMap<string, { brand?: string }>
+  pendingAction?: DriveAction
   navigation?: Navigation
   readPath?: string
   wsId: string
@@ -55,7 +48,7 @@ function Fallback({ file, ws, fileKey, readPath, message }: { message: string } 
     enabled: file.provider_slug === 'google_drive' && !!file.id,
   })
   return (
-    <section className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-3 p-6 text-center">
+    <section className="mx-auto flex min-h-full max-w-sm flex-col items-center justify-center gap-3 p-3 text-center wrap-anywhere md:p-6">
       {thumb.data && !broken ? (
         <>
           <Picture blob={thumb.data} name={file.name} fail={fail} thumb />
@@ -65,7 +58,7 @@ function Fallback({ file, ws, fileKey, readPath, message }: { message: string } 
         <FileIcon
           fileName={file.name}
           contentType={file.content_type}
-          className="mb-2 size-16 rounded-2xl border bg-background shadow-sm [&_svg]:size-8"
+          className="mb-2 size-10 md:size-16 rounded-2xl border bg-background shadow-sm [&_svg]:size-8"
         />
       )}
       <h3 className="font-semibold">Preview unavailable</h3>
@@ -113,6 +106,7 @@ function Viewer({
   const { file, ws, fileKey } = source
   const { kind, extension } = format(file)
   const { data, error } = content
+  const loading = <PreviewLoading kind={kind} />
   const [failed, setFailed] = useState(false)
   const fail = useCallback(() => setFailed(true), [])
   const fallback = (
@@ -140,12 +134,12 @@ function Viewer({
             readPath={source.readPath}
             fail={fail}
           />
-        ) : !data ? (
-          loading
         ) : kind === 'image' ? (
           <Picture blob={data} name={file.name} fail={fail} />
-        ) : kind === 'pdf' && data.type === 'application/pdf' ? (
+        ) : kind === 'pdf' && (!data || data.type === 'application/pdf') ? (
           <PDF blob={data} fail={fail} />
+        ) : !data ? (
+          loading
         ) : kind === 'archive' && data.type === 'application/zip' ? (
           <Archive blob={data} extension={extension} fail={fail} />
         ) : kind === 'text' && data.type === 'text/plain' ? (
@@ -168,6 +162,7 @@ export function DrivePreview({
   run,
   readPath,
   navigation,
+  pendingAction,
 }: Props) {
   const mobile = useIsMobile()
   const infoButton = useRef<HTMLButtonElement>(null)
@@ -185,6 +180,11 @@ export function DrivePreview({
     : readPath
       ? file.name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
       : (file.prefix ?? prefix) + file.name
+  const downloading =
+    pendingAction?.action === 'download' &&
+    pendingAction.account === file?.account_id &&
+    pendingAction.key === key &&
+    pendingAction.id === file?.id
   const content = usePreviewContent(file && { file, ws: wsId, fileKey: key, readPath })
   const label = file && typeLabel(file, content.data?.type)
   useEffect(() => {
@@ -261,7 +261,7 @@ export function DrivePreview({
               title={file?.name}
               className="truncate text-base md:text-sm font-semibold"
             >
-              {file?.name ?? 'Loading preview…'}
+              {file?.name ?? 'Preview'}
             </h2>
             <p className="truncate text-xs text-muted-foreground" title={label}>
               {label}
@@ -274,8 +274,10 @@ export function DrivePreview({
         <div className="flex items-center justify-end @max-[19rem]:col-span-2 md:gap-1">
           {file && options?.download && (
             <Tool
-              icon={IconDownload}
-              label="Download"
+              icon={downloading ? IconLoader2 : IconDownload}
+              disabled={downloading}
+              aria-busy={downloading}
+              label={downloading ? 'Downloading…' : 'Download'}
               onClick={() =>
                 run({
                   account: file.account_id,
@@ -312,7 +314,7 @@ export function DrivePreview({
           {file ? (
             <Viewer content={content} ws={wsId} file={file} fileKey={key} readPath={readPath} />
           ) : (
-            loading
+            <PreviewLoading />
           )}
         </div>
         {info && file && (

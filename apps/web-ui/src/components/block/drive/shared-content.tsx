@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
 import { Card, CardContent } from '@cloudrive/shared/ui'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
 import { Tabs, TabsList, TabsTrigger, TabsContent, Button, Skeleton } from '@cloudrive/shared/ui'
@@ -23,7 +23,7 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
   const items = listing.data?.pages.flatMap((page) => page.data) ?? []
   return (
     <div className="space-y-3">
-      {listing.isLoading && <Skeleton className="h-24" />}
+      {listing.isLoading && <LoadingRows label="Loading items…" count={3} />}
       {listing.isError && <p role="alert">Could not load shared files.</p>}
       {listing.data?.pages.some((p) => p.metadata.partial) && (
         <p role="alert">Google returned incomplete results.</p>
@@ -66,7 +66,7 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
           disabled={listing.isFetchingNextPage}
           onClick={() => listing.fetchNextPage()}
         >
-          Load more shared items
+          {listing.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more shared items'}
         </Button>
       )}
     </div>
@@ -76,7 +76,7 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
 function SharedWithMe({ wsId }: { wsId: string }) {
   const google = useGoogleAccounts(wsId)
   if (google.failed) return <p role="alert">Could not load Google accounts.</p>
-  if (google.loading) return <Skeleton className="h-24" />
+  if (google.loading) return <LoadingRows label="Loading items…" count={3} />
   if (!google.accounts.length) return <p>No active Google Drive accounts.</p>
   return (
     <div className="space-y-5">

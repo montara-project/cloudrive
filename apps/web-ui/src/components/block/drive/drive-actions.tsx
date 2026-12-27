@@ -1,6 +1,8 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import {
   Button,
+  Spinner,
+  BusyLabel,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -28,6 +30,12 @@ const DrivePreview = lazy(() =>
 )
 const ShareDialog = lazy(() =>
   import('./public-links').then(({ ShareDialog }) => ({ default: ShareDialog }))
+)
+
+const opening = (
+  <span className="fixed bottom-3 left-1/2 z-50 flex -translate-x-1/2 rounded-lg border bg-background p-2 text-sm shadow-sm">
+    <BusyLabel>Opening…</BusyLabel>
+  </span>
 )
 
 function validName(name: string) {
@@ -100,6 +108,7 @@ export function useDriveActions(wsId: string, prefix = '') {
     run,
     prefix,
     busy: mutation.isPending,
+    pendingAction: mutation.isPending ? mutation.variables : undefined,
   }
 }
 type Actions = ReturnType<typeof useDriveActions>
@@ -136,6 +145,7 @@ export function DriveToolbar({
       prefix={actions.prefix}
       context={context}
       busy={actions.busy}
+      creatingFolder={actions.pendingAction?.action === 'folder'}
       create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}
     />
   )
@@ -189,6 +199,10 @@ export function DriveMenu({
   const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const active = google ? entry.starred : actions.local.ids.includes(localKey)
   const base = { id: entry.id || undefined, account: entry.account_id, key: prefix + entry.name }
+  const working =
+    actions.pendingAction?.account === base.account &&
+    actions.pendingAction.key === base.key &&
+    (!base.id || actions.pendingAction.id === base.id)
   const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
   const pdf =
     native &&
@@ -263,9 +277,10 @@ export function DriveMenu({
                 : undefined
             }
             disabled={busy}
+            aria-busy={working}
             aria-label={toolbar ? 'Selection actions' : `Actions for ${entry.name}`}
           >
-            <IconDotsVertical />
+            {working ? <Spinner /> : <IconDotsVertical />}
             {toolbar && 'Actions'}
           </Button>
         </DropdownMenuTrigger>
@@ -307,9 +322,10 @@ export function DriveMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {preview && previewable && (
-        <Suspense fallback={null}>
+        <Suspense fallback={opening}>
           <DrivePreview
             byAccount={actions.byAccount}
+            pendingAction={actions.pendingAction}
             entry={entry}
             entries={entries.filter(
               (e) =>
@@ -327,7 +343,7 @@ export function DriveMenu({
         </Suspense>
       )}
       {sharing && (
-        <Suspense fallback={null}>
+        <Suspense fallback={opening}>
           <ShareDialog
             ws={actions.wsId}
             account={base.account}

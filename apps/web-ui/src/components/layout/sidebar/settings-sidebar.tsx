@@ -174,11 +174,15 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
           />
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          {isLoading
-            ? 'Loading usage…'
-            : hasUsage
-              ? `${percent}% of ${formatBytes(total)} used`
-              : 'Connect an account to see usage'}
+          {isLoading ? (
+            <span className="inline-block h-3 w-2/3 rounded bg-foreground/10" data-slot="skeleton">
+              <span className="sr-only">Loading usage…</span>
+            </span>
+          ) : hasUsage ? (
+            `${percent}% of ${formatBytes(total)} used`
+          ) : (
+            'Connect an account to see usage'
+          )}
         </p>
         <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary">
           Manage storage

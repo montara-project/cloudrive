@@ -1,4 +1,6 @@
 import {
+  LoadingRows,
+  BusyLabel,
   Button,
   Empty,
   EmptyDescription,
@@ -61,7 +63,7 @@ function GoogleStars({ account, label }: { account: string; label: string }) {
           disabled={stars.isFetchingNextPage}
           onClick={() => stars.fetchNextPage()}
         >
-          Load more stars
+          {stars.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more stars'}
         </Button>
       )}
     </section>
@@ -127,7 +129,7 @@ export default function StarredContent() {
       {header}
 
       {google.failed && <p role="alert">Could not load Google accounts.</p>}
-      {google.loading && <p>Loading accounts…</p>}
+      {google.loading && <LoadingRows label="Loading accounts…" count={3} />}
       <GoogleAccountPage key={wsId} google={google}>
         {(a) => <GoogleStars key={a.id} account={a.id} label={google.names.get(a.id)!} />}
       </GoogleAccountPage>

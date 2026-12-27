@@ -2,6 +2,7 @@ import type { Token } from 'marked'
 
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { PreviewLoading } from './preview-loading'
 import { notebook } from './preview-notebook'
 
 export function tableRows(text: string, delimiter: string) {
@@ -216,5 +217,5 @@ export default function TextView({
       live = false
     }
   }, [blob, extension, fail])
-  return view ?? <p role="status">Reading text…</p>
+  return view ?? <PreviewLoading message="Reading text…" />
 }

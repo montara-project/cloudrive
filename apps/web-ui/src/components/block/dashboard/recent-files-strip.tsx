@@ -1,4 +1,5 @@
 import { formatBytes } from '@cloudrive/shared/lib'
+import { LoadingRows } from '@cloudrive/shared/ui'
 import { IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -78,9 +79,16 @@ export default function RecentFilesStrip() {
             </li>
           ))}
         </ul>
+      ) : isLoading ? (
+        <LoadingRows
+          count={4}
+          label="Loading files…"
+          className="mt-3 grid gap-3 md:grid-cols-2"
+          rowClassName="min-h-16 rounded-xl border p-3"
+        />
       ) : (
         <p className="mt-3 text-sm text-muted-foreground">
-          {isLoading ? 'Loading files…' : isError ? 'Could not load files.' : 'No files to show.'}
+          {isError ? 'Could not load files.' : 'No files to show.'}
         </p>
       )}
     </section>

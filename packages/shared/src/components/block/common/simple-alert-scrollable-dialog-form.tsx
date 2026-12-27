@@ -1,4 +1,3 @@
-import { IconLoader2 } from '@tabler/icons-react'
 import React, { useMemo } from 'react'
 
 import { cn } from '../../../lib/utils'
@@ -11,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '../../ui/alert-dialog'
 import { Button } from '../../ui/button'
+import { Spinner } from '../../ui/loading'
 import { Separator } from '../../ui/separator'
 
 interface SimpleAlertScrollableDialogFormProps {
@@ -82,9 +82,14 @@ export default function SimpleAlertScrollableDialogForm({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {cancelText}
             </Button>
-            <Button type="submit" variant="primary" disabled={loading || disabled}>
-              {loading && <IconLoader2 className="animate-spin" />}
-              {loading ? 'Loading...' : confirmText}
+            <Button
+              type="submit"
+              variant="primary"
+              aria-busy={loading}
+              disabled={loading || disabled}
+            >
+              {loading && <Spinner />}
+              {confirmText}
             </Button>
           </AlertDialogFooter>
         </form>

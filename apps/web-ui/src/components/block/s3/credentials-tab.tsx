@@ -10,7 +10,7 @@ import {
 } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Field, Input } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Field, Input } from '@cloudrive/shared/ui'
 import { IconCopy, IconKey, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -207,7 +207,7 @@ export default function CredentialsTab({
                 Cancel
               </Button>
               <Button type="submit" variant="primary" disabled={isLoading}>
-                {isLoading ? 'Creating…' : 'Create'}
+                {isLoading ? <BusyLabel>Creating…</BusyLabel> : 'Create'}
               </Button>
             </Field>
           </form>

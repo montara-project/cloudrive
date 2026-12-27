@@ -1,6 +1,6 @@
 import { SimpleDialog } from '@cloudrive/shared/block'
 import { AUTH_STORAGE_KEYS } from '@cloudrive/shared/constants'
-import { Button, Input } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button, Input } from '@cloudrive/shared/ui'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -98,7 +98,7 @@ export function ShareDialog({
               ))}
             </fieldset>
             <Button disabled={busy} onClick={create}>
-              {busy ? 'Creating…' : 'Create public link'}
+              {busy ? <BusyLabel>Creating…</BusyLabel> : 'Create public link'}
             </Button>
           </>
         )}
@@ -132,36 +132,39 @@ export function PublicLinkList() {
       <p className="text-muted-foreground">
         Create a link from a Google Drive file’s menu. Names below are from the time of sharing.
       </p>
-      {links.isLoading
-        ? 'Loading links…'
-        : links.isError
-          ? 'Could not load links.'
-          : !links.data?.length
-            ? 'No active links in this workspace.'
-            : links.data.map((link) => (
-                <div
-                  key={link.id}
-                  className="flex items-center justify-between gap-4 border-t pt-3"
-                >
-                  <div className="min-w-0">
-                    <p className="break-all font-medium">{link.file_name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Created {new Date(link.created_at).toLocaleString()} · Expires{' '}
-                      {new Date(link.expires_at).toLocaleString()}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    disabled={revoke.isPending}
-                    onClick={() => {
-                      if (window.confirm('Revoke this public link?'))
-                        revoke.mutate({ ws: wsId, id: link.id })
-                    }}
-                  >
-                    Revoke
-                  </Button>
-                </div>
-              ))}
+      {links.isLoading ? (
+        <LoadingRows count={2} label="Loading links…" />
+      ) : links.isError ? (
+        'Could not load links.'
+      ) : !links.data?.length ? (
+        'No active links in this workspace.'
+      ) : (
+        links.data.map((link) => (
+          <div key={link.id} className="flex items-center justify-between gap-4 border-t pt-3">
+            <div className="min-w-0">
+              <p className="break-all font-medium">{link.file_name}</p>
+              <p className="text-xs text-muted-foreground">
+                Created {new Date(link.created_at).toLocaleString()} · Expires{' '}
+                {new Date(link.expires_at).toLocaleString()}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              disabled={revoke.isPending}
+              onClick={() => {
+                if (window.confirm('Revoke this public link?'))
+                  revoke.mutate({ ws: wsId, id: link.id })
+              }}
+            >
+              {revoke.isPending && revoke.variables.id === link.id ? (
+                <BusyLabel>Revoking…</BusyLabel>
+              ) : (
+                'Revoke'
+              )}
+            </Button>
+          </div>
+        ))
+      )}
     </section>
   )
 }

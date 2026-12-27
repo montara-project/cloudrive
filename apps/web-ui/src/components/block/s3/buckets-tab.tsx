@@ -4,7 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { EmptyState, ReactTable, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Field } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Field } from '@cloudrive/shared/ui'
 import { IconBucket, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -120,7 +120,7 @@ function BucketDialog({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading}>
-            {isLoading ? 'Creating…' : 'Create'}
+            {isLoading ? <BusyLabel>Creating…</BusyLabel> : 'Create'}
           </Button>
         </Field>
       </form>

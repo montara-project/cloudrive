@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import SessionLoading from '@/components/block/auth/session-loading'
 import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
@@ -129,9 +130,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
     return (
       <div className="flex flex-col gap-5">
         <PageHeader title="Workspace" />
-        <div className="flex justify-center py-20">
-          <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <SessionLoading className="static py-20" message="Loading details…" />
       </div>
     )
   }

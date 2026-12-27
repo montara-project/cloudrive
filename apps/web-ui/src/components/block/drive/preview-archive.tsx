@@ -1,6 +1,8 @@
 import { BlobReader, ZipReader, type FileEntry } from '@zip.js/zip.js'
 import { useEffect, useState } from 'react'
 
+import { PreviewLoading } from './preview-loading'
+
 const listing = (ext: string) =>
   'zip jar war ear apk aab xpi cbz kmz whl vsix nupkg'.split(' ').includes(ext)
 type Section = { title: string; rows: string[][] }
@@ -217,6 +219,6 @@ export default function Archive({
       </table>
     </article>
   ) : (
-    <p role="status">Opening archive…</p>
+    <PreviewLoading message="Opening archive…" />
   )
 }

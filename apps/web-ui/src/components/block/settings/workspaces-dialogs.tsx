@@ -1,5 +1,5 @@
 import { SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
-import { Button, Input } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Input } from '@cloudrive/shared/ui'
 
 import type { Models } from '@/lib/api/models'
 
@@ -67,7 +67,7 @@ export function WorkspacesDialogs({
               Cancel
             </Button>
             <Button onClick={onRename} disabled={!newName.trim() || renamePending}>
-              {renamePending ? 'Saving…' : 'Rename'}
+              {renamePending ? <BusyLabel>Saving…</BusyLabel> : 'Rename'}
             </Button>
           </div>
         </div>
@@ -118,7 +118,7 @@ export function WorkspacesDialogs({
               Cancel
             </Button>
             <Button onClick={onInvite} disabled={!inviteUserId.trim() || invitePending}>
-              {invitePending ? 'Adding…' : 'Add member'}
+              {invitePending ? <BusyLabel>Adding…</BusyLabel> : 'Add member'}
             </Button>
           </div>
         </div>

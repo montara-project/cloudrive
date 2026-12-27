@@ -1,7 +1,7 @@
 import { SimpleDialog } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { throwAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { Field } from '@cloudrive/shared/ui'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -82,7 +82,7 @@ export default function MemberDialog({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading}>
-            {isLoading ? 'Adding…' : 'Add member'}
+            {isLoading ? <BusyLabel>Adding…</BusyLabel> : 'Add member'}
           </Button>
         </Field>
       </form>

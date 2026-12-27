@@ -1,5 +1,5 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button, Skeleton } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button } from '@cloudrive/shared/ui'
 import { IconFile, IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 
@@ -30,7 +30,7 @@ function TrashItems({
     'flex flex-wrap items-center gap-3 px-3 py-2 text-sm @2xl:grid @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_7rem_6rem]'
   return (
     <div className="space-y-3">
-      {listing.isLoading && <Skeleton className="h-24" />}
+      {listing.isLoading && <LoadingRows label="Loading items…" count={3} />}
       {listing.isError && (
         <p role="alert">
           Could not load Trash.{' '}
@@ -115,7 +115,7 @@ function TrashItems({
           disabled={listing.isFetching}
           onClick={() => listing.fetchNextPage()}
         >
-          Load more
+          {listing.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more'}
         </Button>
       )}
     </div>
@@ -133,7 +133,7 @@ export default function TrashContent() {
         description="Only Google Drive keeps a trash. Other storage deletes permanently."
       />
       {isLoading || google.loading ? (
-        <Skeleton className="h-24" />
+        <LoadingRows label="Loading items…" count={3} />
       ) : !wsId ? (
         <p>No workspace selected</p>
       ) : google.failed ? (

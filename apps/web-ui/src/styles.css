@@ -246,3 +246,35 @@
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
 }
+
+@keyframes cloudrive-breathe {
+  50% {
+    transform: translateY(-0.125rem) scale(1.04);
+  }
+}
+
+@keyframes cloudrive-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cloudrive-loading img {
+    animation: cloudrive-breathe 2s ease-in-out infinite;
+  }
+
+  [data-slot='skeleton'] {
+    background-image: linear-gradient(
+      105deg,
+      transparent 40%,
+      color-mix(in srgb, var(--foreground) 6%, transparent) 50%,
+      transparent 60%
+    );
+    background-size: 300% 100%;
+    animation: cloudrive-shimmer 1.9s ease-in-out infinite;
+  }
+}

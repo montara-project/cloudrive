@@ -1,6 +1,6 @@
 import { SectionCardPanel, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Input } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button, Input } from '@cloudrive/shared/ui'
 import { IconCopy, IconEye, IconEyeOff, IconKey, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -84,7 +84,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
     >
       <div className="flex flex-col gap-4 p-5">
         {credentials.isPending ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Loading keys…</p>
+          <LoadingRows label="Loading settings…" count={3} />
         ) : credentials.isError ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             Couldn&apos;t load credentials. {axiosErrorMessage(credentials.error)}
@@ -224,7 +224,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
               Cancel
             </Button>
             <Button onClick={() => void handleCreate()} disabled={create.isPending}>
-              {create.isPending ? 'Creating…' : 'Create key'}
+              {create.isPending ? <BusyLabel>Creating…</BusyLabel> : 'Create key'}
             </Button>
           </div>
         </div>

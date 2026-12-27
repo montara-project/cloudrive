@@ -1,3 +1,4 @@
+import { BusyLabel, LoadingRows } from '@cloudrive/shared/ui'
 import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
@@ -33,7 +34,9 @@ function Download({ token }: { token: string }) {
     return () => controller.abort()
   }, [endpoint, valid, token])
   const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
   async function save(name: string) {
+    setSaving(true)
     setError(false)
     try {
       const res = await fetch(endpoint + 'download', {
@@ -62,6 +65,8 @@ function Download({ token }: { token: string }) {
       }
     } catch {
       setError(true)
+    } finally {
+      setSaving(false)
     }
   }
   return (
@@ -69,7 +74,7 @@ function Download({ token }: { token: string }) {
       <section className="flex min-w-0 w-full max-w-md wrap-anywhere flex-col gap-4 rounded-2xl border bg-card p-4 sm:p-8 shadow-sm">
         <h1 className="text-xl font-semibold">Shared file</h1>
         {file === undefined ? (
-          'Loading…'
+          <LoadingRows count={2} label="Loading shared file…" />
         ) : file === null ? (
           'This link is unavailable or has expired.'
         ) : (
@@ -80,9 +85,10 @@ function Download({ token }: { token: string }) {
             )}
             <button
               className="rounded-lg bg-primary px-4 py-2 text-primary-foreground"
+              disabled={saving}
               onClick={() => save(file.name)}
             >
-              Download
+              {saving ? <BusyLabel>Downloading…</BusyLabel> : 'Download'}
             </button>
             {error && <p role="alert">Download failed. Check the link and browser storage.</p>}
           </>

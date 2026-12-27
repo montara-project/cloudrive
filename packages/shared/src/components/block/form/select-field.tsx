@@ -5,6 +5,7 @@ import type { Option } from '../../../types/select'
 import { useFieldContext } from '../../../hooks/form-context'
 import { cn } from '../../../lib/utils'
 import { Field, FieldError, FieldLabel } from '../../ui/field'
+import { Spinner } from '../../ui/loading'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 
 interface SelectFieldProps<TData> {
@@ -58,12 +59,13 @@ export default function SelectField<TData>({
           className={cn('h-10 min-w-30', className)}
           disabled={disabled}
         >
-          <SelectValue placeholder={loading ? 'Loading...' : placeholder} />
+          {loading && <Spinner />}
+          <SelectValue placeholder={loading ? 'Loading…' : placeholder} />
         </SelectTrigger>
         <SelectContent position="popper">
-          {loading ? (
+          {loading && !options.length ? (
             <SelectItem disabled value="-">
-              Loading...
+              Loading…
             </SelectItem>
           ) : options.length > 0 ? (
             options.map((option) => (

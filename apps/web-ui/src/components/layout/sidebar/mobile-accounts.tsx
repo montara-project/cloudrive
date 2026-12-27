@@ -1,4 +1,4 @@
-import { Sheet, SheetTrigger, useSidebar } from '@cloudrive/shared/ui'
+import { LoadingRows, Sheet, SheetTrigger, useSidebar } from '@cloudrive/shared/ui'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useQueryState } from 'nuqs'
@@ -38,7 +38,7 @@ export default function MobileAccounts({ drive }: { drive: boolean }) {
         </Link>
       </div>
       {isLoading ? (
-        <p role="status">Loading…</p>
+        <LoadingRows label="Loading accounts…" count={3} />
       ) : (
         <Accounts key={key} storageKey={key} drive={drive} org={orgId} ws={wsId} />
       )}
@@ -77,7 +77,7 @@ function Accounts({
     save({ ...prefs, recent: [id, ...prefs.recent.filter((item) => item !== id)].slice(0, 3) })
     setOpenMobile(false)
   }
-  if (loading) return <p role="status">Loading accounts…</p>
+  if (loading) return <LoadingRows label="Loading accounts…" count={3} />
   if (failed) return <p role="alert">Could not load storage accounts.</p>
   if (!accounts.length)
     return (

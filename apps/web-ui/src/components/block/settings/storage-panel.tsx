@@ -1,4 +1,4 @@
-import { Button } from '@cloudrive/shared/ui'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
 import { IconChartPie, IconCloud, IconPlugConnected, IconRefresh } from '@tabler/icons-react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
@@ -56,7 +56,13 @@ export default function StorageSettingsPanel() {
               disabled={!wsId || isSyncing}
               onClick={handleSync}
             >
-              <IconRefresh className={isSyncing ? 'size-4 animate-spin' : 'size-4'} /> Sync now
+              {isSyncing ? (
+                <BusyLabel>Syncing…</BusyLabel>
+              ) : (
+                <>
+                  <IconRefresh className="size-4" /> Sync now
+                </>
+              )}
             </Button>
             <Button
               variant="primary"

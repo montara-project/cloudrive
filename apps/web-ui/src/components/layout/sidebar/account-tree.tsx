@@ -1,4 +1,5 @@
 import { cn, hrefToLocation } from '@cloudrive/shared/lib'
+import { BusyLabel, LoadingRows } from '@cloudrive/shared/ui'
 import { useSidebar } from '@cloudrive/shared/ui'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -158,13 +159,17 @@ function ChildrenList(branch: Branch) {
                 disabled={listing.isFetching}
                 onClick={() => void listing.fetchNextPage()}
               >
-                Load more
+                {listing.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more'}
               </button>
             </li>
           ) : (
             folders.size === 0 && (
-              <li role="status" className="py-1.5 pl-4 text-muted-foreground">
-                {listing.isPending ? 'Loading…' : 'No subfolders'}
+              <li className="py-1.5 pl-4 text-muted-foreground">
+                {listing.isPending ? (
+                  <LoadingRows count={2} label="Loading folders…" rowClassName="min-h-8" />
+                ) : (
+                  <span role="status">No subfolders</span>
+                )}
               </li>
             )
           )}

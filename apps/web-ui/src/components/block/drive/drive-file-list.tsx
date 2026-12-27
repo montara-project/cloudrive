@@ -65,7 +65,7 @@ export default function DriveFileList({
 }: DriveFileListProps) {
   const { orgId, wsId } = useWorkspaceContext()
   const actions = useDriveActions(wsId)
-  if (isLoading) {
+  if (isLoading && !files.length) {
     return <DriveRowsSkeleton />
   }
 

@@ -1,3 +1,4 @@
+import { LoadingRows } from '@cloudrive/shared/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 
@@ -42,7 +43,7 @@ export default function S3GatewayContent() {
       />
 
       {config.isLoading ? (
-        <p>Loading S3 settings…</p>
+        <LoadingRows label="Loading settings…" count={3} />
       ) : config.isError || !endpoint || !region ? (
         <p className="rounded-xl border p-5 text-sm" role="status">
           {config.isError ? 'Could not load S3 settings.' : 'Endpoint S3 belum tersedia.'}

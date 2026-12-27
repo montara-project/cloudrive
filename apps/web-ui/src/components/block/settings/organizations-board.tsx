@@ -1,5 +1,5 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Input } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Input } from '@cloudrive/shared/ui'
 import { IconBuildingCommunity } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -128,7 +128,7 @@ export default function OrganizationsBoard() {
             }
             onClick={() => void handleSaveOrg()}
           >
-            {updateOrg.isPending ? 'Saving…' : 'Save organization'}
+            {updateOrg.isPending ? <BusyLabel>Saving…</BusyLabel> : 'Save organization'}
           </Button>
         </div>
       </footer>

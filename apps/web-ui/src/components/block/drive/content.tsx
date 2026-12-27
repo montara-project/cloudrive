@@ -1,5 +1,5 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
 import { IconFolder, IconX } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -239,7 +239,7 @@ export default function DriveContent() {
             {invalid ? (
               <p className="p-5">Enter 2 to 200 characters to search.</p>
             ) : query.isLoading || (searching && term !== debounced) ? (
-              <DriveRowsSkeleton />
+              <DriveRowsSkeleton grid={view === 'grid'} />
             ) : !filtered.length ? (
               <p className="py-12 text-center text-sm text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
                 {query.isError || failures.size
@@ -285,7 +285,7 @@ export default function DriveContent() {
                   disabled={query.isFetching}
                   onClick={() => void query.fetchNextPage()}
                 >
-                  Load more
+                  {query.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more'}
                 </Button>
                 <span className="hidden md:inline">
                   Filters, grouping and sorting apply to loaded items.

@@ -1,5 +1,5 @@
 import { cn, formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
-import { Skeleton } from '@cloudrive/shared/ui'
+import { LoadingRows, Skeleton } from '@cloudrive/shared/ui'
 import { IconArrowDown, IconArrowUp, IconFolderFilled } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
@@ -22,15 +22,28 @@ import { ShortcutIcon } from './shortcut-icon'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
 
-export function DriveRowsSkeleton({ count = 6 }: { count?: number }) {
+const gridLayout =
+  'grid grid-cols-[repeat(auto-fill,minmax(min(9.0625rem,100%),1fr))] gap-2 py-3 @2xl:grid-cols-[repeat(auto-fill,minmax(11.5625rem,1fr))]'
+export function DriveRowsSkeleton({ grid = false }: { grid?: boolean }) {
+  if (!grid)
+    return (
+      <LoadingRows
+        label="Loading files…"
+        count={6}
+        rowClassName="min-h-16 border-b px-2 @2xl:min-h-10 @2xl:px-3"
+        details
+      />
+    )
   return (
-    <div className="space-y-4 p-5">
-      {Array.from({ length: count }, (_, index) => (
-        <div key={`skeleton-row-${index}`} className="flex items-center gap-3">
-          <Skeleton className="size-9 rounded-lg" />
-          <Skeleton className="h-4 flex-1" />
-          <Skeleton className="h-3 w-32" />
-          <Skeleton className="h-3 w-16" />
+    <div className={gridLayout}>
+      <span role="status" className="sr-only">
+        Loading files…
+      </span>
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} aria-hidden className="rounded-lg border p-3">
+          <Skeleton className="mx-auto my-4 size-10" />
+          <Skeleton className="h-3 w-3/4" />
+          <Skeleton className="mt-2 h-2 w-1/2" />
         </div>
       ))}
     </div>
@@ -328,16 +341,7 @@ export function DriveEntries(options: DriveEntriesViewProps) {
     )
   }
   return (
-    <div
-      role="grid"
-      aria-label="Files"
-      data-entries=""
-      className={
-        grid
-          ? 'grid grid-cols-[repeat(auto-fill,minmax(min(9.0625rem,100%),1fr))] gap-2 py-3 @2xl:grid-cols-[repeat(auto-fill,minmax(11.5625rem,1fr))]'
-          : ''
-      }
-    >
+    <div role="grid" aria-label="Files" data-entries="" className={grid ? gridLayout : ''}>
       {!grid && (
         <div className="sticky top-0 z-10 flex min-h-9 @max-[17rem]:static items-center gap-3 border-y bg-muted px-3 text-xs font-medium text-muted-foreground">
           {heading('name', 'Name', 'flex flex-1')}
