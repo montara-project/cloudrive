@@ -1,4 +1,3 @@
-import { IconShieldCheck } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 
@@ -8,19 +7,15 @@ import { queries } from '@/lib/api/queries'
 import S3Anatomy from './s3-anatomy'
 import S3KeysCard from './s3-keys'
 
-/**
- * Settings — S3 Gateway (Redesign): endpoint + signing keys for apps talking
- * to this workspace over S3, shown on one real request. Buckets stay in the
- * `?view=buckets` panel (existing mapping UI); the anatomy links there.
- * Region/path-style are server config (env), displayed as the gateway's
- * actual posture — the gateway listener is path-style only today.
- */
 export default function S3GatewayContent() {
   const { workspace, wsId } = useWorkspaceContext()
   const [, setView] = useQueryState('view')
-  const buckets = useQuery(queries.s3.buckets.list(wsId ?? '', { limit: 100 }))
-  const accounts = useQuery(queries.storageAccounts.list(wsId ?? '', { offset: 0, limit: 100 }))
-  const providers = useQuery(queries.providers.list())
+  const config = useQuery(queries.s3.buckets.config())
+  const { endpoint, region } = config.data ?? {}
+  const buckets = useQuery({
+    ...queries.s3.buckets.list(wsId, { limit: 1 }),
+    enabled: !!(wsId && endpoint && region),
+  })
 
   if (!wsId) {
     return (
@@ -31,14 +26,6 @@ export default function S3GatewayContent() {
       </div>
     )
   }
-
-  const bucketRows = buckets.data?.data ?? []
-  const firstBucket = bucketRows[0]
-  const providerById = new Map((providers.data?.data ?? []).map((p) => [p.id, p]))
-  const accountById = new Map((accounts.data?.data ?? []).map((a) => [a.id, a]))
-  const firstProvider = firstBucket
-    ? providerById.get(accountById.get(firstBucket.storage_account_id)?.provider_id ?? '')?.name
-    : undefined
 
   return (
     <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
@@ -53,22 +40,20 @@ export default function S3GatewayContent() {
           </h2>
           <p className="text-[13.5px] leading-relaxed text-muted-foreground">
             Endpoint and access keys for apps talking to {workspace?.name ?? 'this workspace'} over
-            S3, shown on one real request.
+            S3.
           </p>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[12.5px] font-semibold shadow-xs">
-          <span className="size-2 rounded-full bg-[#0f8a55]" aria-hidden="true" />
-          Gateway up
-          <span className="font-normal text-muted-foreground">· path-style listener</span>
-          <IconShieldCheck className="size-3.5 text-[#0f8a55]" aria-hidden="true" />
-        </span>
       </header>
 
-      <S3Anatomy
-        bucket={firstBucket}
-        bucketCount={bucketRows.length}
-        providerName={firstProvider}
-      />
+      {config.isLoading ? (
+        <p>Loading S3 settings…</p>
+      ) : config.isError || !endpoint || !region ? (
+        <p className="rounded-xl border p-5 text-sm" role="status">
+          {config.isError ? 'Could not load S3 settings.' : 'Endpoint S3 belum tersedia.'}
+        </p>
+      ) : (
+        <S3Anatomy endpoint={endpoint} region={region} bucket={buckets.data?.data[0]?.name} />
+      )}
 
       <S3KeysCard wsId={wsId} />
 

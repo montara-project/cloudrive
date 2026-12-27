@@ -1,14 +1,13 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
 import { IconFolderOpen, IconStar } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useQueries } from '@tanstack/react-query'
 
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
-import DriveFileList, { useDriveFileHref, type DriveFileRow } from './drive-file-list'
-import { starredId, useStarred } from './starred-store'
+import DriveFileList, { type DriveFileRow } from './drive-file-list'
+import { starredFolders, starredId, useStarred } from './starred-store'
 
 /**
  * StarredContent filters the workspace's live listing down to the objects the
@@ -17,29 +16,23 @@ import { starredId, useStarred } from './starred-store'
  * disconnected — is simply not shown rather than rendered as a dead row.
  */
 export default function StarredContent() {
-  const { wsId } = useWorkspaceContext()
-  const hrefFor = useDriveFileHref()
+  const { orgId, wsId } = useWorkspaceContext()
   const { ids } = useStarred(wsId)
-
-  const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { limit: 200 }))
-
-  const starred = useMemo(() => new Set(ids), [ids])
-
-  const files = useMemo<DriveFileRow[]>(
-    () =>
-      (filesQuery.data?.data ?? [])
-        .filter((file) => starred.has(starredId(file.bucket, file.key)))
-        .map((file) => ({
-          id: starredId(file.bucket, file.key),
-          name: file.key,
-          size: file.size,
-          content_type: file.content_type,
-          last_modified: file.last_modified,
-          source_name: file.bucket,
-          provider_slug: file.provider_slug,
-        })),
-    [filesQuery.data, starred]
-  )
+  const starred = new Set(ids)
+  const folders = starredFolders(ids)
+  const listings = useQueries({
+    queries: folders.map(({ account, prefix }) =>
+      queries.s3.buckets.starredFolder(wsId, account, prefix)
+    ),
+  })
+  const files: DriveFileRow[] = listings.flatMap((listing, index) => {
+    const { prefix } = folders[index]
+    return (listing.data ?? []).flatMap((entry) => {
+      const id = starredId(entry.account_id, entry.name, prefix)
+      if (entry.type !== 'file' || !starred.has(id)) return []
+      return [{ ...entry, id, name: prefix + entry.name, source_name: entry.account_name }]
+    })
+  })
 
   const header = (
     <PageHeader
@@ -77,12 +70,23 @@ export default function StarredContent() {
       {header}
 
       <div className="rounded-2xl border bg-card">
+        {listings.some((listing) => listing.isError) && (
+          <p className="p-4 text-sm" role="alert">
+            Some starred folders could not be read.
+          </p>
+        )}
         <DriveFileList
           files={files}
-          isLoading={filesQuery.isLoading}
-          sourceLabel="Bucket"
-          emptyMessage="Nothing starred yet. Starring a file in this workspace keeps it here for quick access."
-          hrefFor={(file) => hrefFor(file.source_name)}
+          isLoading={listings.some((listing) => listing.isLoading)}
+          emptyMessage={
+            ids.length
+              ? 'No starred files available.'
+              : 'Star a file in My Drive to keep it here for quick access.'
+          }
+          hrefFor={(file) => {
+            const prefix = file.name.slice(0, file.name.lastIndexOf('/') + 1)
+            return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, prefix })}`
+          }}
         />
       </div>
 

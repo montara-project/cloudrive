@@ -3,16 +3,31 @@ import { useSyncExternalStore } from 'react'
 // ── Starred files, stored per workspace ────────────────────────────────────
 //
 // The API has no favorites endpoint yet, so a star is a local bookmark: the
-// object's `bucket/key` is kept in localStorage against the workspace that saw
+// file's account ID and full path is kept in localStorage against the workspace that saw
 // it. That keeps the view honest — it only ever lists objects it can still
 // verify against a live listing — and it survives reloads without pretending
 // to be shared across devices.
 
 const storageKey = (wsId: string) => `cloudrive.starred.${wsId}`
 
-/** Stable identity for a gateway object across listings. */
-export function starredId(accountOrBucket: string, nameOrKey: string) {
-  return `${accountOrBucket}/${nameOrKey}`
+/** Keep the original root-level IDs and qualify nested files by their parent. */
+export function starredId(accountId: string, name: string, prefix = '') {
+  const path = prefix.replace(/^\//, '')
+  return `${accountId}/${path && !path.endsWith('/') ? path + '/' : path}${name}`
+}
+
+export function starredFolders(ids: string[]) {
+  const folders = new Map<string, { account: string; prefix: string }>()
+  for (const id of ids) {
+    const start = id.indexOf('/')
+    const end = id.lastIndexOf('/')
+    if (start < 1 || end === id.length - 1) continue
+    folders.set(id.slice(0, end + 1), {
+      account: id.slice(0, start),
+      prefix: id.slice(start + 1, end + 1),
+    })
+  }
+  return [...folders.values()]
 }
 
 const EMPTY: string[] = []

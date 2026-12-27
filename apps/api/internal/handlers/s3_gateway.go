@@ -345,15 +345,8 @@ type RecentFile struct {
 	ProviderSlug     string    `json:"provider_slug,omitempty"`
 }
 
-// recentFilesBucketCap bounds how many objects are fetched per bucket before
-// the cross-bucket merge — enough to surface recent activity without walking
-// large providers.
-const recentFilesBucketCap = 100
-
-// RecentFiles aggregates the most recently modified objects across the
-// workspace's gateway buckets. Each bucket's backing connector is asked for
-// its newest objects; provider failures degrade to partial results so one
-// offline account cannot empty the section.
+// RecentFiles merges bucket listings in modification order before applying
+// the requested offset. Provider listing order need not be chronological.
 func (h *s3GatewayHandler) RecentFiles(c fiber.Ctx) error {
 	userID, err := currentUser(c)
 	if err != nil {
@@ -378,60 +371,86 @@ func (h *s3GatewayHandler) RecentFiles(c fiber.Ctx) error {
 	if err := lib.ValidateRequestQuery(c, &q); err != nil {
 		return err
 	}
-	limit := q.Limit
-	if limit <= 0 || limit > 50 {
-		limit = 10
-	}
-
-	buckets, err := h.repo().ListByWorkspace(c.Context(), wsID, repositories.ListParams{Limit: 100})
-	if err != nil {
-		return err
-	}
-
+	q.Clamp()
 	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 	defer cancel()
 
-	var (
-		mu    sync.Mutex
-		wg    sync.WaitGroup
-		files = make([]RecentFile, 0, len(buckets))
-	)
-	for _, bucket := range buckets {
-		wg.Add(1)
-		go func(bucket models.S3Bucket) {
-			defer wg.Done()
-			recent, err := h.recentFilesForBucket(ctx, bucket, limit)
-			if err != nil {
-				return // degraded: skip this bucket's contribution
-			}
-			mu.Lock()
-			files = append(files, recent...)
-			mu.Unlock()
-		}(bucket)
+	var mu sync.Mutex
+	var result recentListing
+	failed := 0
+	const batch = 100
+	for offset := 0; ; offset += batch {
+		buckets, err := h.repo().ListByWorkspace(ctx, wsID, repositories.ListParams{
+			Sorted: "id:asc", Offset: offset, Limit: batch,
+		})
+		if err != nil {
+			return err
+		}
+		var wg sync.WaitGroup
+		for _, bucket := range buckets {
+			wg.Go(func() {
+				listing, err := h.recentFilesForBucket(ctx, bucket, q)
+				mu.Lock()
+				defer mu.Unlock()
+				if err != nil {
+					failed++
+					return
+				}
+				result.total += listing.total
+				result.files = append(result.files, listing.files...)
+				result.keepNewest(q)
+			})
+		}
+		wg.Wait()
+		if len(buckets) < batch {
+			break
+		}
 	}
-	wg.Wait()
 
-	sort.Slice(files, func(i, j int) bool {
-		return files[i].LastModified.After(files[j].LastModified)
-	})
-	if len(files) > limit {
-		files = files[:limit]
-	}
-
-	return dtos.List(c, files, dtos.ListMeta(len(files), q.Offset, q.Limit))
+	files, meta := result.page(q)
+	meta["failed_buckets"] = failed
+	return dtos.List(c, files, meta)
 }
 
-// recentFilesForBucket lists the bucket's newest objects through its backing
-// connector and maps them to relative keys.
+type recentListing struct {
+	files []RecentFile
+	total int
+}
+
+// Bound the retained candidates after each connector page and bucket merge.
+func (r *recentListing) keepNewest(q dtos.ListQuery) {
+	sort.Slice(r.files, func(i, j int) bool {
+		a, b := r.files[i], r.files[j]
+		if !a.LastModified.Equal(b.LastModified) {
+			return a.LastModified.After(b.LastModified)
+		}
+		if a.Bucket != b.Bucket {
+			return a.Bucket < b.Bucket
+		}
+		return a.Key < b.Key
+	})
+	if len(r.files)-q.Offset > q.Limit {
+		r.files = r.files[:q.Offset+q.Limit]
+	}
+}
+
+func (r recentListing) page(q dtos.ListQuery) ([]RecentFile, dtos.Metadata) {
+	meta := dtos.ListMeta(r.total, q.Offset, q.Limit)
+	if q.Offset >= len(r.files) {
+		return []RecentFile{}, meta
+	}
+	return r.files[q.Offset:], meta
+}
+
 func (h *s3GatewayHandler) recentFilesForBucket(
-	ctx context.Context, bucket models.S3Bucket, limit int,
-) ([]RecentFile, error) {
+	ctx context.Context, bucket models.S3Bucket, q dtos.ListQuery,
+) (recentListing, error) {
 	account, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, bucket.StorageAccountID)
 	if err != nil {
-		return nil, err
+		return recentListing{}, err
 	}
 	if account.Status != "active" {
-		return nil, errors.New("storage account is not active")
+		return recentListing{}, errors.New("storage account is not active")
 	}
 
 	conn, err := ConnectorRegistry(h.app).For(
@@ -440,40 +459,63 @@ func (h *s3GatewayHandler) recentFilesForBucket(
 		provider.Protocol, provider.Slug,
 	)
 	if err != nil {
-		return nil, err
+		return recentListing{}, err
 	}
 
-	page, err := conn.ListObjects(ctx, "", "", "", recentFilesBucketCap)
-	if err != nil {
-		return nil, err
+	return listRecent(ctx, conn, bucket, provider.Slug, q)
+}
+
+func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3Bucket, slug string, q dtos.ListQuery) (recentListing, error) {
+	scope := strings.TrimPrefix(bucket.RootPrefix, "/")
+	if scope != "" && !strings.HasSuffix(scope, "/") {
+		scope += "/"
+	}
+	// Drive returns folders as objects unless a directory delimiter is set.
+	delimiter := ""
+	if slug == "google_drive" {
+		delimiter = "/"
 	}
 
-	// Connector keys are already relative to the account's root prefix, so
-	// they read exactly like the paths uploaders used.
-	files := make([]RecentFile, 0, len(page.Objects))
-	for _, object := range page.Objects {
-		// Directory markers and empty keys are not files.
-		if object.Key == "" || strings.HasSuffix(object.Key, "/") {
-			continue
+	var result recentListing
+	err := walkObjectPages(ctx, conn, scope, delimiter, 1000, func(page connectors.ListPage) {
+		for _, object := range page.Objects {
+			key, ok := strings.CutPrefix(object.Key, scope)
+			if !ok || key == "" || strings.HasSuffix(key, "/") {
+				continue
+			}
+			result.total++
+			result.files = append(result.files, RecentFile{
+				Key: key, Bucket: bucket.Name, Size: object.Size,
+				ContentType: object.ContentType, LastModified: object.LastModified,
+				StorageAccountID: bucket.StorageAccountID.String(), ProviderSlug: slug,
+			})
 		}
-		files = append(files, RecentFile{
-			Key:              object.Key,
-			Bucket:           bucket.Name,
-			Size:             object.Size,
-			ContentType:      object.ContentType,
-			LastModified:     object.LastModified,
-			StorageAccountID: account.ID.String(),
-			ProviderSlug:     provider.Slug,
-		})
-	}
-
-	sort.Slice(files, func(i, j int) bool {
-		return files[i].LastModified.After(files[j].LastModified)
+		result.keepNewest(q)
 	})
-	if len(files) > limit {
-		files = files[:limit]
+	return result, err
+}
+
+func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, delimiter string, limit int, visit func(connectors.ListPage)) error {
+	token := ""
+	seen := map[string]bool{"": true}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		page, err := conn.ListObjects(ctx, prefix, delimiter, token, limit)
+		if err != nil {
+			return err
+		}
+		visit(page)
+		if !page.IsTruncated {
+			return nil
+		}
+		token = page.NextContinuationToken
+		if seen[token] {
+			return errors.New("invalid continuation token from provider")
+		}
+		seen[token] = true
 	}
-	return files, nil
 }
 
 // --- My Drive ---
@@ -556,10 +598,12 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	defer cancel()
 
 	var (
-		mu      sync.Mutex
-		wg      sync.WaitGroup
-		entries = make([]DriveEntry, 0, len(accounts))
+		mu        sync.Mutex
+		wg        sync.WaitGroup
+		entries   = make([]DriveEntry, 0, len(accounts))
+		scopedErr error
 	)
+	scoped := c.Query("account") != ""
 	for _, account := range accounts {
 		if account.Status != "active" {
 			continue
@@ -567,9 +611,12 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 		wg.Add(1)
 		go func(account models.StorageAccount) {
 			defer wg.Done()
-			list, err := h.driveEntriesForAccount(ctx, account, prefix, driveListCap)
+			list, err := h.driveEntriesForAccount(ctx, account, prefix, driveListCap, scoped)
 			if err != nil {
-				return // degraded: skip this account's contribution
+				if scoped {
+					scopedErr = err
+				}
+				return
 			}
 			mu.Lock()
 			entries = append(entries, list...)
@@ -578,28 +625,39 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	}
 	wg.Wait()
 
+	if scopedErr != nil {
+		return scopedErr
+	}
+
 	// Folders first (alphabetical), then newest files — the file-manager order.
 	sort.Slice(entries, func(i, j int) bool {
 		fi, fj := entries[i].Type == "folder", entries[j].Type == "folder"
 		if fi != fj {
 			return fi
 		}
-		if fi && fj {
+		if fi && fj && strings.ToLower(entries[i].Name) != strings.ToLower(entries[j].Name) {
 			return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
+		}
+		if entries[i].LastModified.Equal(entries[j].LastModified) {
+			if entries[i].AccountID != entries[j].AccountID {
+				return entries[i].AccountID < entries[j].AccountID
+			}
+			return entries[i].Name < entries[j].Name
 		}
 		return entries[i].LastModified.After(entries[j].LastModified)
 	})
 	total := len(entries)
+	entries = entries[min(total, max(q.Offset, 0)):]
 	if len(entries) > limit {
 		entries = entries[:limit]
 	}
 
-	return dtos.List(c, entries, dtos.ListMeta(total, q.Offset, q.Limit))
+	return dtos.List(c, entries, dtos.ListMeta(total, q.Offset, limit))
 }
 
 // driveEntriesForAccount lists one level of the account's drive at prefix.
 func (h *s3GatewayHandler) driveEntriesForAccount(
-	ctx context.Context, account models.StorageAccount, prefix string, limit int,
+	ctx context.Context, account models.StorageAccount, prefix string, limit int, scoped bool,
 ) ([]DriveEntry, error) {
 	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, account.ID)
 	if err != nil {
@@ -615,7 +673,16 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 		return nil, err
 	}
 
-	page, err := conn.ListObjects(ctx, prefix, "/", "", limit)
+	var page connectors.ListPage
+	if scoped {
+		// A bookmarked file may have moved to a later provider page.
+		err = walkObjectPages(ctx, conn, prefix, "/", limit, func(next connectors.ListPage) {
+			page.Objects = append(page.Objects, next.Objects...)
+			page.CommonPrefixes = append(page.CommonPrefixes, next.CommonPrefixes...)
+		})
+	} else {
+		page, err = conn.ListObjects(ctx, prefix, "/", "", limit)
+	}
 	if err != nil {
 		return nil, err
 	}

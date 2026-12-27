@@ -162,11 +162,12 @@ type ConfigDropbox struct {
 }
 
 type ConfigS3 struct {
-	ClientID     string
-	ClientSecret string
-	Region       string
-	Endpoint     string
-	Token        string
+	PublicEndpoint string
+	ClientID       string
+	ClientSecret   string
+	Region         string
+	Endpoint       string
+	Token          string
 	// APIPort is the S3 gateway's dedicated listen port; 0 disables the
 	// gateway listener.
 	APIPort int

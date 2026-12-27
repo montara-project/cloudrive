@@ -17,6 +17,7 @@ export type S3CredentialResources = {
 }
 
 export type S3BucketResources = {
+  config: () => Promise<AxiosItemResponse<{ endpoint?: string; region?: string }>>
   list: (wsId: string, params?: PaginateDto) => Promise<AxiosListResponse<Models.S3Bucket>>
   create: (
     wsId: string,
