@@ -14,6 +14,8 @@ function status(job: Job) {
       return 'Accepted by provider'
     case 'oversize':
       return 'Too large · 64 MiB maximum'
+    case 'conflict':
+      return 'Name already exists. Keep both to add a numbered copy.'
     case 'failed':
       return job.reason
     case 'canceled':
@@ -104,6 +106,15 @@ export function DriveUploads({
                   <progress aria-label={job.file.name} max={job.file.size || 1} value={job.sent} />
                 )}
               </div>
+              {job.state === 'conflict' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void queue.keepBoth(job.controller, mutateAsync)}
+                >
+                  Keep both
+                </Button>
+              )}
               {pending(job) && (
                 <Button size="sm" variant="outline" onClick={() => queue.cancel(job.controller)}>
                   Cancel

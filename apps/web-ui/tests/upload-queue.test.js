@@ -54,3 +54,20 @@ test('cancel active, queued and remaining jobs on page exit', async () => {
   expect(started).toBe(1)
   expect(jobs.every((job) => job.controller.signal.aborted)).toBe(true)
 })
+
+test('409 requires explicit keep both and shows server-selected name', async () => {
+  let jobs
+  const queue = new UploadQueue((next) => {
+    jobs = next
+  })
+  const send = async (req) => {
+    if (!req.keepBoth) throw { isAxiosError: true, response: { status: 409 } }
+    expect(req.key).toBe('folder/a.txt')
+    req.onSaved('folder/a (2).txt')
+  }
+  await queue.add([new File(['x'], 'a.txt')], target, 'folder/', send)
+  expect(jobs[0].state).toBe('conflict')
+  await queue.keepBoth(jobs[0].controller, send)
+  expect(jobs[0].key).toBe('folder/a (2).txt')
+  expect(jobs[0].state).toBe('accepted')
+})

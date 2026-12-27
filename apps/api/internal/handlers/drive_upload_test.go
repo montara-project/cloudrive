@@ -1,6 +1,9 @@
 package handlers
 
 import (
+	"cloudrive/api/internal/lib/apperr"
+	"cloudrive/api/internal/lib/connectors"
+	"context"
 	"fmt"
 	"github.com/gofiber/fiber/v3"
 	"io"
@@ -35,5 +38,32 @@ func TestDriveUploadSizes(t *testing.T) {
 				t.Fatal(resp.StatusCode)
 			}
 		})
+	}
+}
+
+type collisionEditor struct{}
+
+func (collisionEditor) Drive(context.Context, connectors.DriveOperation) (io.ReadCloser, connectors.Object, error) {
+	return nil, connectors.Object{}, connectors.ErrCollision
+}
+
+func TestDriveUploadConflict(t *testing.T) {
+	api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error {
+		status, _ := apperr.From(err)
+		return c.SendStatus(status)
+	}})
+	const size = 3 << 20
+	remaining := io.LimitReader(zeros{}, size)
+	api.Put("/", func(c fiber.Ctx) error {
+		c.Request().SetBodyStream(remaining, size)
+		return executeDrive(c, collisionEditor{}, "upload")
+	})
+	res, err := api.Test(httptest.NewRequest("PUT", "/?key=file", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if n, _ := io.Copy(io.Discard, remaining); n != 0 || res.StatusCode != 409 {
+		t.Fatal("unread bytes", n, "status", res.StatusCode)
 	}
 }

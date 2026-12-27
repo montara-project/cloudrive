@@ -11,7 +11,7 @@ export type Job = {
   key: string
   controller: AbortController
   sent: number
-  state: 'queued' | 'sending' | 'accepted' | 'failed' | 'canceled' | 'oversize'
+  state: 'queued' | 'sending' | 'accepted' | 'conflict' | 'failed' | 'canceled' | 'oversize'
   reason?: string
 }
 
@@ -50,7 +50,17 @@ export class UploadQueue {
     return this.tail
   }
 
-  private async transfer(job: Job, send: Send) {
+  keepBoth(controller: AbortController, send: Send) {
+    const job = this.jobs.find((item) => item.controller === controller)
+    if (!job || job.state !== 'conflict') return
+    job.state = 'queued'
+    job.sent = 0
+    this.update()
+    this.tail = this.tail.then(() => this.transfer(job, send, true))
+    return this.tail
+  }
+
+  private async transfer(job: Job, send: Send, keepBoth = false) {
     const {
       file,
       key,
@@ -67,6 +77,10 @@ export class UploadQueue {
         account: target.id,
         file,
         signal,
+        keepBoth,
+        onSaved: (saved) => {
+          job.key = saved
+        },
         onProgress: (loaded) => {
           if (job.state !== 'sending') return
           job.sent = loaded
@@ -78,7 +92,12 @@ export class UploadQueue {
     } catch (error) {
       if (signal.aborted) return
       const response = isAxiosError(error) ? error.response : undefined
-      job.state = response?.status === 413 ? 'oversize' : 'failed'
+      job.state =
+        response?.status === 413
+          ? 'oversize'
+          : response?.status === 409 && !keepBoth
+            ? 'conflict'
+            : 'failed'
       job.reason =
         response?.data?.message || (error instanceof Error ? error.message : 'Upload failed')
     }
