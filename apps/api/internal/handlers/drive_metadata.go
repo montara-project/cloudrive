@@ -25,14 +25,15 @@ func googleAvailable(ws uuid.UUID, a models.StorageAccount, p models.Provider) b
 }
 
 func (h *s3GatewayHandler) googleAccount(ctx context.Context, ws, id uuid.UUID) (models.StorageAccount, connectors.Connector, error) {
-	a, p, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, id)
+	accounts, err := h.app.Repositories.StorageAccount.DriveAccounts(ctx, ws, &id)
 	if err != nil {
-		return a, nil, err
+		return models.StorageAccount{}, nil, err
 	}
-	if !googleAvailable(ws, a, p) {
-		return a, nil, apperr.ErrNotFound
+	if len(accounts) != 1 || accounts[0].Provider.Slug != "google_drive" {
+		return models.StorageAccount{}, nil, apperr.ErrNotFound
 	}
-	conn, err := ConnectorRegistry(h.app).For(ctx, connectors.AccountInput{ID: id, Settings: a.Settings}, p.Protocol, p.Slug)
+	a := accounts[0].StorageAccount
+	conn, err := h.driveConnector(ctx, accounts[0])
 	if err != nil {
 		return a, nil, driveError(err)
 	}
@@ -59,6 +60,10 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 	if err != nil {
 		return driveError(err)
 	}
+	return dtos.List(c, metadataEntries(page, a), dtos.Metadata{"next_token": page.Next, "partial": page.Partial})
+}
+
+func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []DriveEntry {
 	entries := make([]DriveEntry, 0, len(page.Items))
 	for _, f := range page.Items {
 		kind := "file"
@@ -68,10 +73,10 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 		entries = append(entries, DriveEntry{
 			Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
 			Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified,
-			AccountID: id.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive",
+			AccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive",
 		})
 	}
-	return dtos.List(c, entries, dtos.Metadata{"next_token": page.Next, "partial": page.Partial})
+	return entries
 }
 
 // DriveEntry is one folder or file at a prefix inside a provider account's

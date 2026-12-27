@@ -160,3 +160,22 @@ func TestQuotaResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestGoogleTrashContainment(t *testing.T) {
+	ctx, c := metadataTest("root", func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/drive/v3/files/root":
+			return driveReply(200, `{"id":"actual"}`)
+		case "/drive/v3/files/other":
+			return driveReply(200, `{"id":"other","name":"External","mimeType":"application/vnd.google-apps.folder"}`)
+		}
+		if q := r.URL.Query().Get("q"); q != "trashed = true" {
+			t.Errorf("trash query %q", q)
+		}
+		return driveReply(200, `{"files":[{"id":"inside","name":"x","trashed":true,"parents":["actual"]},{"id":"outside","name":"y","trashed":true,"parents":["other"]},{"id":"live","name":"z","parents":["actual"]}]}`)
+	})
+	page, err := c.Metadata(ctx, "trash", "", "")
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "inside" || page.Items[0].Unlinked {
+		t.Fatal(page, err)
+	}
+}

@@ -22,6 +22,7 @@ var (
 	ErrDenied    = errors.New("provider denied access")
 	ErrCollision = errors.New("name already exists or is ambiguous")
 	// Only a leaf conflict before any upload bytes are read is retryable.
+	ErrReplaceable = fmt.Errorf("existing file: %w", errUploadName)
 	errUploadName  = fmt.Errorf("upload name occupied: %w", ErrCollision)
 	ErrInvalidPath = errors.New("invalid file or folder path")
 )
@@ -31,7 +32,7 @@ const folderMime = "application/vnd.google-apps.folder"
 // DriveOperation uses account-relative paths. An empty destination folder means root.
 type DriveOperation struct {
 	Range                                     string
-	Thumbnail                                 bool
+	Thumbnail, Replace                        bool
 	ID, Action, Key, Destination, ContentType string
 	Body                                      io.Reader
 	Size                                      int64
@@ -104,7 +105,12 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 	} else {
 		defer c.edit.Unlock()
 	}
-	err := fresh.change(ctx, op)
+	var err error
+	if op.Action == "restore" {
+		err = fresh.restore(ctx, op, c.uploads)
+	} else {
+		err = fresh.change(ctx, op)
+	}
 	if err == nil {
 		c.mu.Lock()
 		clear(c.paths)
@@ -136,6 +142,22 @@ func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
 		return err
 	}
 	file, exists, err := c.lookup(ctx, client, op.Key, parent)
+	if op.Action == "upload" && err == nil {
+		replaceable := exists && file.ID != "" && file.Name == baseName(op.Key) &&
+			(op.ID == "" || op.ID == file.ID) && file.MimeType != "" && !strings.HasPrefix(file.MimeType, "application/vnd.google-apps.")
+		if op.Replace {
+			if !exists {
+				return ErrMissing
+			}
+			if !replaceable {
+				return ErrCollision
+			}
+			return c.replaceMedia(ctx, client, file.ID, op)
+		}
+		if replaceable {
+			return ErrReplaceable
+		}
+	}
 	if op.Action == "upload" && (exists || errors.Is(err, ErrCollision)) {
 		return errUploadName
 	}
@@ -196,8 +218,12 @@ func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
 	default:
 		return ErrNotSupported
 	}
+	return c.patchDrive(ctx, client, file.ID, op.Action, params, patch)
+}
+
+func (c *gdriveConnector) patchDrive(ctx context.Context, client *http.Client, id, action string, params url.Values, patch map[string]any) error {
 	data, _ := json.Marshal(patch)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, driveAPI+"/files/"+url.PathEscape(file.ID)+"?"+params.Encode(), bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, driveAPI+"/files/"+url.PathEscape(id)+"?"+params.Encode(), bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -208,7 +234,7 @@ func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return c.driveError(resp, op.Action)
+		return c.driveError(resp, action)
 	}
 	return nil
 }
@@ -219,6 +245,18 @@ func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadClos
 	var body io.ReadCloser
 	switch op.Action {
 	case "upload":
+		if op.Replace {
+			return nil, Object{}, ErrCollision
+		}
+		if dir := pathDir(op.Key); dir != "" {
+			page, e := c.ListObjects(ctx, dir+"/", "", "", 1)
+			if e != nil {
+				return nil, Object{}, e
+			}
+			if len(page.Objects) == 0 && len(page.CommonPrefixes) == 0 {
+				return nil, Object{}, ErrMissing
+			}
+		}
 		opts := minio.PutObjectOptions{ContentType: op.ContentType}
 		opts.SetMatchETagExcept("*")
 		_, err = c.core.PutObject(ctx, c.bucket, c.fullKey(op.Key), op.Body, op.Size, "", "", opts)
@@ -251,6 +289,12 @@ func (c *smbConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadClo
 			return c.mediaRange(ctx, op)
 		}
 		return c.GetObject(ctx, op.Key)
+	}
+	if op.Action == "restore" {
+		return nil, Object{}, ErrNotSupported
+	}
+	if op.Replace {
+		return nil, Object{}, ErrCollision
 	}
 	path, err := c.fullKey(op.Key)
 	if err != nil {
@@ -296,7 +340,11 @@ func (c *smbConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadClo
 // Initiate a resumable session and stream the full body in one PUT.
 func (c *gdriveConnector) uploadLarge(ctx context.Context, client *http.Client, parent string, op DriveOperation) error {
 	meta, _ := json.Marshal(map[string]any{"name": baseName(op.Key), "parents": []string{parent}})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable", bytes.NewReader(meta))
+	return c.resumable(ctx, client, http.MethodPost, "", meta, op)
+}
+
+func (c *gdriveConnector) resumable(ctx context.Context, client *http.Client, method, suffix string, meta []byte, op DriveOperation) error {
+	req, err := http.NewRequestWithContext(ctx, method, "https://www.googleapis.com/upload/drive/v3/files"+suffix+"?uploadType=resumable", bytes.NewReader(meta))
 	if err != nil {
 		return err
 	}
@@ -330,4 +378,64 @@ func (c *gdriveConnector) uploadLarge(ctx context.Context, client *http.Client, 
 		return c.driveError(result, "upload")
 	}
 	return nil
+}
+
+// Update the verified object in place. Never remove the old file first.
+func (c *gdriveConnector) replaceMedia(ctx context.Context, client *http.Client, id string, op DriveOperation) error {
+	suffix := "/" + url.PathEscape(id)
+	if op.Size > 5<<20 {
+		return c.resumable(ctx, client, http.MethodPatch, suffix, []byte("{}"), op)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, "https://www.googleapis.com/upload/drive/v3/files"+suffix+"?uploadType=media", op.Body)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = op.Size
+	req.Header.Set("Content-Type", op.ContentType)
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return c.driveError(resp, "replace")
+	}
+	return nil
+}
+
+func (c *gdriveConnector) restore(ctx context.Context, op DriveOperation, uploads map[string]bool) error {
+	if op.ID == "" || op.ID == "." || op.ID == ".." || strings.Contains(op.ID, "/") {
+		return ErrMissing
+	}
+	client, err := c.client(ctx)
+	if err != nil {
+		return err
+	}
+	read := func(id string) (driveFile, error) {
+		var f driveFile
+		err := c.readMetadata(ctx, client, id, url.Values{"fields": {"id,name,mimeType,parents,trashed"}}, &f)
+		return f, err
+	}
+	file, err := read(op.ID)
+	if err != nil || file.ID != op.ID || !file.Trashed || file.Name != op.Key {
+		return ErrMissing
+	}
+	root, err := c.metadataRoot(ctx, client)
+	if err != nil || file.ID == root {
+		return ErrMissing
+	}
+	prefix, ok, err := metadataPrefix(file, root, read)
+	if err != nil || !ok {
+		return ErrMissing
+	}
+	key := prefix + file.Name
+	if uploads[key] {
+		return ErrCollision
+	}
+	if _, found, err := c.lookup(ctx, client, key, file.Parents[0]); err != nil {
+		return err
+	} else if found {
+		return ErrCollision
+	}
+	return c.patchDrive(ctx, client, file.ID, "restore", nil, map[string]any{"trashed": false})
 }

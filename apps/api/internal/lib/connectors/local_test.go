@@ -281,3 +281,35 @@ func TestLocalUploadParentReplaced(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalReplaceRechecksFile(t *testing.T) {
+	c, dir := setupLocal(t)
+	name := filepath.Join(dir, "file")
+	if err := os.WriteFile(name, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, w := io.Pipe()
+	defer w.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := c.Drive(t.Context(), DriveOperation{Action: "upload", Replace: true, Key: "file", Size: 1, Body: r})
+		r.CloseWithError(err)
+		done <- err
+	}()
+	if _, err := w.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(name, name+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	if err := <-done; !errors.Is(err, ErrCollision) {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(name); err != nil || string(data) != "new" {
+		t.Fatal(string(data), err)
+	}
+}

@@ -53,6 +53,9 @@ func localInfo(root *os.Root, key string) (fs.FileInfo, error) {
 		if !info.IsDir() && !info.Mode().IsRegular() {
 			return nil, ErrDenied
 		}
+		if name != key && !info.IsDir() {
+			return nil, ErrMissing
+		}
 	}
 	return info, nil
 }
@@ -164,13 +167,16 @@ func (c *localConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadC
 	if err := ctx.Err(); err != nil {
 		return nil, Object{}, err
 	}
+	if op.Action == "restore" {
+		return nil, Object{}, ErrNotSupported
+	}
 	root, err := c.open()
 	if err != nil {
 		return nil, Object{}, err
 	}
 	defer root.Close()
 	if op.Action == "upload" {
-		obj, err := localUpload(ctx, root, op, false)
+		obj, err := localUpload(ctx, root, op, op.Replace)
 		return nil, obj, err
 	}
 	if op.Action != "download" {
@@ -238,6 +244,13 @@ func localUpload(ctx context.Context, root *os.Root, op DriveOperation, replace 
 		return Object{}, ErrInvalidPath
 	}
 	info, err := localInfo(root, op.Key)
+	original := info
+	if op.Replace && err != nil {
+		return Object{}, err
+	}
+	if err == nil && !replace && info.Mode().IsRegular() {
+		return Object{}, ErrReplaceable
+	}
 	if err == nil && !replace {
 		return Object{}, errUploadName
 	}
@@ -284,6 +297,9 @@ func localUpload(ctx context.Context, root *os.Root, op DriveOperation, replace 
 	}
 	name := path.Base(op.Key)
 	info, err = localInfo(parent, name)
+	if op.Replace && (err != nil || !os.SameFile(original, info)) {
+		return Object{}, ErrCollision
+	}
 	if err == nil && (!replace || info.IsDir()) {
 		return Object{}, ErrCollision
 	}

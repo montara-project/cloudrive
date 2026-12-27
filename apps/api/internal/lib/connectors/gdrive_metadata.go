@@ -48,6 +48,8 @@ func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client,
 func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
 	var filter string
 	switch view {
+	case "trash":
+		filter = "trashed = true"
 	case "shared":
 		if c.rootFolder != "root" {
 			return MetadataPage{}, ErrNotSupported
@@ -60,15 +62,18 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 	case "recent":
 		filter = "mimeType != " + driveQuote(folderMime)
 	case "search":
-		if strings.TrimSpace(term) == "" || len(term) > 512 {
+		if strings.TrimSpace(term) == "" || len(term) > 800 {
 			return MetadataPage{}, ErrInvalidPath
 		}
 		filter = "name contains " + driveQuote(term)
 	default:
 		return MetadataPage{}, ErrNotSupported
 	}
+	if view != "trash" {
+		filter += " and trashed = false"
+	}
 	params := url.Values{
-		"q":        {filter + " and trashed = false"},
+		"q":        {filter},
 		"pageSize": {"100"},
 		"orderBy":  {"modifiedTime desc"},
 		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred)"},
@@ -114,17 +119,9 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		return page, nil
 	}
 
-	// Google returns the real root ID in parents, never the "root" alias.
-	root := c.rootFolder
-	if root == "root" {
-		var f driveFile
-		if err = c.readMetadata(ctx, client, root, url.Values{"fields": {"id"}}, &f); err != nil {
-			return MetadataPage{}, err
-		}
-		if f.ID == "" {
-			return MetadataPage{}, ErrMissing
-		}
-		root = f.ID
+	root, err := c.metadataRoot(ctx, client)
+	if err != nil {
+		return MetadataPage{}, err
 	}
 	// Cache individual parent reads only within this request. Never populate
 	// the path cache from search results (names are not unique).
@@ -145,7 +142,7 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 6)
 	for i, f := range result.Files {
-		if f.ID == "" || f.ID == root || f.Trashed {
+		if f.ID == "" || f.ID == root || f.Trashed != (view == "trash") {
 			continue
 		}
 		slots <- struct{}{}
@@ -153,7 +150,7 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 			defer func() { <-slots }()
 			prefix, ok, err := metadataPrefix(f, root, parent)
 			rows[i].partial = err != nil
-			if !ok && c.rootFolder != "root" {
+			if !ok && (view == "trash" || c.rootFolder != "root") {
 				return
 			}
 			rows[i].item = f.metadataItem(prefix, ok)
@@ -202,4 +199,20 @@ func (f driveFile) metadataItem(prefix string, linked bool) MetadataItem {
 		Object: Object{Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
 		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked,
 	}
+}
+
+func (c *gdriveConnector) metadataRoot(ctx context.Context, client *http.Client) (string, error) {
+	// Google returns the real root ID in parents, never the "root" alias.
+	root := c.rootFolder
+	if root == "root" {
+		var f driveFile
+		if err := c.readMetadata(ctx, client, root, url.Values{"fields": {"id"}}, &f); err != nil {
+			return "", err
+		}
+		if f.ID == "" {
+			return "", ErrMissing
+		}
+		root = f.ID
+	}
+	return root, nil
 }

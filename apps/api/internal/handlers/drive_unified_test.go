@@ -1,0 +1,278 @@
+package handlers
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"cloudrive/api/internal/app"
+	"cloudrive/api/internal/lib"
+	"cloudrive/api/internal/lib/apperr"
+	"cloudrive/api/internal/lib/connectors"
+	"cloudrive/api/internal/repositories"
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+	"golang.org/x/oauth2"
+)
+
+type driveResponse struct {
+	Data       []DriveEntry
+	CanReplace *bool
+	Metadata   struct {
+		Total     int
+		Failed    []driveFailure `json:"failed_accounts"`
+		Truncated []string       `json:"truncated_accounts"`
+		Partial   bool
+		Next      string `json:"next_cursor"`
+	}
+}
+
+type searchTransport struct{}
+
+func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	reply := func(data string) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
+	}
+	q := r.URL.Query()
+	const trashed = `{"id":"deleted","name":"file","trashed":true,"parents":["custom"]}`
+	if r.URL.Path == "/drive/v3/files/deleted" {
+		if r.Method == "PATCH" {
+			return reply("{}")
+		}
+		return reply(trashed)
+	}
+	switch q.Get("q") {
+	case "trashed = true":
+		return reply(`{"files":[` + trashed + `]}`)
+	case "name = 'file' and 'custom' in parents and trashed = false":
+		return reply(`{"files":[]}`)
+	}
+	if q.Get("q") != "name contains 'Report' and trashed = false" {
+		return nil, fmt.Errorf("unexpected query %s", q)
+	}
+	data := `{"nextPageToken":"token+/","files":[{"id":"g1","name":"Report","parents":["custom"]}]}`
+	if q.Get("pageToken") == "token+/" {
+		data = `{"files":[{"id":"g2","name":"Report2","parents":["custom"]}]}`
+	}
+	return reply(data)
+}
+
+func TestUnifiedDrive(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCAL_STORAGE_ROOT", root)
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uid, org, ws := uuid.New(), uuid.New(), uuid.New()
+	exec(`CREATE TABLE workspaces(id TEXT,organization_id TEXT,name TEXT,slug TEXT,description TEXT,created_by TEXT,deleted_at TIMESTAMP,created_at TIMESTAMP,updated_at TIMESTAMP);
+ CREATE TABLE organization_members(id TEXT,organization_id TEXT,user_id TEXT,role TEXT,created_at TIMESTAMP,updated_at TIMESTAMP);
+ CREATE TABLE providers(id TEXT,slug TEXT,protocol TEXT,is_active BOOLEAN,deleted_at TIMESTAMP);
+ CREATE TABLE storage_accounts(id TEXT,workspace_id TEXT,provider_id TEXT,status TEXT,deleted_at TIMESTAMP,display_name TEXT,account_email TEXT,settings TEXT);
+ INSERT INTO providers VALUES ('a','local','local',TRUE,NULL),('b','google_drive','oauth2_cloud',TRUE,NULL),('c','retired','local',FALSE,NULL);`)
+	exec("INSERT INTO workspaces VALUES(?,?,'test','test',NULL,?,NULL,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", ws, org, uid)
+	exec("INSERT INTO organization_members VALUES(?,?,?,'member',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", uuid.New(), org, uid)
+	add := func(workspace uuid.UUID, provider string) string {
+		id := uuid.NewString()
+		exec(`INSERT INTO storage_accounts VALUES(?,?,?,'active',NULL,?,NULL,'{"root_folder_id":"custom"}')`, id, workspace, provider, id)
+		return id
+	}
+	a, b, bad, foreign, off := add(ws, "a"), add(ws, "a"), add(ws, "b"), add(uuid.New(), "b"), add(ws, "c")
+	write := func(key string) {
+		p := filepath.Join(root, key)
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("old"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(a + "/same")
+	write(b + "/same")
+	write(a + "/docs/rEPort.txt")
+	write(a + "/ReportDir/other")
+	application := &app.Application{DB: db}
+	application.Repositories = repositories.New(application.Config.App, db, nil)
+	application.Connectors = &connectors.Registry{GoogleClientID: "test", GoogleClientSecret: "test", Credentials: func(ctx context.Context, id uuid.UUID) ([]byte, error) {
+		switch id.String() {
+		case a, b:
+			return []byte(fmt.Sprintf(`{"subfolder":"%s"}`, id)), nil
+		case bad:
+			return nil, fmt.Errorf("private: %w", connectors.ErrGoogleQuota)
+		case foreign, off:
+			t.Errorf("inaccessible account %v", id)
+		}
+		return []byte(`{"access_token":"test","refresh_token":"test"}`), nil
+	}}
+	h := s3GatewayHandler{app: application}
+	api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error { status, _ := apperr.From(err); return c.SendStatus(status) }})
+	api.Use(func(c fiber.Ctx) error {
+		lib.ContextSetUID(c, uid)
+		c.SetContext(context.WithValue(c.Context(), oauth2.HTTPClient, &http.Client{Transport: searchTransport{}}))
+		return c.Next()
+	})
+	api.Get("/:wsId", h.Drive)
+	api.Get("/:wsId/search", h.DriveSearch)
+	api.Patch("/:wsId/:accountId/restore", h.DriveAction("restore"))
+	api.Put("/:wsId/:accountId/upload", h.DriveAction("upload"))
+	call := func(method, endpoint string, want int) driveResponse {
+		t.Helper()
+		res, err := api.Test(httptest.NewRequest(method, "/"+ws.String()+endpoint, strings.NewReader("new")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want || strings.Contains(string(raw), "private") {
+			t.Fatalf("%s: %d %s", endpoint, res.StatusCode, raw)
+		}
+		if want == 200 && strings.HasPrefix(endpoint, "/search") && !strings.Contains(string(raw), `"prefix":""`) && strings.Contains(endpoint, "Report") {
+			t.Fatal("missing explicit root prefix", string(raw))
+		}
+		var response driveResponse
+		if want == 200 || want == 409 {
+			if err := json.Unmarshal(raw, &response); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return response
+	}
+	list := call("GET", "", 200)
+	if len(list.Data) != 4 || list.Data[2].Name != "same" || list.Data[3].Name != "same" || list.Data[2].AccountID == list.Data[3].AccountID || len(list.Metadata.Failed) != 1 || list.Metadata.Failed[0].Reason != "quota" || list.Metadata.Truncated == nil {
+		t.Fatal(list)
+	}
+	if got := call("GET", "?accounts="+foreign+","+b, 200); len(got.Data) != 1 || got.Data[0].AccountID != b || got.Metadata.Failed == nil {
+		t.Fatal(got)
+	}
+	if got := call("GET", "?providers=google_drive", 200); got.Data == nil || len(got.Data) != 0 || len(got.Metadata.Failed) != 1 {
+		t.Fatal(got)
+	}
+	call("GET", "?prefix=docs", 400)
+	call("GET", "?account="+bad, 429)
+	call("GET", "/search?term=a", 400)
+	call("GET", "/search?term="+strings.Repeat("x", 201), 400)
+	call("GET", "/search?term=ab&cursor=bad", 400)
+	google := add(ws, "b")
+	search := call("GET", "/search?term=%20Report%20", 200)
+	if len(search.Data) != 2 || search.Data[0].Prefix != "docs/" || search.Data[0].Name != "rEPort.txt" || len(search.Metadata.Failed) != 1 || !search.Metadata.Partial {
+		t.Fatal(search)
+	}
+	tokens, err := decodeDriveCursor(search.Metadata.Next)
+	if err != nil || tokens[google] != "token+/" || len(tokens) != 1 {
+		t.Fatal(tokens, err)
+	}
+	tokens[foreign] = "forged"
+	tokens[a] = "ignored"
+	next := call("GET", "/search?term=Report&cursor="+encodeDriveCursor(tokens), 200)
+	if len(next.Data) != 1 || next.Data[0].ID != "g2" || next.Metadata.Next != "" || next.Metadata.Partial {
+		t.Fatal(next)
+	}
+	if got := call("GET", "?view=trash&account="+google, 200); len(got.Data) != 1 || got.Data[0].ID != "deleted" {
+		t.Fatal(got)
+	}
+	call("GET", "?view=trash&account="+foreign, 404)
+	call("PATCH", "/"+google+"/restore?key=x&id=x", 403)
+	call("PUT", "/"+a+"/upload?key=same&replace=true", 403)
+	exec("UPDATE organization_members SET role='admin'")
+	call("PATCH", "/"+google+"/restore?key=x", 400)
+	call("PATCH", "/"+foreign+"/restore?key=file&id=deleted", 404)
+	call("PATCH", "/"+google+"/restore?key=file&id=deleted", 204)
+	call("PUT", "/"+foreign+"/upload?key=same", 404)
+	call("PUT", "/"+off+"/upload?key=same", 404)
+	upload := "/" + a + "/upload?key="
+	call("PUT", upload+"../same", 400)
+	call("PUT", upload+"absent/item", 404)
+	call("PUT", upload+"same/item", 404)
+	call("PUT", upload+"same&keepBoth=true&replace=true", 400)
+	for key, want := range map[string]bool{"same": true, "docs": false, "docs&replace=true": false} {
+		got := call("PUT", upload+key, 409)
+		if got.CanReplace == nil || *got.CanReplace != want {
+			t.Fatal(key, got)
+		}
+	}
+	call("PUT", upload+"missing&replace=true", 404)
+	call("PUT", upload+"same&keepBoth=true", 200)
+	check := func(key, want string) {
+		data, err := os.ReadFile(filepath.Join(root, key))
+		if err != nil || string(data) != want {
+			t.Fatal(key, string(data), err)
+		}
+	}
+	check(a+"/same", "old")
+	check(a+"/same (1)", "new")
+	call("PUT", upload+"same&replace=true", 204)
+	check(a+"/same", "new")
+	check(b+"/same", "old")
+	for i := range 205 {
+		write(fmt.Sprintf("%s/match%03d", b, i))
+	}
+	merged := call("GET", "?accounts="+b, 200)
+	if len(merged.Data) != 200 || len(merged.Metadata.Truncated) != 1 || merged.Metadata.Truncated[0] != b {
+		t.Fatal(merged.Metadata)
+	}
+	scoped := call("GET", "?account="+b+"&offset=200&limit=200&providers=other", 200)
+	if len(scoped.Data) != 6 || scoped.Metadata.Total != 206 || len(scoped.Metadata.Truncated) != 0 {
+		t.Fatal(scoped.Metadata)
+	}
+	capped := call("GET", "/search?term=MATCH&account="+b, 200)
+	if len(capped.Data) != 200 || !capped.Metadata.Partial {
+		t.Fatal(capped.Metadata)
+	}
+}
+
+func TestDriveFailureReason(t *testing.T) {
+	for err, want := range map[error]string{context.DeadlineExceeded: "timeout", connectors.ErrDenied: "denied", os.ErrPermission: "denied", connectors.ErrGoogleQuota: "quota", io.EOF: "unavailable"} {
+		if got := failReason(fmt.Errorf("wrapped: %w", err)); got != want {
+			t.Error(err, got)
+		}
+	}
+}
+
+func TestUnifiedDriveDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		defer close(release)
+		h := s3GatewayHandler{app: &app.Application{Connectors: &connectors.Registry{
+			Credentials: func(context.Context, uuid.UUID) ([]byte, error) {
+				// Simulate an SDK call that does not honor cancellation.
+				<-release
+				return nil, io.EOF
+			},
+		}}}
+		start := time.Now()
+		result := h.collectDrive(t.Context(), []accountWithProvider{{}}, 4, nil)
+		if time.Since(start) != 15*time.Second || len(result.failed) != 1 || result.failed[0].Reason != "timeout" {
+			t.Fatal(time.Since(start), result)
+		}
+	})
+}
+
+func TestUnifiedSearchPageBudget(t *testing.T) {
+	calls := 0
+	conn := recentSource{list: func(prefix, token string) connectors.ListPage {
+		calls++
+		return connectors.ListPage{IsTruncated: true, NextContinuationToken: fmt.Sprint(calls), Objects: []connectors.Object{{Key: "test/"}, {Key: "test/other"}, {Key: "nested/test"}}}
+	}}
+	r, err := searchObjects(t.Context(), accountWithProvider{}, conn, "test")
+	if err != nil || calls != recentPageLimit || !r.partial || len(r.entries) != calls || r.entries[0].Prefix != "nested/" {
+		t.Fatal(r, calls, err)
+	}
+}

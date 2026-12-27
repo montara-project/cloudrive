@@ -39,14 +39,14 @@ func (h *s3GatewayHandler) DriveAction(action string) fiber.Handler {
 	return h.driveAction(action, h.driveEditor)
 }
 func (h *s3GatewayHandler) driveEditor(ctx context.Context, ws, accountID uuid.UUID) (connectors.DriveEditor, error) {
-	account, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, accountID)
+	accounts, err := h.app.Repositories.StorageAccount.DriveAccounts(ctx, ws, &accountID)
 	if err != nil {
 		return nil, err
 	}
-	if account.WorkspaceID != ws || account.DeletedAt != nil || account.Status != "active" || !provider.IsActive || provider.DeletedAt != nil {
+	if len(accounts) != 1 {
 		return nil, apperr.ErrNotFound
 	}
-	conn, err := ConnectorRegistry(h.app).For(ctx, connectors.AccountInput{ID: account.ID, Settings: account.Settings}, provider.Protocol, provider.Slug)
+	conn, err := h.driveConnector(ctx, accounts[0])
 	if err != nil {
 		return nil, apperr.New(apperr.KindBadGateway, "Could not connect to storage account")
 	}
@@ -92,11 +92,16 @@ func (h *s3GatewayHandler) driveAction(action string, load func(context.Context,
 
 func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) error {
 	op := connectors.DriveOperation{ID: c.Query("id"), Action: action, Key: c.Query("key"), Destination: c.Query("destination")}
-	if !validDrivePath(op.Key) || (action == "rename" && (!validDrivePath(op.Destination) || strings.Contains(op.Destination, "/"))) ||
+	if !validDrivePath(op.Key) || (action == "restore" && strings.TrimSpace(op.ID) == "") ||
+		(action == "rename" && (!validDrivePath(op.Destination) || strings.Contains(op.Destination, "/"))) ||
 		(action == "move" && (!c.Request().URI().QueryArgs().Has("destination") || op.Destination != "" && !validDrivePath(op.Destination))) {
 		return driveError(connectors.ErrInvalidPath)
 	}
 	if action == "upload" {
+		op.Replace = c.Query("replace") == "true"
+		if op.Replace && c.Query("keepBoth") == "true" {
+			return driveError(connectors.ErrInvalidPath)
+		}
 		op.Size = int64(c.Request().Header.ContentLength())
 		if op.Size < 0 || op.Size > maxDriveUpload {
 			c.RequestCtx().SetConnectionClose()
@@ -143,6 +148,10 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 				if _, readErr := io.Copy(io.Discard, op.Body); readErr != nil {
 					c.RequestCtx().SetConnectionClose()
 				}
+				return c.Status(409).JSON(fiber.Map{
+					"message":    "Name already exists or is ambiguous. Choose a unique name.",
+					"canReplace": c.Query("keepBoth") != "true" && errors.Is(err, connectors.ErrReplaceable),
+				})
 			}
 			return driveError(err)
 		}

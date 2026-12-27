@@ -495,7 +495,7 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 	}
 	var result recentListing
 	pages := 0
-	err := walkObjectPages(ctx, conn, scope, "", 1000, recentPageLimit, func(page connectors.ListPage) {
+	err := walkObjectPages(ctx, conn, scope, "", 1000, recentPageLimit, func(page connectors.ListPage) bool {
 		pages++
 		if pages == recentPageLimit && page.IsTruncated {
 			result.partial = 1
@@ -513,6 +513,7 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 			})
 		}
 		result.keepNewest(q)
+		return true
 	})
 	if err != nil && pages > 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		result.partial = 1
@@ -521,7 +522,7 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 	return result, err
 }
 
-func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, delimiter string, limit, maxPages int, visit func(connectors.ListPage)) error {
+func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, delimiter string, limit, maxPages int, visit func(connectors.ListPage) bool) error {
 	token := ""
 	seen := map[string]bool{"": true}
 	for pageNo := 1; ; pageNo++ {
@@ -532,8 +533,7 @@ func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, del
 		if err != nil {
 			return err
 		}
-		visit(page)
-		if pageNo == maxPages || !page.IsTruncated {
+		if !visit(page) || pageNo == maxPages || !page.IsTruncated {
 			return nil
 		}
 		token = page.NextContinuationToken
@@ -554,25 +554,13 @@ const driveListCap = 200
 // workspace (folders via the "/" delimiter, then files); with `account` it
 // browses that single account. `prefix` navigates into folders.
 func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
-	userID, err := currentUser(c)
+	wsID, err := h.driveWorkspace(c)
 	if err != nil {
 		return err
 	}
-
-	wsID, err := pathID(c, "wsId", "Invalid workspace id")
-	if err != nil {
-		return err
+	if c.Query("account") == "" && c.Query("prefix") != "" {
+		return apperr.New(apperr.KindBadRequest, "account is required inside a folder")
 	}
-
-	workspace, err := h.app.Repositories.Workspace.Get(c.Context(), wsID)
-	if err != nil {
-		return err
-	}
-
-	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID); err != nil {
-		return err
-	}
-
 	if c.Query("view") != "" {
 		return h.driveMetadata(c, wsID)
 	}
@@ -586,65 +574,25 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 		limit = 200
 	}
 
-	prefix := strings.TrimPrefix(c.Query("prefix"), "/")
+	prefix := strings.TrimPrefix(strings.Clone(c.Query("prefix")), "/")
 	if prefix != "" && !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
 
-	accounts, err := h.app.Repositories.StorageAccount.ListByWorkspace(c.Context(), wsID, repositories.ListParams{Limit: 100})
+	accounts, err := h.driveAccounts(c.Context(), wsID, c)
 	if err != nil {
 		return err
 	}
-
-	// An explicit account param scopes the browse to one provider account.
-	if accountParam := c.Query("account"); accountParam != "" {
-		accountID, err := uuid.Parse(accountParam)
-		if err != nil {
-			return apperr.New(apperr.KindBadRequest, "Invalid account id")
-		}
-		filtered := accounts[:0]
-		for _, account := range accounts {
-			if account.ID == accountID {
-				filtered = append(filtered, account)
-			}
-		}
-		accounts = filtered
-	}
-
 	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 	defer cancel()
-
-	var (
-		mu        sync.Mutex
-		wg        sync.WaitGroup
-		entries   = make([]DriveEntry, 0, len(accounts))
-		scopedErr error
-	)
 	scoped := c.Query("account") != ""
-	for _, account := range accounts {
-		if account.Status != "active" {
-			continue
-		}
-		wg.Add(1)
-		go func(account models.StorageAccount) {
-			defer wg.Done()
-			list, err := h.driveEntriesForAccount(ctx, account, prefix, driveListCap, scoped)
-			if err != nil {
-				if scoped {
-					scopedErr = err
-				}
-				return
-			}
-			mu.Lock()
-			entries = append(entries, list...)
-			mu.Unlock()
-		}(account)
+	result := h.collectDrive(ctx, accounts, 8, func(ctx context.Context, a accountWithProvider, conn connectors.Connector) (driveResult, error) {
+		return driveEntriesForAccount(ctx, a, conn, prefix, scoped)
+	})
+	if scoped && result.err != nil {
+		return driveError(result.err)
 	}
-	wg.Wait()
-
-	if scopedErr != nil {
-		return scopedErr
-	}
+	entries := result.entries
 
 	// Folders first (alphabetical), then newest files — the file-manager order.
 	sort.Slice(entries, func(i, j int) bool {
@@ -659,6 +607,9 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 			if entries[i].AccountID != entries[j].AccountID {
 				return entries[i].AccountID < entries[j].AccountID
 			}
+			if entries[i].Name == entries[j].Name {
+				return entries[i].ID < entries[j].ID
+			}
 			return entries[i].Name < entries[j].Name
 		}
 		return entries[i].LastModified.After(entries[j].LastModified)
@@ -669,41 +620,29 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 		entries = entries[:limit]
 	}
 
-	return dtos.List(c, entries, dtos.ListMeta(total, q.Offset, limit))
+	meta := dtos.ListMeta(total, q.Offset, limit)
+	meta["failed_accounts"] = result.failed
+	meta["truncated_accounts"] = result.truncated
+	return dtos.List(c, entries, meta)
 }
 
-// driveEntriesForAccount lists one level of the account's drive at prefix.
-func (h *s3GatewayHandler) driveEntriesForAccount(
-	ctx context.Context, account models.StorageAccount, prefix string, limit int, scoped bool,
-) ([]DriveEntry, error) {
-	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, account.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	conn, err := ConnectorRegistry(h.app).For(
-		ctx,
-		connectors.AccountInput{ID: account.ID, Settings: account.Settings},
-		provider.Protocol, provider.Slug,
-	)
-	if err != nil {
-		return nil, err
-	}
-
+func driveEntriesForAccount(ctx context.Context, a accountWithProvider, conn connectors.Connector, prefix string, scoped bool) (driveResult, error) {
+	var err error
 	var page connectors.ListPage
 	if scoped {
 		// A bookmarked file may have moved to a later provider page.
-		err = walkObjectPages(ctx, conn, prefix, "/", limit, 0, func(next connectors.ListPage) {
+		err = walkObjectPages(ctx, conn, prefix, "/", driveListCap, 0, func(next connectors.ListPage) bool {
 			page.Objects = append(page.Objects, next.Objects...)
 			page.CommonPrefixes = append(page.CommonPrefixes, next.CommonPrefixes...)
 			page.FolderObjects = append(page.FolderObjects, next.FolderObjects...)
+			return true
 		})
 	} else {
-		page, err = conn.ListObjects(ctx, prefix, "/", "", limit)
+		// shortcut: merged roots fetch one page. Opening the account walks every page.
+		page, err = conn.ListObjects(ctx, prefix, "/", "", driveListCap)
 	}
 	if err != nil {
-		return nil, err
+		return driveResult{}, err
 	}
-
-	return drivePageEntries(page, account, provider, prefix), nil
+	return driveResult{entries: drivePageEntries(page, a.StorageAccount, a.Provider, prefix), partial: page.IsTruncated}, nil
 }

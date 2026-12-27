@@ -292,3 +292,98 @@ func TestDriveRejectsSameNameReplacement(t *testing.T) {
 		}
 	}
 }
+
+func TestDriveRestore(t *testing.T) {
+	for scenario, want := range map[string]error{"valid": nil, "live": ErrMissing, "outside": ErrMissing, "collision": ErrCollision, "wrong name": ErrMissing} {
+		t.Run(scenario, func(t *testing.T) {
+			writes := 0
+			ctx, c := metadataTest("custom", func(r *http.Request) (*http.Response, error) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /drive/v3/files/item":
+					return driveReply(200, fmt.Sprintf(`{"id":"item","name":"file","parents":["folder"],"trashed":%t}`, scenario != "live"))
+				case "GET /drive/v3/files/folder":
+					if scenario == "outside" {
+						return driveReply(200, `{"id":"folder","name":"dir","mimeType":"application/vnd.google-apps.folder"}`)
+					}
+					return driveReply(200, `{"id":"folder","name":"dir","parents":["custom"],"mimeType":"application/vnd.google-apps.folder"}`)
+				case "GET /drive/v3/files":
+					if r.URL.Query().Get("q") != "name = 'file' and 'folder' in parents and trashed = false" {
+						t.Fatal(r.URL)
+					}
+					if scenario == "collision" {
+						return driveReply(200, `{"files":[{"id":"existing"}]}`)
+					}
+					return driveReply(200, `{"files":[]}`)
+				case "PATCH /drive/v3/files/item":
+					body, _ := io.ReadAll(r.Body)
+					if string(body) != `{"trashed":false}` {
+						t.Fatal(string(body))
+					}
+					writes++
+					return driveReply(200, `{}`)
+				default:
+					t.Fatal(r.URL)
+					return nil, ErrMissing
+				}
+			})
+			c.paths["stale"] = driveFile{ID: "old"}
+			op := DriveOperation{Action: "restore", Key: "file", ID: "item"}
+			if scenario == "wrong name" {
+				op.Key = "other"
+			}
+			_, _, err := c.Drive(ctx, op)
+			if !errors.Is(err, want) || want == nil && (writes != 1 || len(c.paths) > 0) || want != nil && writes != 0 {
+				t.Fatal(err, writes)
+			}
+		})
+	}
+	for _, c := range []DriveEditor{&localConnector{}, &smbConnector{}, &s3Connector{}} {
+		if _, _, err := c.Drive(t.Context(), DriveOperation{Action: "restore", Key: "file", ID: "id"}); !errors.Is(err, ErrNotSupported) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestGoogleDriveReplace(t *testing.T) {
+	for scenario, files := range map[string]string{
+		"file":      `[{"id":"one","name":"file","mimeType":"text/plain"}]`,
+		"folder":    `[{"id":"one","name":"file","mimeType":"application/vnd.google-apps.folder"}]`,
+		"ambiguous": `[{"id":"one"},{"id":"two"}]`,
+		"shortcut":  `[{"id":"one","name":"file","mimeType":"application/vnd.google-apps.shortcut"}]`,
+		"missing":   `[]`,
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			writes := 0
+			ctx, c := metadataTest("custom", func(r *http.Request) (*http.Response, error) {
+				if r.Method == "GET" && r.URL.Query().Get("q") == "name = 'file' and 'custom' in parents and trashed = false" {
+					return driveReply(200, `{"files":`+files+`}`)
+				}
+				if r.Method != "PATCH" || r.URL.Path != "/upload/drive/v3/files/one" || r.URL.Query().Get("uploadType") != "media" {
+					t.Fatal(r.Method, r.URL)
+				}
+				body, _ := io.ReadAll(r.Body)
+				if string(body) != "new" {
+					t.Fatal(string(body))
+				}
+				writes++
+				return driveReply(200, `{}`)
+			})
+			op := DriveOperation{Action: "upload", Key: "file", Size: 3, Body: strings.NewReader("new")}
+			if scenario != "missing" {
+				_, _, err := c.Drive(ctx, op)
+				if !errors.Is(err, ErrCollision) || errors.Is(err, ErrReplaceable) != (scenario == "file") || writes != 0 {
+					t.Fatal(err, writes)
+				}
+			}
+			op.Replace = true
+			_, _, err := c.Drive(ctx, op)
+			if scenario == "file" {
+				if err != nil || writes != 1 {
+					t.Fatal(err, writes)
+				}
+			} else if err == nil || writes != 0 {
+				t.Fatal(err, writes)
+			}
+		})
+	}
+}
