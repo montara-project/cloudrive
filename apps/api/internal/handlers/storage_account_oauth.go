@@ -339,6 +339,12 @@ func (h *storageAccountOAuthHandler) Refresh(c fiber.Ctx) error {
 	})
 }
 
+func (h *storageAccountOAuthHandler) saveUsage(ctx context.Context, a models.StorageAccount, u models.StorageAccountUsage) {
+	if err := h.app.Repositories.StorageAccount.UpsertUsage(ctx, a, u); err != nil {
+		h.app.Logger.Error("storage usage snapshot failed", "account", a.ID, "error", err)
+	}
+}
+
 // Quota returns the provider-reported storage quota for one account.
 func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 	userID, err := currentUser(c)
@@ -361,7 +367,11 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		if err != nil {
 			return dtos.OK(c, connectors.S3Usage{Unavailable: true})
 		}
-		return dtos.OK(c, h.usage.Get(account.ID.String()+account.UpdatedAt.UTC().Format(time.RFC3339Nano), conn))
+		result := h.usage.Get(account.ID.String()+account.UpdatedAt.UTC().Format(time.RFC3339Nano), conn)
+		if !result.Pending && !result.Unavailable {
+			h.saveUsage(c.Context(), account, models.StorageAccountUsage{UsedBytes: result.Used, Partial: result.Partial})
+		}
+		return dtos.OK(c, result)
 	}
 	if slug == "local" {
 		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID}, "local", slug)
@@ -378,6 +388,8 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		if err != nil {
 			return apperr.New(apperr.KindBadGateway, "Local quota unavailable")
 		}
+		capacity := int64(total)
+		h.saveUsage(c.Context(), account, models.StorageAccountUsage{UsedBytes: int64(used), TotalBytes: &capacity, QuotaGroup: &group})
 		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used, "quota_group": group})
 	}
 	// The manager refreshes just-in-time, so the profile call always runs on
@@ -386,18 +398,31 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 	if flow == nil || !flow.Configured() {
 		return apperr.New(apperr.KindBadRequest, "Provider OAuth is not configured on the server")
 	}
-	creds, err := h.app.OAuth.EnsureFresh(c.Context(), account.ID, slug)
+	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
+	defer cancel()
+	creds, err := h.app.OAuth.EnsureFresh(ctx, account.ID, slug)
 	if err != nil {
 		h.app.Logger.Error("provider quota token refresh failed", "account", account.ID, "error", err)
 		return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
 	}
 
-	profile, err := flow.Profile(c.Context(), creds)
+	// EnsureFresh can rotate credentials and advance updated_at.
+	revision, revisionErr := h.app.Repositories.StorageAccount.Get(ctx, account.ID)
+	profile, err := flow.Profile(ctx, creds)
 	if err != nil {
 		h.app.Logger.Error("provider quota fetch failed", "account", account.ID, "error", err)
 		return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
 	}
 
+	if revisionErr != nil {
+		h.app.Logger.Error("storage usage revision unavailable", "account", account.ID, "error", revisionErr)
+	} else if revision.ExternalAccountID == account.ExternalAccountID && revision.ProviderID == account.ProviderID && revision.WorkspaceID == account.WorkspaceID {
+		usage := models.StorageAccountUsage{UsedBytes: profile.UsedBytes}
+		if profile.TotalBytes > 0 {
+			usage.TotalBytes = &profile.TotalBytes
+		}
+		h.saveUsage(c.Context(), revision, usage)
+	}
 	return dtos.OK(c, fiber.Map{
 		"total_bytes": profile.TotalBytes,
 		"used_bytes":  profile.UsedBytes,
