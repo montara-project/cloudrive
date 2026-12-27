@@ -25,12 +25,14 @@ const list = (wsId: string, prefix?: string, account?: string) =>
 
 export const driveQueries = {
   list,
-  execute: (wsId: string) =>
+  execute: (wsId: string, onChange: (wsId: string, request: DriveAction) => void) =>
     mutationOptions({
       mutationFn: (request: DriveAction) => services.s3.drive.execute(wsId, request),
       onSuccess: async (_, request, _result, { client }) => {
         if (request.action === 'download') return
+        onChange(wsId, request)
         await Promise.all([
+          client.invalidateQueries({ queryKey: ['s3/recent-files', wsId] }),
           client.invalidateQueries({ queryKey: ['drive', wsId] }),
           client.invalidateQueries({ queryKey: ['storage/accounts/quota', request.account] }),
         ])

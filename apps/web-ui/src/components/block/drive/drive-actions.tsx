@@ -15,6 +15,8 @@ import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
 import { queries } from '@/lib/api/queries'
 
+import { syncStars } from './starred-store'
+
 function validName(name: string) {
   return name.trim() && !name.includes('/') && !name.includes('\\') && name !== '.' && name !== '..'
 }
@@ -29,7 +31,7 @@ export function useDriveActions(wsId: string, prefix = '') {
     if (!['google', 's3_compatible', 'smb'].includes(kind)) return []
     return [{ id: account.id, name: account.account_email || account.display_name, kind }]
   })
-  const mutation = useMutation(queries.drive.execute(wsId))
+  const mutation = useMutation(queries.drive.execute(wsId, syncStars))
   const run = (request: DriveAction) =>
     mutation.mutate(request, {
       onError: (error) => {

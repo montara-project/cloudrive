@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+import type { DriveAction } from '@/lib/api/services/types/s3'
+
 // ── Starred files, stored per workspace ────────────────────────────────────
 //
 // The API has no favorites endpoint yet, so a star is a local bookmark: the
@@ -95,14 +97,44 @@ export function useStarred(wsId: string | undefined) {
       ? ids.filter((entry) => entry !== entryId)
       : [...ids, entryId]
 
-    cache.set(id, next)
-    try {
-      window.localStorage.setItem(storageKey(id), JSON.stringify(next))
-    } catch {
-      // Quota or a locked-down browser: keep the in-memory view usable.
-    }
-    listeners.get(id)?.forEach((listener) => listener())
+    save(id, next)
   }
 
   return { ids, toggle }
+}
+
+function save(id: string, next: string[]) {
+  cache.set(id, next)
+  try {
+    window.localStorage.setItem(storageKey(id), JSON.stringify(next))
+  } catch {
+    // Quota or a locked-down browser: keep the in-memory view usable.
+  }
+  listeners.get(id)?.forEach((listener) => listener())
+}
+
+// Google folder mutations also change the paths of bookmarked descendants.
+// S3 can have both a file and a prefix with the same name.
+export function updatedStars(ids: string[], request: DriveAction) {
+  const { action, account, key } = request
+  if (action === 'download' || action === 'upload' || action === 'folder') return ids
+  const source = starredId(account, key)
+  const split = key.lastIndexOf('/') + 1
+  const target =
+    action === 'rename'
+      ? starredId(account, request.destination, key.slice(0, split))
+      : action === 'move'
+        ? starredId(account, key.slice(split), request.destination)
+        : null
+  const next = ids.flatMap((id) => {
+    if (id !== source && (action === 'delete' || !id.startsWith(source + '/'))) return [id]
+    return target ? [target + id.slice(source.length)] : []
+  })
+  return [...new Set(next)]
+}
+
+export function syncStars(wsId: string, request: DriveAction) {
+  const ids = getSnapshot(wsId)
+  const next = updatedStars(ids, request)
+  if (ids.length !== next.length || ids.some((id, index) => id !== next[index])) save(wsId, next)
 }

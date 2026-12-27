@@ -85,7 +85,8 @@ export default function StarredContent() {
           }
           hrefFor={(file) => {
             const prefix = file.name.slice(0, file.name.lastIndexOf('/') + 1)
-            return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, prefix })}`
+            const account = file.id.slice(0, file.id.indexOf('/'))
+            return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, prefix, account })}`
           }}
         />
       </div>
