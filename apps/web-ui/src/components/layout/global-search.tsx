@@ -6,36 +6,22 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  useSidebar,
 } from '@cloudrive/shared/ui'
-import {
-  IconBucket,
-  IconClock,
-  IconCloud,
-  IconFolder,
-  IconHome,
-  IconSearch,
-  IconSettings,
-  IconStar,
-  IconUsers,
-} from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { IconBucket, IconCloud, IconSearch } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
-import { queries } from '@/lib/api/queries'
 
-// Mirrors the sidebar so the palette never advertises a destination the
-// sidebar dropped.
+import { useAccountLinks } from './use-account-links'
+
 const NAV_ITEMS = [
-  { title: 'Home', url: '/dashboard', icon: IconHome },
-  { title: 'My Drive', url: '/drive', icon: IconFolder },
-  { title: 'Shared', url: '/shared', icon: IconUsers },
-  { title: 'Recent', url: '/recent', icon: IconClock },
-  { title: 'Starred', url: '/starred', icon: IconStar },
-  { title: 'Storage', url: '/storage', icon: IconCloud },
+  ...SIDEBAR_MENU.navDrive,
+  { title: 'Manage storage', url: '/storage', icon: IconCloud },
   { title: 'S3 Gateway', url: '/settings?tab=s3', icon: IconBucket },
-  { title: 'Settings', url: '/settings', icon: IconSettings },
+  ...SIDEBAR_MENU.navSetting,
 ]
 
 /**
@@ -48,15 +34,16 @@ export default function GlobalSearch() {
   const [open, setOpen] = useState(false)
   const { wsId, orgId } = useWorkspaceContext()
 
-  const accountsQuery = useQuery(
-    queries.storageAccounts.list(wsId ?? '', { offset: 0, limit: 100 })
-  )
-  const accounts = accountsQuery.data?.data ?? []
+  const { links: accounts } = useAccountLinks(wsId)
+  const { setOpenMobile } = useSidebar()
+  const [input, setInput] = useState('')
+  const term = input.trim()
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
+        setInput('')
         setOpen((value) => !value)
       }
     }
@@ -64,28 +51,23 @@ export default function GlobalSearch() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const scopedHref = useCallback(
-    (url: string) => {
-      const [path, existing] = url.split('?')
-      const params = new URLSearchParams(existing)
-      if (orgId) params.set('org', orgId)
-      if (wsId && (path === '/storage' || params.get('tab') === 's3')) params.set('ws', wsId)
-      const query = params.toString()
-      return query ? `${path}?${query}` : path
-    },
-    [orgId, wsId]
-  )
-
   const go = (url: string) => {
     setOpen(false)
-    void navigate(hrefToLocation(scopedHref(url)))
+    setOpenMobile(false)
+    const { to, search } = hrefToLocation(url)
+    if (orgId) search.org = orgId
+    if (wsId) search.ws = wsId
+    void navigate({ to, search })
   }
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setInput('')
+          setOpen(true)
+        }}
         className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60"
       >
         <IconSearch className="size-4 shrink-0" />
@@ -96,14 +78,31 @@ export default function GlobalSearch() {
       </button>
 
       <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandInput placeholder="Search pages and accounts…" />
+        <CommandInput
+          value={input}
+          onValueChange={setInput}
+          maxLength={200}
+          placeholder="Search files, pages and accounts…"
+        />
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
 
+          {wsId && Array.from(term).length >= 2 && (
+            <CommandGroup heading="Files">
+              <CommandItem
+                key={term}
+                value={`Search files for “${input}”`}
+                onSelect={() => go(`/drive?q=${encodeURIComponent(term)}`)}
+              >
+                <IconSearch />
+                <span className="truncate">Search files for “{term}”</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
           <CommandGroup heading="Navigation">
             {NAV_ITEMS.map((item) => (
               <CommandItem key={item.title} value={item.title} onSelect={() => go(item.url)}>
-                <item.icon />
+                {item.icon && <item.icon />}
                 <span>{item.title}</span>
               </CommandItem>
             ))}
@@ -114,8 +113,8 @@ export default function GlobalSearch() {
               {accounts.map((account) => (
                 <CommandItem
                   key={account.id}
-                  value={`${account.display_name} ${account.account_email ?? ''}`}
-                  onSelect={() => go('/storage')}
+                  value={`${account.display_name} ${account.account_email ?? ''} ${account.id}`}
+                  onSelect={() => go(account.href)}
                 >
                   <IconCloud />
                   <span className="truncate">{account.display_name}</span>

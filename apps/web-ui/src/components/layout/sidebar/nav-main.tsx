@@ -14,6 +14,7 @@ import {
 import { Link } from '@tanstack/react-router'
 import { useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
+import { useQueryState } from 'nuqs'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
@@ -28,6 +29,7 @@ type NavMainProps = {
  * own URL is not a destination the user can land on.
  */
 export default function NavMain({ title, items }: NavMainProps) {
+  const [account] = useQueryState('account')
   const pathname = useLocation().pathname
   const { orgId, wsId } = useWorkspaceContext()
 
@@ -45,7 +47,8 @@ export default function NavMain({ title, items }: NavMainProps) {
     return query ? `${url}?${query}` : url
   }
 
-  const isActive = (url: string) => pathname === url || pathname.startsWith(`${url}/`)
+  const isActive = (url: string) =>
+    !(url === '/drive' && account) && (pathname === url || pathname.startsWith(`${url}/`))
 
   const renderSidebarMenu = (item: NavMainItem) => {
     if (item.items.length === 0) {

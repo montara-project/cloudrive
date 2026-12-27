@@ -77,7 +77,8 @@ export default function NavFolders() {
     )
   )
   const incomplete = google.failed || pins.some((pin) => pin.isError || pin.data?.partial)
-  const inDrive = useLocation().pathname.replace(/\/$/, '') === '/drive'
+  const pathname = useLocation().pathname.replace(/\/$/, '')
+  const inDrive = pathname === '/drive'
   const [account] = useQueryState('account')
   const [prefix] = useQueryState('prefix')
   const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
@@ -88,7 +89,9 @@ export default function NavFolders() {
       <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
         Folders
       </SidebarGroupLabel>
-      {wsId && <NewFolder wsId={wsId} account={inDrive ? account : null} prefix={currentPrefix} />}
+      {wsId && pathname !== '/trash' && (
+        <NewFolder wsId={wsId} account={inDrive ? account : null} prefix={currentPrefix} />
+      )}
       <SidebarMenu className="gap-0.5">
         {isLoading || (!items.length && (google.loading || pins.some((pin) => pin.isLoading))) ? (
           Array.from({ length: 3 }, (_, index) => (
