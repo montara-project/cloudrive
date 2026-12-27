@@ -27,6 +27,9 @@ test('upload toasts show only public messages even with proxy errors', () => {
 test('generic transport failures have a safe fallback and validation still works', () => {
   const error = new AxiosError('sensitive', 'ETIMEDOUT')
   expect(axiosErrorMessage(error)).toBe('Request timed out.')
+  error.code = 'ERR_NETWORK'
+  error.response = { status: 0, data: { message: 'sensitive' } }
+  expect(axiosErrorMessage(error)).toBe('No response available. Check your connection.')
   error.response = { status: 502, data: '<html>sensitive</html>' }
   expect(axiosErrorMessage(error)).toBe('Request failed (HTTP 502).')
   error.response = { status: 422, data: { message: 'Invalid', errors: [{ message: 'Required' }] } }

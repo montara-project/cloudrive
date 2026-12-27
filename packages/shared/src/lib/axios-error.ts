@@ -56,7 +56,7 @@ interface ErrorItem {
 export function axiosErrorMessage(error: unknown): string {
   if (isAxiosError(error)) {
     if (/\/drive\/[^/?]+\/upload(?:\?|$)/.test(error.config?.url ?? '')) return uploadFailure(error)
-    if (!error.response) {
+    if (!error.response?.status) {
       if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return 'Request timed out.'
       return 'No response available. Check your connection.'
     }
@@ -73,9 +73,7 @@ export function axiosErrorMessage(error: unknown): string {
     }
 
     if (typeof message === 'string' && message.trim()) return message
-    return error.response.status
-      ? `Request failed (HTTP ${error.response.status}).`
-      : 'Request failed.'
+    return `Request failed (HTTP ${error.response.status}).`
   }
 
   return error instanceof Error ? error.message : 'An error occurred'
