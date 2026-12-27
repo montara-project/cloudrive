@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession, SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { services } from '@/lib/api/services'
@@ -62,7 +63,7 @@ export default function GeneralContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
         <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
           <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
@@ -72,7 +73,7 @@ export default function GeneralContent() {
 
   if (!user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
         <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
           Could not load your general settings.
         </div>
@@ -81,19 +82,17 @@ export default function GeneralContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-col gap-1.5">
-        <p className="text-xs text-muted-foreground">
-          Settings&nbsp;&nbsp;/&nbsp;&nbsp;General&nbsp;&nbsp;/&nbsp;&nbsp;General
-        </p>
-        <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-          General
-        </h2>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-          Preview only. Cloudrive saves these preferences but does not apply them to the app or your
-          files. The file, dates and actions below are examples.
-        </p>
-      </header>
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="General"
+        breadcrumb={<>Settings&nbsp;&nbsp;/&nbsp;&nbsp;General&nbsp;&nbsp;/&nbsp;&nbsp;General</>}
+        description={
+          <>
+            Preview only. Cloudrive saves these preferences but does not apply them to the app or
+            your files. The file, dates and actions below are examples.
+          </>
+        }
+      />
 
       <ReadsCard draft={draft} onChange={setDraft} />
       <JourneyCard

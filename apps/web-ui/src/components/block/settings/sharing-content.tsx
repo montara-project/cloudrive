@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession, SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { services } from '@/lib/api/services'
 import { setStoredUser } from '@/lib/auth/token-storage'
@@ -62,7 +63,7 @@ export default function SharingContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
         <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
           <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
@@ -72,7 +73,7 @@ export default function SharingContent() {
 
   if (!user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
         <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
           Could not load your sharing settings.
         </div>
@@ -81,21 +82,21 @@ export default function SharingContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <p className="text-xs text-muted-foreground">
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="Sharing &amp; Links"
+        breadcrumb={
+          <>
             Settings&nbsp;&nbsp;/&nbsp;&nbsp;Sharing &amp; Other&nbsp;&nbsp;/&nbsp;&nbsp;Sharing
             &amp; Links
-          </p>
-          <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-            Sharing &amp; Links
-          </h2>
-          <p className="text-sm text-muted-foreground">
+          </>
+        }
+        description={
+          <>
             File sharing and public links are unavailable. You can save preferences for future use.
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
       <section className="flex max-w-2xl flex-col divide-y rounded-2xl border bg-card px-6">
         {options.map(([key, label]) => (
           <label

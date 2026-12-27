@@ -33,11 +33,6 @@ export default function SharedContent() {
           Organization membership can also grant Drive access.
         </>
       }
-      leading={
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <IconUsers className="size-5.5" />
-        </div>
-      }
     />
   )
 

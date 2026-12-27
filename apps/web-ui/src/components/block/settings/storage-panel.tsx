@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { ConnectStorageAccountForm } from '@/components/block/storage/form'
 import StorageOverview from '@/components/block/storage/overview'
+import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { STORAGE_QUOTA_QUERY_KEY } from '@/lib/api/queries/storage_account'
 
@@ -38,38 +39,39 @@ export default function StorageSettingsPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">Storage</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {workspace
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={view === 'providers' ? 'Providers' : 'Storage'}
+        description={
+          view === 'providers'
+            ? 'Storage providers available for connecting accounts.'
+            : workspace
               ? `View all cloud accounts connected to ${workspace.name}, then connect or disconnect accounts.`
-              : 'View all cloud accounts, their quotas, then connect or disconnect accounts.'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="md"
-            className="rounded-full"
-            disabled={!wsId || isSyncing}
-            onClick={handleSync}
-          >
-            <IconRefresh className={isSyncing ? 'size-4 animate-spin' : 'size-4'} /> Sync now
-          </Button>
-          <Button
-            variant="primary"
-            size="md"
-            className="rounded-full"
-            disabled={!wsId}
-            onClick={() => setOpenAdd(true)}
-          >
-            <IconPlugConnected className="size-4" /> Connect
-          </Button>
-        </div>
-      </div>
-
+              : 'View all cloud accounts, their quotas, then connect or disconnect accounts.'
+        }
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="md"
+              className="rounded-full"
+              disabled={!wsId || isSyncing}
+              onClick={handleSync}
+            >
+              <IconRefresh className={isSyncing ? 'size-4 animate-spin' : 'size-4'} /> Sync now
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              className="rounded-full"
+              disabled={!wsId}
+              onClick={() => setOpenAdd(true)}
+            >
+              <IconPlugConnected className="size-4" /> Connect
+            </Button>
+          </>
+        }
+      />
       <Tabs
         value={view === 'providers' ? 'providers' : 'overview'}
         onValueChange={(value) => setView(value)}

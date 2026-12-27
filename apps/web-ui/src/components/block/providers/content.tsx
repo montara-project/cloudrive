@@ -1,4 +1,4 @@
-import { SectionCardPanel, StatusBadge } from '@cloudrive/shared/block'
+import { StatusBadge } from '@cloudrive/shared/block'
 import { Card, CardContent } from '@cloudrive/shared/ui'
 import { IconCloud } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
@@ -9,11 +9,7 @@ export default function ProviderContent() {
   const providers = useQuery(queries.providers.list())
 
   return (
-    <SectionCardPanel
-      icon={IconCloud}
-      title="Providers"
-      description="Storage providers available for connecting accounts."
-    >
+    <section className="rounded-lg border bg-card">
       <div className="p-4">
         {providers.isLoading ? (
           <div className="py-10 text-center">
@@ -46,6 +42,6 @@ export default function ProviderContent() {
           </div>
         )}
       </div>
-    </SectionCardPanel>
+    </section>
   )
 }

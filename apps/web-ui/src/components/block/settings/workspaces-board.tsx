@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -163,7 +164,7 @@ export default function WorkspacesBoard() {
 
   if (!orgId) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
         <p className="py-10 text-center text-sm text-muted-foreground">
           Create an organization first, then workspaces live inside it.
         </p>
@@ -172,29 +173,31 @@ export default function WorkspacesBoard() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="Workspaces"
+        breadcrumb={
+          <>
             Settings&nbsp;&nbsp;/&nbsp;&nbsp;Storage &amp;
             Workspace&nbsp;&nbsp;/&nbsp;&nbsp;Workspaces
-          </p>
-          <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-            Workspaces
-          </h2>
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+          </>
+        }
+        description={
+          <>
             Every workspace you belong to, drawn to scale. One square is 1 GB of quota, a filled
             square is 1 GB in use.
-          </p>
-        </div>
-        <Button
-          className="h-10 shrink-0 rounded-full px-[18px] text-sm font-semibold"
-          onClick={() => setOpenAdd(true)}
-        >
-          <IconPlus className="size-[15px]" aria-hidden="true" />
-          New workspace
-        </Button>
-      </header>
+          </>
+        }
+        actions={
+          <Button
+            className="h-10 shrink-0 rounded-full px-[18px] text-sm font-semibold"
+            onClick={() => setOpenAdd(true)}
+          >
+            <IconPlus className="size-[15px]" aria-hidden="true" />
+            New workspace
+          </Button>
+        }
+      />
 
       {/* Floor plan */}
       <section className="@container bg-fine-grid-board overflow-hidden rounded-2xl border border-border p-6">

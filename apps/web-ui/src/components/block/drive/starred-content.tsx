@@ -38,11 +38,6 @@ export default function StarredContent() {
     <PageHeader
       title="Starred"
       description="Files you starred in this workspace, kept on this device."
-      leading={
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">
-          <IconStar className="size-5.5" />
-        </div>
-      }
     />
   )
 

@@ -1,4 +1,4 @@
-import { EmptyState, ReactTable, SectionCardPanel } from '@cloudrive/shared/block'
+import { EmptyState, ReactTable } from '@cloudrive/shared/block'
 import { getTotal } from '@cloudrive/shared/constants'
 import { usePaginationQuery } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
@@ -9,6 +9,7 @@ import { Link } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useState } from 'react'
 
+import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
@@ -43,69 +44,71 @@ export default function WorkspaceContent() {
   }, [ws.data, rows.length, total, pageIndex, limit, setPage])
 
   return (
-    <SectionCardPanel
-      icon={IconFolders}
-      title="Workspaces"
-      description={
-        organization
-          ? `Workspaces inside ${organization.name}.`
-          : 'Workspaces inside the selected organization.'
-      }
-      toolbar={
-        <Button variant="primary" size="sm" disabled={!orgId} onClick={() => setOpenAdd(true)}>
-          <IconPlus className="size-4" /> New workspace
-        </Button>
-      }
-    >
-      {!orgId ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          Pick an organization in the sidebar, or{' '}
-          <Link
-            to="/settings"
-            search={{ tab: 'organizations' }}
-            className="text-primary hover:underline"
-          >
-            create your first one
-          </Link>
-          .
-        </p>
-      ) : (
-        <>
-          {ws.isError && (
-            <EmptyState
-              icon={IconFolders}
-              title="Couldn't load workspaces"
-              description={axiosErrorMessage(ws.error)}
-              className="py-10"
-              action={
-                <Button variant="outline" onClick={() => void ws.refetch()}>
-                  Try again
-                </Button>
-              }
-            />
-          )}
-          {!ws.isError && ws.isPending && <TableSkeleton />}
-          {!ws.isError && !ws.isPending && (
-            <ReactTable
-              total={total}
-              data={rows}
-              pageIndex={pageIndex}
-              pageSize={limit}
-              columns={columns}
-              emptyMessage={
-                <EmptyState
-                  icon={IconFolders}
-                  title="No workspaces yet"
-                  description="Create a workspace to start organizing storage accounts."
-                  className="py-10"
-                />
-              }
-            />
-          )}
-        </>
-      )}
+    <div className="flex min-w-0 flex-col gap-5">
+      <PageHeader
+        title="Workspaces"
+        description={
+          organization
+            ? `Workspaces inside ${organization.name}.`
+            : 'Workspaces inside the selected organization.'
+        }
+        actions={
+          <Button variant="primary" size="sm" disabled={!orgId} onClick={() => setOpenAdd(true)}>
+            <IconPlus className="size-4" /> New workspace
+          </Button>
+        }
+      />
+      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+        {!orgId ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            Pick an organization in the sidebar, or{' '}
+            <Link
+              to="/settings"
+              search={{ tab: 'organizations' }}
+              className="text-primary hover:underline"
+            >
+              create your first one
+            </Link>
+            .
+          </p>
+        ) : (
+          <>
+            {ws.isError && (
+              <EmptyState
+                icon={IconFolders}
+                title="Couldn't load workspaces"
+                description={axiosErrorMessage(ws.error)}
+                className="py-10"
+                action={
+                  <Button variant="outline" onClick={() => void ws.refetch()}>
+                    Try again
+                  </Button>
+                }
+              />
+            )}
+            {!ws.isError && ws.isPending && <TableSkeleton />}
+            {!ws.isError && !ws.isPending && (
+              <ReactTable
+                total={total}
+                data={rows}
+                pageIndex={pageIndex}
+                pageSize={limit}
+                columns={columns}
+                emptyMessage={
+                  <EmptyState
+                    icon={IconFolders}
+                    title="No workspaces yet"
+                    description="Create a workspace to start organizing storage accounts."
+                    className="py-10"
+                  />
+                }
+              />
+            )}
+          </>
+        )}
 
-      {orgId && <AddWorkspaceForm open={openAdd} onOpenChange={setOpenAdd} orgId={orgId} />}
-    </SectionCardPanel>
+        {orgId && <AddWorkspaceForm open={openAdd} onOpenChange={setOpenAdd} orgId={orgId} />}
+      </section>
+    </div>
   )
 }

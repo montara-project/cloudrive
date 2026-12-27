@@ -1,6 +1,8 @@
 import { Card } from '@cloudrive/shared/ui'
 import { useEffect, useRef, useState } from 'react'
 
+import PageHeader from '@/components/layout/page-header'
+
 import { setWizardFinalStepActive } from './onboarding-phase'
 import StepOrganization, { type OrgFormValues } from './step-organization'
 import StepReferral, { type ReferralFormValues } from './step-referral'
@@ -76,16 +78,11 @@ export default function OnboardingWizard() {
           key={step}
           className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none flex flex-col gap-6 duration-300"
         >
-          <div className="flex flex-col gap-1.5">
-            <h1
-              ref={headingRef}
-              tabIndex={-1}
-              className="text-2xl font-semibold tracking-tight focus:outline-none"
-            >
-              {HEADINGS[step]}
-            </h1>
-            <p className="text-muted-foreground">{SUBHEADINGS[step]}</p>
-          </div>
+          <PageHeader
+            headingRef={headingRef}
+            title={HEADINGS[step]}
+            description={SUBHEADINGS[step]}
+          />
 
           {step === 0 && (
             <StepReferral

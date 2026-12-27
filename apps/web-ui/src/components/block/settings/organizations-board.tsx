@@ -5,6 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -53,21 +54,19 @@ export default function OrganizationsBoard() {
   if (!orgId) return <p className="py-6">Select an organization to manage members.</p>
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="Organizations"
+        breadcrumb={
+          <>
             Settings&nbsp;&nbsp;/&nbsp;&nbsp;Storage &amp;
             Workspace&nbsp;&nbsp;/&nbsp;&nbsp;Organizations
-          </p>
-          <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-            Organizations
-          </h2>
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-            Manage membership and invitations for {organization?.name}. Billing is unavailable.
-          </p>
-        </div>
-      </header>
+          </>
+        }
+        description={
+          <>Manage membership and invitations for {organization?.name}. Billing is unavailable.</>
+        }
+      />
 
       {organizations.length > 1 && (
         <p className="text-xs text-muted-foreground">

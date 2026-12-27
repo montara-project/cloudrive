@@ -164,15 +164,14 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           {ws.description ? ` · ${ws.description}` : ''}
         </>
       }
-      leading={
-        <Button variant="ghost" size="icon" className="size-8" asChild>
-          <Link to="/settings" search={{ tab: 'workspaces' }}>
-            <IconArrowLeft className="size-4" />
-          </Link>
-        </Button>
-      }
       actions={
         <>
+          <Button variant="ghost" size="icon" className="size-8" asChild>
+            <Link aria-label="Back to workspaces" to="/settings" search={{ tab: 'workspaces' }}>
+              <IconArrowLeft className="size-4" />
+            </Link>
+          </Button>
+
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
               Edit

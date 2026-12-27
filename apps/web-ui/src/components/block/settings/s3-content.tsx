@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 
+import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
@@ -19,7 +20,7 @@ export default function S3GatewayContent() {
 
   if (!wsId) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
         <p className="py-10 text-center text-sm text-muted-foreground">
           Pick a workspace in the sidebar to manage the S3 gateway.
         </p>
@@ -28,22 +29,22 @@ export default function S3GatewayContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="S3 Gateway"
+        breadcrumb={
+          <>
             Settings&nbsp;&nbsp;/&nbsp;&nbsp;Storage &amp; Workspace&nbsp;&nbsp;/&nbsp;&nbsp;S3
             Gateway
-          </p>
-          <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-            S3 Gateway
-          </h2>
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+          </>
+        }
+        description={
+          <>
             Endpoint and access keys for apps talking to {workspace?.name ?? 'this workspace'} over
             S3.
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {config.isLoading ? (
         <p>Loading S3 settings…</p>

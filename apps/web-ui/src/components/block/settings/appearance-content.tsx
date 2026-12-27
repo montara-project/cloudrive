@@ -4,6 +4,7 @@ import { useTheme } from 'next-themes'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
+import PageHeader from '@/components/layout/page-header'
 import { useAppearance, type AppearancePrefs } from '@/lib/providers/appearance'
 
 import { ACCENT_OPTIONS, OptionCard, SelectedCheck } from './appearance-parts'
@@ -91,25 +92,25 @@ export default function AppearanceContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">
-            Settings&nbsp;&nbsp;/&nbsp;&nbsp;General&nbsp;&nbsp;/&nbsp;&nbsp;Appearance
-          </p>
-          <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-            Appearance
-          </h2>
-          <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="Appearance"
+        breadcrumb={
+          <>Settings&nbsp;&nbsp;/&nbsp;&nbsp;General&nbsp;&nbsp;/&nbsp;&nbsp;Appearance</>
+        }
+        description={
+          <>
             Theme, density and accent color for this device. Every choice below is tried on your
             real My Drive.
-          </p>
-        </div>
-        <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[12.5px] font-semibold shadow-xs">
-          <IconCloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
-          {deviceLabel}
-        </span>
-      </header>
+          </>
+        }
+        actions={
+          <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[12.5px] font-semibold shadow-xs">
+            <IconCloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            {deviceLabel}
+          </span>
+        }
+      />
 
       {/* Theme + split preview */}
       <section className="bg-fine-grid-board flex flex-col gap-4 rounded-2xl border border-border p-6">

@@ -11,7 +11,7 @@ export default function WelcomeHeader() {
 
   return (
     <PageHeader
-      title={firstName ? `Welcome back, ${firstName} 👋` : 'Welcome back'}
+      title={firstName ? `Welcome back, ${firstName}` : 'Welcome back'}
       description="Storage and files in your current workspace."
     />
   )

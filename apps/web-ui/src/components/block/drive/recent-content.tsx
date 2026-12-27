@@ -50,11 +50,6 @@ function RecentPage({ wsId }: { wsId: string }) {
     <PageHeader
       title="Recent"
       description="Files modified in this workspace’s mapped S3 buckets."
-      leading={
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <IconClock className="size-5.5" />
-        </div>
-      }
     />
   )
 

@@ -3,6 +3,7 @@ import { Button } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
 
@@ -12,7 +13,7 @@ export default function AcceptInvitation() {
   const accept = useMutation(queries.organizations.invitations.accept())
   return (
     <main className="mx-auto mt-24 flex max-w-md flex-col gap-4 rounded-xl border bg-card p-6">
-      <h1 className="text-xl font-bold">Organization invitation</h1>
+      <PageHeader title="Organization invitation" />
       {!/^[a-f0-9]{64}$/.test(token) ? (
         <p>Open the complete invitation link.</p>
       ) : session.isPending ? (

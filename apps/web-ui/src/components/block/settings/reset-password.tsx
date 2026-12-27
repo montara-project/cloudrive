@@ -3,6 +3,7 @@ import { Button } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import PageHeader from '@/components/layout/page-header'
 import { authClient } from '@/lib/auth/client'
 
 function readToken(hash: string) {
@@ -122,7 +123,7 @@ export default function ResetPassword() {
   const token = useLocation({ select: (location) => readToken(location.hash) })
   return (
     <main className="mx-auto mt-24 flex max-w-md flex-col gap-5 rounded-2xl border bg-card p-6">
-      <h1 className="text-xl font-bold">Set a new password</h1>
+      <PageHeader title="Set a new password" />
       {token ? (
         <ChangePassword key={token} token={token} />
       ) : (

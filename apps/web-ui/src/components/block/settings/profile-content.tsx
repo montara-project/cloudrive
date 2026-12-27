@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -79,18 +80,14 @@ export default function ProfileContent() {
   const handleCancel = () => setDraft(saved)
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-col gap-1.5">
-        <p className="text-xs text-muted-foreground">
-          Settings&nbsp;&nbsp;/&nbsp;&nbsp;Account&nbsp;&nbsp;/&nbsp;&nbsp;Profile
-        </p>
-        <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-          Profile
-        </h2>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-          Edit your name, job title, bio and phone. Your sign-in email is read-only.
-        </p>
-      </header>
+    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <PageHeader
+        title="Profile"
+        breadcrumb={<>Settings&nbsp;&nbsp;/&nbsp;&nbsp;Account&nbsp;&nbsp;/&nbsp;&nbsp;Profile</>}
+        description={
+          <>Edit your name, job title, bio and phone. Your sign-in email is read-only.</>
+        }
+      />
 
       {isLoading && !user ? (
         <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">

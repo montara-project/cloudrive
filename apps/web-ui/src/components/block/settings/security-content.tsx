@@ -1,6 +1,7 @@
 import { Button } from '@cloudrive/shared/ui'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { authClient } from '@/lib/auth/client'
 import { getAuthProviders } from '@/lib/auth/email-auth'
@@ -18,8 +19,8 @@ export default function SecurityContent() {
   })
   const user = session.data?.user
   return (
-    <div className="flex max-w-2xl flex-col gap-5 py-6">
-      <h2 className="font-nunito text-[26px] font-extrabold">Security</h2>
+    <div className="flex max-w-2xl flex-col gap-5 pb-6">
+      <PageHeader title="Security" />
       {session.isPending || providers.isPending ? (
         <p>Loading…</p>
       ) : !user ? (

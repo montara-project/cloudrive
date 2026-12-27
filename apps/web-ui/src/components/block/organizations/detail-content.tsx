@@ -55,15 +55,18 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
     <PageHeader
       title={org.data.name}
       description={<>@{org.data.slug}</>}
-      leading={
-        <Button variant="ghost" size="icon" className="size-8" asChild>
-          <Link to="/settings" search={{ tab: 'organizations' }}>
-            <IconArrowLeft className="size-4" />
-          </Link>
-        </Button>
-      }
       actions={
         <>
+          <Button variant="ghost" size="icon" className="size-8" asChild>
+            <Link
+              aria-label="Back to organizations"
+              to="/settings"
+              search={{ tab: 'organizations' }}
+            >
+              <IconArrowLeft className="size-4" />
+            </Link>
+          </Button>
+
           <Button variant="destructive" size="sm" onClick={() => setDeleting(true)}>
             <IconTrash className="size-4" /> Delete
           </Button>

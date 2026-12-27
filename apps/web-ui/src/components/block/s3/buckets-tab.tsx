@@ -1,13 +1,7 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import {
-  EmptyState,
-  ReactTable,
-  SectionCardPanel,
-  SimpleAlertDialog,
-  SimpleDialog,
-} from '@cloudrive/shared/block'
+import { EmptyState, ReactTable, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button, Field } from '@cloudrive/shared/ui'
@@ -18,6 +12,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import PageHeader from '@/components/layout/page-header'
 import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
 import { queries } from '@/lib/api/queries'
 
@@ -187,70 +182,72 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
   }, [accounts.data])
 
   return (
-    <SectionCardPanel
-      icon={IconBucket}
-      title="Buckets"
-      description={description}
-      toolbar={
-        <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
-          <IconPlus className="size-4" /> New bucket
-        </Button>
-      }
-    >
-      {buckets.isError && (
-        <EmptyState
-          icon={IconBucket}
-          title="Couldn't load buckets"
-          description={axiosErrorMessage(buckets.error)}
-          className="py-10"
-          action={
-            <Button variant="outline" onClick={() => void buckets.refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      )}
-      {!buckets.isError && buckets.isPending && <TableSkeleton />}
-      {!buckets.isError && !buckets.isPending && (
-        <>
-          <ReactTable
-            columns={columns}
-            data={rows}
-            total={total}
-            pageSize={100}
-            pagination={false}
-            emptyMessage={
-              <EmptyState
-                icon={IconBucket}
-                title="No buckets yet"
-                description="Create a bucket to expose a storage prefix through the S3 gateway."
-                className="py-10"
-              />
+    <div className="flex min-w-0 flex-col gap-5">
+      <PageHeader
+        title="Buckets"
+        description={description}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <IconPlus className="size-4" /> New bucket
+          </Button>
+        }
+      />
+      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+        {buckets.isError && (
+          <EmptyState
+            icon={IconBucket}
+            title="Couldn't load buckets"
+            description={axiosErrorMessage(buckets.error)}
+            className="py-10"
+            action={
+              <Button variant="outline" onClick={() => void buckets.refetch()}>
+                Try again
+              </Button>
             }
           />
-          <TableLimitNote shown={rows.length} total={total} />
-        </>
-      )}
+        )}
+        {!buckets.isError && buckets.isPending && <TableSkeleton />}
+        {!buckets.isError && !buckets.isPending && (
+          <>
+            <ReactTable
+              columns={columns}
+              data={rows}
+              total={total}
+              pageSize={100}
+              pagination={false}
+              emptyMessage={
+                <EmptyState
+                  icon={IconBucket}
+                  title="No buckets yet"
+                  description="Create a bucket to expose a storage prefix through the S3 gateway."
+                  className="py-10"
+                />
+              }
+            />
+            <TableLimitNote shown={rows.length} total={total} />
+          </>
+        )}
 
-      <BucketDialog wsId={wsId} open={creating} onOpenChange={setCreating} />
+        <BucketDialog wsId={wsId} open={creating} onOpenChange={setCreating} />
 
-      <SimpleAlertDialog
-        open={!!deleting}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete bucket"
-        description={`Delete bucket "${deleting?.name}"? Data in the underlying storage account is not removed.`}
-        confirmText="Delete"
-        onConfirm={async () => {
-          if (!deleting) return
-          try {
-            await del.mutateAsync(deleting.id)
-            toast.success('Bucket deleted')
-            setDeleting(null)
-          } catch (error) {
-            toastAxiosError(error)
-          }
-        }}
-      />
-    </SectionCardPanel>
+        <SimpleAlertDialog
+          open={!!deleting}
+          onOpenChange={(open) => !open && setDeleting(null)}
+          title="Delete bucket"
+          description={`Delete bucket "${deleting?.name}"? Data in the underlying storage account is not removed.`}
+          confirmText="Delete"
+          onConfirm={async () => {
+            if (!deleting) return
+            try {
+              await del.mutateAsync(deleting.id)
+              toast.success('Bucket deleted')
+              setDeleting(null)
+            } catch (error) {
+              toastAxiosError(error)
+            }
+          }}
+        />
+      </section>
+    </div>
   )
 }
