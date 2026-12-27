@@ -168,6 +168,8 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 		conn, err = newMegaConnector(account, creds, func() bool { return r.Version == nil || r.Version() == version })
 	case "pcloud":
 		conn, err = newPCloudConnector(account, creds)
+	case "local":
+		conn, err = NewLocalConnector(creds)
 	case "smb":
 		conn, err = newSMBConnector(account, creds, r.StagingDir)
 	case "oauth2_cloud":

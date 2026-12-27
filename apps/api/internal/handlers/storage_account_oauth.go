@@ -354,6 +354,23 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used})
 	}
 
+	if slug == "local" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID}, "local", slug)
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Local storage unavailable")
+		}
+		quota, ok := conn.(interface {
+			Quota() (uint64, uint64, string, error)
+		})
+		if !ok {
+			return driveError(connectors.ErrNotSupported)
+		}
+		total, used, group, err := quota.Quota()
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Local quota unavailable")
+		}
+		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used, "quota_group": group})
+	}
 	// The manager refreshes just-in-time, so the profile call always runs on
 	// a token that is fresh or impossible to refresh (no configured flow).
 	flow := ConnectorRegistry(h.app).Flow(slug)
@@ -400,7 +417,7 @@ func (h *storageAccountOAuthHandler) authorizeProviderAccount(c fiber.Ctx, accou
 	if err != nil {
 		return models.StorageAccount{}, "", err
 	}
-	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "mega" || provider.Slug == "pcloud") {
+	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "mega" || provider.Slug == "pcloud" || provider.Slug == "local") {
 		if account.Status != "active" || account.DeletedAt != nil || !provider.IsActive || provider.DeletedAt != nil {
 			return models.StorageAccount{}, "", apperr.ErrNotFound
 		}

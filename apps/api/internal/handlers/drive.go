@@ -200,6 +200,23 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	if c.Query("preview") == "true" {
 		return sendPreview(c, stream, obj, op.Thumbnail)
 	}
+	// A random-access body can serve attachment ranges from the same
+	// open file, including types that do not support media previews.
+	if reader, ok := body.(io.ReaderAt); ok {
+		c.Set("Accept-Ranges", "bytes")
+		if value := c.Get("Range"); value != "" {
+			start, end, ok := connectors.MediaRange(value, obj.Size)
+			if !ok {
+				stream.Close()
+				c.Set("Content-Range", fmt.Sprintf("bytes */%d", obj.Size))
+				return c.SendStatus(416)
+			}
+			c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, obj.Size))
+			c.Status(206)
+			stream.Reader = io.NewSectionReader(reader, start, end-start+1)
+			return c.SendStream(stream, int(end-start+1))
+		}
+	}
 	return c.SendStream(stream, int(obj.Size))
 }
 

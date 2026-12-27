@@ -36,7 +36,8 @@ export default function WorkspacesBoard() {
   const quotaIds = useMemo(() => {
     const set = new Set<string>()
     for (const p of providers.data?.data ?? []) {
-      if (p.protocol === 'oauth2_cloud' || p.capabilities?.quota === true) set.add(p.id)
+      if (p.protocol === 'oauth2_cloud' || p.protocol === 'local' || p.capabilities?.quota === true)
+        set.add(p.id)
     }
     return set
   }, [providers.data])
@@ -59,10 +60,16 @@ export default function WorkspacesBoard() {
   })
   const usageByWorkspace = useMemo(() => {
     const map = new Map<string, { used: number; total: number }>()
+    const counted = new Set<string>()
     quotaQueries.forEach((q, i) => {
       const acct = quotaAccounts[i]
       const data = q.data
       if (!acct || !data || typeof data.total_bytes !== 'number' || data.total_bytes <= 0) return
+      if (data.quota_group) {
+        const key = acct.workspace_id + '/' + data.quota_group
+        if (counted.has(key)) return
+        counted.add(key)
+      }
       const prev = map.get(acct.workspace_id) ?? { used: 0, total: 0 }
       prev.used += data.used_bytes ?? 0
       prev.total += data.total_bytes

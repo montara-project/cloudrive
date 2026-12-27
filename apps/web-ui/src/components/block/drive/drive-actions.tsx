@@ -47,7 +47,7 @@ export function useDriveActions(wsId: string, prefix = '') {
     const provider = providers.data?.data.find((p) => p.id === account.provider_id)
     if (!provider?.is_active || account.status !== 'active') return []
     const kind = provider.slug === 'google_drive' ? 'google' : provider.protocol
-    if (!['google', 's3_compatible', 'smb', 'mega', 'pcloud'].includes(kind)) return []
+    if (!['google', 's3_compatible', 'smb', 'mega', 'pcloud', 'local'].includes(kind)) return []
     return [{ id: account.id, name: account.account_email || account.display_name, kind }]
   })
   const targets = role === 'owner' || role === 'admin' ? readable : []
@@ -150,7 +150,8 @@ export function DriveMenu({
   const target = actions.readable.find((t) => t.id === entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
-  const canOrganize = google || target?.kind === 'mega' || target?.kind === 'pcloud'
+  const hasTrash = google || target?.kind === 'mega' || target?.kind === 'pcloud'
+  const canOrganize = hasTrash || target?.kind === 'local'
   if (!target || ((!editable || !canOrganize) && entry.type === 'folder') || !validName(entry.name))
     return null
   const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
@@ -184,12 +185,12 @@ export function DriveMenu({
   function remove() {
     if (
       window.confirm(
-        canOrganize
+        hasTrash
           ? `Move “${entry.name}” to Trash in ${entry.account_name}?`
           : `Permanently delete “${entry.name}” from ${entry.account_name}? This cannot be undone.`
       )
     )
-      run({ ...base, action: canOrganize ? 'trash' : 'delete' })
+      run({ ...base, action: hasTrash ? 'trash' : 'delete' })
   }
   return (
     <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -234,7 +235,7 @@ export function DriveMenu({
               {canOrganize && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
               {canOrganize && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
               <DropdownMenuItem onSelect={remove} className="text-destructive">
-                {canOrganize ? 'Move to Trash' : 'Delete permanently'}
+                {hasTrash ? 'Move to Trash' : 'Delete permanently'}
               </DropdownMenuItem>
             </>
           )}{' '}

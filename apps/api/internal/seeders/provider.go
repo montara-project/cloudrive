@@ -24,6 +24,7 @@ func (s ProviderSeeder) Seed() error {
 		{"mega", "MEGA", "mega", "password", `{"versioning": false, "trash": true, "multipart": false, "quota": true, "rename": true, "move": true}`},
 		{"pcloud", "pCloud", "pcloud", "password", `{"versioning": false, "trash": true, "multipart": false, "quota": true, "rename": true, "move": true}`},
 		{"smb", "SMB / Network Share", "smb", "password", `{"versioning": false, "trash": false}`},
+		{"local", "Local", "local", "password", `{"versioning": false, "trash": false}`},
 	}
 
 	return runSeed(s.DB, func(ctx context.Context, tx *sql.Tx) error {

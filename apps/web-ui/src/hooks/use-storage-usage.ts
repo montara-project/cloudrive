@@ -6,6 +6,7 @@ import type { Models } from '@/lib/api/models'
 import { queries } from '@/lib/api/queries'
 
 export type AccountUsage = {
+  group?: string
   used: number
   total: number
 }
@@ -13,7 +14,7 @@ export type AccountUsage = {
 /**
  * useStorageUsage aggregates provider-reported quota for the workspace's
  * connected accounts. Quotas come from the per-account quota endpoint, which
- * OAuth and quota-capable providers implement. Other accounts are
+ * OAuth, Local and other quota-capable providers implement. Other accounts are
  * skipped, and failed provider calls are excluded instead of failing the
  * aggregate. React Query's 5-minute staleTime keeps the fan-out cheap.
  */
@@ -32,7 +33,12 @@ export function useStorageUsage(wsId?: string) {
     const providers = providersQuery.data?.data ?? []
     return new Set(
       providers
-        .filter((p) => p.protocol === 'oauth2_cloud' || p.capabilities?.quota === true)
+        .filter(
+          (p) =>
+            p.protocol === 'oauth2_cloud' ||
+            p.protocol === 'local' ||
+            p.capabilities?.quota === true
+        )
         .map((p) => p.id)
     )
   }, [providersQuery.data])
@@ -54,7 +60,11 @@ export function useStorageUsage(wsId?: string) {
     quotaQueries.forEach((query, index) => {
       const data = query.data
       if (!data || typeof data.total_bytes !== 'number' || data.total_bytes <= 0) return
-      map.set(quotaAccounts[index].id, { used: data.used_bytes, total: data.total_bytes })
+      map.set(quotaAccounts[index].id, {
+        group: data.quota_group,
+        used: data.used_bytes,
+        total: data.total_bytes,
+      })
     })
 
     // Dev-only preview: `?mockQuota` fills reportable accounts with fake
@@ -81,7 +91,12 @@ export function useStorageUsage(wsId?: string) {
   const totals = useMemo(() => {
     let used = 0
     let total = 0
+    const counted = new Set<string>()
     usage.forEach((value) => {
+      if (value.group) {
+        if (counted.has(value.group)) return
+        counted.add(value.group)
+      }
       used += value.used
       total += value.total
     })

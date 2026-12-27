@@ -41,7 +41,9 @@ export function ConnectStorageAccountForm({
   const mutation = useMutation(queries.storageAccounts.connect())
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
 
-  const available = (providers.data?.data ?? []).filter((p) => p.is_active && providerGuide(p.slug))
+  const available = (providers.data?.data ?? []).filter(
+    (p) => p.is_active && !p.connect_restricted && providerGuide(p.slug)
+  )
 
   const defaultValues: ConnectFormValues = {
     workspace_id: wsId,
@@ -81,7 +83,14 @@ export function ConnectStorageAccountForm({
           return
         }
 
-        if (provider.slug === 'pcloud') {
+        if (provider.protocol === 'local') {
+          value = {
+            ...value,
+            credentials: JSON.stringify({ subfolder: value.external_account_id }),
+            account_email: '',
+            settings: '',
+          }
+        } else if (provider.slug === 'pcloud') {
           const { pcHost: host, pcMode, pcSecret, pcEmail } = value
           value = {
             ...value,
@@ -130,6 +139,7 @@ export function ConnectStorageAccountForm({
 
   // Credential shapes differ per provider, so the placeholders show the
   // selected provider's real shape instead of the S3 one.
+  const isLocal = selectedProvider?.protocol === 'local'
   const isMega = selectedProvider?.slug === 'mega'
   const isPCloud = selectedProvider?.slug === 'pcloud'
   const pcLogin = useSelector(form.store, (state) => state.values.pcMode === 'login')
@@ -173,6 +183,7 @@ export function ConnectStorageAccountForm({
             options={available.map((p) => ({ label: p.name, value: p.id }))}
             loading={providers.isLoading}
             onSelect={() => {
+              form.resetField('external_account_id')
               form.resetField('pcSecret')
               form.resetField('account_email')
               form.resetField('pcEmail')
@@ -196,13 +207,15 @@ export function ConnectStorageAccountForm({
               <field.TextField
                 label="Display name"
                 placeholder={
-                  isMega
-                    ? 'My MEGA drive'
-                    : isPCloud
-                      ? 'My pCloud'
-                      : isSMBProvider
-                        ? 'Media share'
-                        : 'Production bucket'
+                  isLocal
+                    ? 'Team files'
+                    : isMega
+                      ? 'My MEGA drive'
+                      : isPCloud
+                        ? 'My pCloud'
+                        : isSMBProvider
+                          ? 'Media share'
+                          : 'Production bucket'
                 }
                 asterisk
               />
@@ -230,93 +243,105 @@ export function ConnectStorageAccountForm({
                 name="external_account_id"
                 children={(field) => (
                   <field.TextField
-                    label="External account ID"
+                    label={isLocal ? 'Relative subfolder' : 'External account ID'}
                     placeholder={
-                      isPCloud ? 'personal-eu' : isSMBProvider ? 'nas-media' : 'my-bucket'
+                      isLocal
+                        ? 'teams/design'
+                        : isPCloud
+                          ? 'personal-eu'
+                          : isSMBProvider
+                            ? 'nas-media'
+                            : 'my-bucket'
                     }
                     asterisk
                   />
                 )}
               />
 
-              {isPCloud ? (
+              {!isLocal && (
                 <>
-                  <form.AppField
-                    name="pcHost"
-                    children={(field) => (
-                      <field.SelectField
-                        label="Data region"
-                        options={[
-                          { label: 'Europe', value: 'eapi.pcloud.com' },
-                          { label: 'United States', value: 'api.pcloud.com' },
-                        ]}
-                        asterisk
+                  {isPCloud ? (
+                    <>
+                      <form.AppField
+                        name="pcHost"
+                        children={(field) => (
+                          <field.SelectField
+                            label="Data region"
+                            options={[
+                              { label: 'Europe', value: 'eapi.pcloud.com' },
+                              { label: 'United States', value: 'api.pcloud.com' },
+                            ]}
+                            asterisk
+                          />
+                        )}
                       />
-                    )}
-                  />
-                  <form.AppField
-                    name="pcMode"
-                    children={(field) => (
-                      <field.SelectField
-                        label="Authentication"
-                        options={[
-                          { label: 'API auth token', value: 'auth' },
-                          { label: 'Email and password', value: 'login' },
-                        ]}
-                        onSelect={() => form.resetField('pcSecret')}
-                        asterisk
+                      <form.AppField
+                        name="pcMode"
+                        children={(field) => (
+                          <field.SelectField
+                            label="Authentication"
+                            options={[
+                              { label: 'API auth token', value: 'auth' },
+                              { label: 'Email and password', value: 'login' },
+                            ]}
+                            onSelect={() => form.resetField('pcSecret')}
+                            asterisk
+                          />
+                        )}
                       />
-                    )}
-                  />
-                  {pcLogin && (
-                    <form.AppField
-                      name="pcEmail"
-                      children={(field) => <field.TextField label="pCloud email" asterisk />}
-                    />
+                      {pcLogin && (
+                        <form.AppField
+                          name="pcEmail"
+                          children={(field) => <field.TextField label="pCloud email" asterisk />}
+                        />
+                      )}
+                      <form.AppField
+                        name="pcSecret"
+                        children={(field) => (
+                          <field.PasswordField
+                            label={pcLogin ? 'pCloud password' : 'API auth token'}
+                            asterisk
+                          />
+                        )}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <form.AppField
+                        name="account_email"
+                        children={(field) => (
+                          <field.TextField label="Account email" placeholder="Optional" />
+                        )}
+                      />
+
+                      <form.AppField
+                        name="credentials"
+                        children={(field) => (
+                          <field.TextareaField
+                            label="Credentials (JSON)"
+                            placeholder={credentialsPlaceholder}
+                            note="Stored encrypted. Shape depends on the provider's auth type."
+                            rows={4}
+                            asterisk
+                          />
+                        )}
+                      />
+                    </>
                   )}
                   <form.AppField
-                    name="pcSecret"
-                    children={(field) => (
-                      <field.PasswordField
-                        label={pcLogin ? 'pCloud password' : 'API auth token'}
-                        asterisk
-                      />
-                    )}
-                  />
-                </>
-              ) : (
-                <>
-                  <form.AppField
-                    name="account_email"
-                    children={(field) => (
-                      <field.TextField label="Account email" placeholder="Optional" />
-                    )}
-                  />
-
-                  <form.AppField
-                    name="credentials"
+                    name="settings"
                     children={(field) => (
                       <field.TextareaField
-                        label="Credentials (JSON)"
-                        placeholder={credentialsPlaceholder}
-                        note="Stored encrypted. Shape depends on the provider's auth type."
-                        rows={4}
-                        asterisk
+                        label="Settings (JSON, optional)"
+                        placeholder={
+                          isPCloud ? '{"root_prefix": "Documents"}' : settingsPlaceholder
+                        }
+                        rows={3}
                       />
                     )}
                   />
                 </>
               )}
-              <form.AppField
-                name="settings"
-                children={(field) => (
-                  <field.TextareaField
-                    label="Settings (JSON, optional)"
-                    placeholder={isPCloud ? '{"root_prefix": "Documents"}' : settingsPlaceholder}
-                    rows={3}
-                  />
-                )}
-              />
             </>
           )}
         </>

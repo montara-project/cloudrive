@@ -23,7 +23,8 @@ func (h *providerHandler) repo() *repositories.ProviderRepository {
 // List returns the provider catalog (Google Drive, OneDrive, Dropbox, ...)
 // shown by the "connect a provider" UI.
 func (h *providerHandler) List(c fiber.Ctx) error {
-	if _, err := currentUser(c); err != nil {
+	userID, err := currentUser(c)
+	if err != nil {
 		return err
 	}
 
@@ -47,13 +48,21 @@ func (h *providerHandler) List(c fiber.Ctx) error {
 	catalog := make([]catalogProvider, len(providers))
 	for i, provider := range providers {
 		catalog[i] = providerWithSetup(provider, ConnectorRegistry(h.app))
+		if provider.Protocol == "local" {
+			super, err := h.app.Repositories.User.IsSuperUser(c.Context(), userID)
+			if err != nil {
+				return err
+			}
+			catalog[i].ConnectRestricted = !super
+		}
 	}
 	return dtos.List(c, catalog, dtos.ListMeta(int(total), q.Offset, q.Limit))
 }
 
 type catalogProvider struct {
 	models.Provider
-	OAuth *oauthSetup `json:"oauth,omitempty"`
+	ConnectRestricted bool        `json:"connect_restricted,omitempty"`
+	OAuth             *oauthSetup `json:"oauth,omitempty"`
 }
 
 type oauthSetup struct {
