@@ -18,6 +18,7 @@ var ErrNotSupported = errors.New("operation not supported by this provider")
 
 // Object is the metadata the gateway needs to render S3 responses.
 type Object struct {
+	ID           string `json:"id"`
 	Key          string
 	Size         int64
 	ETag         string
@@ -27,7 +28,8 @@ type Object struct {
 
 // ListPage is one page of ListObjects results.
 type ListPage struct {
-	Objects []Object
+	FolderObjects []Object // optional metadata in CommonPrefixes order
+	Objects       []Object
 	// CommonPrefixes holds "directory" prefixes when a delimiter is used.
 	CommonPrefixes        []string
 	IsTruncated           bool

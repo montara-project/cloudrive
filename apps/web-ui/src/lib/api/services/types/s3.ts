@@ -42,6 +42,9 @@ export type S3RecentFile = {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 export type DriveEntry = {
+  id: string
+  prefix?: string
+  unlinked?: boolean
   name: string
   type: 'folder' | 'file'
   size: number
@@ -52,7 +55,13 @@ export type DriveEntry = {
   provider_slug?: string
 }
 
+export type MetadataView = 'search'
 export type DriveResources = {
+  metadata: (
+    wsId: string,
+    params: { account: string; view: MetadataView; term: string; token: string },
+    signal: AbortSignal
+  ) => Promise<AxiosListResponse<DriveEntry>>
   execute: (wsId: string, request: DriveAction) => Promise<void>
   list: (
     wsId: string,

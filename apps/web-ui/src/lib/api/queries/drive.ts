@@ -1,6 +1,6 @@
-import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, mutationOptions, queryOptions } from '@tanstack/react-query'
 
-import type { DriveAction } from '../services/types/s3'
+import type { DriveAction, MetadataView } from '../services/types/s3'
 
 import { services } from '../services'
 
@@ -25,6 +25,20 @@ const list = (wsId: string, prefix?: string, account?: string) =>
 
 export const driveQueries = {
   list,
+  metadata: (wsId: string, account: string, view: MetadataView, term = '') =>
+    infiniteQueryOptions({
+      queryKey: ['drive', wsId, 'metadata', account, view, term],
+      initialPageParam: '',
+      queryFn: async ({ pageParam, signal }) =>
+        (await services.s3.drive.metadata(wsId, { account, view, term, token: pageParam }, signal))
+          .data,
+      getNextPageParam: (page, _, __, tokens) => {
+        const next = page.metadata.next_token
+        return typeof next === 'string' && next && !tokens.includes(next) ? next : undefined
+      },
+      enabled: !!wsId && !!account && (view !== 'search' || !!term),
+      retry: false,
+    }),
   execute: (wsId: string, onChange: (wsId: string, request: DriveAction) => void) =>
     mutationOptions({
       mutationFn: (request: DriveAction) => services.s3.drive.execute(wsId, request),

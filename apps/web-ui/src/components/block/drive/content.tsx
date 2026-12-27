@@ -4,10 +4,10 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 import { Input } from '@cloudrive/shared/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cloudrive/shared/ui'
 import { IconFolder, IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { isAfter, subDays, subHours } from 'date-fns'
 import { useQueryState } from 'nuqs'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
@@ -18,6 +18,7 @@ import { queries } from '@/lib/api/queries'
 
 import { DriveToolbar, useDriveActions } from './drive-actions'
 import { DriveGridView, DriveListView, DriveRowsSkeleton } from './drive-views'
+import { useGoogleAccounts } from './google-accounts'
 import { useStarred } from './starred-store'
 
 type TypeFilter = 'all' | 'folders' | FileCategory
@@ -78,6 +79,7 @@ function DriveFilterBar({
   typeFilter,
   accountFilter,
   timeFilter,
+  globalSearch,
   search,
   accounts,
   onTypeChange,
@@ -88,6 +90,7 @@ function DriveFilterBar({
   typeFilter: TypeFilter
   accountFilter: string
   timeFilter: TimeFilter
+  globalSearch: boolean
   search: string
   accounts: Array<[string, string]>
   onTypeChange: (value: TypeFilter) => void
@@ -144,7 +147,10 @@ function DriveFilterBar({
         <Input
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search in current folder..."
+          placeholder={
+            globalSearch ? 'Search Google Drive by name...' : 'Search in current folder...'
+          }
+          aria-label={globalSearch ? 'Search this Google account' : 'Search this folder'}
           className="h-9 w-full rounded-full pl-9 sm:w-72"
         />
       </div>
@@ -213,30 +219,47 @@ export default function DriveContent() {
   const { ids: starred, toggle: toggleStar } = useStarred(wsId)
   const starredSet = useMemo(() => new Set(starred), [starred])
 
-  const entriesQuery = useQuery(
-    queries.drive.list(
+  const google = useGoogleAccounts(wsId)
+  const selected = google.accounts.some((a) => a.id === accountFilter)
+  const term = selected ? search.trim() : ''
+  const [debounced, setDebounced] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(term), 350)
+    return () => clearTimeout(timer)
+  }, [term])
+  const searching = !!term
+  const results = useInfiniteQuery(
+    queries.drive.metadata(wsId, accountFilter, 'search', term === debounced ? term : '')
+  )
+  const entriesQuery = useQuery({
+    ...queries.drive.list(
       wsId,
       prefix ?? undefined,
       accountFilter === 'all' ? undefined : accountFilter
-    )
-  )
+    ),
+    enabled: !!wsId && !searching,
+  })
   const entries = useMemo(
-    () => (entriesQuery.data?.data ?? []) as DriveEntry[],
-    [entriesQuery.data]
+    () =>
+      searching
+        ? (results.data?.pages.flatMap((page) => page.data) ?? [])
+        : (entriesQuery.data?.data ?? []),
+    [entriesQuery.data, searching, results.data]
   )
 
   const accounts = useMemo(() => {
     const map = new Map<string, string>()
+    google.accounts.forEach((a) => map.set(a.id, a.account_email || a.display_name))
     actions.targets.forEach((t) => map.set(t.id, t.name))
     entries.forEach((entry) => map.set(entry.account_id, entry.account_name))
     if (accountFilter !== 'all' && !map.has(accountFilter))
       map.set(accountFilter, 'Selected account')
     return [...map.entries()]
-  }, [entries, actions.targets, accountFilter])
+  }, [entries, actions.targets, accountFilter, google.accounts])
 
   const filtered = useMemo(() => {
     const cutoff = timeCutoff(timeFilter)
-    const term = search.trim().toLowerCase()
+    const term = searching ? '' : search.trim().toLowerCase()
     const matching = entries.filter((entry) =>
       matchesEntry(entry, accountFilter, cutoff, typeFilter, term)
     )
@@ -251,11 +274,12 @@ export default function DriveContent() {
           : new Date(a.last_modified).getTime() - new Date(b.last_modified).getTime()
       )
     return [...folders, ...files]
-  }, [entries, accountFilter, timeFilter, typeFilter, search, sortDir])
+  }, [entries, accountFilter, timeFilter, typeFilter, search, searching, sortDir])
 
   const openFolder = (name: string, account: string) => {
+    setSearch('')
     setAccountFilter(account)
-    return setPrefix([...segments, name].join('/') + '/')
+    return setPrefix((searching ? name : [...segments, name].join('/')) + '/')
   }
 
   const header = (
@@ -318,11 +342,12 @@ export default function DriveContent() {
   return (
     <div className="flex flex-col gap-5">
       {header}
-      <DriveToolbar actions={actions} filter={accountFilter} />
+      {!searching && <DriveToolbar actions={actions} filter={accountFilter} />}
       <DriveFilterBar
         typeFilter={typeFilter}
         accountFilter={accountFilter}
         timeFilter={timeFilter}
+        globalSearch={selected}
         search={search}
         accounts={accounts}
         onTypeChange={setTypeFilter}
@@ -330,22 +355,36 @@ export default function DriveContent() {
         onTimeChange={setTimeFilter}
         onSearchChange={setSearch}
       />
-      <DrivePathBreadcrumb
-        segments={segments}
-        onSelect={(path) => {
-          if (!path) void setAccountFilter(null)
-          void setPrefix(path)
-        }}
-      />
-
+      {searching ? (
+        <p className="text-sm text-muted-foreground">
+          Searching across the selected Google Drive.{' '}
+          <button className="underline" onClick={() => setSearch('')}>
+            Back to folder
+          </button>
+        </p>
+      ) : (
+        <DrivePathBreadcrumb
+          segments={segments}
+          onSelect={(path) => {
+            if (!path) void setAccountFilter(null)
+            void setPrefix(path)
+          }}
+        />
+      )}
+      {searching && results.data?.pages.some((page) => page.metadata.partial) && (
+        <p role="alert">Some results could not be verified.</p>
+      )}
+      {(searching ? results : entriesQuery).isError && (
+        <p role="alert">Could not load Drive entries.</p>
+      )}
       <div className="rounded-2xl border bg-card">
-        {entriesQuery.isLoading ? (
+        {(searching ? term !== debounced || results.isLoading : entriesQuery.isLoading) ? (
           <DriveRowsSkeleton />
         ) : filtered.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted-foreground">{emptyText}</p>
         ) : view === 'list' ? (
           <DriveListView
-            actions={actions}
+            actions={searching ? { ...actions, prefix: '' } : actions}
             entries={filtered}
             starredSet={starredSet}
             sortDir={sortDir}
@@ -355,7 +394,7 @@ export default function DriveContent() {
           />
         ) : (
           <DriveGridView
-            actions={actions}
+            actions={searching ? { ...actions, prefix: '' } : actions}
             entries={filtered}
             starredSet={starredSet}
             onOpenFolder={openFolder}
@@ -363,6 +402,15 @@ export default function DriveContent() {
           />
         )}
       </div>
+      {searching && results.hasNextPage && (
+        <Button
+          variant="outline"
+          disabled={results.isFetchingNextPage}
+          onClick={() => results.fetchNextPage()}
+        >
+          Load more results
+        </Button>
+      )}
     </div>
   )
 }

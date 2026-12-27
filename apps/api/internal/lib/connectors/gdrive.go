@@ -53,6 +53,8 @@ type gdriveConnector struct {
 }
 
 type driveFile struct {
+	Parents  []string  `json:"parents"`
+	Trashed  bool      `json:"trashed"`
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	MimeType string    `json:"mimeType"`
@@ -204,7 +206,7 @@ func (c *gdriveConnector) upload(ctx context.Context, client *http.Client, key, 
 
 	c.remember(key, file)
 
-	return Object{Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
 // resolve walks the key's path segments, creating missing folders, and
@@ -348,7 +350,7 @@ func (c *gdriveConnector) download(ctx context.Context, client *http.Client, key
 		return nil, Object{}, c.driveError(resp, "download")
 	}
 
-	return resp.Body, Object{Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return resp.Body, Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
 func (c *gdriveConnector) StatObject(ctx context.Context, key string) (Object, error) {
@@ -365,7 +367,7 @@ func (c *gdriveConnector) StatObject(ctx context.Context, key string) (Object, e
 		return Object{}, errNotFound(key)
 	}
 
-	return Object{Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
 func (c *gdriveConnector) DeleteObject(ctx context.Context, key string) error {
@@ -466,10 +468,11 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 		c.remember(key, f)
 
 		if delimiter == "/" && f.MimeType == "application/vnd.google-apps.folder" {
+			page.FolderObjects = append(page.FolderObjects, Object{ID: f.ID, Key: key, LastModified: f.ModTime})
 			page.CommonPrefixes = append(page.CommonPrefixes, key+"/")
 			continue
 		}
-		page.Objects = append(page.Objects, Object{Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
+		page.Objects = append(page.Objects, Object{ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
 	}
 
 	return page, nil

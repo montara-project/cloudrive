@@ -1,0 +1,165 @@
+package connectors
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+)
+
+// MetadataPage contains one provider page. Even an empty page can have a
+// continuation token, particularly when filtering by a configured subtree.
+type MetadataPage struct {
+	Items   []MetadataItem
+	Next    string
+	Partial bool
+}
+type MetadataItem struct {
+	Object
+	Name, Prefix     string
+	Folder, Unlinked bool
+}
+type MetadataLister interface {
+	Metadata(context.Context, string, string, string) (MetadataPage, error)
+}
+
+func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client, id string, params url.Values, dst any) error {
+	endpoint := driveAPI + "/files"
+	if id != "" {
+		endpoint += "/" + url.PathEscape(id)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"?"+params.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return c.driveError(resp, "metadata")
+	}
+	return json.NewDecoder(resp.Body).Decode(dst)
+}
+
+func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
+	var filter string
+	switch view {
+	case "search":
+		if strings.TrimSpace(term) == "" || len(term) > 512 {
+			return MetadataPage{}, ErrInvalidPath
+		}
+		filter = "name contains " + driveQuote(term)
+	default:
+		return MetadataPage{}, ErrNotSupported
+	}
+	params := url.Values{"q": {filter + " and trashed = false"}, "pageSize": {"100"}, "orderBy": {"modifiedTime desc"},
+		"fields": {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed)"}}
+	if token != "" {
+		params.Set("pageToken", token)
+	}
+	client, err := c.client(ctx)
+	if err != nil {
+		return MetadataPage{}, err
+	}
+	var result struct {
+		Files            []driveFile
+		NextPageToken    string
+		IncompleteSearch bool
+	}
+	if err = c.readMetadata(ctx, client, "", params, &result); err != nil {
+		return MetadataPage{}, err
+	}
+	page := MetadataPage{Next: result.NextPageToken, Partial: result.IncompleteSearch}
+	if token != "" && token == page.Next {
+		return MetadataPage{}, ErrInvalidPath
+	}
+	if len(result.Files) == 0 {
+		return page, nil
+	}
+
+	// Google returns the real root ID in parents, never the "root" alias.
+	root := c.rootFolder
+	if root == "root" {
+		var f driveFile
+		if err = c.readMetadata(ctx, client, root, url.Values{"fields": {"id"}}, &f); err != nil {
+			return MetadataPage{}, err
+		}
+		if f.ID == "" {
+			return MetadataPage{}, ErrMissing
+		}
+		root = f.ID
+	}
+	// Cache individual parent reads only within this request. Never populate
+	// the path cache from search results (names are not unique).
+	var parents sync.Map
+	parent := func(id string) (driveFile, error) {
+		load, _ := parents.LoadOrStore(id, sync.OnceValues(func() (driveFile, error) {
+			var folder driveFile
+			err := c.readMetadata(ctx, client, id, url.Values{"fields": {"id,name,mimeType,parents,trashed"}}, &folder)
+			return folder, err
+		}))
+		return load.(func() (driveFile, error))()
+	}
+	type row struct {
+		item    MetadataItem
+		partial bool
+	}
+	rows := make([]row, len(result.Files))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 6)
+	for i, f := range result.Files {
+		if f.ID == "" || f.ID == root || f.Trashed {
+			continue
+		}
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			prefix, ok, err := metadataPrefix(f, root, parent)
+			rows[i].partial = err != nil
+			if !ok && c.rootFolder != "root" {
+				return
+			}
+			rows[i].item = MetadataItem{Object: Object{ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime}, Name: f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !ok}
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return MetadataPage{}, err
+	}
+	for _, r := range rows {
+		if r.item.ID != "" {
+			page.Items = append(page.Items, r.item)
+		}
+		page.Partial = page.Partial || r.partial
+	}
+	return page, nil
+}
+
+func metadataPrefix(f driveFile, root string, parent func(string) (driveFile, error)) (string, bool, error) {
+	seen := map[string]bool{f.ID: true}
+	prefix := ""
+	for len(f.Parents) == 1 && len(seen) <= 100 {
+		id := f.Parents[0]
+		if id == "" || seen[id] || strings.Contains(f.Name, "/") || f.Name == "" || f.Name == "." || f.Name == ".." {
+			return "", false, ErrInvalidPath
+		}
+		if id == root {
+			return prefix, true, nil
+		}
+		seen[id] = true
+		folder, err := parent(id)
+		if err != nil {
+			return "", false, err
+		}
+		if folder.ID != id || folder.Trashed || folder.MimeType != folderMime {
+			return "", false, ErrMissing
+		}
+		prefix = folder.Name + "/" + prefix
+		f = folder
+	}
+	return "", false, nil
+}

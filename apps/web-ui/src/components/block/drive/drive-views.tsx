@@ -87,19 +87,27 @@ export function DriveListView({
       </div>
 
       {entries.map((entry, index) => {
-        const isFolder = entry.type === 'folder'
-        const starKey = starredId(entry.account_id, entry.name, actions.prefix, entry.type)
+        const isFolder = entry.type === 'folder' && !entry.unlinked
+        const prefix = entry.prefix ?? actions.prefix
+        const starKey = starredId(entry.account_id, entry.name, prefix, entry.type)
         return (
           <div
-            key={`${entry.account_id}/${entry.name}/${index}`}
+            key={`${entry.account_id}/${entry.id || index}`}
             className={cn(
               'flex items-center gap-3 border-b border-border/60 px-5 py-3 last:border-b-0',
               isFolder && 'cursor-pointer hover:bg-muted/40'
             )}
-            onClick={isFolder ? () => onOpenFolder(entry.name, entry.account_id) : undefined}
+            onClick={
+              isFolder
+                ? () => onOpenFolder((entry.prefix ?? '') + entry.name, entry.account_id)
+                : undefined
+            }
             onKeyDown={
               isFolder
-                ? (e) => handleFolderKeyDown(e, () => onOpenFolder(entry.name, entry.account_id))
+                ? (e) =>
+                    handleFolderKeyDown(e, () =>
+                      onOpenFolder((entry.prefix ?? '') + entry.name, entry.account_id)
+                    )
                 : undefined
             }
             role={isFolder ? 'button' : undefined}
@@ -107,7 +115,11 @@ export function DriveListView({
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <EntryIcon entry={entry} />
-              <span className="truncate font-medium">{entry.name}</span>
+              <span className="truncate font-medium">
+                {entry.unlinked
+                  ? entry.name + ' (outside My Drive)'
+                  : (entry.prefix ?? '') + entry.name}
+              </span>
             </div>
 
             <div className="hidden w-56 items-center gap-2 md:flex">
@@ -123,13 +135,15 @@ export function DriveListView({
               {isFolder ? '—' : formatBytes(entry.size)}
             </span>
 
-            <DriveMenu entry={entry} actions={actions} />
+            {!entry.unlinked && <DriveMenu entry={entry} actions={{ ...actions, prefix }} />}
             <span className="w-8">
-              <StarToggle
-                active={starredSet.has(starKey)}
-                label={entry.name}
-                onToggle={() => onToggleStar(starKey)}
-              />
+              {!entry.unlinked && (
+                <StarToggle
+                  active={starredSet.has(starKey)}
+                  label={entry.name}
+                  onToggle={() => onToggleStar(starKey)}
+                />
+              )}
             </span>
           </div>
         )
@@ -148,37 +162,51 @@ export function DriveGridView({
   return (
     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
       {entries.map((entry, index) => {
-        const isFolder = entry.type === 'folder'
-        const starKey = starredId(entry.account_id, entry.name, actions.prefix, entry.type)
+        const isFolder = entry.type === 'folder' && !entry.unlinked
+        const prefix = entry.prefix ?? actions.prefix
+        const starKey = starredId(entry.account_id, entry.name, prefix, entry.type)
         return (
           <div
-            key={`${entry.account_id}/${entry.name}/${index}`}
+            key={`${entry.account_id}/${entry.id || index}`}
             className={cn(
               'group relative rounded-xl border p-3 transition-colors',
               isFolder && 'cursor-pointer hover:border-primary/40 hover:bg-muted/40'
             )}
-            onClick={isFolder ? () => onOpenFolder(entry.name, entry.account_id) : undefined}
+            onClick={
+              isFolder
+                ? () => onOpenFolder((entry.prefix ?? '') + entry.name, entry.account_id)
+                : undefined
+            }
             onKeyDown={
               isFolder
-                ? (e) => handleFolderKeyDown(e, () => onOpenFolder(entry.name, entry.account_id))
+                ? (e) =>
+                    handleFolderKeyDown(e, () =>
+                      onOpenFolder((entry.prefix ?? '') + entry.name, entry.account_id)
+                    )
                 : undefined
             }
             role={isFolder ? 'button' : undefined}
             tabIndex={isFolder ? 0 : undefined}
           >
             <span className="absolute top-2 right-10">
-              <DriveMenu entry={entry} actions={actions} />
+              {!entry.unlinked && <DriveMenu entry={entry} actions={{ ...actions, prefix }} />}
             </span>
 
             <span className="absolute top-2 right-2 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-pressed:opacity-100">
-              <StarToggle
-                active={starredSet.has(starKey)}
-                label={entry.name}
-                onToggle={() => onToggleStar(starKey)}
-              />
+              {!entry.unlinked && (
+                <StarToggle
+                  active={starredSet.has(starKey)}
+                  label={entry.name}
+                  onToggle={() => onToggleStar(starKey)}
+                />
+              )}
             </span>
             <EntryIcon entry={entry} />
-            <p className="mt-2.5 truncate text-sm font-medium">{entry.name}</p>
+            <p className="mt-2.5 truncate text-sm font-medium">
+              {entry.unlinked
+                ? entry.name + ' (outside My Drive)'
+                : (entry.prefix ?? '') + entry.name}
+            </p>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">
               {isFolder
                 ? 'Folder'

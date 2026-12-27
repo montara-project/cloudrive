@@ -535,19 +535,6 @@ func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, del
 
 // --- My Drive ---
 
-// DriveEntry is one folder or file at a prefix inside a provider account's
-// drive, the shape the My Drive browser renders per row.
-type DriveEntry struct {
-	Name         string    `json:"name"`
-	Type         string    `json:"type"` // "folder" | "file"
-	Size         int64     `json:"size"`
-	ContentType  string    `json:"content_type,omitempty"`
-	LastModified time.Time `json:"last_modified"`
-	AccountID    string    `json:"account_id"`
-	AccountName  string    `json:"account_name"`
-	ProviderSlug string    `json:"provider_slug,omitempty"`
-}
-
 // driveListCap bounds entries fetched per account before the merge.
 const driveListCap = 200
 
@@ -573,6 +560,10 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 
 	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID); err != nil {
 		return err
+	}
+
+	if c.Query("view") != "" {
+		return h.driveMetadata(c, wsID)
 	}
 
 	var q dtos.ListQuery
@@ -694,6 +685,7 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 		err = walkObjectPages(ctx, conn, prefix, "/", limit, 0, func(next connectors.ListPage) {
 			page.Objects = append(page.Objects, next.Objects...)
 			page.CommonPrefixes = append(page.CommonPrefixes, next.CommonPrefixes...)
+			page.FolderObjects = append(page.FolderObjects, next.FolderObjects...)
 		})
 	} else {
 		page, err = conn.ListObjects(ctx, prefix, "/", "", limit)
@@ -707,19 +699,19 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 		return strings.TrimSuffix(strings.TrimPrefix(raw, prefix), "/")
 	}
 
-	accountName := account.DisplayName
-	if account.AccountEmail != nil && *account.AccountEmail != "" {
-		accountName = *account.AccountEmail
-	}
+	accountName := accountLabel(account)
 
 	entries := make([]DriveEntry, 0, len(page.CommonPrefixes)+len(page.Objects))
-	for _, folder := range page.CommonPrefixes {
+	for i, folder := range page.CommonPrefixes {
 		name := displayName(folder)
 		if name == "" {
 			continue
 		}
-		entries = append(entries, DriveEntry{
-			Name: name, Type: "folder", LastModified: time.Time{},
+		var info connectors.Object
+		if i < len(page.FolderObjects) {
+			info = page.FolderObjects[i]
+		}
+		entries = append(entries, DriveEntry{ID: info.ID, Name: name, Type: "folder", LastModified: time.Time{},
 			AccountID: account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
 		})
 	}
@@ -729,7 +721,7 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 			continue // directory marker
 		}
 		entries = append(entries, DriveEntry{
-			Name: name, Type: "file", Size: object.Size, ContentType: object.ContentType,
+			ID: object.ID, Name: name, Type: "file", Size: object.Size, ContentType: object.ContentType,
 			LastModified: object.LastModified,
 			AccountID:    account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
 		})
