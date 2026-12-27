@@ -13,7 +13,7 @@ const guides = new Map<string, Guide>([
     {
       consoleLink: ['Google Cloud Console', 'https://console.cloud.google.com/'],
       steps: [
-        'Enable the Google Drive API in your project. Configure the consent screen and add your email as a test user if the app is in testing.',
+        'Enable the Google Drive API in your project. Configure the consent screen and add your email as a test user if the app is in testing. External apps in Testing issue Drive refresh tokens that expire after 7 days.',
         'Create a Web application OAuth client. Add the redirect URL below to Authorized redirect URIs.',
         'Allow openid, email, profile and https://www.googleapis.com/auth/drive (full Drive access).',
         'Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the API server.',

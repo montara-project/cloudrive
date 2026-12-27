@@ -132,3 +132,31 @@ func TestGoogleSharedAccessRevoked(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPartialTimeout(t *testing.T) {
+	var cancel context.CancelFunc
+	ctx, c := metadataTest("custom", func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/slow") {
+			cancel()
+			return nil, context.DeadlineExceeded
+		}
+		return driveReply(200, `{"files":[{"id":"ok","parents":["custom"],"name":"done"},{"id":"lost","parents":["slow"],"name":"pending"}]}`)
+	})
+	ctx, cancel = context.WithCancel(ctx)
+	defer cancel()
+	page, err := c.Metadata(ctx, "search", "test", "")
+	if err != nil || !page.Partial || len(page.Items) != 1 || page.Items[0].ID != "ok" {
+		t.Fatal(page, err)
+	}
+}
+func TestQuotaResponse(t *testing.T) {
+	for _, reason := range []string{"userRateLimitExceeded", "storageQuotaExceeded", "rateLimitExceeded", "insufficientPermissions"} {
+		for _, code := range []int{403, 429} {
+			res, _ := driveReply(code, `{"error":{"errors":[{"reason":"`+reason+`"}]}}`)
+			err := (&gdriveConnector{}).driveError(res, "metadata")
+			if (err == ErrGoogleQuota) != (code == 429 || reason != "insufficientPermissions") {
+				t.Fatal(reason, err)
+			}
+		}
+	}
+}

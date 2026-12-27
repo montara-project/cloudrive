@@ -2,6 +2,11 @@
 // its originating tab for one response on a fresh, private MessagePort.
 // Never cache a response, URL mapping, or credential in this worker.
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+// A hard reload bypasses an already active worker until the viewer asks for control.
+self.addEventListener('message', (event) => {
+  if (event.data === 'claim-drive-media' && event.source?.type === 'window')
+    event.waitUntil(self.clients.claim())
+})
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (url.origin !== self.location.origin || !url.pathname.startsWith('/_drive_media/')) return

@@ -186,7 +186,11 @@ func sendPreview(c fiber.Ctx, stream *driveStream, obj connectors.Object, thumb 
 		return c.Status(status).JSON(fiber.Map{"message": message})
 	}
 	reader := bufio.NewReader(stream.Reader)
-	header, err := reader.Peek(512)
+	sniff := 512
+	if extension(obj.Key) == "svg" {
+		sniff = 4096
+	}
+	header, err := reader.Peek(sniff)
 	if err != nil && err != io.EOF {
 		return reject(502, "Could not read file")
 	}

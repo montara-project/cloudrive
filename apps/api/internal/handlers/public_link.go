@@ -137,23 +137,15 @@ func (h *PublicLinkHandler) Revoke(c fiber.Ctx) error {
 
 type linkSecret struct{}
 
-// Strip the secret before access logging, panic reporting or error handling.
-// Only the two fixed routes below may consume it.
+// Use fixed URLs so proxy logs never need access to the capability.
 func MaskPublicLink(c fiber.Ctx) error {
-	token, action, _ := strings.Cut(strings.TrimPrefix(c.Path(), "/v1/public-links/"), "/")
-	path := "/v1/public-links/metadata"
-	if action == "" || action == "download" {
-		if len(token) == 64 {
-			if _, err := hex.DecodeString(token); err == nil {
-				c.Locals(linkSecret{}, strings.Clone(token))
-				if action == "download" {
-					path = "/v1/public-links/download"
-				}
-			}
+	token, ok := strings.CutPrefix(c.Get("Authorization"), "Share ")
+	if ok && len(token) == 64 {
+		if _, err := hex.DecodeString(token); err == nil {
+			c.Locals(linkSecret{}, strings.Clone(token))
 		}
 	}
-	c.Path(path)
-	c.Request().SetRequestURI(path)
+	c.Request().Header.Del("Authorization")
 	c.Set("Cache-Control", "private, no-store")
 	c.Set("Referrer-Policy", "no-referrer")
 	return c.Next()

@@ -31,7 +31,7 @@ export default function Media({
       const user = current()
       if (!service || !user) throw Error()
       await service.register('/drive-media.js')
-      await service.ready
+      const registration = await service.ready
       if (!service.controller)
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(reject, 5000)
@@ -43,6 +43,7 @@ export default function Media({
             },
             { once: true, signal }
           )
+          registration.active?.postMessage('claim-drive-media')
         })
       if (signal.aborted) return
       const grant = {

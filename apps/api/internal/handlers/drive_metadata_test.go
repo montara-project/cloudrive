@@ -95,3 +95,19 @@ func TestGoogleFolderAndFileStars(t *testing.T) {
 		t.Fatal(entries)
 	}
 }
+
+type manyFiles struct{}
+
+func (manyFiles) Metadata(_ context.Context, _, _, token string) (connectors.MetadataPage, error) {
+	return connectors.MetadataPage{Items: make([]connectors.MetadataItem, 100), Next: token + "n"}, nil
+}
+func TestRecentLookaheadComplete(t *testing.T) {
+	r, err := googleRecent(t.Context(), models.StorageAccount{}, manyFiles{}, dtos.ListQuery{Limit: 100})
+	if err != nil || r.partial != 0 || r.total != 200 {
+		t.Fatal(err, r.partial, r.total)
+	}
+	status, _ := apperr.From(driveError(connectors.ErrGoogleQuota))
+	if status != 429 {
+		t.Fatal(status)
+	}
+}

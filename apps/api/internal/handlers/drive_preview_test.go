@@ -32,6 +32,7 @@ func TestDrivePreview(t *testing.T) {
 		{"html.png", "<html>test", 10, 415, ""},
 		{"vector.png", "<svg/>", 6, 415, ""},
 		{"file.svg", "<svg/>", 6, 415, ""},
+		{"large-header.svg", `<svg xmlns="http://www.w3.org/2000/svg" title="` + strings.Repeat("a", 800) + `"/>`, -1, 200, "application/octet-stream"},
 		{"file.html", "<html>", 6, 200, "text/plain"},
 		{"large.pdf", "%PDF-1.4", maxDrivePreview + 1, 413, ""},
 		{"doc.pdf", "%PDF-1.4", -1, 200, "application/pdf"},

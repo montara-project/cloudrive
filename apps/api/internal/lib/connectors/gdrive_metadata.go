@@ -160,8 +160,8 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		})
 	}
 	wg.Wait()
-	if err := ctx.Err(); err != nil {
-		return MetadataPage{}, err
+	if ctx.Err() != nil {
+		page.Partial = true
 	}
 	for _, r := range rows {
 		if r.item.ID != "" {

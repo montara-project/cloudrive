@@ -100,7 +100,7 @@ func googleRecent(ctx context.Context, a models.StorageAccount, source connector
 		}
 		// Google sorts newest first. One extra result enables the next page.
 		if result.total-q.Offset > q.Limit {
-			break
+			return result, nil
 		}
 	}
 	result.partial = 1

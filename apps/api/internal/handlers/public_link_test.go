@@ -85,7 +85,19 @@ func TestPublicLinkLifecycle(t *testing.T) {
 	api.Delete("/:wsId/links/:linkId", h.Revoke)
 	request := func(method, path, input string, want int) string {
 		t.Helper()
+		var secret string
+		if strings.HasPrefix(path, "/v1/public-links/") {
+			var action string
+			secret, action, _ = strings.Cut(strings.TrimPrefix(path, "/v1/public-links/"), "/")
+			if action == "" {
+				action = "metadata"
+			}
+			path = "/v1/public-links/" + action
+		}
 		req := httptest.NewRequest(method, path, strings.NewReader(input))
+		if secret != "" {
+			req.Header.Set("Authorization", "Share "+secret)
+		}
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := api.Test(req)
 		if err != nil {

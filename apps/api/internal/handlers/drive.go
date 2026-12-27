@@ -222,6 +222,8 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 
 func driveError(err error) error {
 	switch {
+	case errors.Is(err, connectors.ErrGoogleQuota):
+		return apperr.New(apperr.KindTooManyRequests, "Google Drive quota exceeded. Check available storage or try again later.")
 	case errors.Is(err, connectors.ErrDenied), errors.Is(err, fs.ErrPermission):
 		return apperr.ErrForbidden
 	case errors.Is(err, connectors.ErrMissing), errors.Is(err, fs.ErrNotExist):

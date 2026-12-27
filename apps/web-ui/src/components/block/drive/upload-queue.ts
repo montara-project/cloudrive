@@ -33,6 +33,22 @@ export class UploadQueue {
     this.notify(this.jobs.map((job) => ({ ...job })))
   }
 
+  // One refresh per selection, including when the last file fails.
+  private refresh = new Map<string, Promise<void>>()
+  afterBatch(account: string, done: () => void | Promise<unknown>) {
+    const batch = this.tail
+    if (this.refresh.get(account) === batch) return
+    this.refresh.set(account, batch)
+    void batch
+      .then(() => {
+        if (this.refresh.get(account) === batch) {
+          this.refresh.delete(account)
+          return done()
+        }
+      })
+      .catch(() => {})
+  }
+
   add(files: File[], target: Destination, prefix: string, send: Send) {
     for (const file of files) {
       const job: Job = {

@@ -75,7 +75,7 @@ export function DriveListView({
         <span className="hidden w-56 md:block">Owner</span>
         <button
           type="button"
-          className="inline-flex w-36 cursor-pointer items-center gap-1 hover:text-foreground"
+          className="hidden sm:inline-flex w-36 cursor-pointer items-center gap-1 hover:text-foreground"
           onClick={onToggleSortDir}
         >
           Last modified
@@ -85,7 +85,7 @@ export function DriveListView({
             <IconArrowUp className="size-3.5" />
           )}
         </button>
-        <span className="w-20 text-right">Size</span>
+        <span className="hidden sm:block w-20 text-right">Size</span>
       </div>
 
       {entries.map((entry, index) => {
@@ -129,11 +129,11 @@ export function DriveListView({
               <span className="truncate text-muted-foreground">{entry.account_name}</span>
             </div>
 
-            <span className="w-36 truncate text-muted-foreground">
+            <span className="hidden sm:block w-36 truncate text-muted-foreground">
               {isFolder ? '—' : format(new Date(entry.last_modified), 'd MMM yyyy')}
             </span>
 
-            <span className="w-20 text-right text-muted-foreground tabular-nums">
+            <span className="hidden sm:block w-20 text-right text-muted-foreground tabular-nums">
               {isFolder ? '—' : formatBytes(entry.size)}
             </span>
 
@@ -142,7 +142,8 @@ export function DriveListView({
               {!entry.unlinked && (
                 <StarToggle
                   disabled={
-                    starBusy || !actions.targets.some((target) => target.id === entry.account_id)
+                    entry.provider_slug === 'google_drive' &&
+                    (starBusy || !actions.targets.some((target) => target.id === entry.account_id))
                   }
                   active={!!entry.starred || starredSet.has(starKey)}
                   label={
@@ -209,7 +210,8 @@ export function DriveGridView({
               {!entry.unlinked && (
                 <StarToggle
                   disabled={
-                    starBusy || !actions.targets.some((target) => target.id === entry.account_id)
+                    entry.provider_slug === 'google_drive' &&
+                    (starBusy || !actions.targets.some((target) => target.id === entry.account_id))
                   }
                   active={!!entry.starred || starredSet.has(starKey)}
                   label={
