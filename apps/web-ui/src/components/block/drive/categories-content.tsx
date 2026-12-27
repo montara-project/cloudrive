@@ -20,6 +20,7 @@ import { listingLabels } from '@/components/layout/account-labels'
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { useCategoryStatus } from '@/lib/api/queries/category-status'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import FileIcon from '../dashboard/file-icon'
@@ -57,6 +58,7 @@ const options = [
   'code',
   'other',
 ] as Category[]
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' })
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 function modified(file: CategoryEntry) {
   const value = Date.parse(file.last_modified)
@@ -87,12 +89,13 @@ export default function CategoriesContent() {
   }, [term])
   const waiting = debounced !== term
   const client = useQueryClient()
-  const optionsForFiles = queries.drive.categories(wsId, {
+  const categoryFilters = {
     category,
     accounts: accounts || undefined,
     providers: providers || undefined,
     q: term || undefined,
-  })
+  }
+  const optionsForFiles = queries.drive.categories(wsId, categoryFilters)
   const query = useInfiniteQuery({
     ...optionsForFiles,
     enabled: !!wsId && !waiting,
@@ -102,6 +105,7 @@ export default function CategoriesContent() {
   const expired = query.isFetchNextPageError && responseStatus === 400
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
+  useCategoryStatus(wsId, categoryFilters, !!progress?.indexing)
   const pending = progress?.indexing_accounts ?? []
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
@@ -283,6 +287,11 @@ export default function CategoriesContent() {
                           {a.queued
                             ? 'Queued'
                             : `Indexing · ${a.files.toLocaleString()}${a.more ? '+' : ''} ${a.files === 1 ? 'file' : 'files'} indexed`}
+                          {a.updated_at && Number.isFinite(Date.parse(a.updated_at)) && (
+                            <time dateTime={a.updated_at} className="block text-xs">
+                              Updated {clock.format(Date.parse(a.updated_at))}
+                            </time>
+                          )}
                         </span>
                       </li>
                     ))}

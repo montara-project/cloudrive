@@ -16,32 +16,21 @@ type Props = {
   refresh: () => void
 }
 
-// Mounted per filter set. A refetch replays every loaded page, so pause polling
-// after manual pagination takes the list beyond the automatic page budget.
 export function CategoryLoading({ query, count, partial, denied, expired, refresh }: Props) {
   const [loads, setLoads] = useState(0)
-  const [polls, setPolls] = useState(0)
-  const { fetchNextPage, refetch, hasNextPage, isError, fetchStatus } = query
+  const { fetchNextPage, hasNextPage, isError, fetchStatus } = query
   const pages = query.data?.pages ?? []
   const meta = pages.at(-1)?.metadata
-  const step = categoryStep(meta, pages.length, count, hasNextPage, loads, polls)
+  const step = categoryStep(meta, pages.length, count, hasNextPage, loads)
   const busy = fetchStatus !== 'idle'
   useEffect(() => {
     if (!step || busy || isError) return
-    const timer = setTimeout(
-      () => {
-        if (step === 'next') {
-          setLoads((n) => n + 1)
-          void fetchNextPage({ cancelRefetch: false })
-        } else {
-          setPolls((n) => n + 1)
-          void refetch({ cancelRefetch: false })
-        }
-      },
-      step === 'next' ? 400 : step
-    )
+    const timer = setTimeout(() => {
+      setLoads((n) => n + 1)
+      void fetchNextPage({ cancelRefetch: false })
+    }, 400)
     return () => clearTimeout(timer)
-  }, [step, busy, isError, fetchNextPage, refetch, loads])
+  }, [step, busy, isError, fetchNextPage, loads])
 
   if (denied) return <p>Access denied. Check your workspace permissions.</p>
   if (fetchStatus === 'paused') return <p>Offline. Reconnect to resume loading.</p>
@@ -66,7 +55,6 @@ export function CategoryLoading({ query, count, partial, denied, expired, refres
     )
   return (
     <>
-      {meta?.indexing && !step && <span>Automatic updates paused.</span>}
       {step === 'next' ? (
         <BusyLabel>Loading more files…</BusyLabel>
       ) : (
