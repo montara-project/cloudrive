@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -31,18 +32,17 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 	if err != nil {
 		return page, err
 	}
-	// Pace ancestry lookups as well as pages. Each scanner issues at most
-	// one request at a time, independent of foreground Google traffic.
-	var last time.Time
+	// Share the request budget across all parent walks on this page.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	pace := time.NewTicker(50 * time.Millisecond)
+	defer pace.Stop()
 	read := func(endpoint string, q url.Values, v any) error {
-		if delay := time.Until(last.Add(100 * time.Millisecond)); delay > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
-			}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-pace.C:
 		}
-		last = time.Now()
 		q.Set("supportsAllDrives", "true")
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, driveAPI+endpoint+"?"+q.Encode(), nil)
 		if err != nil {
@@ -98,7 +98,7 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 	}
 	page.Watermark = watermark
 	const fields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred"
-	params := url.Values{"pageSize": {"40"}, "includeItemsFromAllDrives": {"true"}}
+	params := url.Values{"pageSize": {"24"}, "includeItemsFromAllDrives": {"true"}}
 	files := map[string]driveFile{}
 	if delta {
 		params.Set("pageToken", watermark)
@@ -169,54 +169,79 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 			files[f.ID] = f
 		}
 	}
-	cache := map[string]driveFile{}
+	// Cache both hits and failures only within this account and page.
+	type lookup struct {
+		ready chan struct{}
+		file  driveFile
+		err   error
+	}
+	var mu sync.Mutex
+	cache := map[string]*lookup{}
+	parent := func(id string) (driveFile, error) {
+		mu.Lock()
+		if v := cache[id]; v != nil {
+			mu.Unlock()
+			<-v.ready
+			return v.file, v.err
+		}
+		v := &lookup{ready: make(chan struct{})}
+		cache[id] = v
+		mu.Unlock()
+		defer close(v.ready)
+		v.file, v.err = folder(id)
+		if allowed := v.file.Capabilities.CanListChildren; v.err == nil && allowed != nil && !*allowed {
+			v.err = ErrDenied
+		}
+		return v.file, v.err
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 6)
 	for _, f := range files {
 		if f.ID == root.ID {
 			continue
 		}
-		if f.Trashed || f.MimeType == shortcutMime {
-			if delta {
-				page.Removed = append(page.Removed, f.ID)
-			}
-			continue
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return GoogleCategoryPage{}, context.Cause(ctx)
 		}
-		var ancestors []string
-		prefix, linked, err := metadataPrefix(f, root.ID, func(id string) (driveFile, error) {
-			ancestors = append(ancestors, id)
-			if v, ok := cache[id]; ok {
-				return v, nil
+		wg.Go(func() {
+			defer func() { <-slots }()
+			var ancestors []string
+			var prefix string
+			var linked bool
+			if !f.Trashed && f.MimeType != shortcutMime {
+				var err error
+				prefix, linked, err = metadataPrefix(f, root.ID, func(id string) (driveFile, error) {
+					ancestors = append(ancestors, id)
+					return parent(id)
+				})
+				// An unrepresentable name or unreachable parent excludes this
+				// item. A transient failure invalidates the entire page.
+				if err != nil && !errors.Is(err, ErrMissing) && !errors.Is(err, ErrInvalidPath) {
+					cancel(err)
+					return
+				}
 			}
-			v, err := folder(id)
-			if err == nil && v.Capabilities.CanListChildren != nil && !*v.Capabilities.CanListChildren {
-				return v, ErrDenied
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case !linked:
+				if delta {
+					page.Removed = append(page.Removed, f.ID)
+				}
+			case f.MimeType == folderMime:
+				page.ChangedFolders = append(page.ChangedFolders, f.ID)
+			default:
+				page.Ancestors = append(page.Ancestors, ancestors...)
+				page.Items = append(page.Items, f.metadataItem(prefix, true))
 			}
-			if err == nil {
-				cache[id] = v
-			}
-			return v, err
 		})
-		// Unreachable parents are normal for files shared outside My Drive.
-		// Transport and quota errors must never advance the watermark.
-		if err != nil && !errors.Is(err, errTrashedParent) {
-			if !errors.Is(err, ErrMissing) && !errors.Is(err, ErrInvalidPath) {
-				return page, err
-			}
-			if !delta {
-				page.Partial = true
-			}
-		}
-		if !linked {
-			if delta {
-				page.Removed = append(page.Removed, f.ID)
-			}
-			continue
-		}
-		if f.MimeType == folderMime {
-			page.ChangedFolders = append(page.ChangedFolders, f.ID)
-			continue
-		}
-		page.Ancestors = append(page.Ancestors, ancestors...)
-		page.Items = append(page.Items, f.metadataItem(prefix, true))
+	}
+	wg.Wait()
+	if err := context.Cause(ctx); err != nil {
+		return GoogleCategoryPage{}, err
 	}
 	return page, nil
 }

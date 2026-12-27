@@ -3,9 +3,14 @@ package connectors
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"golang.org/x/oauth2"
 )
@@ -126,5 +131,103 @@ func TestCategoryGoogleRootAndAncestry(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCategoryGoogleManyParents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var active, reads atomic.Int32
+		transport := driveHTTP(func(r *http.Request) (*http.Response, error) {
+			if active.Add(1) > 6 {
+				t.Error("too many concurrent calls")
+			}
+			defer active.Add(-1)
+			select {
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			case <-time.After(300 * time.Millisecond):
+			}
+			switch r.URL.Path {
+			case "/drive/v3/files/root":
+				return driveReply(200, `{"id":"actual","mimeType":"application/vnd.google-apps.folder"}`)
+			case "/drive/v3/changes/startPageToken":
+				return driveReply(200, `{"startPageToken":"start"}`)
+			case "/drive/v3/files":
+				if r.URL.Query().Get("pageSize") != "24" {
+					t.Error("unexpected page size")
+				}
+				var files []string
+				for i := range 24 {
+					files = append(files, fmt.Sprintf(`{"id":"f%d","name":"x","mimeType":"text/plain","parents":["p%d_10"]}`, i, i))
+				}
+				return driveReply(200, `{"nextPageToken":"more","files":[`+strings.Join(files, ",")+`]}`)
+			}
+			id := strings.TrimPrefix(r.URL.Path, "/drive/v3/files/")
+			reads.Add(1)
+			parent := "actual"
+			if id != "shared" {
+				var i, depth int
+				if _, err := fmt.Sscanf(id, "p%d_%d", &i, &depth); err != nil {
+					return nil, err
+				}
+				parent = fmt.Sprintf("p%d_%d", i, depth-1)
+				if depth == 1 {
+					parent = "shared"
+				}
+			}
+			return driveReply(200, fmt.Sprintf(`{"id":"%s","name":"dir","mimeType":"application/vnd.google-apps.folder","parents":["%s"]}`, id, parent))
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		ctx = context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Transport: transport})
+		c := &gdriveConnector{rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fake"})}
+		start := time.Now()
+		page, err := c.CategoryGoogle(ctx, "", "", false)
+		t.Log("simulated elapsed", time.Since(start))
+		if err != nil || page.Partial || page.Next != "more" || page.Watermark != "start" || len(page.Items) != 24 || len(page.Ancestors) != 264 || reads.Load() != 241 {
+			t.Fatalf("err=%v next=%q items=%d ancestor reads=%d", err, page.Next, len(page.Items), reads.Load())
+		}
+	})
+}
+
+func TestCategoryGoogleTerminalAndTransient(t *testing.T) {
+	const good = `{"id":"good","name":"ok","mimeType":"text/plain","parents":["actual"]}`
+	const slash = `{"id":"slash","name":"bad/name","mimeType":"text/plain","parents":["actual"]}`
+	const orphan = `{"id":"orphan","name":"child","mimeType":"text/plain","parents":["missing"]}`
+	for _, status := range []int{404, 429, 503} {
+		for _, delta := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/delta=%t", status, delta), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					transport := driveHTTP(func(r *http.Request) (*http.Response, error) {
+						switch r.URL.Path {
+						case "/drive/v3/files/root":
+							return driveReply(200, `{"id":"actual","mimeType":"application/vnd.google-apps.folder"}`)
+						case "/drive/v3/files":
+							return driveReply(200, `{"files":[`+good+","+slash+","+orphan+`]}`)
+						case "/drive/v3/changes":
+							return driveReply(200, `{"newStartPageToken":"done","changes":[{"fileId":"good","file":`+good+`},{"fileId":"slash","file":`+slash+`},{"fileId":"orphan","file":`+orphan+`}]}`)
+						case "/drive/v3/files/missing":
+							return driveReply(status, `{}`)
+						}
+						return nil, errors.New("unexpected request")
+					})
+					ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})
+					c := &gdriveConnector{rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fake"})}
+					page, err := c.CategoryGoogle(ctx, "", "start", delta)
+					if status != 404 {
+						if err == nil || page.Watermark != "" || len(page.Items) != 0 || status == 429 && !errors.Is(err, ErrGoogleQuota) {
+							t.Fatal(page, err)
+						}
+						return
+					}
+					if err != nil || page.Partial || len(page.Items) != 1 || page.Items[0].ID != "good" {
+						t.Fatal(page, err)
+					}
+					if delta && (page.Watermark != "done" || !slices.Contains(page.Removed, "slash") || !slices.Contains(page.Removed, "orphan")) {
+						t.Fatal(page)
+					}
+				})
+			})
+		}
 	}
 }
