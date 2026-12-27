@@ -27,7 +27,8 @@ export function useChanges704(ws: string, ids: string[]) {
           const previous = client.getQueryData(query.queryKey)
           try {
             const next = await client.fetchQuery(query)
-            if (next.generation && previous?.generation !== next.generation) changed = true
+            if (previous && next.generation && previous.generation !== next.generation)
+              changed = true
           } catch {
             // A disconnected account must not stop the rest of the workspace.
           }

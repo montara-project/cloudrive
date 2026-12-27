@@ -85,7 +85,7 @@ func TestTools704Search(t *testing.T) {
 			return driveReply(200, fixtureRoot704)
 		}
 		q := r.URL.Query()
-		if r.URL.Path != "/drive/v3/files" || q.Get("pageToken") != "p+/" || !strings.Contains(q.Get("q"), `name contains 'a\'b'`) || !strings.Contains(q.Get("q"), "starred = true") {
+		if q.Has("orderBy") || r.URL.Path != "/drive/v3/files" || q.Get("pageToken") != "p+/" || !strings.Contains(q.Get("q"), `name contains 'a\'b'`) || !strings.Contains(q.Get("q"), "starred = true") {
 			t.Fatal(r.URL)
 		}
 		return driveReply(200, `{"nextPageToken":"more","files":[`+fixtureFile704+`,{"id":"foreign","name":"private","mimeType":"text/plain","trashed":false}]}`)
@@ -156,7 +156,7 @@ func TestTools704Restore(t *testing.T) {
 					if scenario == "no write" {
 						data = strings.Replace(data, `"canModifyContent":true`, `"canModifyContent":false`, 1)
 					}
-					if scenario == "concurrent" && reads > 1 {
+					if scenario == "concurrent" && reads > 2 {
 						data = strings.Replace(data, `"2"`, `"3"`, 1)
 					}
 					res, _ := driveReply(200, data)
@@ -177,20 +177,31 @@ func TestTools704Restore(t *testing.T) {
 					}
 					return driveReply(200, `{"id":"1","size":"3","mimeType":"text/plain","md5Checksum":"900150983cd24fb0d6963f7d28e17f72"}`)
 				case "/upload/drive/v3/files/file":
+					if r.Method == "DELETE" {
+						return driveReply(204, "")
+					}
+					if r.Method == "PATCH" {
+						if r.Header.Get("If-Match") != `"tag"` || r.URL.Query().Get("uploadType") != "resumable" {
+							t.Fatal("init")
+						}
+						res, _ := driveReply(200, "")
+						res.Header.Set("Location", "https://www.googleapis.com/upload/drive/v3/files/file?uploadType=resumable&upload_id=session")
+						return res, nil
+					}
 					writes++
 					b, _ := io.ReadAll(r.Body)
-					if r.Method != "PATCH" || string(b) != "abc" || r.Header.Get("If-Match") != `"tag"` {
+					if r.Method != "PUT" || string(b) != "abc" || r.Header.Get("If-Match") != `"tag"` {
 						t.Fatal(r.Method, string(b))
 					}
 					if scenario == "precondition" {
 						return driveReply(412, "")
 					}
-					return driveReply(200, `{"id":"file","headRevisionId":"3","md5Checksum":"900150983cd24fb0d6963f7d28e17f72"}`)
+					return driveReply(200, `{"id":"file","size":"3","parents":["scope"],"headRevisionId":"3","md5Checksum":"900150983cd24fb0d6963f7d28e17f72"}`)
 				}
 				t.Fatal(r.URL)
 				return nil, nil
 			})
-			q := Tools704Request{ID: "file", Revision: "1", Head: "2", Confirm: "Budget", Pin: scenario != "no pin consent"}
+			q := Tools704Request{ID: "file", Revision: "1", Head: "2", Confirm: "Budget", Parent: "scope", Risk: true, Pin: scenario != "no pin consent"}
 			if scenario == "stale" {
 				q.Head = "0"
 			}

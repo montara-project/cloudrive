@@ -21,6 +21,11 @@ var (
 )
 
 type Tools704Request struct {
+	Parent     string
+	Copy, Risk bool
+	Authorize  func(context.Context) error `json:"-"`
+	Progress   func(string, int64, int64)  `json:"-"`
+
 	ID, Token, Format, Name, Text, Kind, After, Before, Owner, Starred string
 	Revision, Head, Confirm                                            string
 	Pin                                                                bool
@@ -36,6 +41,8 @@ type toolSession struct {
 	remaining int
 }
 type toolFile struct {
+	CopyAllowed bool `json:"copyAllowed"`
+
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Mime     string   `json:"mimeType"`
@@ -44,6 +51,8 @@ type toolFile struct {
 	Parents  []string `json:"parents,omitempty"`
 	Trashed  *bool    `json:"trashed"`
 	Caps     struct {
+		Copy     bool `json:"canCopy"`
+		Add      bool `json:"canAddChildren"`
 		List     bool `json:"canListChildren"`
 		Download bool `json:"canDownload"`
 		Read     bool `json:"canReadRevisions"`
@@ -86,6 +95,10 @@ func (c *gdriveConnector) Tools704(ctx context.Context, settings json.RawMessage
 	}
 	switch op {
 	case "item":
+		if f.Caps.Copy && f.Caps.Read && f.Caps.Download && f.Head != "" {
+			parent, e := s.get(f.Parents[0])
+			f.CopyAllowed = e == nil && parent.Caps.Add && parent.Mime == folderMime
+		}
 		f.Caps.Write = f.Caps.Write && strongTag704(f.etag)
 		return f, nil
 	case "export":
@@ -177,7 +190,7 @@ func (s *toolSession) read(path string, values url.Values, out any) error {
 	return err
 }
 
-const toolFields = "id,name,mimeType,modifiedTime,headRevisionId,trashed,parents,capabilities(canListChildren,canDownload,canReadRevisions,canModifyContent)"
+const toolFields = "id,name,mimeType,modifiedTime,headRevisionId,trashed,parents,capabilities(canCopy,canAddChildren,canListChildren,canDownload,canReadRevisions,canModifyContent)"
 
 func (s *toolSession) get(id string) (f toolFile, err error) {
 	if !toolID.MatchString(id) {

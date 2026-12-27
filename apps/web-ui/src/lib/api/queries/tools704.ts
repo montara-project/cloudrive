@@ -5,7 +5,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 
-import { tools704, type ToolFile, type Page704 } from '../services/tools704'
+import { tools704, type Job704, type ToolFile, type Page704 } from '../services/tools704'
 
 export function invalidate704(client: QueryClient, ws: string) {
   for (const scope of ['drive', 's3/recent-files']) {
@@ -48,11 +48,33 @@ export function queries704(ws: string, account: string) {
       }),
     download: (id: string) =>
       mutationOptions({ mutationFn: (format: string) => api.download(id, format), retry: false }),
-    restore: () =>
+    status: (job: string) =>
+      queryOptions({
+        queryKey: ['restore704', ws, account, job],
+        enabled: !!job,
+        retry: false,
+        queryFn: ({ signal }) => api.get<Job704>('status', { job }, signal),
+        refetchInterval: (query) =>
+          ['done', 'failed', 'canceled'].includes(query.state.data?.state ?? '') ||
+          query.state.error
+            ? false
+            : 1200,
+      }),
+    cancel: () => mutationOptions({ mutationFn: api.cancel, retry: false }),
+    restore: (file: string) =>
       mutationOptions({
         mutationFn: api.restore,
         retry: false,
-        onSettled: (_, __, ___, ____, { client }) => invalidate704(client, ws),
+        onSuccess: (job, _, __, { client }) => {
+          client.setQueryData(['restore704', ws, account, file, 'active'], job.job)
+        },
+      }),
+    active: (file: string) =>
+      queryOptions({
+        queryKey: ['restore704', ws, account, file, 'active'],
+        queryFn: () => '',
+        enabled: false,
+        gcTime: Infinity,
       }),
   }
 }

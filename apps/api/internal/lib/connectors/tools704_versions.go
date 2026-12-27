@@ -1,8 +1,8 @@
 package connectors
 
 import (
-	"crypto/md5"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"strings"
 )
@@ -17,7 +17,6 @@ type revision704 struct {
 }
 
 const revisionFields704 = "id,modifiedTime,keepForever,size,md5Checksum,mimeType"
-const restoreLimit704 = 32 << 20
 
 func (s *toolSession) revisions(f toolFile, token string) (any, error) {
 	if !f.Caps.Read || f.Mime == folderMime {
@@ -43,29 +42,34 @@ func strongTag704(tag string) bool {
 }
 
 func writable704(f toolFile, q Tools704Request) bool {
-	return f.Caps.Read && f.Caps.Write && f.Caps.Download && !strings.HasPrefix(f.Mime, native704) &&
-		f.Name == q.Confirm && q.Confirm != "" && f.Head == q.Head && q.Head != "" && q.Revision != q.Head && toolID.MatchString(q.Revision) && strongTag704(f.etag)
+	allowed := q.Copy && f.Caps.Copy || !q.Copy && q.Risk && f.Caps.Write && strongTag704(f.etag)
+	return allowed && f.Caps.Read && f.Caps.Download && len(f.Parents) == 1 &&
+		f.Parents[0] == q.Parent && !strings.HasPrefix(f.Mime, native704) &&
+		f.Name == q.Confirm && q.Confirm != "" && f.Head == q.Head && q.Head != "" && q.Revision != q.Head && toolID.MatchString(q.Revision)
 }
 
-// Restore adds a new head without deleting any revision. Google only serves
+// Restore creates a copy or adds a new head without deleting any revision. Google only serves
 // pinned media. Pinning costs quota and is separately acknowledged by the user.
 func (s *toolSession) restore(f toolFile, q Tools704Request) (result any, err error) {
 	if !writable704(f, q) {
 		return nil, ErrToolsChanged
 	}
 	path := "/files/" + f.ID + "/revisions/" + q.Revision
-	var rev revision704
+	rev := revision704{Size: -1}
 	if err = s.read(path, url.Values{"fields": {revisionFields704}}, &rev); err != nil {
 		return nil, err
 	}
 	if rev.ID != q.Revision || rev.Mime != f.Mime || rev.Checksum == "" || rev.Size < 0 {
 		return nil, ErrToolsChanged
 	}
-	if rev.Size > restoreLimit704 {
-		return nil, ErrToolsLimit
+	if digest, e := hex.DecodeString(rev.Checksum); e != nil || len(digest) != 16 {
+		return nil, ErrToolsChanged
+	}
+	if err = s.checkTarget(f, q, false); err != nil {
+		return nil, err
 	}
 	if !rev.Pinned {
-		if !q.Pin {
+		if !q.Pin || !f.Caps.Write {
 			return nil, ErrDenied
 		}
 		var pin revision704
@@ -82,31 +86,39 @@ func (s *toolSession) restore(f toolFile, q Tools704Request) (result any, err er
 			}
 		}()
 	}
-	var data []byte
-	_, err = s.request("GET", driveAPI+path+"?alt=media", nil, "", "", &data, restoreLimit704)
-	if err != nil {
-		return nil, err
-	}
-	// Compare the provider's own blob checksum and byte count before upload.
-	sum := md5.Sum(data)
-	if int64(len(data)) != rev.Size || hex.EncodeToString(sum[:]) != rev.Checksum {
-		return nil, ErrToolsChanged
+	return s.stream704(f, q, rev, path)
+}
+
+var ErrStream704 = errors.New("could not verify restored version")
+
+func (s *toolSession) checkTarget(original toolFile, q Tools704Request, commit bool) error {
+	if err := s.ctx.Err(); err != nil {
+		return err
 	}
 	s.folders = map[string]bool{}
-	current, err := s.scoped(f.ID)
+	s.remaining = 60
+	root, err := s.get(s.root)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if !writable704(current, q) || current.Mime != rev.Mime || current.Parents[0] != f.Parents[0] {
-		return nil, ErrToolsChanged
+	if root.Mime != folderMime || !root.Caps.List {
+		return ErrDenied
 	}
-	var updated struct{ ID, HeadRevisionID, Md5Checksum string }
-	_, err = s.request("PATCH", "https://www.googleapis.com/upload/drive/v3/files/"+f.ID+"?uploadType=media&fields=id,headRevisionId,md5Checksum", data, f.Mime, current.etag, &updated, 4096)
+	current, err := s.scoped(original.ID)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if updated.ID != f.ID || updated.HeadRevisionID == "" || updated.HeadRevisionID == q.Head || updated.Md5Checksum != rev.Checksum {
-		return nil, ErrToolsChanged
+	if !writable704(current, q) || current.Mime != original.Mime || (!q.Copy && commit && current.etag != original.etag) {
+		return ErrToolsChanged
 	}
-	return map[string]string{"headRevisionId": updated.HeadRevisionID}, nil
+	if q.Copy {
+		parent, e := s.get(q.Parent)
+		if e != nil || parent.Mime != folderMime || !parent.Caps.Add {
+			return ErrDenied
+		}
+	}
+	if q.Authorize != nil {
+		return q.Authorize(s.ctx)
+	}
+	return nil
 }

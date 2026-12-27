@@ -2,12 +2,16 @@ package handlers
 
 import (
 	"context"
+	"crypto/md5"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"cloudrive/api/internal/app"
 	"cloudrive/api/internal/lib"
@@ -87,10 +91,131 @@ func TestTools704Permissions(t *testing.T) {
 	check("restore", 403)
 	exec("UPDATE organization_members SET role='admin'")
 	check("restore", 409)
+	api.Get("/:wsId/:accountId/status", h.Tools704("status"))
+	api.Post("/:wsId/:accountId/cancel", h.Tools704("cancel"))
+	for _, mode := range []string{"done", "canceled", "failed"} {
+		mock := newJobTransport704()
+		client.Transport = mock
+		call := func(method, op string) progress704 {
+			t.Helper()
+			req := httptest.NewRequest(method, "/"+ws.String()+"/"+account.String()+"/"+op, strings.NewReader(`{"id":"blob","copy":true,"parent":"custom","head":"2","revision":"1","confirm":"test"}`))
+			req.Header.Set("Content-Type", "application/json")
+			res, err := api.Test(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+			var body struct{ Data progress704 }
+			if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&body) != nil {
+				t.Fatal(op, res.StatusCode)
+			}
+			return body.Data
+		}
+		start := call("POST", "restore")
+		if start.State != "queued" {
+			t.Fatal(start)
+		}
+		select {
+		case <-mock.ready:
+		case <-time.After(5 * time.Second):
+			t.Fatal(call("GET", "status?job="+start.Job))
+		}
+		if mode == "canceled" {
+			call("POST", "cancel?job="+start.Job)
+		}
+		if mode == "failed" {
+			exec("UPDATE organization_members SET role='member'")
+		}
+		close(mock.resume)
+		if mode == "failed" {
+			check("status?job="+start.Job, 403)
+			select {
+			case <-mock.aborted:
+			case <-time.After(5 * time.Second):
+				t.Fatal("missing abort")
+			}
+			exec("UPDATE organization_members SET role='admin'")
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			p := call("GET", "status?job="+start.Job)
+			if p.State == mode {
+				if (mode == "done") != mock.committed {
+					t.Fatal(p)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal(mode, p)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+
 	exec("UPDATE storage_accounts SET status='inactive'")
 	check("item?id=inside", 404)
 	exec("UPDATE storage_accounts SET status='active', workspace_id=?", uuid.New())
 	check("item?id=inside", 404)
 	exec("DELETE FROM organization_members")
 	check("item?id=inside", 403)
+}
+
+type zero704 struct{}
+
+func (zero704) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+const jobSize704 = 40 << 20
+
+type jobTransport704 struct {
+	ready, resume, aborted chan struct{}
+	checksum               string
+	offset                 int64
+	committed              bool
+}
+
+func newJobTransport704() *jobTransport704 {
+	digest := md5.New()
+	io.CopyN(digest, zero704{}, jobSize704)
+	return &jobTransport704{ready: make(chan struct{}), resume: make(chan struct{}), aborted: make(chan struct{}), checksum: fmt.Sprintf("%x", digest.Sum(nil))}
+}
+func (m *jobTransport704) RoundTrip(r *http.Request) (*http.Response, error) {
+	res := &http.Response{StatusCode: 200, Header: http.Header{}}
+	body := ""
+	switch r.URL.Path {
+	case "/drive/v3/files/custom":
+		body = `{"id":"custom","mimeType":"application/vnd.google-apps.folder","trashed":false,"capabilities":{"canListChildren":true,"canAddChildren":true}}`
+	case "/drive/v3/files/blob":
+		body = `{"id":"blob","parents":["custom"],"name":"test","headRevisionId":"2","mimeType":"text/plain","trashed":false,"capabilities":{"canReadRevisions":true,"canDownload":true,"canCopy":true}}`
+	case "/drive/v3/files/blob/revisions/1":
+		if r.URL.Query().Get("alt") == "media" {
+			res.Body = io.NopCloser(io.LimitReader(zero704{}, jobSize704))
+			return res, nil
+		}
+		body = fmt.Sprintf(`{"id":"1","keepForever":true,"mimeType":"text/plain","size":"%d","md5Checksum":"%s"}`, jobSize704, m.checksum)
+	case "/upload/drive/v3/files":
+		switch r.Method {
+		case "POST":
+			res.Header.Set("Location", "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=mock")
+		case "DELETE":
+			close(m.aborted)
+		case "PUT":
+			n, _ := io.Copy(io.Discard, r.Body)
+			m.offset += n
+			if m.offset < jobSize704 {
+				if m.offset == 32<<20 {
+					close(m.ready)
+					<-m.resume
+				}
+				res.StatusCode = 308
+				res.Header.Set("Range", fmt.Sprintf("bytes=0-%d", m.offset-1))
+			} else {
+				m.committed = true
+				body = fmt.Sprintf(`{"id":"new","parents":["custom"],"size":"%d","headRevisionId":"1","md5Checksum":"%s"}`, jobSize704, m.checksum)
+			}
+		}
+	default:
+		return nil, fmt.Errorf("unexpected route")
+	}
+	res.Body = io.NopCloser(strings.NewReader(body))
+	return res, nil
 }

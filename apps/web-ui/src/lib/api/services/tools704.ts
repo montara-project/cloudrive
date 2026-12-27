@@ -10,6 +10,7 @@ export type ToolFile = {
   mimeType: string
   headRevisionId?: string
   modifiedTime: string
+  copyAllowed?: boolean
   parents?: string[]
   capabilities: { canReadRevisions: boolean; canDownload: boolean; canModifyContent: boolean }
 }
@@ -27,7 +28,11 @@ export type Page704 = {
   events?: { action: string; time: string }[]
   nextPageToken?: string
 }
+export type Job704 = { job: string; state: string; bytes: number; total: number; message: string }
 export type Restore704 = {
+  parent: string
+  copy: boolean
+  risk: boolean
   id: string
   confirm: string
   revision: string
@@ -58,7 +63,10 @@ export function tools704(ws: string, account: string) {
       ).data
     },
     async restore(body: Restore704) {
-      await api.post(base + 'restore', body)
+      return (await api.post<{ data: Job704 }>(base + 'restore', body)).data.data
+    },
+    async cancel(job: string) {
+      await api.post(base + 'cancel', null, { params: { job } })
     },
   }
 }

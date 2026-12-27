@@ -33,11 +33,14 @@ func (h *s3GatewayHandler) Tools704(op string) fiber.Handler {
 			return err
 		}
 		var roles []string
-		if op == "restore" {
+		if op == "restore" || op == "cancel" || op == "status" {
 			roles = []string{"owner", "admin"}
 		}
 		if _, err = requireOrgMember(ctx, h.app, workspace.OrganizationID, user, roles...); err != nil {
 			return err
+		}
+		if op == "cancel" || op == "status" {
+			return inspect704(c, owner704{ws, id, user}, op == "cancel")
 		}
 		account, conn, err := h.googleAccount(ctx, ws, id)
 		if err != nil {
@@ -53,6 +56,7 @@ func (h *s3GatewayHandler) Tools704(op string) fiber.Handler {
 			if len(c.Body()) > 8192 || c.Bind().JSON(&q) != nil {
 				return apperr.New(apperr.KindBadRequest, "Invalid revision request")
 			}
+			return h.start704(c, owner704{ws, id, user}, provider, account.Settings, q)
 		}
 		data, err := provider.Tools704(ctx, account.Settings, op, q)
 		if err != nil {

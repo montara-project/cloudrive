@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@cloudrive/shared/ui'
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { useState, useRef, useEffect } from 'react'
 import { toast } from 'sonner'
@@ -16,7 +16,7 @@ import { toast } from 'sonner'
 import type { Revision704, ToolFile, Restore704 } from '@/lib/api/services/tools704'
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
-import { queries704 } from '@/lib/api/queries/tools704'
+import { queries704, invalidate704 } from '@/lib/api/queries/tools704'
 
 type Props = {
   wsId: string
@@ -138,23 +138,42 @@ function Details({ wsId, entry, editable }: Props) {
           Activity
         </Button>
       </div>
-      {tab && <History key={tab} api={api} file={file} tab={tab} editable={editable} />}
+      {tab && <History key={tab} wsId={wsId} api={api} file={file} tab={tab} editable={editable} />}
     </div>
   )
 }
 function History({
+  wsId,
   api,
   file,
   tab,
   editable,
 }: {
+  wsId: string
   api: ReturnType<typeof queries704>
   file: ToolFile
   tab: 'activity' | 'revisions'
   editable: boolean
 }) {
   const history = useInfiniteQuery(api.pages(tab, { id: file.id }))
-  const restore = useMutation(api.restore())
+  const restore = useMutation(api.restore(file.id))
+  const client = useQueryClient()
+  const active = useQuery(api.active(file.id))
+  const status = useQuery(api.status(active.data ?? ''))
+  const cancelJob = useMutation(api.cancel())
+  const job = status.data
+  const running = !!active.data && !['done', 'failed', 'canceled'].includes(job?.state ?? '')
+  useEffect(() => {
+    if (isAxiosError(status.error) && status.error.response?.status === 404) {
+      client.setQueryData(api.active(file.id).queryKey, '')
+      toast.error('Restore status expired. Check Google Drive before trying again.')
+    } else if (job && !running) {
+      invalidate704(client, wsId)
+      client.setQueryData(api.active(file.id).queryKey, '')
+      if (job.state === 'done') toast.success('Version restored')
+      else toast.error(job.message)
+    }
+  }, [job, running, client, wsId, api, file.id, status.error])
   const [choice, choose] = useState<Restore704>()
   const cancelButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -163,9 +182,12 @@ function History({
   const native = file.mimeType.startsWith('application/vnd.google-apps.')
   const revisions = history.data?.pages.flatMap((p) => p.revisions ?? []) ?? []
   const events = history.data?.pages.flatMap((p) => p.events ?? []) ?? []
-  function select(rev: Revision704) {
+  function select(rev: Revision704, copy: boolean) {
     choose({
       id: file.id,
+      parent: file.parents?.[0] ?? '',
+      copy,
+      risk: !copy,
       revision: rev.id,
       head: file.headRevisionId ?? '',
       confirm: file.name,
@@ -186,19 +208,57 @@ function History({
         <p className="text-muted-foreground">
           {native
             ? 'Use version history in the Google editor to restore native files.'
-            : 'Restoring creates a new current version. Only matching file types up to 32 MiB can be restored.'}{' '}
+            : 'Restore a matching file type as a new copy or, when available, as the current version.'}{' '}
           Google may omit older versions.
         </p>
+      )}
+      {running && (
+        <div className="grid gap-2">
+          {status.isError ? (
+            <p role="alert">
+              Status unavailable. Check Google Drive.{' '}
+              <Button size="sm" onClick={() => void status.refetch()}>
+                Retry status
+              </Button>
+            </p>
+          ) : (
+            <BusyLabel>
+              {job?.state ?? 'Starting'} · {formatBytes(job?.bytes ?? 0)} /{' '}
+              {formatBytes(job?.total ?? 0)}
+            </BusyLabel>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={cancelJob.isPending}
+            onClick={() =>
+              cancelJob.mutate(active.data ?? '', { onSuccess: () => void status.refetch() })
+            }
+          >
+            Cancel restore
+          </Button>
+          {cancelJob.isError && <p role="alert">Could not cancel. Check Google Drive.</p>}
+        </div>
       )}
       {choice && (
         <div className="grid gap-3 rounded-lg border p-3" role="group" aria-label="Confirm restore">
           <p className="break-all">
-            Restore version {choice.revision} of “{choice.confirm}” as the current version?
+            {choice.copy
+              ? 'Create “' +
+                choice.confirm +
+                ' (restored ' +
+                choice.revision +
+                ')” in the same folder? The original content stays unchanged.'
+              : 'Restore version ' +
+                choice.revision +
+                ' of “' +
+                choice.confirm +
+                '” as the current version? A concurrent edit may be superseded even after our last check.'}
           </p>
           {choice.pin && (
             <p>
-              Google must keep this revision forever. This counts toward storage even if the restore
-              fails.
+              Google must keep this revision forever (up to 200 per file). This counts toward
+              storage even if the restore fails.
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -216,17 +276,24 @@ function History({
               disabled={
                 restore.isPending ||
                 choice.head !== file.headRevisionId ||
-                choice.confirm !== file.name
+                choice.confirm !== file.name ||
+                choice.parent !== file.parents?.[0] ||
+                (choice.copy ? !file.copyAllowed : !file.capabilities.canModifyContent)
               }
               onClick={() =>
                 restore.mutate(choice, {
-                  onSuccess: () => toast.success('Version restored'),
                   onSettled: () => choose(undefined),
                 })
               }
             >
               {restore.isPending ? (
                 <BusyLabel>Restoring…</BusyLabel>
+              ) : choice.copy ? (
+                choice.pin ? (
+                  'Keep forever and create copy'
+                ) : (
+                  'Confirm new copy'
+                )
               ) : choice.pin ? (
                 'Keep forever and restore'
               ) : (
@@ -266,15 +333,34 @@ function History({
           </div>
           {!native &&
             editable &&
-            file.capabilities.canModifyContent &&
+            file.parents?.length === 1 &&
             file.capabilities.canDownload &&
             file.headRevisionId &&
             file.headRevisionId !== rev.id &&
-            rev.mimeType === file.mimeType &&
-            Number(rev.size) <= 32 * 1024 * 1024 && (
-              <Button size="sm" variant="outline" disabled={!!choice} onClick={() => select(rev)}>
-                Restore
-              </Button>
+            rev.mimeType === file.mimeType && (
+              <>
+                {' '}
+                {file.copyAllowed && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!!choice || running}
+                    onClick={() => select(rev, true)}
+                  >
+                    Restore as new copy
+                  </Button>
+                )}{' '}
+                {file.capabilities.canModifyContent && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!!choice || running}
+                    onClick={() => select(rev, false)}
+                  >
+                    Restore current file
+                  </Button>
+                )}{' '}
+              </>
             )}
         </div>
       ))}

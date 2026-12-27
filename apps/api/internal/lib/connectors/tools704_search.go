@@ -69,6 +69,9 @@ func (s *toolSession) search(q Tools704Request) (any, error) {
 		Partial bool       `json:"incompleteSearch"`
 	}
 	params := url.Values{"q": {filter}, "spaces": {"drive"}, "pageSize": {"20"}, "orderBy": {"modifiedTime desc"}, "fields": {"nextPageToken,incompleteSearch,files(" + toolFields + ")"}}
+	if q.Text != "" {
+		params.Del("orderBy")
+	}
 	if q.Token != "" {
 		params.Set("pageToken", q.Token)
 	}
