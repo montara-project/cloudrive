@@ -34,6 +34,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
 
   return (
     <SidebarProvider
+      defaultOpen={window.matchMedia('(min-width: 1024px)').matches}
       style={
         {
           // The org rail (icon width + 1px border) is carved out of the shell
@@ -50,7 +51,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           starts below the top bar instead of beside it. */}
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
         <header className="z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-4">
-          <SidebarTrigger className="-ml-1" />
+          <SidebarTrigger aria-label="Toggle sidebar" className="-ml-1 max-md:size-11" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <span className="truncate text-sm font-medium">{title}</span>
           <HeaderActions />

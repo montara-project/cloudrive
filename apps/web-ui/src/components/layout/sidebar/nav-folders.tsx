@@ -1,4 +1,5 @@
 import {
+  useSidebar,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupLabel,
@@ -22,11 +23,12 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
  */
 export default function NavFolders() {
   const { workspaces, workspace, isLoading, selectWorkspace, orgId } = useWorkspaceContext()
+  const { setOpenMobile } = useSidebar()
   const [openAdd, setOpenAdd] = useState(false)
 
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
-      <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
+      <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
         Folders
       </SidebarGroupLabel>
       {orgId && (
@@ -34,7 +36,7 @@ export default function NavFolders() {
           <TooltipTrigger asChild>
             <SidebarGroupAction
               onClick={() => setOpenAdd(true)}
-              className="size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
+              className="max-md:top-1.5 max-md:size-11 max-md:after:hidden size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
             >
               <IconPlus className="size-3.5" />
               <span className="sr-only">New workspace</span>
@@ -65,7 +67,10 @@ export default function NavFolders() {
                       isActive={active}
                       tooltip={item.name}
                       aria-current={active || undefined}
-                      onClick={() => selectWorkspace(item.id)}
+                      onClick={() => {
+                        selectWorkspace(item.id)
+                        setOpenMobile(false)
+                      }}
                       className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
                     >
                       <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 text-amber-500" />

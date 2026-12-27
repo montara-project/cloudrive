@@ -1,6 +1,6 @@
 import { cn } from '@cloudrive/shared/lib'
 import { Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@cloudrive/shared/ui'
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@cloudrive/shared/ui'
 import { Skeleton } from '@cloudrive/shared/ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@cloudrive/shared/ui'
 import { IconPlus } from '@tabler/icons-react'
@@ -22,6 +22,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
  */
 export default function OrganizationRail() {
   const { organizations, organization, isLoading, selectOrganization } = useWorkspaceContext()
+  const { isMobile } = useSidebar()
   const [openAdd, setOpenAdd] = useState(false)
 
   const renderItem = (org: Models.Organization) => {
@@ -29,10 +30,11 @@ export default function OrganizationRail() {
 
     return (
       <SidebarMenuItem key={org.id} className="relative">
-        <Tooltip>
+        <Tooltip open={isMobile ? false : undefined}>
           <TooltipTrigger asChild>
             <SidebarMenuButton
               size="lg"
+              aria-label={org.name}
               isActive={active}
               aria-current={active || undefined}
               onClick={() => selectOrganization(org.id)}
@@ -68,10 +70,11 @@ export default function OrganizationRail() {
             ))
           : organizations.map(renderItem)}
         <SidebarMenuItem>
-          <Tooltip>
+          <Tooltip open={isMobile ? false : undefined}>
             <TooltipTrigger asChild>
               <SidebarMenuButton
                 size="lg"
+                aria-label="Add organization"
                 onClick={() => setOpenAdd(true)}
                 className="justify-center md:h-9 md:p-0 text-muted-foreground"
               >

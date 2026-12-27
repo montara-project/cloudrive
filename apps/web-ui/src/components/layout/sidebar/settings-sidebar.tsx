@@ -1,5 +1,6 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import {
+  useSidebar,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -106,6 +107,7 @@ function useSettingsTab() {
  * honest about being destinations, not dead buttons today.
  */
 export default function SettingsSidebar(props: React.ComponentProps<typeof Sidebar>) {
+  const { setOpenMobile } = useSidebar()
   const navigate = useNavigate()
   const pathname = useLocation().pathname
   const activeTab = useSettingsTab()
@@ -133,16 +135,19 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
     query ? label.toLowerCase().includes(query.toLowerCase()) : true
 
   return (
-    <Sidebar collapsible="none" className="flex-1" {...props}>
+    <Sidebar collapsible="none" className="min-w-0 flex-1" {...props}>
       <SidebarHeader className="h-16 justify-center border-b px-4">
         <div className="flex items-center gap-2.5">
-          <SidebarMenu className="w-9 shrink-0">
+          <SidebarMenu className="max-md:w-11 w-9 shrink-0">
             <SidebarMenuItem>
               <SidebarMenuButton
                 size="lg"
                 tooltip="Back to Drive"
-                className="w-9 justify-center rounded-[10px] border border-border bg-background shadow-xs md:h-9 md:p-0"
-                onClick={() => navigate({ to: '/dashboard' })}
+                className="max-md:w-11 w-9 justify-center rounded-[10px] border border-border bg-background shadow-xs md:h-9 md:p-0"
+                onClick={() => {
+                  void navigate({ to: '/dashboard' })
+                  setOpenMobile(false)
+                }}
                 aria-label="Back to Drive"
               >
                 <IconArrowLeft className="size-4" />
@@ -202,7 +207,10 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
                           <SidebarMenuButton
                             tooltip={item.label}
                             isActive={active}
-                            onClick={() => goTab(item.tab)}
+                            onClick={() => {
+                              goTab(item.tab)
+                              setOpenMobile(false)
+                            }}
                             className="h-9 gap-3 rounded-xl border border-transparent px-[9px] text-[13.5px] font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-active:border-border data-active:bg-background data-active:text-foreground data-active:shadow-xs"
                           >
                             <Icon className="size-4 shrink-0" />
