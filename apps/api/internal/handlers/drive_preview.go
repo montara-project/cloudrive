@@ -89,7 +89,7 @@ func sendMedia(c fiber.Ctx, ctx context.Context, s *driveStream, editor connecto
 	body, obj, err := editor.Drive(ctx, op)
 	if err != nil {
 		s.Close()
-		return driveError(err)
+		return downloadError(c, op, err)
 	}
 	s.body = body
 	reader := bufio.NewReader(body)
@@ -119,11 +119,23 @@ func sendMedia(c fiber.Ctx, ctx context.Context, s *driveStream, editor connecto
 			part, actual, err := editor.Drive(ctx, op)
 			if err != nil {
 				s.Close()
-				return driveError(err)
+				return downloadError(c, op, err)
 			}
 			s.Reader, s.body = part, part
-			if actual.Size != obj.Size || actual.ID != obj.ID || actual.ETag != obj.ETag {
-				return fail(409)
+			var cause string
+			switch {
+			case actual.ID != obj.ID:
+				cause = "range_id"
+			case actual.Size != obj.Size:
+				cause = "range_size"
+			case actual.ETag != obj.ETag:
+				cause = "range_etag"
+			case !actual.LastModified.Equal(obj.LastModified):
+				cause = "range_modified"
+			}
+			if cause != "" {
+				s.Close()
+				return downloadConflict(c, op, cause)
 			}
 		}
 		c.Status(206)

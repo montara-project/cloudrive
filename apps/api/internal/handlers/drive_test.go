@@ -126,6 +126,24 @@ func TestDriveMemberAccess(t *testing.T) {
 	application.Repositories = repositories.New(application.Config.App, db, nil)
 	h := s3GatewayHandler{app: application}
 	account := uuid.New()
+	t.Run("foreign workspace", func(t *testing.T) {
+		_, err := db.Exec(`CREATE TABLE providers(id TEXT,slug TEXT,protocol TEXT,is_active BOOLEAN,deleted_at TIMESTAMP);
+  CREATE TABLE storage_accounts(id TEXT,workspace_id TEXT,provider_id TEXT,display_name TEXT,account_email TEXT,settings TEXT,status TEXT,deleted_at TIMESTAMP);
+  INSERT INTO providers VALUES('p','google_drive','oauth',TRUE,NULL);`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		foreign := uuid.New()
+		if _, err = db.Exec("INSERT INTO storage_accounts VALUES(?,?,'p','fixture','','{}','active',NULL)", account, foreign); err != nil {
+			t.Fatal(err)
+		}
+		if rows, err := application.Repositories.StorageAccount.DriveAccounts(t.Context(), foreign, &account); err != nil || len(rows) != 1 {
+			t.Fatal(err, len(rows))
+		}
+		if _, err = h.driveEditor(t.Context(), ws, account); err != apperr.ErrNotFound {
+			t.Fatal(err)
+		}
+	})
 	for _, action := range []string{"download", "preview", "upload", "folder", "rename", "move", "trash", "delete", "star"} {
 		t.Run(action, func(t *testing.T) {
 			api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error { status, _ := apperr.From(err); return c.SendStatus(status) }})

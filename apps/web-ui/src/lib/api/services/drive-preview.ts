@@ -12,7 +12,15 @@ const api = new ClientFetchApi({
 
 const endpoint = (ws: string, account: string) => `/v1/workspaces/${ws}/drive/${account}/download`
 
-export function mediaStream(
+export class PreviewConflictError extends Error {
+  constructor() {
+    super(
+      'Could not verify the selected file for preview. Refresh the folder and select the file again.'
+    )
+  }
+}
+
+export async function mediaStream(
   ws: string,
   account: string,
   key: string,
@@ -21,15 +29,23 @@ export function mediaStream(
   signal: AbortSignal,
   readPath?: string
 ) {
-  return api.get<ReadableStream<Uint8Array>>(endpoint(ws, account), {
-    adapter: 'fetch',
-    responseType: 'stream',
-    signal,
-    timeout: 0,
-    headers: range ? { Range: range } : {},
-    params: { key, id, read_path: readPath, preview: true, stream: true },
-    validateStatus: (status) => [200, 206, 416].includes(status),
-  })
+  try {
+    return await api.get<ReadableStream<Uint8Array>>(endpoint(ws, account), {
+      adapter: 'fetch',
+      responseType: 'stream',
+      signal,
+      timeout: 0,
+      headers: range ? { Range: range } : {},
+      params: { key, id, read_path: readPath, preview: true, stream: true },
+      validateStatus: (status) => [200, 206, 416].includes(status),
+    })
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 409) {
+      void error.response.data?.cancel?.().catch(() => {})
+      throw new PreviewConflictError()
+    }
+    throw error
+  }
 }
 
 export async function previewFile(
@@ -72,6 +88,7 @@ export async function previewFile(
     return data.type === type ? data : data.slice(0, data.size, type)
   } catch (error) {
     if (isAxiosError(error)) {
+      if (error.response?.status === 409) throw new PreviewConflictError()
       if (error.response?.status === 413) throw Error(message)
       if (error.response?.status === 415)
         throw Error('The file contents do not match a supported preview format.')

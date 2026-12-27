@@ -1,6 +1,7 @@
+import { IconLoader2 } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 
-import { mediaStream } from '@/lib/api/services/drive-preview'
+import { mediaStream, PreviewConflictError } from '@/lib/api/services/drive-preview'
 import { getStoredUser } from '@/lib/auth/token-storage'
 
 import { mediaAllowed } from './preview-format'
@@ -23,6 +24,7 @@ export default function Media({
   readPath?: string
   fail: () => void
 }) {
+  const [conflict, setConflict] = useState('')
   const [src, setSrc] = useState('')
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
@@ -95,8 +97,12 @@ export default function Media({
             port.postMessage({ status: response.status, headers, stream: response.data }, [
               response.data,
             ])
-          } catch {
-            port.postMessage(null)
+          } catch (error) {
+            if (error instanceof PreviewConflictError && !signal.aborted && allowed()) {
+              setConflict(error.message)
+              controller.abort()
+              port.postMessage({ status: 409, headers: { 'Cache-Control': 'private, no-store' } })
+            } else port.postMessage(null)
           } finally {
             port.close()
           }
@@ -110,10 +116,21 @@ export default function Media({
     })
     return () => controller.abort()
   }, [kind, ws, account, fileKey, id, readPath, fail])
+  if (conflict)
+    return (
+      <p role="alert" className="mx-auto max-w-sm p-6 text-center text-sm">
+        {conflict}
+      </p>
+    )
   const Player = kind
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
-      {!loaded && <p role="status">Loading media…</p>}
+      {!loaded && (
+        <p role="status" className="flex items-center gap-2 text-sm">
+          <IconLoader2 aria-hidden className="size-4 motion-safe:animate-spin" />
+          Loading media…
+        </p>
+      )}
       {src && (
         <Player
           aria-label={fileKey}

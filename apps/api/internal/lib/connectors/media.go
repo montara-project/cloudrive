@@ -55,11 +55,15 @@ func (c *gdriveConnector) mediaRange(ctx context.Context, client *http.Client, o
 	if err != nil {
 		return nil, Object{}, err
 	}
+	if resp.StatusCode == http.StatusConflict || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound {
+		defer resp.Body.Close()
+		return nil, Object{}, c.driveError(resp, "range")
+	}
 	if resp.StatusCode != 206 || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", start, end, f.Size) {
 		resp.Body.Close()
 		return nil, Object{}, ErrNotSupported
 	}
-	return resp.Body, Object{ID: f.ID, Key: op.Key, Size: f.Size}, nil
+	return resp.Body, Object{ID: f.ID, Key: op.Key, Size: f.Size, ETag: resp.Header.Get("ETag"), LastModified: f.ModTime}, nil
 }
 func (c *s3Connector) mediaRange(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
 	obj, err := c.StatObject(ctx, op.Key)
