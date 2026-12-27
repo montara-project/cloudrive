@@ -3,6 +3,7 @@ package connectors
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -149,6 +150,10 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		wg.Go(func() {
 			defer func() { <-slots }()
 			prefix, ok, err := metadataPrefix(f, root, parent)
+			// Trashed descendants are represented by their top-level folder.
+			if view == "trash" && err == errTrashedParent {
+				return
+			}
 			rows[i].partial = err != nil
 			if !ok && (view == "trash" || c.rootFolder != "root") {
 				return
@@ -169,6 +174,8 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 	return page, nil
 }
 
+var errTrashedParent = fmt.Errorf("trashed parent: %w", ErrMissing)
+
 func metadataPrefix(f driveFile, root string, parent func(string) (driveFile, error)) (string, bool, error) {
 	seen := map[string]bool{f.ID: true}
 	prefix := ""
@@ -185,8 +192,11 @@ func metadataPrefix(f driveFile, root string, parent func(string) (driveFile, er
 		if err != nil {
 			return "", false, err
 		}
-		if folder.ID != id || folder.Trashed || folder.MimeType != folderMime {
+		if folder.ID != id || folder.MimeType != folderMime {
 			return "", false, ErrMissing
+		}
+		if folder.Trashed {
+			return "", false, errTrashedParent
 		}
 		prefix = folder.Name + "/" + prefix
 		f = folder

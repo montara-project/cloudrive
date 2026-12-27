@@ -236,6 +236,24 @@ func TestUnifiedDrive(t *testing.T) {
 	if len(capped.Data) != 200 || !capped.Metadata.Partial {
 		t.Fatal(capped.Metadata)
 	}
+	t.Run("eight nested Local matches", func(t *testing.T) {
+		for i := range 8 {
+			write(fmt.Sprintf("%s/dir%d/inner/needle.txt", a, i))
+		}
+		found := call("GET", "/search?term=Needle&account="+a, 200)
+		if len(found.Data) != 8 || found.Metadata.Partial {
+			t.Fatal(found)
+		}
+		paths := map[string]bool{}
+		for _, e := range found.Data {
+			paths[e.Prefix+e.Name] = true
+		}
+		for i := range 8 {
+			if !paths[fmt.Sprintf("dir%d/inner/needle.txt", i)] {
+				t.Fatal(paths)
+			}
+		}
+	})
 }
 
 func TestDriveFailureReason(t *testing.T) {
@@ -271,8 +289,75 @@ func TestUnifiedSearchPageBudget(t *testing.T) {
 		calls++
 		return connectors.ListPage{IsTruncated: true, NextContinuationToken: fmt.Sprint(calls), Objects: []connectors.Object{{Key: "test/"}, {Key: "test/other"}, {Key: "nested/test"}}}
 	}}
-	r, err := searchObjects(t.Context(), accountWithProvider{}, conn, "test")
+	r, err := searchObjects(t.Context(), accountWithProvider{}, conn, "test", new(driveProgress))
 	if err != nil || calls != recentPageLimit || !r.partial || len(r.entries) != calls || r.entries[0].Prefix != "nested/" {
 		t.Fatal(r, calls, err)
 	}
+}
+
+func TestUnifiedSearchDirectoryBudget(t *testing.T) {
+	for _, count := range []int{searchDirectoryLimit - 1, searchDirectoryLimit} {
+		calls := 0
+		conn := recentSource{list: func(prefix, token string) connectors.ListPage {
+			calls++
+			if prefix == "" {
+				var page connectors.ListPage
+				for i := range count {
+					page.CommonPrefixes = append(page.CommonPrefixes, fmt.Sprintf("dir%d/", i))
+				}
+				return page
+			}
+			if prefix == "dir0/" {
+				return connectors.ListPage{Objects: []connectors.Object{{Key: prefix + "match"}}}
+			}
+			return connectors.ListPage{}
+		}}
+		r, err := searchObjects(t.Context(), accountWithProvider{}, conn, "match", new(driveProgress))
+		if err != nil || calls != searchDirectoryLimit || len(r.entries) != 1 || r.partial != (count == searchDirectoryLimit) {
+			t.Fatal(calls, r, err)
+		}
+	}
+}
+
+func TestUnifiedSearchPagesPerDirectory(t *testing.T) {
+	calls := 0
+	conn := recentSource{list: func(prefix, token string) connectors.ListPage {
+		if prefix == "" {
+			return connectors.ListPage{CommonPrefixes: []string{"a/", "b/"}}
+		}
+		calls++
+		return connectors.ListPage{IsTruncated: true, NextContinuationToken: fmt.Sprint(calls), Objects: []connectors.Object{{Key: prefix + "match" + token}}}
+	}}
+	r, err := searchObjects(t.Context(), accountWithProvider{}, conn, "match", new(driveProgress))
+	if err != nil || calls != recentPageLimit*2 || len(r.entries) != calls || !r.partial || r.entries[calls-1].Prefix != "b/" {
+		t.Fatal(r, calls, err)
+	}
+}
+
+func TestUnifiedSearchTimeout(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LOCAL_STORAGE_ROOT", root)
+	if err := os.Mkdir(filepath.Join(root, "sample"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		defer close(release)
+		h := s3GatewayHandler{app: &app.Application{Connectors: &connectors.Registry{Credentials: func(context.Context, uuid.UUID) ([]byte, error) { return []byte(`{"subfolder":"sample"}`), nil }}}}
+		var account accountWithProvider
+		account.Provider.Protocol = "local"
+		result := h.collectDrive(t.Context(), []accountWithProvider{account}, 4, func(ctx context.Context, a accountWithProvider, _ connectors.Connector, progress *driveProgress) (driveResult, error) {
+			conn := recentSource{list: func(prefix, token string) connectors.ListPage {
+				if prefix != "" {
+					<-release
+					return connectors.ListPage{Objects: []connectors.Object{{Key: "slow/late-match"}}}
+				}
+				return connectors.ListPage{CommonPrefixes: []string{"slow/"}, Objects: []connectors.Object{{Key: "match"}}}
+			}}
+			return searchObjects(ctx, a, conn, "match", progress)
+		})
+		if len(result.entries) != 1 || result.entries[0].Name != "match" || len(result.truncated) != 1 || len(result.failed) != 0 {
+			t.Fatal(result)
+		}
+	})
 }

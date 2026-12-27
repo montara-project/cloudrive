@@ -586,7 +586,7 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 	defer cancel()
 	scoped := c.Query("account") != ""
-	result := h.collectDrive(ctx, accounts, 8, func(ctx context.Context, a accountWithProvider, conn connectors.Connector) (driveResult, error) {
+	result := h.collectDrive(ctx, accounts, 8, func(ctx context.Context, a accountWithProvider, conn connectors.Connector, _ *driveProgress) (driveResult, error) {
 		return driveEntriesForAccount(ctx, a, conn, prefix, scoped)
 	})
 	if scoped && result.err != nil {

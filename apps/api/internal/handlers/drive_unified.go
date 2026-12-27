@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -113,7 +114,25 @@ func (h *s3GatewayHandler) driveConnector(ctx context.Context, a accountWithProv
 	return ConnectorRegistry(h.app).For(ctx, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, a.Provider.Protocol, a.Provider.Slug)
 }
 
-type driveRead func(context.Context, accountWithProvider, connectors.Connector) (driveResult, error)
+// Search entries are append-only. Publish the completed prefix so a blocked
+// SDK cannot discard earlier pages when the account deadline expires.
+type driveProgress struct{ latest atomic.Pointer[[]DriveEntry] }
+
+func (p *driveProgress) publish(entries []DriveEntry) {
+	if len(entries) > 0 {
+		p.latest.Store(&entries)
+	}
+}
+func (p *driveProgress) timeout(err error) driveResult {
+	if errors.Is(err, context.DeadlineExceeded) {
+		if entries := p.latest.Load(); entries != nil {
+			return driveResult{entries: slices.Clone(*entries), partial: true}
+		}
+	}
+	return driveResult{err: err}
+}
+
+type driveRead func(context.Context, accountWithProvider, connectors.Connector, *driveProgress) (driveResult, error)
 
 // Some provider SDKs ignore context cancellation while listing. Keep the
 // response deadline even in that case. A late result cannot mutate the merge.
@@ -123,6 +142,7 @@ func (h *s3GatewayHandler) readDriveAccount(ctx context.Context, a accountWithPr
 	if err := ctx.Err(); err != nil {
 		return driveResult{err: err}
 	}
+	var progress driveProgress
 	done := make(chan driveResult, 1)
 	go func() {
 		conn, err := h.driveConnector(ctx, a)
@@ -134,16 +154,16 @@ func (h *s3GatewayHandler) readDriveAccount(ctx context.Context, a accountWithPr
 			done <- driveResult{err: err}
 			return
 		}
-		page, err := read(ctx, a, conn)
+		page, err := read(ctx, a, conn, &progress)
 		page.err = err
 		done <- page
 	}()
 	select {
 	case <-ctx.Done():
-		return driveResult{err: ctx.Err()}
+		return progress.timeout(ctx.Err())
 	case page := <-done:
 		if ctx.Err() != nil {
-			return driveResult{err: ctx.Err()}
+			return progress.timeout(ctx.Err())
 		}
 		return page
 	}
@@ -230,7 +250,7 @@ func (h *s3GatewayHandler) DriveSearch(c fiber.Ctx) error {
 			return a.Provider.Slug != "google_drive" || tokens[a.ID.String()] == ""
 		})
 	}
-	result := h.collectDrive(c.Context(), accounts, 4, func(ctx context.Context, a accountWithProvider, conn connectors.Connector) (driveResult, error) {
+	result := h.collectDrive(c.Context(), accounts, 4, func(ctx context.Context, a accountWithProvider, conn connectors.Connector, progress *driveProgress) (driveResult, error) {
 		if a.Provider.Slug == "google_drive" {
 			lister, ok := conn.(connectors.MetadataLister)
 			if !ok {
@@ -239,7 +259,7 @@ func (h *s3GatewayHandler) DriveSearch(c fiber.Ctx) error {
 			page, err := lister.Metadata(ctx, "search", term, tokens[a.ID.String()])
 			return driveResult{entries: metadataEntries(page, a.StorageAccount), partial: page.Partial, next: page.Next}, err
 		}
-		return searchObjects(ctx, a, conn, strings.ToLower(term))
+		return searchObjects(ctx, a, conn, strings.ToLower(term), progress)
 	})
 	entries := result.entries
 	sort.Slice(entries, func(i, j int) bool {
@@ -272,18 +292,25 @@ func (h *s3GatewayHandler) DriveSearch(c fiber.Ctx) error {
 	})
 }
 
-// shortcut: flat storage search returns files only. Local and SMB list one
-// directory at a time, so queue their children within the same page budget.
-func searchObjects(ctx context.Context, a accountWithProvider, conn connectors.Connector, term string) (driveResult, error) {
+const searchDirectoryLimit = 500 // includes the account root
+
+// Flat storage search returns files only. Local and SMB list one directory
+// at a time, each with its own page budget. Bound the queue as well as visits.
+func searchObjects(ctx context.Context, a accountWithProvider, conn connectors.Connector, term string, progress *driveProgress) (driveResult, error) {
 	var r driveResult
 	dirs := []string{""}
-	remaining := recentPageLimit
-	for len(dirs) > 0 && remaining > 0 {
-		dir := dirs[0]
-		dirs = dirs[1:]
-		err := walkObjectPages(ctx, conn, dir, "", 1000, remaining, func(page connectors.ListPage) bool {
-			remaining--
-			dirs = append(dirs, page.CommonPrefixes...)
+	for i := 0; i < len(dirs); i++ {
+		pages := 0
+		err := walkObjectPages(ctx, conn, dirs[i], "", 1000, recentPageLimit, func(page connectors.ListPage) bool {
+			pages++
+			if pages == recentPageLimit && page.IsTruncated {
+				r.partial = true
+			}
+			room := searchDirectoryLimit - len(dirs)
+			if len(page.CommonPrefixes) > room {
+				r.partial = true
+			}
+			dirs = append(dirs, page.CommonPrefixes[:min(room, len(page.CommonPrefixes))]...)
 			for _, obj := range page.Objects {
 				prefix, name := path.Split(obj.Key)
 				if name == "" || !strings.Contains(strings.ToLower(name), term) {
@@ -296,19 +323,24 @@ func searchObjects(ctx context.Context, a accountWithProvider, conn connectors.C
 				})
 				if len(r.entries) == driveListCap {
 					r.partial = true
+					progress.publish(r.entries)
 					return false
 				}
 			}
-			r.partial = remaining == 0 && page.IsTruncated
+			progress.publish(r.entries)
 			return true
 		})
+		if errors.Is(err, context.DeadlineExceeded) && len(r.entries) > 0 {
+			r.partial = true
+			return r, nil
+		}
 		if err != nil {
 			return driveResult{}, err
 		}
-		if r.partial {
+		if len(r.entries) == driveListCap {
 			break
 		}
 	}
-	r.partial = r.partial || len(dirs) > 0
+
 	return r, nil
 }

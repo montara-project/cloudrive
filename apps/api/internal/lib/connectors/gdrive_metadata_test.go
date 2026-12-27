@@ -179,3 +179,23 @@ func TestGoogleTrashContainment(t *testing.T) {
 		t.Fatal(page, err)
 	}
 }
+
+func TestGoogleTrashDescendants(t *testing.T) {
+	for _, status := range []int{200, 404, 403, 500} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			ctx, c := metadataTest("custom", func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/drive/v3/files/folder" {
+					if status != 200 {
+						return driveReply(status, `{"error":{"message":"failed"}}`)
+					}
+					return driveReply(200, `{"id":"folder","name":"docs","mimeType":"application/vnd.google-apps.folder","trashed":true,"parents":["custom"]}`)
+				}
+				return driveReply(200, `{"files":[{"id":"folder","name":"docs","mimeType":"application/vnd.google-apps.folder","trashed":true,"parents":["custom"]},{"id":"child","name":"item","parents":["folder"],"trashed":true}]}`)
+			})
+			page, err := c.Metadata(ctx, "trash", "", "")
+			if err != nil || len(page.Items) != 1 || page.Items[0].ID != "folder" || page.Partial != (status != 200) {
+				t.Fatal(page, err)
+			}
+		})
+	}
+}
