@@ -72,3 +72,24 @@ test('hard reload can request control from an already active media worker', asyn
     globalThis.self = previous
   }
 })
+
+test('notebook preview preserves the scoped read path and stable item ID', async () => {
+  response = { data: new Blob(['{}'], { type: 'text/plain' }) }
+  await previewFile(
+    'ws',
+    'a',
+    'notes 1.ipynb',
+    new AbortController().signal,
+    'item',
+    2,
+    false,
+    'root/shortcut'
+  )
+  expect(request.params).toEqual({
+    key: 'notes 1.ipynb',
+    id: 'item',
+    read_path: 'root/shortcut',
+    preview: true,
+    thumbnail: false,
+  })
+})

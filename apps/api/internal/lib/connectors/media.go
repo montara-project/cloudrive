@@ -77,8 +77,18 @@ func (c *s3Connector) mediaRange(ctx context.Context, op DriveOperation) (io.Rea
 	if obj.ETag != "" {
 		opts.SetMatchETag(obj.ETag)
 	}
-	body, _, _, err := c.core.GetObject(ctx, c.bucket, c.fullKey(op.Key), opts)
-	return body, obj, err
+	body, part, headers, err := c.core.GetObject(ctx, c.bucket, c.fullKey(op.Key), opts)
+	if err != nil {
+		return nil, Object{}, err
+	}
+	// MinIO also accepts a 200 response when an upstream ignores Range.
+	// Never return the object's prefix as a successful seek.
+	if headers.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", start, end, obj.Size) ||
+		part.Size >= 0 && part.Size != end-start+1 || obj.ETag != "" && toObject(part).ETag != obj.ETag {
+		body.Close()
+		return nil, Object{}, ErrNotSupported
+	}
+	return body, obj, nil
 }
 func (c *smbConnector) mediaRange(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
 	body, obj, err := c.GetObject(ctx, op.Key)

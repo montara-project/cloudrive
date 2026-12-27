@@ -3,6 +3,7 @@ package connectors
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -40,5 +41,57 @@ func TestGoogleRangeAndThumbnail(t *testing.T) {
 		if _, _, ok := MediaRange(v, 123); ok {
 			t.Fatal(v)
 		}
+	}
+}
+
+func TestB2MediaIntegrity(t *testing.T) {
+	for _, mode := range []string{"valid", "ignored", "offset", "stale", "short"} {
+		t.Run(mode, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
+				w.Header().Set("ETag", `"same"`)
+				if r.Method == "HEAD" {
+					w.Header().Set("Content-Length", "10")
+					return
+				}
+				if r.Header.Get("Range") != "bytes=5-7" || r.Header.Get("If-Match") != `"same"` {
+					t.Error(r.Header)
+				}
+				if mode == "ignored" {
+					io.WriteString(w, "0123456789")
+					return
+				}
+				part := "567"
+				w.Header().Set("Content-Range", "bytes 5-7/10")
+				switch mode {
+				case "offset":
+					w.Header().Set("Content-Range", "bytes 0-2/10")
+				case "stale":
+					w.Header().Set("ETag", `"changed"`)
+				case "short":
+					part = "56"
+				}
+				w.WriteHeader(206)
+				io.WriteString(w, part)
+			}))
+			defer server.Close()
+			c := b2TestClient(t, strings.TrimPrefix(server.URL, "http://"), false)
+			body, obj, err := c.Drive(t.Context(), DriveOperation{Action: "download", Key: "audio track.flac", Range: "bytes=5-7"})
+			if mode != "valid" {
+				if err == nil {
+					body.Close()
+					t.Fatal("accepted inconsistent response")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer body.Close()
+			data, err := io.ReadAll(body)
+			if err != nil || string(data) != "567" || obj.Size != 10 {
+				t.Fatal(err, obj, string(data))
+			}
+		})
 	}
 }

@@ -2,6 +2,8 @@ import type { Token } from 'marked'
 
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { notebook } from './preview-notebook'
+
 export function tableRows(text: string, delimiter: string) {
   const rows: string[][] = []
   let quoted = false,
@@ -145,6 +147,7 @@ export function source(text: string) {
 async function renderText(blob: Blob, ext: string) {
   let text = new TextDecoder('utf-8', { fatal: true }).decode(await blob.arrayBuffer())
   if (text.includes('\0')) throw Error()
+  if (ext === 'ipynb') return notebook(text)
   if (ext === 'csv' || ext === 'tsv')
     return (
       <>
@@ -164,7 +167,7 @@ async function renderText(blob: Blob, ext: string) {
         </table>
       </>
     )
-  if ((ext === 'md' || ext === 'markdown') && text.length < 200000) {
+  if (['md', 'markdown', 'mdwn', 'mkd'].includes(ext) && text.length < 200000) {
     const { lexer } = await import('marked')
     return (
       <article className="mx-auto max-w-3xl p-5 wrap-anywhere">{markdown(lexer(text))}</article>
@@ -172,7 +175,8 @@ async function renderText(blob: Blob, ext: string) {
   }
   if (text.length < 200000) {
     try {
-      if (ext === 'json') text = JSON.stringify(JSON.parse(text), null, 2)
+      if (['json', 'geojson', 'topojson', 'webmanifest', 'har'].includes(ext))
+        text = JSON.stringify(JSON.parse(text), null, 2)
       if (ext === 'yaml' || ext === 'yml') {
         const { parseDocument } = await import('yaml')
         const doc = parseDocument(text, { schema: 'core' })

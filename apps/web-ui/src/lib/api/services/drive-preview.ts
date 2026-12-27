@@ -50,6 +50,9 @@ export async function previewFile(
       responseType: 'blob',
     })
     if (data.size > limit * 1024 * 1024) throw Error(message)
+    // A proxy may append a charset. Pass only the validated media type
+    // to the renderer, which still performs its own decoding checks.
+    const type = data.type.split(';', 1)[0].trim().toLowerCase()
     if (
       ![
         'application/pdf',
@@ -63,10 +66,10 @@ export async function previewFile(
         'image/x-icon',
         'image/avif',
         'text/plain',
-      ].includes(data.type)
+      ].includes(type)
     )
       throw Error('Unsupported preview format.')
-    return data
+    return data.type === type ? data : data.slice(0, data.size, type)
   } catch (error) {
     if (isAxiosError(error)) {
       if (error.response?.status === 413) throw Error(message)
