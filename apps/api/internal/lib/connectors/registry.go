@@ -164,6 +164,8 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 	switch protocol {
 	case "s3_compatible":
 		conn, err = newS3Connector(account, creds)
+	case "mega":
+		conn, err = newMegaConnector(account, creds, func() bool { return r.Version == nil || r.Version() == version })
 	case "smb":
 		conn, err = newSMBConnector(account, creds, r.StagingDir)
 	case "oauth2_cloud":

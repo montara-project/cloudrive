@@ -72,7 +72,20 @@ export function ConnectStorageAccountForm({
           return
         }
 
-        const dto = ConnectStorageAccountSchema.parse(value)
+        const dto = ConnectStorageAccountSchema.parse(
+          provider.slug === 'mega'
+            ? {
+                ...value,
+                external_account_id: value.account_email?.trim().toLowerCase(),
+                account_email: value.account_email?.trim(),
+                credentials: JSON.stringify({
+                  email: value.account_email?.trim(),
+                  password: value.credentials,
+                }),
+                settings: '',
+              }
+            : value
+        )
         await mutation.mutateAsync({
           workspace_id: dto.workspace_id,
           provider_id: dto.provider_id,
@@ -97,6 +110,7 @@ export function ConnectStorageAccountForm({
 
   // Credential shapes differ per provider, so the placeholders show the
   // selected provider's real shape instead of the S3 one.
+  const isMega = selectedProvider?.slug === 'mega'
   const isSMBProvider = selectedProvider?.slug === 'smb'
   const credentialsPlaceholder = isSMBProvider
     ? '{"host": "192.168.1.10", "share": "media", "username": "user", "password": "…"}'
@@ -129,6 +143,7 @@ export function ConnectStorageAccountForm({
             options={available.map((p) => ({ label: p.name, value: p.id }))}
             loading={providers.isLoading}
             onSelect={() => {
+              form.resetField('account_email')
               form.resetField('credentials')
               form.resetField('settings')
             }}
@@ -146,51 +161,74 @@ export function ConnectStorageAccountForm({
             children={(field) => (
               <field.TextField
                 label="Display name"
-                placeholder={isSMBProvider ? 'Media share' : 'Production bucket'}
+                placeholder={
+                  isMega ? 'My MEGA drive' : isSMBProvider ? 'Media share' : 'Production bucket'
+                }
                 asterisk
               />
             )}
           />
 
-          <form.AppField
-            name="external_account_id"
-            children={(field) => (
-              <field.TextField
-                label="External account ID"
-                placeholder={isSMBProvider ? 'nas-media' : 'my-bucket'}
-                asterisk
+          {isMega ? (
+            <>
+              <form.AppField
+                name="account_email"
+                children={(field) => (
+                  <field.TextField label="MEGA email" type="email" required asterisk />
+                )}
               />
-            )}
-          />
-
-          <form.AppField
-            name="account_email"
-            children={(field) => <field.TextField label="Account email" placeholder="Optional" />}
-          />
-
-          <form.AppField
-            name="credentials"
-            children={(field) => (
-              <field.TextareaField
-                label="Credentials (JSON)"
-                placeholder={credentialsPlaceholder}
-                note="Stored encrypted. Shape depends on the provider's auth type."
-                rows={4}
-                asterisk
+              <form.AppField
+                name="credentials"
+                children={(field) => (
+                  <field.PasswordField label="MEGA password" required asterisk />
+                )}
               />
-            )}
-          />
-
-          <form.AppField
-            name="settings"
-            children={(field) => (
-              <field.TextareaField
-                label="Settings (JSON, optional)"
-                placeholder={settingsPlaceholder}
-                rows={3}
+            </>
+          ) : (
+            <>
+              <form.AppField
+                name="external_account_id"
+                children={(field) => (
+                  <field.TextField
+                    label="External account ID"
+                    placeholder={isSMBProvider ? 'nas-media' : 'my-bucket'}
+                    asterisk
+                  />
+                )}
               />
-            )}
-          />
+
+              <form.AppField
+                name="account_email"
+                children={(field) => (
+                  <field.TextField label="Account email" placeholder="Optional" />
+                )}
+              />
+
+              <form.AppField
+                name="credentials"
+                children={(field) => (
+                  <field.TextareaField
+                    label="Credentials (JSON)"
+                    placeholder={credentialsPlaceholder}
+                    note="Stored encrypted. Shape depends on the provider's auth type."
+                    rows={4}
+                    asterisk
+                  />
+                )}
+              />
+
+              <form.AppField
+                name="settings"
+                children={(field) => (
+                  <field.TextareaField
+                    label="Settings (JSON, optional)"
+                    placeholder={settingsPlaceholder}
+                    rows={3}
+                  />
+                )}
+              />
+            </>
+          )}
         </>
       )}
     </SimpleAlertScrollableDialogForm>

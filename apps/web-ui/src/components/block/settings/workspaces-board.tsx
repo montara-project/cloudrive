@@ -36,7 +36,7 @@ export default function WorkspacesBoard() {
   const oauthIds = useMemo(() => {
     const set = new Set<string>()
     for (const p of providers.data?.data ?? []) {
-      if (p.protocol === 'oauth2_cloud') set.add(p.id)
+      if (p.protocol === 'oauth2_cloud' || p.capabilities?.quota === true) set.add(p.id)
     }
     return set
   }, [providers.data])

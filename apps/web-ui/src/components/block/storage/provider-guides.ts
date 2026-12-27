@@ -62,6 +62,20 @@ const guides = new Map<string, Guide>([
     },
   ],
   [
+    'mega',
+    {
+      consoleLink: ['MEGA account', 'https://mega.nz/fm/account'],
+      steps: [
+        'Sign in to MEGA and confirm the email address for the account you want to connect.',
+        'Choose a display name, then enter the MEGA email and password. The email identifies the account in this workspace. Credentials are stored encrypted.',
+        'Connect and open My Drive to verify access. Workspace members can read files in your Cloud Drive. Owners and admins can edit them and move them to the MEGA rubbish bin.',
+        'To rotate credentials, supply a JSON object with email and password fields. Uploads are limited to 64 MiB per file.',
+      ],
+      troubleshooting:
+        'Check the email and password in MEGA. Two-factor authentication (2FA) requires a code this form cannot send. Session limits or expired sessions can also block access. Review active sessions in MEGA and retry.',
+    },
+  ],
+  [
     'smb',
     {
       steps: [

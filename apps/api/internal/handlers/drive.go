@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -157,9 +158,32 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 				return sendMedia(c, ctx, stream, editor, op)
 			}
 			op.Thumbnail = c.Query("thumbnail") == "true"
+		} else if ranged, ok := editor.(interface{ SupportsDownloadRange() bool }); ok && ranged.SupportsDownloadRange() {
+			c.Set("Accept-Ranges", "bytes")
+			if c.Get("If-Range") == "" {
+				op.Range = c.Get("Range")
+			}
 		}
 	}
 	body, obj, err := editor.Drive(ctx, op)
+	if op.Range != "" && obj.Key != "" {
+		start, end, ok := connectors.MediaRange(op.Range, obj.Size)
+		if !ok {
+			stream.body = body
+			stream.Close()
+			c.Set("Content-Range", fmt.Sprintf("bytes */%d", obj.Size))
+			return c.SendStatus(416)
+		}
+		if err == nil {
+			c.Status(206)
+			c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, obj.Size))
+			obj.Size = end - start + 1
+			body = struct {
+				io.Reader
+				io.Closer
+			}{io.LimitReader(body, obj.Size), body}
+		}
+	}
 	if err != nil {
 		if action == "download" {
 			stream.Close()

@@ -297,7 +297,7 @@ func (h *storageAccountOAuthHandler) Refresh(c fiber.Ctx) error {
 		return err
 	}
 
-	account, slug, err := h.authorizeOAuthAccount(c, accountID, userID, true)
+	account, slug, err := h.authorizeProviderAccount(c, accountID, userID, true)
 	if err != nil {
 		return err
 	}
@@ -334,9 +334,24 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
-	account, slug, err := h.authorizeOAuthAccount(c, accountID, userID, false)
+	account, slug, err := h.authorizeProviderAccount(c, accountID, userID, false)
 	if err != nil {
 		return err
+	}
+
+	if slug == "mega" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, "mega", slug)
+		reporter, ok := conn.(interface {
+			Quota(context.Context) (uint64, uint64, error)
+		})
+		if err != nil || !ok {
+			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
+		}
+		used, total, err := reporter.Quota(c.Context())
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
+		}
+		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used})
 	}
 
 	// The manager refreshes just-in-time, so the profile call always runs on
@@ -363,11 +378,11 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 	})
 }
 
-// authorizeOAuthAccount loads the account and enforces membership; manage
-// restricts to owner/admin. Only OAuth provider accounts are eligible.
+// authorizeProviderAccount loads the account and enforces membership; manage
+// restricts to owner/admin. Non-OAuth accounts are eligible only for supported quota reads.
 // Returns the provider slug so no shared handler field carries per-request
 // state (the handler is a singleton).
-func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountID, userID uuid.UUID, manage bool) (models.StorageAccount, string, error) {
+func (h *storageAccountOAuthHandler) authorizeProviderAccount(c fiber.Ctx, accountID, userID uuid.UUID, manage bool) (models.StorageAccount, string, error) {
 	account, err := h.app.Repositories.StorageAccount.Get(c.Context(), accountID)
 	if err != nil {
 		return models.StorageAccount{}, "", err
@@ -384,6 +399,12 @@ func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountI
 	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(c.Context(), accountID)
 	if err != nil {
 		return models.StorageAccount{}, "", err
+	}
+	if !manage && provider.Protocol == "mega" && provider.Slug == "mega" {
+		if account.Status != "active" || account.DeletedAt != nil || !provider.IsActive || provider.DeletedAt != nil {
+			return models.StorageAccount{}, "", apperr.ErrNotFound
+		}
+		return account, provider.Slug, nil
 	}
 	if provider.Protocol != "oauth2_cloud" {
 		return models.StorageAccount{}, "", apperr.New(apperr.KindBadRequest, "account is not an OAuth provider account")

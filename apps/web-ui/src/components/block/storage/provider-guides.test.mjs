@@ -7,6 +7,7 @@ for (const [slug, field] of Object.entries({
   onedrive: 'ONEDRIVE_CLIENT_ID',
   dropbox: 'DROPBOX_CLIENT_ID',
   s3_compatible: 'secret_access_key',
+  mega: 'email and password',
   smb: 'share',
 })) {
   test(`selects setup instructions for ${slug}`, () => {
@@ -19,5 +20,5 @@ for (const [slug, field] of Object.entries({
 
 test('unsupported providers do not inherit S3 setup', () => {
   expect(providerGuide('local')).toBeUndefined()
-  expect(providerGuide('mega')).toBeUndefined()
+  expect(providerGuide('unknown')).toBeUndefined()
 })
