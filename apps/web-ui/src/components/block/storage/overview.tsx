@@ -97,7 +97,7 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
 
   if (summary.data?.accounts_total === 0) {
     return (
-      <Empty className="rounded-2xl border border-dashed">
+      <Empty className="rounded-2xl border border-dashed max-md:p-5">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <IconCloudUp />

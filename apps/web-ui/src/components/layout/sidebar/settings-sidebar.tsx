@@ -107,7 +107,7 @@ function useSettingsTab() {
  * honest about being destinations, not dead buttons today.
  */
 export default function SettingsSidebar(props: React.ComponentProps<typeof Sidebar>) {
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
   const pathname = useLocation().pathname
   const activeTab = useSettingsTab()
@@ -133,6 +133,42 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
 
   const matches = (label: string) =>
     query ? label.toLowerCase().includes(query.toLowerCase()) : true
+
+  const storageCard = (
+    <SidebarFooter className="shrink-0 p-3 pb-4">
+      <Link
+        to="/storage"
+        search={{ ws: wsId || undefined }}
+        className="block rounded-2xl border border-border bg-background p-3.5 shadow-xs transition-colors hover:bg-accent/40"
+      >
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
+            {wsBadge ?? 'Workspace'} storage
+          </span>
+          <span className="text-sm font-semibold text-foreground">
+            {isLoading ? '…' : storageLabel}
+          </span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <div
+            className="h-full rounded-full bg-primary transition-[width]"
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {isLoading
+            ? 'Loading usage…'
+            : hasUsage
+              ? `${percent}% of ${formatBytes(total)} used`
+              : 'Connect an account to see usage'}
+        </p>
+        <span className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary">
+          Manage storage
+          <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+    </SidebarFooter>
+  )
 
   return (
     <Sidebar collapsible="none" className="min-w-0 flex-1" {...props}>
@@ -230,41 +266,10 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
             )
           })}
         </div>
+        {isMobile && storageCard}
       </SidebarContent>
 
-      <SidebarFooter className="p-3 pb-4">
-        <Link
-          to="/storage"
-          search={{ ws: wsId || undefined }}
-          className="block rounded-2xl border border-border bg-background p-3.5 shadow-xs transition-colors hover:bg-accent/40"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
-              {wsBadge ?? 'Workspace'} storage
-            </span>
-            <span className="text-sm font-semibold text-foreground">
-              {isLoading ? '…' : storageLabel}
-            </span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-            <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {isLoading
-              ? 'Loading usage…'
-              : hasUsage
-                ? `${percent}% of ${formatBytes(total)} used`
-                : 'Connect an account to see usage'}
-          </p>
-          <span className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary">
-            Manage storage
-            <span aria-hidden="true">→</span>
-          </span>
-        </Link>
-      </SidebarFooter>
+      {!isMobile && storageCard}
       <SidebarRail className="hidden" />
     </Sidebar>
   )

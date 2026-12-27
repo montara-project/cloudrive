@@ -129,7 +129,7 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
   }
 
   return (
-    <SidebarGroup className={cn('gap-1 px-3 py-1.5', compact && 'px-2')}>
+    <SidebarGroup className={cn('gap-1 px-3 py-1.5', compact && 'px-2 max-md:py-0')}>
       {!compact && (
         <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
           {title}

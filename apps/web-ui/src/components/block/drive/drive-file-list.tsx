@@ -68,7 +68,9 @@ export default function DriveFileList({
   }
 
   if (files.length === 0) {
-    return <p className="py-12 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+    return (
+      <p className="py-12 text-center text-sm text-muted-foreground max-md:py-8">{emptyMessage}</p>
+    )
   }
 
   files = files.map((f) => {
