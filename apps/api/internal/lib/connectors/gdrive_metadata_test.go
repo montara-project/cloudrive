@@ -3,6 +3,7 @@ package connectors
 import (
 	"context"
 	"golang.org/x/oauth2"
+	"io"
 	"net/http"
 	"testing"
 )
@@ -40,5 +41,30 @@ func TestGoogleMetadataSearch(t *testing.T) {
 	page, err := c.Metadata(ctx, "search", `O'Brien\`, first.Next)
 	if err != nil || !page.Partial || len(page.Items) != 2 || page.Items[0].Key != "A/same" || page.Items[0].ID == page.Items[1].ID || len(c.paths) != 0 {
 		t.Fatal(page, err)
+	}
+}
+
+func TestGoogleStar(t *testing.T) {
+	writes := 0
+	ctx, c := metadataTest("restricted", func(r *http.Request) (*http.Response, error) {
+		if r.Method == "GET" {
+			if r.URL.Query().Get("q") != "name = 'item' and 'restricted' in parents and trashed = false" {
+				t.Fatal(r.URL)
+			}
+			return driveReply(200, `{"files":[{"id":"new"}]}`)
+		}
+		body, _ := io.ReadAll(r.Body)
+		if r.Method != "PATCH" || r.URL.Path != "/drive/v3/files/new" || string(body) != `{"starred":false}` {
+			t.Fatal(r.Method, r.URL, string(body))
+		}
+		writes++
+		return driveReply(200, `{"id":"new"}`)
+	})
+	c.paths["item"] = driveFile{ID: "old"}
+	if err := c.SetStar(ctx, "item", "old", true); err != ErrMissing {
+		t.Fatal(err)
+	}
+	if err := c.SetStar(ctx, "item", "new", false); err != nil || writes != 1 {
+		t.Fatal(err, writes)
 	}
 }

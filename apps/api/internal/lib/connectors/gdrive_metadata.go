@@ -48,6 +48,10 @@ func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client,
 func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
 	var filter string
 	switch view {
+	case "starred":
+		filter = "starred = true"
+	case "starred-folders":
+		filter = "starred = true and mimeType = " + driveQuote(folderMime)
 	case "recent":
 		filter = "mimeType != " + driveQuote(folderMime)
 	case "search":
@@ -59,7 +63,7 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		return MetadataPage{}, ErrNotSupported
 	}
 	params := url.Values{"q": {filter + " and trashed = false"}, "pageSize": {"100"}, "orderBy": {"modifiedTime desc"},
-		"fields": {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed)"}}
+		"fields": {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred)"}}
 	if token != "" {
 		params.Set("pageToken", token)
 	}
@@ -125,7 +129,7 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 			if !ok && c.rootFolder != "root" {
 				return
 			}
-			rows[i].item = MetadataItem{Object: Object{ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime}, Name: f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !ok}
+			rows[i].item = MetadataItem{Object: Object{Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime}, Name: f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !ok}
 		})
 	}
 	wg.Wait()

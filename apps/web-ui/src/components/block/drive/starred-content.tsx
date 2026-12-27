@@ -1,22 +1,70 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@cloudrive/shared/ui'
 import { IconFolderOpen, IconStar } from '@tabler/icons-react'
-import { useQueries } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
 
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import DriveFileList, { type DriveFileRow } from './drive-file-list'
+import { useGoogleAccounts } from './google-accounts'
 import { starredFolders, starredId, useStarred } from './starred-store'
 
-/**
- * StarredContent filters the workspace's live listing down to the objects the
- * user bookmarked. Bookmarks are local (see starred-store), so a starred object
- * that no longer appears in the listing — deleted, or the account was
- * disconnected — is simply not shown rather than rendered as a dead row.
- */
+function GoogleStars({ account, label }: { account: string; label: string }) {
+  const { orgId, wsId } = useWorkspaceContext()
+  const stars = useInfiniteQuery(queries.drive.metadata(wsId, account, 'starred'))
+  const files =
+    stars.data?.pages.flatMap((page) =>
+      page.data.map((entry) => ({
+        ...entry,
+        name: (entry.prefix ?? '') + entry.name,
+        source_name: entry.account_name,
+      }))
+    ) ?? []
+  return (
+    <section className="space-y-2">
+      <h2 className="font-medium">Google Drive · {label}</h2>
+      {stars.isError && <p role="alert">Could not load Google stars.</p>}
+      {stars.data?.pages.some((p) => p.metadata.partial) && (
+        <p role="alert">Some stars could not be verified.</p>
+      )}
+      <div className="rounded-2xl border bg-card">
+        <DriveFileList
+          files={files}
+          isLoading={stars.isLoading}
+          emptyMessage="No Google stars available."
+          hrefFor={(file) => {
+            const prefix =
+              file.type === 'folder'
+                ? file.name + '/'
+                : file.name.slice(0, file.name.lastIndexOf('/') + 1)
+            return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, account, prefix })}`
+          }}
+        />
+      </div>
+      {stars.hasNextPage && (
+        <Button
+          variant="outline"
+          disabled={stars.isFetchingNextPage}
+          onClick={() => stars.fetchNextPage()}
+        >
+          Load more stars
+        </Button>
+      )}
+    </section>
+  )
+}
+
 export default function StarredContent() {
   const { orgId, wsId } = useWorkspaceContext()
+  const google = useGoogleAccounts(wsId)
   const { ids } = useStarred(wsId)
   const starred = new Set(ids)
   const folders = starredFolders(ids)
@@ -37,7 +85,7 @@ export default function StarredContent() {
   const header = (
     <PageHeader
       title="Starred"
-      description="Files and folders you starred in this workspace, kept on this device."
+      description="Google stars are shared by everyone using the connected account. Other bookmarks stay on this device."
     />
   )
 
@@ -64,6 +112,12 @@ export default function StarredContent() {
     <div className="flex flex-col gap-5">
       {header}
 
+      {google.failed && <p role="alert">Could not load Google accounts.</p>}
+      {google.loading && <p>Loading accounts…</p>}
+      {google.accounts.map((a) => (
+        <GoogleStars key={a.id} account={a.id} label={a.account_email || a.display_name} />
+      ))}
+      <h2 className="font-medium">On this device</h2>
       <div className="rounded-2xl border bg-card">
         {listings.some((listing) => listing.isError) && (
           <p className="p-4 text-sm" role="alert">
@@ -91,7 +145,7 @@ export default function StarredContent() {
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconFolderOpen className="size-3.5" />
-        Stars are stored in this browser per workspace.
+        Older Google bookmarks stay here until you remove them in My Drive.
       </p>
     </div>
   )

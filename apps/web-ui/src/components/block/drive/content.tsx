@@ -1,10 +1,10 @@
-import { cn } from '@cloudrive/shared/lib'
+import { cn, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
 import { Input } from '@cloudrive/shared/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cloudrive/shared/ui'
 import { IconFolder, IconLayoutGrid, IconList, IconSearch } from '@tabler/icons-react'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useMutation, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { isAfter, subDays, subHours } from 'date-fns'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useState } from 'react'
@@ -217,7 +217,22 @@ export default function DriveContent() {
   const [search, setSearch] = useState('')
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
   const { ids: starred, toggle: toggleStar } = useStarred(wsId)
+  const star = useMutation(queries.drive.star(wsId))
   const starredSet = useMemo(() => new Set(starred), [starred])
+
+  const toggleEntry = (entry: DriveEntry, prefix: string, localKey: string) => {
+    if (entry.provider_slug !== 'google_drive' || starredSet.has(localKey))
+      return toggleStar(localKey)
+    star.mutate(
+      {
+        account: entry.account_id,
+        id: entry.id,
+        key: prefix + entry.name,
+        starred: !entry.starred,
+      },
+      { onError: (err) => toastAxiosError(err) }
+    )
+  }
 
   const google = useGoogleAccounts(wsId)
   const selected = google.accounts.some((a) => a.id === accountFilter)
@@ -390,7 +405,8 @@ export default function DriveContent() {
             sortDir={sortDir}
             onToggleSortDir={() => setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))}
             onOpenFolder={openFolder}
-            onToggleStar={toggleStar}
+            onToggleStar={toggleEntry}
+            starBusy={star.isPending}
           />
         ) : (
           <DriveGridView
@@ -398,7 +414,8 @@ export default function DriveContent() {
             entries={filtered}
             starredSet={starredSet}
             onOpenFolder={openFolder}
-            onToggleStar={toggleStar}
+            onToggleStar={toggleEntry}
+            starBusy={star.isPending}
           />
         )}
       </div>

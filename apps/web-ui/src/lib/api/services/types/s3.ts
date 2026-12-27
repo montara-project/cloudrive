@@ -45,6 +45,7 @@ export type S3RecentFile = {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 export type DriveEntry = {
+  starred?: boolean
   id: string
   prefix?: string
   unlinked?: boolean
@@ -58,8 +59,10 @@ export type DriveEntry = {
   provider_slug?: string
 }
 
-export type MetadataView = 'search'
+export type MetadataView = 'search' | 'starred' | 'starred-folders'
+export type StarRequest = { account: string; id: string; key: string; starred: boolean }
 export type DriveResources = {
+  star: (wsId: string, request: StarRequest) => Promise<void>
   metadata: (
     wsId: string,
     params: { account: string; view: MetadataView; term: string; token: string },

@@ -51,7 +51,8 @@ type DriveEntriesViewProps = {
   entries: DriveEntry[]
   starredSet: ReadonlySet<string>
   onOpenFolder: (name: string, account: string) => void
-  onToggleStar: (id: string) => void
+  starBusy: boolean
+  onToggleStar: (entry: DriveEntry, prefix: string, id: string) => void
 }
 
 export function DriveListView({
@@ -62,6 +63,7 @@ export function DriveListView({
   onToggleSortDir,
   onOpenFolder,
   onToggleStar,
+  starBusy,
 }: DriveEntriesViewProps & {
   sortDir: 'desc' | 'asc'
   onToggleSortDir: () => void
@@ -139,9 +141,21 @@ export function DriveListView({
             <span className="w-8">
               {!entry.unlinked && (
                 <StarToggle
-                  active={starredSet.has(starKey)}
-                  label={entry.name}
-                  onToggle={() => onToggleStar(starKey)}
+                  disabled={
+                    entry.provider_slug === 'google_drive' &&
+                    !starredSet.has(starKey) &&
+                    (starBusy || !actions.targets.some((target) => target.id === entry.account_id))
+                  }
+                  active={!!entry.starred || starredSet.has(starKey)}
+                  label={
+                    entry.provider_slug === 'google_drive'
+                      ? entry.name +
+                        (starredSet.has(starKey)
+                          ? ' on this device'
+                          : ' in the connected Google account')
+                      : entry.name
+                  }
+                  onToggle={() => onToggleStar(entry, prefix, starKey)}
                 />
               )}
             </span>
@@ -158,6 +172,7 @@ export function DriveGridView({
   starredSet,
   onOpenFolder,
   onToggleStar,
+  starBusy,
 }: DriveEntriesViewProps) {
   return (
     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -195,9 +210,21 @@ export function DriveGridView({
             <span className="absolute top-2 right-2 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-pressed:opacity-100">
               {!entry.unlinked && (
                 <StarToggle
-                  active={starredSet.has(starKey)}
-                  label={entry.name}
-                  onToggle={() => onToggleStar(starKey)}
+                  disabled={
+                    entry.provider_slug === 'google_drive' &&
+                    !starredSet.has(starKey) &&
+                    (starBusy || !actions.targets.some((target) => target.id === entry.account_id))
+                  }
+                  active={!!entry.starred || starredSet.has(starKey)}
+                  label={
+                    entry.provider_slug === 'google_drive'
+                      ? entry.name +
+                        (starredSet.has(starKey)
+                          ? ' on this device'
+                          : ' in the connected Google account')
+                      : entry.name
+                  }
+                  onToggle={() => onToggleStar(entry, prefix, starKey)}
                 />
               )}
             </span>

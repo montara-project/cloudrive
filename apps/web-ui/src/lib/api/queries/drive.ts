@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, mutationOptions, queryOptions } from '@tanstack/react-query'
 
-import type { DriveAction, MetadataView } from '../services/types/s3'
+import type { DriveAction, MetadataView, StarRequest, DriveEntry } from '../services/types/s3'
 
 import { services } from '../services'
 
@@ -25,6 +25,37 @@ const list = (wsId: string, prefix?: string, account?: string) =>
 
 export const driveQueries = {
   list,
+  star: (wsId: string) =>
+    mutationOptions({
+      mutationFn: (request: StarRequest) => services.s3.drive.star(wsId, request),
+      onSuccess: (_, __, ___, { client }) =>
+        client.invalidateQueries({ queryKey: ['drive', wsId] }),
+    }),
+  pinned: (wsId: string, account: string) =>
+    queryOptions({
+      queryKey: ['drive', wsId, 'pinned', account],
+      queryFn: async ({ signal }) => {
+        const folders: DriveEntry[] = []
+        let token = ''
+        const seen = new Set<string>()
+        let partial = false
+        do {
+          if (seen.has(token)) throw new Error('Repeated Google cursor')
+          seen.add(token)
+          const { data: page } = await services.s3.drive.metadata(
+            wsId,
+            { account, view: 'starred-folders', term: '', token },
+            signal
+          )
+          folders.push(...page.data.filter((entry) => !entry.unlinked))
+          partial ||= !!page.metadata.partial
+          token = String(page.metadata.next_token ?? '')
+        } while (token && folders.length < 8 && seen.size < 5)
+        return { folders, more: !!token, partial }
+      },
+      staleTime: 60_000,
+      retry: false,
+    }),
   metadata: (wsId: string, account: string, view: MetadataView, term = '') =>
     infiniteQueryOptions({
       queryKey: ['drive', wsId, 'metadata', account, view, term],

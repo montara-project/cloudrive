@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"cloudrive/api/internal/dtos"
@@ -64,7 +65,7 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 		if f.Folder {
 			kind = "folder"
 		}
-		entries = append(entries, DriveEntry{ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked, Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified, AccountID: id.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive"})
+		entries = append(entries, DriveEntry{Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked, Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified, AccountID: id.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive"})
 	}
 	return dtos.List(c, entries, dtos.Metadata{"next_token": page.Next, "partial": page.Partial})
 }
@@ -72,6 +73,7 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 type DriveEntry struct {
+	Starred      bool      `json:"starred,omitempty"`
 	ID           string    `json:"id"`
 	Prefix       string    `json:"prefix,omitempty"`
 	Unlinked     bool      `json:"unlinked,omitempty"`
@@ -83,4 +85,80 @@ type DriveEntry struct {
 	AccountID    string    `json:"account_id"`
 	AccountName  string    `json:"account_name"`
 	ProviderSlug string    `json:"provider_slug,omitempty"`
+}
+
+func (h *s3GatewayHandler) DriveStar(c fiber.Ctx) error {
+	user, err := currentUser(c)
+	if err != nil {
+		return err
+	}
+	ws, err := pathID(c, "wsId", "Invalid workspace id")
+	if err != nil {
+		return err
+	}
+	if _, err = h.authorizeWorkspace(c, ws, user); err != nil {
+		return err
+	}
+	id, err := pathID(c, "accountId", "Invalid account id")
+	if err != nil {
+		return err
+	}
+	var body struct {
+		ID      string `json:"id"`
+		Key     string `json:"key"`
+		Starred *bool  `json:"starred"`
+	}
+	if c.Bind().Body(&body) != nil || body.ID == "" || body.Starred == nil || !validDrivePath(body.Key) {
+		return driveError(connectors.ErrInvalidPath)
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
+	defer cancel()
+	_, conn, err := h.googleAccount(ctx, ws, id)
+	if err != nil {
+		return err
+	}
+	setter, ok := conn.(connectors.StarSetter)
+	if !ok {
+		return driveError(connectors.ErrNotSupported)
+	}
+	if err := setter.SetStar(ctx, body.Key, body.ID, *body.Starred); err != nil {
+		return driveError(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func drivePageEntries(page connectors.ListPage, account models.StorageAccount, provider models.Provider, prefix string) []DriveEntry {
+	// Connector keys/prefixes are relative to the account's root prefix.
+	displayName := func(raw string) string {
+		return strings.TrimSuffix(strings.TrimPrefix(raw, prefix), "/")
+	}
+
+	accountName := accountLabel(account)
+
+	entries := make([]DriveEntry, 0, len(page.CommonPrefixes)+len(page.Objects))
+	for i, folder := range page.CommonPrefixes {
+		name := displayName(folder)
+		if name == "" {
+			continue
+		}
+		var info connectors.Object
+		if i < len(page.FolderObjects) {
+			info = page.FolderObjects[i]
+		}
+		entries = append(entries, DriveEntry{Starred: info.Starred, ID: info.ID, Name: name, Type: "folder", LastModified: time.Time{},
+			AccountID: account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
+		})
+	}
+	for _, object := range page.Objects {
+		name := displayName(object.Key)
+		if name == "" || strings.HasSuffix(object.Key, "/") {
+			continue // directory marker
+		}
+		entries = append(entries, DriveEntry{
+			Starred: object.Starred, ID: object.ID, Name: name, Type: "file", Size: object.Size, ContentType: object.ContentType,
+			LastModified: object.LastModified,
+			AccountID:    account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
+		})
+	}
+	return entries
 }

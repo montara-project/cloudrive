@@ -14,12 +14,15 @@ import {
   SidebarMenuSkeleton,
 } from '@cloudrive/shared/ui'
 import { IconFolderFilled, IconPlus } from '@tabler/icons-react'
+import { useQueries } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 
 import { createDriveFolder, useDriveActions } from '@/components/block/drive/drive-actions'
-import { sidebarFolders, useStarred } from '@/components/block/drive/starred-store'
+import { useGoogleAccounts } from '@/components/block/drive/google-accounts'
+import { pinnedIds, sidebarFolders, useStarred } from '@/components/block/drive/starred-store'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
 function NewFolder({
   wsId,
@@ -65,7 +68,15 @@ export default function NavFolders() {
   const { orgId, wsId, isLoading } = useWorkspaceContext()
   const { setOpenMobile } = useSidebar()
   const { ids } = useStarred(wsId)
-  const { items, hasMore } = sidebarFolders(ids)
+  const google = useGoogleAccounts(wsId)
+  const pins = useQueries({ queries: google.accounts.map((a) => queries.drive.pinned(wsId, a.id)) })
+  const { items, hasMore } = sidebarFolders(
+    pinnedIds(
+      pins.flatMap((pin) => pin.data?.folders ?? []),
+      ids
+    )
+  )
+  const incomplete = google.failed || pins.some((pin) => pin.isError || pin.data?.partial)
   const inDrive = useLocation().pathname.replace(/\/$/, '') === '/drive'
   const [account] = useQueryState('account')
   const [prefix] = useQueryState('prefix')
@@ -79,14 +90,16 @@ export default function NavFolders() {
       </SidebarGroupLabel>
       {wsId && <NewFolder wsId={wsId} account={inDrive ? account : null} prefix={currentPrefix} />}
       <SidebarMenu className="gap-0.5">
-        {isLoading ? (
+        {isLoading || (!items.length && (google.loading || pins.some((pin) => pin.isLoading))) ? (
           Array.from({ length: 3 }, (_, index) => (
             <SidebarMenuItem key={index}>
               <SidebarMenuSkeleton className="h-9" />
             </SidebarMenuItem>
           ))
         ) : items.length === 0 ? (
-          <li className="px-2 py-1 text-xs text-muted-foreground">Star a folder to pin it here</li>
+          <li className="px-2 py-1 text-xs text-muted-foreground">
+            {incomplete ? 'Could not load Google folders' : 'Star a folder to pin it here'}
+          </li>
         ) : (
           items.map((item) => {
             const active = account === item.account && currentPrefix === item.prefix
@@ -117,7 +130,7 @@ export default function NavFolders() {
             )
           })
         )}
-        {hasMore && (
+        {(hasMore || pins.some((pin) => pin.data?.more)) && (
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="text-xs text-muted-foreground">
               <Link

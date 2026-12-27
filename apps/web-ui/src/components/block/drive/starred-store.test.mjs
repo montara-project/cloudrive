@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import {
   sidebarFolders,
+  pinnedIds,
   workspaceStars,
   syncStars,
   starredId,
@@ -106,4 +107,16 @@ test('sidebar subscribers follow changes in their own workspace immediately', ()
     if (original === undefined) delete globalThis.window
     else globalThis.window = original
   }
+})
+
+test('Google folders and legacy pins coexist without changing local bookmarks', () => {
+  const local = ['google/a/b/', 'other/x/']
+  const folder = { account_id: 'google', name: 'b', prefix: 'a/', type: 'folder' }
+  expect(
+    pinnedIds(
+      [folder, { ...folder, name: 'c' }, { ...folder, name: 'hidden', unlinked: true }],
+      local
+    )
+  ).toEqual(['google/a/b/', 'google/a/c/', 'other/x/'])
+  expect(local).toEqual(['google/a/b/', 'other/x/'])
 })

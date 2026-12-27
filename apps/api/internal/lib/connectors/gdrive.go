@@ -53,6 +53,7 @@ type gdriveConnector struct {
 }
 
 type driveFile struct {
+	Starred  bool      `json:"starred"`
 	Parents  []string  `json:"parents"`
 	Trashed  bool      `json:"trashed"`
 	ID       string    `json:"id"`
@@ -429,7 +430,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
-	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime)&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
+	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,starred)&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
 	if continuationToken != "" {
 		endpoint += "&pageToken=" + url.QueryEscape(continuationToken)
 	}
@@ -468,11 +469,11 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 		c.remember(key, f)
 
 		if delimiter == "/" && f.MimeType == "application/vnd.google-apps.folder" {
-			page.FolderObjects = append(page.FolderObjects, Object{ID: f.ID, Key: key, LastModified: f.ModTime})
+			page.FolderObjects = append(page.FolderObjects, Object{Starred: f.Starred, ID: f.ID, Key: key, LastModified: f.ModTime})
 			page.CommonPrefixes = append(page.CommonPrefixes, key+"/")
 			continue
 		}
-		page.Objects = append(page.Objects, Object{ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
+		page.Objects = append(page.Objects, Object{Starred: f.Starred, ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
 	}
 
 	return page, nil

@@ -2,8 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
-// Stars stay in this browser per workspace. The sidebar uses these bookmarks
-// directly, while the Starred page verifies them against live parent listings.
+// Local bookmarks include legacy Google favorites until explicitly removed.
 const storageKey = (wsId: string) => `cloudrive.starred.${wsId}`
 
 // Folder IDs end in / so a prefix can coexist with a file of the same name.
@@ -15,6 +14,17 @@ export function starredId(
 ) {
   const path = prefix.replace(/^\//, '')
   return `${accountId}/${path && !path.endsWith('/') ? path + '/' : path}${name}${type === 'folder' ? '/' : ''}`
+}
+
+export function pinnedIds(entries: DriveEntry[], local: string[]) {
+  return [
+    ...new Set([
+      ...entries
+        .filter((e) => e.type === 'folder' && !e.unlinked)
+        .map((e) => starredId(e.account_id, e.name, e.prefix, e.type)),
+      ...local,
+    ]),
+  ]
 }
 
 export function sidebarFolders(ids: string[]) {

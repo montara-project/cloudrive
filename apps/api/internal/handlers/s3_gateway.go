@@ -704,37 +704,5 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 		return nil, err
 	}
 
-	// Connector keys/prefixes are relative to the account's root prefix.
-	displayName := func(raw string) string {
-		return strings.TrimSuffix(strings.TrimPrefix(raw, prefix), "/")
-	}
-
-	accountName := accountLabel(account)
-
-	entries := make([]DriveEntry, 0, len(page.CommonPrefixes)+len(page.Objects))
-	for i, folder := range page.CommonPrefixes {
-		name := displayName(folder)
-		if name == "" {
-			continue
-		}
-		var info connectors.Object
-		if i < len(page.FolderObjects) {
-			info = page.FolderObjects[i]
-		}
-		entries = append(entries, DriveEntry{ID: info.ID, Name: name, Type: "folder", LastModified: time.Time{},
-			AccountID: account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
-		})
-	}
-	for _, object := range page.Objects {
-		name := displayName(object.Key)
-		if name == "" || strings.HasSuffix(object.Key, "/") {
-			continue // directory marker
-		}
-		entries = append(entries, DriveEntry{
-			ID: object.ID, Name: name, Type: "file", Size: object.Size, ContentType: object.ContentType,
-			LastModified: object.LastModified,
-			AccountID:    account.ID.String(), AccountName: accountName, ProviderSlug: provider.Slug,
-		})
-	}
-	return entries, nil
+	return drivePageEntries(page, account, provider, prefix), nil
 }

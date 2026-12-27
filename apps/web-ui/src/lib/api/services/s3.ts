@@ -93,6 +93,9 @@ async function download(url: string, key: string, filename: string) {
 // My Drive — browse provider accounts' drives one level at a time.
 const driveResources = (): DriveResources => {
   return {
+    star: async (wsId, { account, ...body }) => {
+      await api.patch(`/v1/workspaces/${wsId}/drive/${account}/star`, body)
+    },
     metadata: (wsId, params, signal) => api.get(`/v1/workspaces/${wsId}/drive`, { params, signal }),
     execute: async (wsId, request) => {
       const { account, action, key } = request
