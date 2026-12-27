@@ -33,7 +33,7 @@ export default function WorkspacesBoard() {
   const currentUserId = session?.user.id
 
   const providers = useQuery(queries.providers.list())
-  const oauthIds = useMemo(() => {
+  const quotaIds = useMemo(() => {
     const set = new Set<string>()
     for (const p of providers.data?.data ?? []) {
       if (p.protocol === 'oauth2_cloud' || p.capabilities?.quota === true) set.add(p.id)
@@ -51,8 +51,8 @@ export default function WorkspacesBoard() {
     [accountsQueries]
   )
   const quotaAccounts = useMemo(
-    () => allAccounts.filter((a) => a.status === 'active' && oauthIds.has(a.provider_id)),
-    [allAccounts, oauthIds]
+    () => allAccounts.filter((a) => a.status === 'active' && quotaIds.has(a.provider_id)),
+    [allAccounts, quotaIds]
   )
   const quotaQueries = useQueries({
     queries: quotaAccounts.map((a) => ({ ...queries.storageAccounts.quota(a.id), retry: false })),

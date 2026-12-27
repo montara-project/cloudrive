@@ -8,6 +8,7 @@ for (const [slug, field] of Object.entries({
   dropbox: 'DROPBOX_CLIENT_ID',
   s3_compatible: 'secret_access_key',
   mega: 'email and password',
+  pcloud: 'auth',
   smb: 'share',
 })) {
   test(`selects setup instructions for ${slug}`, () => {

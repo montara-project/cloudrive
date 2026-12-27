@@ -339,10 +339,10 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
-	if slug == "mega" {
-		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, "mega", slug)
+	if slug == "mega" || slug == "pcloud" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, slug, slug)
 		reporter, ok := conn.(interface {
-			Quota(context.Context) (uint64, uint64, error)
+			Quota(context.Context) (int64, int64, error)
 		})
 		if err != nil || !ok {
 			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
@@ -400,7 +400,7 @@ func (h *storageAccountOAuthHandler) authorizeProviderAccount(c fiber.Ctx, accou
 	if err != nil {
 		return models.StorageAccount{}, "", err
 	}
-	if !manage && provider.Protocol == "mega" && provider.Slug == "mega" {
+	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "mega" || provider.Slug == "pcloud") {
 		if account.Status != "active" || account.DeletedAt != nil || !provider.IsActive || provider.DeletedAt != nil {
 			return models.StorageAccount{}, "", apperr.ErrNotFound
 		}

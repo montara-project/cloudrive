@@ -73,6 +73,20 @@ const guides = new Map<string, Guide>([
       ],
       troubleshooting:
         'Check the email and password in MEGA. Two-factor authentication (2FA) requires a code this form cannot send. Session limits or expired sessions can also block access. Review active sessions in MEGA and retry.',
+      },
+  ],
+  [
+    'pcloud',
+    {
+      consoleLink: ['pCloud account settings', 'https://my.pcloud.com/#page=settings'],
+      steps: [
+        'Check the data region in your pCloud account settings. Choose Europe (eapi.pcloud.com) or United States (api.pcloud.com).',
+        'Enter a display name and a unique external account ID such as personal-eu.',
+        'Use a pCloud API auth token if you already have one. Otherwise select email and password. Cloudrive encrypts these credentials.',
+        'To restrict browsing, set root_prefix in Settings to an existing folder path relative to your account. Leave Settings empty for the entire account.',
+      ],
+      troubleshooting:
+        'If access fails, check the region and rotate expired credentials. Two-factor sign-in may require an API auth token. Check folder spelling and omit leading and trailing slashes.',
     },
   ],
   [

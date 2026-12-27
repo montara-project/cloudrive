@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"runtime"
 	"strings"
@@ -355,7 +356,7 @@ func megaDownload(ctx context.Context, m *mega.Mega, n *mega.Node, size int64, v
 	return r, nil
 }
 
-func (c *megaConnector) Quota(ctx context.Context) (uint64, uint64, error) {
+func (c *megaConnector) Quota(ctx context.Context) (int64, int64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	m, err := c.session(ctx)
@@ -363,7 +364,10 @@ func (c *megaConnector) Quota(ctx context.Context) (uint64, uint64, error) {
 		return 0, 0, c.safe(err)
 	}
 	q, err := m.GetQuota()
-	return q.Cstrg, q.Mstrg, c.safe(err)
+	if q.Cstrg > math.MaxInt64 || q.Mstrg > math.MaxInt64 {
+		return 0, 0, errors.New("invalid MEGA quota")
+	}
+	return int64(q.Cstrg), int64(q.Mstrg), c.safe(err)
 }
 
 func (c *megaConnector) PutObject(ctx context.Context, key string, r io.Reader, size int64, contentType string) (Object, error) {
