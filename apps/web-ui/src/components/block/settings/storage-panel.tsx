@@ -29,7 +29,7 @@ export default function StorageSettingsPanel() {
   const handleSync = async () => {
     try {
       await queryClient.invalidateQueries({ queryKey: accountsKey }, { throwOnError: true })
-      setSync((s) => s + 1)
+      setSync(Date.now())
       toast.success('Storage list refreshed')
     } catch {
       toast.error('Could not refresh all accounts and quotas')
@@ -91,7 +91,7 @@ export default function StorageSettingsPanel() {
         </TabsList>
 
         <TabsContent value="overview" className="mt-0">
-          <StorageOverview key={sync} onConnect={() => setOpenAdd(true)} />
+          <StorageOverview syncAt={sync} key={sync} onConnect={() => setOpenAdd(true)} />
         </TabsContent>
         <TabsContent value="providers" className="mt-0">
           <ProviderContent />
