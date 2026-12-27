@@ -102,6 +102,22 @@ const driveResources = (): DriveResources => {
     star: async (wsId, { account, ...body }) => {
       await api.patch(`/v1/workspaces/${wsId}/drive/${account}/star`, body)
     },
+    categoryStream: (wsId, params, signal) =>
+      api.get(`/v1/workspaces/${wsId}/drive/categories/status`, {
+        params,
+        signal,
+        adapter: 'fetch',
+        responseType: 'stream',
+        headers: { Accept: 'text/event-stream' },
+        timeout: 0,
+      }),
+    categoryStatus: (wsId, params, signal) =>
+      api.get(`/v1/workspaces/${wsId}/drive/categories/status`, {
+        params,
+        signal,
+        headers: { Accept: 'application/json' },
+        timeout: 10000,
+      }),
     categories: (wsId, params, signal) =>
       api.get(`/v1/workspaces/${wsId}/drive/categories`, { params, signal, timeout: 15_000 }),
     search: (wsId, params, signal) =>

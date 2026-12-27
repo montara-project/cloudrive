@@ -114,6 +114,7 @@ export type CategoryPage = {
       account_name: string
       provider_slug: string
       queued: boolean
+      updated_at?: string
       files: number
       more: boolean
     }[]
@@ -121,7 +122,25 @@ export type CategoryPage = {
     total_accounts?: number
   }
 }
+export type CategoryStatus = Required<
+  Pick<
+    CategoryPage['metadata'],
+    'indexing' | 'indexing_accounts' | 'indexed_accounts' | 'total_accounts'
+  >
+> &
+  Pick<CategoryPage['metadata'], 'failed_accounts' | 'partial'>
+
 export type DriveResources = {
+  categoryStream: (
+    wsId: string,
+    params: Pick<CategoryFilters, 'accounts' | 'providers'>,
+    signal: AbortSignal
+  ) => Promise<AxiosResponse<ReadableStream<Uint8Array>>>
+  categoryStatus: (
+    wsId: string,
+    params: Pick<CategoryFilters, 'accounts' | 'providers'>,
+    signal: AbortSignal
+  ) => Promise<AxiosResponse<CategoryStatus>>
   categories: (
     wsId: string,
     params: CategoryFilters & { cursor?: string },

@@ -126,7 +126,7 @@ func serve(app *app.Application) error {
 		HSTSMaxAge: 31536000,
 	}))
 	server.Use(requestid.New())
-	server.Use(compress.New(compress.Config{Next: func(c fiber.Ctx) bool { return strings.HasSuffix(c.Path(), "/download") }}))
+	server.Use(compress.New(compress.Config{Next: skipCompression}))
 
 	// CORS — CORS_ALLOWED_ORIGINS is a comma-separated list; Fiber rejects the
 	// whole value as one malformed origin unless it is split first. Authula
@@ -277,4 +277,10 @@ func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 		ip := c.IP()
 		return slices.Contains(exemptIPs, ip) || (isDev && (ip == "127.0.0.1" || ip == "::1"))
 	}
+}
+
+// Avoid buffering event streams in the response compressor.
+func skipCompression(c fiber.Ctx) bool {
+	path := strings.ToLower(strings.TrimRight(c.Path(), "/"))
+	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/drive/categories/status")
 }
