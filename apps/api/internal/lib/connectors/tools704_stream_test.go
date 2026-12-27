@@ -14,9 +14,12 @@ type zeros704 struct{}
 
 func (zeros704) Read(b []byte) (int, error) { clear(b); return len(b), nil }
 func TestTools704Streaming(t *testing.T) {
-	for _, scenario := range []string{"exact", "large", "short", "long", "checksum", "cancel", "access", "parent", "quota", "redirect", "session redirect", "range"} {
+	for _, scenario := range []string{"empty", "exact", "large", "short", "long", "checksum", "cancel", "access", "parent", "quota", "redirect", "session redirect", "range"} {
 		t.Run(scenario, func(t *testing.T) {
 			size := int64(chunk704 * 2)
+			if scenario == "empty" {
+				size = 0
+			}
 			if scenario == "exact" {
 				size = chunk704 * 5
 			}
@@ -85,7 +88,11 @@ func TestTools704Streaming(t *testing.T) {
 						return driveReply(204, "")
 					case "PUT":
 						n, _ := io.Copy(io.Discard, r.Body)
-						if n > chunk704 || n != r.ContentLength || r.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", sent, sent+n-1, size) {
+						expectedRange := ""
+						if size > 0 {
+							expectedRange = fmt.Sprintf("bytes %d-%d/%d", sent, sent+n-1, size)
+						}
+						if n > chunk704 || n != r.ContentLength || r.Header.Get("Content-Range") != expectedRange {
 							t.Fatal(n, sent)
 						}
 						if scenario == "quota" {
@@ -119,7 +126,7 @@ func TestTools704Streaming(t *testing.T) {
 				return nil
 			}}
 			_, err := c.Tools704(ctx, []byte(settings704), "restore", q)
-			ok := scenario == "exact" || scenario == "large"
+			ok := scenario == "empty" || scenario == "exact" || scenario == "large"
 			if (err == nil) != ok || committed != ok || aborted != (!ok && !strings.Contains(scenario, "redirect")) {
 				t.Fatal(err, sent, committed, aborted)
 			}

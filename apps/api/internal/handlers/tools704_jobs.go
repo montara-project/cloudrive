@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -47,9 +46,19 @@ func inspect704(c fiber.Ctx, owner owner704, cancel bool) error {
 	}
 	return dtos.OK(c, j.progress)
 }
-func (h *s3GatewayHandler) start704(c fiber.Ctx, owner owner704, provider connectors.Tools704Provider, settings json.RawMessage, q connectors.Tools704Request) error {
+func (h *s3GatewayHandler) start704(request context.Context, c fiber.Ctx, owner owner704, q connectors.Tools704Request) error {
 	if q.ID == "" || q.Parent == "" || q.Revision == "" || q.Head == "" || q.Confirm == "" || q.Copy == q.Risk {
 		return apperr.New(apperr.KindConflict, "Confirm destination and revision.")
+	}
+	// Take the editor and its identity from the same registry snapshot.
+	editor, identity, err := h.transfer702Account(request, owner.ws, owner.account)
+	if err != nil {
+		return err
+	}
+	provider, ok := editor.(connectors.Tools704Provider)
+	settings, google := identity.config.GoogleDriveSettings()
+	if !ok || !google {
+		return apperr.ErrNotFound
 	}
 	jobs704.Lock()
 	defer jobs704.Unlock()
@@ -91,8 +100,8 @@ func (h *s3GatewayHandler) start704(c fiber.Ctx, owner owner704, provider connec
 		if _, e = requireOrgMember(check, h.app, ws.OrganizationID, owner.user, "owner", "admin"); e != nil {
 			return connectors.ErrDenied
 		}
-		_, conn, e := h.googleAccount(check, owner.ws, owner.account)
-		if e != nil || any(conn) != any(provider) {
+		_, current, e := h.transfer702Account(check, owner.ws, owner.account)
+		if e != nil || current != identity {
 			return connectors.ErrDenied
 		}
 		return check.Err()

@@ -51,3 +51,11 @@ func (r *Registry) TransferEditor(ctx context.Context, a AccountInput, protocol,
 	}
 	return editor, id, nil
 }
+
+// GoogleDriveSettings returns the root configuration paired with this editor.
+func (id TransferIdentity) GoogleDriveSettings() (json.RawMessage, bool) {
+	if id.slug != "google_drive" || id.protocol != "oauth2_cloud" {
+		return nil, false
+	}
+	return json.RawMessage(id.settings), true
+}

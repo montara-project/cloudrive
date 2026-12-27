@@ -56,7 +56,7 @@ func TestTools704Permissions(t *testing.T) {
 	exec(`INSERT INTO storage_accounts VALUES(?,?,'g','active',NULL,'test',NULL,'{"root_folder_id":"custom"}')`, account, ws)
 	application := &app.Application{DB: db}
 	application.Repositories = repositories.New(application.Config.App, db, nil)
-	application.Connectors = &connectors.Registry{GoogleClientID: "test", GoogleClientSecret: "test", Credentials: func(context.Context, uuid.UUID) ([]byte, error) {
+	application.Connectors = &connectors.Registry{Version: application.AccountsVersion, GoogleClientID: "test", GoogleClientSecret: "test", Credentials: func(context.Context, uuid.UUID) ([]byte, error) {
 		return []byte(`{"access_token":"test","refresh_token":"test"}`), nil
 	}}
 	api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error { status, _ := apperr.From(err); return c.SendStatus(status) }})
@@ -93,63 +93,98 @@ func TestTools704Permissions(t *testing.T) {
 	check("restore", 409)
 	api.Get("/:wsId/:accountId/status", h.Tools704("status"))
 	api.Post("/:wsId/:accountId/cancel", h.Tools704("cancel"))
-	for _, mode := range []string{"done", "canceled", "failed"} {
-		mock := newJobTransport704()
-		client.Transport = mock
-		call := func(method, op string) progress704 {
-			t.Helper()
-			req := httptest.NewRequest(method, "/"+ws.String()+"/"+account.String()+"/"+op, strings.NewReader(`{"id":"blob","copy":true,"parent":"custom","head":"2","revision":"1","confirm":"test"}`))
-			req.Header.Set("Content-Type", "application/json")
-			res, err := api.Test(req)
-			if err != nil {
-				t.Fatal(err)
+	other := uuid.New()
+	exec("INSERT INTO workspaces VALUES(?,?,'other','other',NULL,?,NULL,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", other, org, uid)
+	for _, mode := range []string{"done", "unrelated", "canceled", "root", "inactive", "demoted"} {
+		t.Run(mode, func(t *testing.T) {
+			want := "failed"
+			switch mode {
+			case "done", "unrelated":
+				want = "done"
+			case "canceled":
+				want = "canceled"
 			}
-			defer res.Body.Close()
-			var body struct{ Data progress704 }
-			if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&body) != nil {
-				t.Fatal(op, res.StatusCode)
-			}
-			return body.Data
-		}
-		start := call("POST", "restore")
-		if start.State != "queued" {
-			t.Fatal(start)
-		}
-		select {
-		case <-mock.ready:
-		case <-time.After(5 * time.Second):
-			t.Fatal(call("GET", "status?job="+start.Job))
-		}
-		if mode == "canceled" {
-			call("POST", "cancel?job="+start.Job)
-		}
-		if mode == "failed" {
-			exec("UPDATE organization_members SET role='member'")
-		}
-		close(mock.resume)
-		if mode == "failed" {
-			check("status?job="+start.Job, 403)
-			select {
-			case <-mock.aborted:
-			case <-time.After(5 * time.Second):
-				t.Fatal("missing abort")
-			}
-			exec("UPDATE organization_members SET role='admin'")
-		}
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			p := call("GET", "status?job="+start.Job)
-			if p.State == mode {
-				if (mode == "done") != mock.committed {
-					t.Fatal(p)
+			mock := newJobTransport704()
+			client.Transport = mock
+			call := func(method, op string) progress704 {
+				t.Helper()
+				req := httptest.NewRequest(method, "/"+ws.String()+"/"+account.String()+"/"+op, strings.NewReader(`{"id":"blob","copy":true,"parent":"custom","head":"2","revision":"1","confirm":"test"}`))
+				req.Header.Set("Content-Type", "application/json")
+				res, err := api.Test(req)
+				if err != nil {
+					t.Fatal(err)
 				}
-				break
+				defer res.Body.Close()
+				var body struct{ Data progress704 }
+				if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&body) != nil {
+					t.Fatal(op, res.StatusCode)
+				}
+				return body.Data
 			}
-			if time.Now().After(deadline) {
-				t.Fatal(mode, p)
+			start := call("POST", "restore")
+			if start.State != "queued" {
+				t.Fatal(start)
 			}
-			time.Sleep(10 * time.Millisecond)
-		}
+			select {
+			case <-mock.ready:
+			case <-time.After(5 * time.Second):
+				t.Fatal(call("GET", "status?job="+start.Job))
+			}
+			if mode == "canceled" {
+				call("POST", "cancel?job="+start.Job)
+			}
+			for _, op := range []string{"status", "cancel"} {
+				method := "GET"
+				if op == "cancel" {
+					method = "POST"
+				}
+				req := httptest.NewRequest(method, "/"+other.String()+"/"+account.String()+"/"+op+"?job="+start.Job, nil)
+				res, e := api.Test(req)
+				if e != nil {
+					t.Fatal(e)
+				}
+				res.Body.Close()
+				if res.StatusCode != 404 {
+					t.Fatal(op, res.StatusCode)
+				}
+			}
+			switch mode {
+			case "demoted":
+				exec("UPDATE organization_members SET role='member'")
+			case "unrelated":
+				application.AccountsChanged()
+			case "root":
+				exec(`UPDATE storage_accounts SET settings='{"root_folder_id":"other"}'`)
+				defer exec(`UPDATE storage_accounts SET settings='{"root_folder_id":"custom"}'`)
+			case "inactive":
+				exec("UPDATE storage_accounts SET status='inactive'")
+				defer exec("UPDATE storage_accounts SET status='active'")
+			}
+			close(mock.resume)
+			if mode == "demoted" {
+				check("status?job="+start.Job, 403)
+				select {
+				case <-mock.aborted:
+				case <-time.After(5 * time.Second):
+					t.Fatal("missing abort")
+				}
+				exec("UPDATE organization_members SET role='admin'")
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				p := call("GET", "status?job="+start.Job)
+				if p.State == want {
+					if (want == "done") != mock.committed {
+						t.Fatal(p)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal(mode, p)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
 	}
 
 	exec("UPDATE storage_accounts SET status='inactive'")
