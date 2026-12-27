@@ -3,6 +3,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '@cloudrive/shared
 import { useRouterState } from '@tanstack/react-router'
 import React from 'react'
 
+import GlobalSearch from '@/components/layout/global-search'
 import HeaderActions from '@/components/layout/header-actions'
 
 import AppSidebar from './app-sidebar'
@@ -27,6 +28,7 @@ const CONTAINER =
  * inside it.
  */
 export default function SidebarLayout({ children }: SidebarLayoutProps) {
+  const [searchOpen, setSearchOpen] = React.useState(false)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const segment = pathname.split('/')[1] ?? ''
   const title = segment.charAt(0).toUpperCase() + segment.slice(1)
@@ -42,7 +44,8 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
         } as React.CSSProperties
       }
     >
-      <AppSidebar />
+      <AppSidebar onSearch={() => setSearchOpen(true)} />
+      <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
       {/* min-w-0: the inset is a flex item of the shell row — without it,
           wide fixed-width children (scrollable strips, data grids) block the
           shrink and push the whole row past the viewport.

@@ -1,4 +1,6 @@
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist'
+// Vite's ?url loader exports the asset URL, independent of the worker module exports.
+// oxlint-disable-next-line import/default
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useEffect, useRef, useState } from 'react'
 
@@ -8,7 +10,8 @@ export default function PDF({ blob, fail }: { blob: Blob; fail: () => void }) {
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(100)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [busy, setBusy] = useState(true)
+  const [rendered, setRendered] = useState<{ doc: PDFDocumentProxy; page: number; zoom: number }>()
+  const busy = !rendered || rendered.doc !== doc || rendered.page !== page || rendered.zoom !== zoom
   useEffect(() => {
     let disposed = false
     let task: ReturnType<typeof getDocument> | undefined
@@ -46,7 +49,6 @@ export default function PDF({ blob, fail }: { blob: Blob; fail: () => void }) {
     if (!doc) return
     let disposed = false
     let cancel: (() => void) | undefined
-    setBusy(true)
     doc
       .getPage(page)
       .then(async (p) => {
@@ -69,7 +71,7 @@ export default function PDF({ blob, fail }: { blob: Blob; fail: () => void }) {
         await render.promise
         if (!disposed) {
           p.cleanup()
-          setBusy(false)
+          setRendered({ doc, page, zoom })
         }
       })
       .catch(() => {

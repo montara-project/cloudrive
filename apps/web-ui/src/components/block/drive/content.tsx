@@ -14,7 +14,7 @@ import { queries } from '@/lib/api/queries'
 
 import { fileCategory } from '../dashboard/file-category'
 import { DriveToolbar, useDriveActions } from './drive-actions'
-import { DriveFilters, useDriveFilters } from './drive-filters'
+import { DriveFilters, useDriveFilters, writeAccount } from './drive-filters'
 import { groupEntries } from './drive-group'
 import { DriveGridView, DriveListView, DriveRowsSkeleton } from './drive-views'
 
@@ -212,7 +212,6 @@ export default function DriveContent() {
   }
 
   const invalid = searching && ([...term].length < 2 || [...term].length > 200)
-  const virtual = searching || type !== 'all' || time !== 'all' || !account
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {header}
@@ -232,7 +231,7 @@ export default function DriveContent() {
       <DriveToolbar
         key={wsId}
         actions={actions}
-        filter={virtual ? '' : account}
+        filter={writeAccount(filters[0])}
         context={JSON.stringify([account, prefix, accounts, providers, q, time, type])}
       />
       {searching && (

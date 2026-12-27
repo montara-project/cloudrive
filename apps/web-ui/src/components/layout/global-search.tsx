@@ -24,14 +24,31 @@ const NAV_ITEMS = [
   ...SIDEBAR_MENU.navSetting,
 ]
 
-/**
- * GlobalSearch is the sidebar search pill. It opens a
- * command palette with the app's destinations plus the active workspace's
- * connected storage accounts. ⌘K / Ctrl+K toggles it from anywhere.
- */
-export default function GlobalSearch() {
+export function SearchButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60"
+    >
+      <IconSearch className="size-4 shrink-0" />
+      <span className="flex-1 truncate text-left">Search</span>
+      <kbd className="hidden rounded-md bg-muted px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground sm:inline-block">
+        ⌘ K
+      </kbd>
+    </button>
+  )
+}
+
+// Keep keyboard navigation mounted even when the sidebar is collapsed or the mobile sheet is closed.
+export default function GlobalSearch({
+  open,
+  setOpen,
+}: {
+  open: boolean
+  setOpen: (value: boolean) => void
+}) {
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
   const { wsId, orgId } = useWorkspaceContext()
 
   const { links: accounts } = useAccountLinks(wsId)
@@ -44,14 +61,16 @@ export default function GlobalSearch() {
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
         setInput('')
-        setOpen((value) => !value)
+        setOpenMobile(false)
+        setOpen(!open)
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [open, setOpen, setOpenMobile])
 
   const go = (url: string) => {
+    setInput('')
     setOpen(false)
     setOpenMobile(false)
     const { to, search } = hrefToLocation(url)
@@ -61,74 +80,63 @@ export default function GlobalSearch() {
   }
 
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          setInput('')
-          setOpen(true)
-        }}
-        className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60"
-      >
-        <IconSearch className="size-4 shrink-0" />
-        <span className="flex-1 truncate text-left">Search</span>
-        <kbd className="hidden rounded-md bg-muted px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground sm:inline-block">
-          ⌘ K
-        </kbd>
-      </button>
+    <CommandDialog
+      open={open}
+      onOpenChange={(value) => {
+        setInput('')
+        setOpen(value)
+      }}
+    >
+      <CommandInput
+        value={input}
+        onValueChange={setInput}
+        maxLength={200}
+        placeholder="Search files, pages and accounts…"
+      />
+      <CommandList>
+        <CommandEmpty>No results found.</CommandEmpty>
 
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandInput
-          value={input}
-          onValueChange={setInput}
-          maxLength={200}
-          placeholder="Search files, pages and accounts…"
-        />
-        <CommandList>
-          <CommandEmpty>No results found.</CommandEmpty>
+        {wsId && Array.from(term).length >= 2 && (
+          <CommandGroup heading="Files">
+            <CommandItem
+              key={term}
+              value={`Search files for “${input}”`}
+              onSelect={() => go(`/drive?q=${encodeURIComponent(term)}`)}
+            >
+              <IconSearch />
+              <span className="truncate">Search files for “{term}”</span>
+            </CommandItem>
+          </CommandGroup>
+        )}
+        <CommandGroup heading="Navigation">
+          {NAV_ITEMS.map((item) => (
+            <CommandItem key={item.title} value={item.title} onSelect={() => go(item.url)}>
+              {item.icon && <item.icon />}
+              <span>{item.title}</span>
+            </CommandItem>
+          ))}
+        </CommandGroup>
 
-          {wsId && Array.from(term).length >= 2 && (
-            <CommandGroup heading="Files">
+        {wsId && accounts.length > 0 && (
+          <CommandGroup heading="Storage accounts">
+            {accounts.map((account) => (
               <CommandItem
-                key={term}
-                value={`Search files for “${input}”`}
-                onSelect={() => go(`/drive?q=${encodeURIComponent(term)}`)}
+                key={account.id}
+                value={`${account.display_name} ${account.account_email ?? ''} ${account.id}`}
+                onSelect={() => go(account.href)}
               >
-                <IconSearch />
-                <span className="truncate">Search files for “{term}”</span>
-              </CommandItem>
-            </CommandGroup>
-          )}
-          <CommandGroup heading="Navigation">
-            {NAV_ITEMS.map((item) => (
-              <CommandItem key={item.title} value={item.title} onSelect={() => go(item.url)}>
-                {item.icon && <item.icon />}
-                <span>{item.title}</span>
+                <IconCloud />
+                <span className="truncate">{account.display_name}</span>
+                {account.account_email && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {account.account_email}
+                  </span>
+                )}
               </CommandItem>
             ))}
           </CommandGroup>
-
-          {wsId && accounts.length > 0 && (
-            <CommandGroup heading="Storage accounts">
-              {accounts.map((account) => (
-                <CommandItem
-                  key={account.id}
-                  value={`${account.display_name} ${account.account_email ?? ''} ${account.id}`}
-                  onSelect={() => go(account.href)}
-                >
-                  <IconCloud />
-                  <span className="truncate">{account.display_name}</span>
-                  {account.account_email && (
-                    <span className="truncate text-xs text-muted-foreground">
-                      {account.account_email}
-                    </span>
-                  )}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          )}
-        </CommandList>
-      </CommandDialog>
-    </>
+        )}
+      </CommandList>
+    </CommandDialog>
   )
 }

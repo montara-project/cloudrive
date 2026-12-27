@@ -70,7 +70,7 @@ function suggestion(wsId: string, targets: Target[]): Location {
   return { account: '', prefix: '' }
 }
 
-function Picker({
+export function DriveDestinationPicker({
   wsId,
   targets,
   files,
@@ -85,11 +85,32 @@ function Picker({
   confirm: (target: Target, prefix: string) => void
   close: () => void
 }) {
-  const [{ account, prefix }, select] = useState(() => initial ?? suggestion(wsId, targets))
+  const [suggested] = useState(() => initial ?? suggestion(wsId, targets))
+  const [{ account, prefix }, select] = useState(suggested)
   const target = targets.find((t) => t.id === account)
+  // A missing Local folder lists as empty, just like a valid empty directory.
+  // Verify stored paths against their parent before offering a write.
+  const fromSuggestion =
+    !!target && !!prefix && suggested.account === account && suggested.prefix.startsWith(prefix)
+  const parent = prefix.slice(0, prefix.lastIndexOf('/', prefix.length - 2) + 1)
+  const check = useQuery({
+    ...queries.s3.buckets.starredFolder(wsId, account, parent),
+    enabled: fromSuggestion,
+    refetchOnMount: 'always',
+    select: (entries) =>
+      entries.some(
+        (e) =>
+          e.account_id === account &&
+          e.type === 'folder' &&
+          !e.unlinked &&
+          parent + e.name + '/' === prefix
+      ),
+  })
+  const checking = fromSuggestion && check.isFetching
+  const unavailable = fromSuggestion && !checking && (!check.isSuccess || !check.data)
   const listing = useInfiniteQuery({
     ...queries.drive.list(wsId, prefix, account),
-    enabled: !!target,
+    enabled: !!target && !unavailable && !checking,
     refetchOnMount: 'always',
   })
   const folders =
@@ -112,7 +133,7 @@ function Picker({
         if (!open) close()
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-auto">
+      <DialogContent className="max-h-[90dvh] space-y-3 overflow-auto">
         <DialogHeader>
           <DialogTitle>Choose destination</DialogTitle>
           <DialogDescription>
@@ -159,9 +180,9 @@ function Picker({
               ))}
             </nav>
             <div className="max-h-52 overflow-auto rounded-lg border p-2">
-              {listing.isError ? (
+              {listing.isError || unavailable ? (
                 <p role="alert">Cannot open this folder. Choose another destination.</p>
-              ) : listing.isLoading ? (
+              ) : listing.isLoading || checking ? (
                 'Loading folders…'
               ) : !folders.length ? (
                 'No folders on loaded pages.'
@@ -191,7 +212,7 @@ function Picker({
           </>
         )}
         <Button
-          disabled={!target || !listing.isSuccess || listing.isFetching}
+          disabled={!target || checking || unavailable || !listing.isSuccess || listing.isFetching}
           onClick={() => {
             if (!target) return
             rememberDestination(wsId, account, prefix)
@@ -293,7 +314,7 @@ export function DriveDestination({
         {context ? 'Drop files here' : 'Drop files on Upload'} · 64 MiB each
       </span>
       {pending && (
-        <Picker
+        <DriveDestinationPicker
           wsId={wsId}
           targets={targets}
           files={pending}

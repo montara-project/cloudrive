@@ -1,9 +1,5 @@
 import { hrefToLocation } from '@cloudrive/shared/lib'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   useSidebar,
   SidebarGroup,
   SidebarGroupAction,
@@ -16,9 +12,11 @@ import {
 import { IconFolderFilled, IconPlus } from '@tabler/icons-react'
 import { useQueries } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
-import { useQueryState } from 'nuqs'
+import { useState } from 'react'
 
 import { createDriveFolder, useDriveActions } from '@/components/block/drive/drive-actions'
+import { DriveDestinationPicker } from '@/components/block/drive/drive-destination'
+import { useDriveFilters, writeAccount } from '@/components/block/drive/drive-filters'
 import { useGoogleAccounts } from '@/components/block/drive/google-accounts'
 import { pinnedIds, sidebarFolders, useStarred } from '@/components/block/drive/starred-store'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -33,34 +31,36 @@ function NewFolder({
   account: string | null
   prefix: string
 }) {
+  const [choosing, setChoosing] = useState(false)
   const actions = useDriveActions(wsId, prefix)
   const targets = actions.targets.filter(
-    (t) => t.kind !== 's3_compatible' && (!account || account === 'all' || account === t.id)
+    (t) => t.kind !== 's3_compatible' && (!account || account === t.id)
   )
   if (!targets.length) return null
-  const button = (
-    <SidebarGroupAction
-      disabled={actions.busy}
-      title="New folder"
-      onClick={targets.length === 1 ? () => createDriveFolder(actions, targets[0]) : undefined}
-      className="max-md:top-1.5 max-md:size-11 max-md:after:hidden size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
-    >
-      <IconPlus className="size-3.5" />
-      <span className="sr-only">New folder</span>
-    </SidebarGroupAction>
-  )
-  if (targets.length === 1) return button
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-w-64">
-        {targets.map((target) => (
-          <DropdownMenuItem key={target.id} onSelect={() => createDriveFolder(actions, target)}>
-            <span className="truncate">{target.name}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <SidebarGroupAction
+        disabled={actions.busy}
+        title="New folder"
+        onClick={() => (account ? createDriveFolder(actions, targets[0]) : setChoosing(true))}
+        className="max-md:top-1.5 max-md:size-11 max-md:after:hidden size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
+      >
+        <IconPlus className="size-3.5" />
+        <span className="sr-only">New folder</span>
+      </SidebarGroupAction>
+      {choosing && (
+        <DriveDestinationPicker
+          wsId={wsId}
+          targets={targets}
+          files={[]}
+          close={() => setChoosing(false)}
+          confirm={(target, path) => {
+            setChoosing(false)
+            createDriveFolder({ ...actions, prefix: path }, target)
+          }}
+        />
+      )}
+    </>
   )
 }
 
@@ -79,8 +79,8 @@ export default function NavFolders() {
   const incomplete = google.failed || pins.some((pin) => pin.isError || pin.data?.partial)
   const pathname = useLocation().pathname.replace(/\/$/, '')
   const inDrive = pathname === '/drive'
-  const [account] = useQueryState('account')
-  const [prefix] = useQueryState('prefix')
+  const [filters] = useDriveFilters()
+  const { account, prefix } = filters
   const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
   const currentPrefix = path ? path + '/' : ''
 
@@ -90,7 +90,12 @@ export default function NavFolders() {
         Folders
       </SidebarGroupLabel>
       {wsId && pathname !== '/trash' && (
-        <NewFolder wsId={wsId} account={inDrive ? account : null} prefix={currentPrefix} />
+        <NewFolder
+          key={JSON.stringify([wsId, pathname, filters])}
+          wsId={wsId}
+          account={inDrive ? writeAccount(filters) : null}
+          prefix={currentPrefix}
+        />
       )}
       <SidebarMenu className="gap-0.5">
         {isLoading || (!items.length && (google.loading || pins.some((pin) => pin.isLoading))) ? (

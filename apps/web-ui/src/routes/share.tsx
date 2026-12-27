@@ -31,7 +31,7 @@ function Download({ token }: { token: string }) {
         if (!controller.signal.aborted) setFile(null)
       })
     return () => controller.abort()
-  }, [endpoint, valid])
+  }, [endpoint, valid, token])
   const [error, setError] = useState(false)
   async function save(name: string) {
     setError(false)

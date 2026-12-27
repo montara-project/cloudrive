@@ -27,7 +27,7 @@ const times = {
   '30d': 'Last 30 days',
 }
 const groups = {
-  none: 'No grouping',
+  none: 'None',
   account: 'Account',
   provider: 'Provider',
   type: 'Type',
@@ -45,6 +45,11 @@ export function useDriveFilters() {
     type: parseAsStringLiteral(Object.keys(types) as (keyof typeof types)[]).withDefault('all'),
     time: parseAsStringLiteral(Object.keys(times) as (keyof typeof times)[]).withDefault('all'),
   })
+}
+
+// Only an unfiltered account or folder is an implicit write destination.
+export function writeAccount({ account, q, type, time }: ReturnType<typeof useDriveFilters>[0]) {
+  return q.trim() || type !== 'all' || time !== 'all' ? '' : account
 }
 
 function Multi({
@@ -116,7 +121,10 @@ export function DriveFilters({
       )}
       {(['type', 'time', 'group'] as const).map((key) => (
         <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
-          <SelectTrigger aria-label={key === 'group' ? 'Group by' : key} className="rounded-full">
+          <SelectTrigger
+            aria-label={key === 'group' ? 'Group by' : key}
+            className="w-fit rounded-full"
+          >
             {key === 'group' && 'Group by '}
             <SelectValue />
           </SelectTrigger>

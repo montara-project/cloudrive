@@ -15,7 +15,7 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { PanelLeft } from 'lucide-react'
 import React from 'react'
 
-import GlobalSearch from '@/components/layout/global-search'
+import { SearchButton } from '@/components/layout/global-search'
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 
 import NavAccounts from './nav-accounts'
@@ -26,7 +26,7 @@ import OrganizationRail from './organization-rail'
 import SettingsSidebar from './settings-sidebar'
 import WorkspaceSelect from './workspace-switch'
 
-type AppSidebarProps = React.ComponentProps<typeof Sidebar>
+type AppSidebarProps = React.ComponentProps<typeof Sidebar> & { onSearch: () => void }
 
 /**
  * The redesigned shell: a slim organization rail (logo, org switcher, collapse
@@ -34,7 +34,7 @@ type AppSidebarProps = React.ComponentProps<typeof Sidebar>
  * workspace folders, utilities, upgrade card). Both headers are h-16 with a
  * bottom border so they line up with the content top bar (SidebarLayout).
  */
-export default function AppSidebar(props: AppSidebarProps) {
+export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
   const { isMobile, open, setOpenMobile } = useSidebar()
   const menu = SIDEBAR_MENU
   const pathname = useLocation().pathname
@@ -87,7 +87,12 @@ export default function AppSidebar(props: AppSidebarProps) {
               </SidebarHeader>
               <SidebarContent>
                 <div className="px-3 pt-4">
-                  <GlobalSearch />
+                  <SearchButton
+                    onClick={() => {
+                      setOpenMobile(false)
+                      onSearch()
+                    }}
+                  />
                 </div>
                 <NavMain title="Main Menu" items={menu.navDrive} />
                 <NavAccounts />
