@@ -8,12 +8,12 @@ import {
   IconCode,
   IconFile,
 } from '@tabler/icons-react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
 import { lazy, Suspense, useEffect, useState } from 'react'
 
-import type { CategoryEntry, CategoryFilters, FailedAccount } from '@/lib/api/services/types/s3'
+import type { CategoryEntry, CategoryFilters } from '@/lib/api/services/types/s3'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
@@ -23,6 +23,7 @@ import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import FileIcon from '../dashboard/file-icon'
+import { CategoryLoading } from './category-loading'
 import { CategoryThumbnail } from './category-thumbnail'
 import { useDriveActions } from './drive-actions'
 import { SourceFilters, useDriveFilters } from './drive-filters'
@@ -85,20 +86,22 @@ export default function CategoriesContent() {
     return () => clearTimeout(timer)
   }, [term])
   const waiting = debounced !== term
+  const client = useQueryClient()
+  const optionsForFiles = queries.drive.categories(wsId, {
+    category,
+    accounts: accounts || undefined,
+    providers: providers || undefined,
+    q: term || undefined,
+  })
   const query = useInfiniteQuery({
-    ...queries.drive.categories(wsId, {
-      category,
-      accounts: accounts || undefined,
-      providers: providers || undefined,
-      q: term || undefined,
-    }),
+    ...optionsForFiles,
     enabled: !!wsId && !waiting,
   })
   const responseStatus = isAxiosError(query.error) ? query.error.response?.status : undefined
   const denied = responseStatus === 401 || responseStatus === 403
   const expired = query.isFetchNextPageError && responseStatus === 400
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
-  const retryable = Boolean(pages.at(-1)?.metadata.retryable)
+  const progress = pages.at(-1)?.metadata
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
     ''
@@ -109,10 +112,7 @@ export default function CategoriesContent() {
     .sort((a, b) => modified(b) - modified(a))
   const failures = new Set(
     pages.flatMap(
-      (p) =>
-        (p.metadata.failed_accounts as FailedAccount[] | undefined)?.map(
-          (f) => names.get(f.account_id) ?? f.account_name
-        ) ?? []
+      (p) => p.metadata.failed_accounts?.map((f) => names.get(f.account_id) ?? f.account_name) ?? []
     )
   )
   const partial = failures.size > 0 || pages.some((p) => p.metadata.partial)
@@ -253,6 +253,14 @@ export default function CategoriesContent() {
               ))}
             </div>
           )}
+          {progress?.indexing && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Syncing files…{' '}
+              {progress.indexed_accounts != null &&
+                progress.total_accounts != null &&
+                `${progress.indexed_accounts} of ${progress.total_accounts} accounts indexed.`}
+            </p>
+          )}
           {partial && (
             <p role="alert" className="rounded-lg border p-3 text-sm wrap-anywhere">
               Results may be incomplete. {[...failures].join(', ')}
@@ -274,36 +282,20 @@ export default function CategoriesContent() {
             role="status"
             className="flex flex-wrap items-center justify-center gap-2 py-4 text-sm"
           >
-            {waiting || query.isFetching ? (
+            {waiting ? (
               <BusyLabel>Loading files…</BusyLabel>
-            ) : query.isError ? (
-              <>
-                {denied
-                  ? 'Access denied.'
-                  : expired
-                    ? 'Results expired. Refresh to continue.'
-                    : 'Could not load files.'}
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void (query.isFetchNextPageError && !expired
-                      ? query.fetchNextPage()
-                      : query.refetch())
-                  }
-                >
-                  {expired ? 'Refresh' : 'Retry'}
-                </Button>
-              </>
-            ) : query.hasNextPage ? (
-              <Button variant="outline" onClick={() => void query.fetchNextPage()}>
-                {retryable ? 'Retry loading files' : 'Load more'}
-              </Button>
             ) : (
-              !files.length && (
-                <p>
-                  {partial ? 'No files available from responding accounts.' : 'No matching files.'}
-                </p>
-              )
+              <CategoryLoading
+                key={context}
+                query={query}
+                count={files.length}
+                partial={partial}
+                denied={denied}
+                expired={expired}
+                refresh={() =>
+                  void client.prefetchInfiniteQuery({ ...optionsForFiles, staleTime: 0, pages: 1 })
+                }
+              />
             )}
           </div>
           {current && (

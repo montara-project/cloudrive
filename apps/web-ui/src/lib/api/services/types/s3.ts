@@ -4,6 +4,7 @@ import type {
   AxiosItemResponse,
   AxiosListResponse,
 } from '@cloudrive/shared/types'
+import type { AxiosResponse } from 'axios'
 
 import type { Models } from '../../models'
 
@@ -100,12 +101,24 @@ export type CategoryFilters = {
   q?: string
 }
 export type CategoryEntry = DriveEntry & { prefix: string; category: FileCategory }
+export type CategoryPage = {
+  data: CategoryEntry[]
+  metadata: {
+    next_cursor?: string
+    retryable?: boolean
+    partial?: boolean
+    failed_accounts?: FailedAccount[]
+    indexing?: boolean
+    indexed_accounts?: number
+    total_accounts?: number
+  }
+}
 export type DriveResources = {
   categories: (
     wsId: string,
     params: CategoryFilters & { cursor?: string },
     signal: AbortSignal
-  ) => Promise<AxiosListResponse<CategoryEntry>>
+  ) => Promise<AxiosResponse<CategoryPage>>
   star: (wsId: string, request: StarRequest) => Promise<void>
   metadata: (
     wsId: string,

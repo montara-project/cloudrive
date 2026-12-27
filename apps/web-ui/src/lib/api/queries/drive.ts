@@ -88,6 +88,9 @@ export const driveQueries = {
       },
       enabled: !!wsId,
       retry: false,
+      gcTime: 0,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
     }),
   search,
   star: (wsId: string) =>
