@@ -58,20 +58,90 @@ type categoryJob struct {
 	failures int
 	due      time.Time
 }
+
+const (
+	categoryParallel    = 8
+	categoryProviderMax = 6 // leave room for another provider even at saturation
+)
+
+// Only the scheduler mutates provider state. Keep independent cursors so
+// skipping a saturated provider cannot advance its waiting accounts.
+type categoryProvider struct {
+	queues              [2][]accountWithProvider
+	next                [2]int
+	turn, active, limit int
+	fast, quotas        int
+	resume              time.Time
+}
+
+type categorySample struct {
+	latency time.Duration
+	err     error
+}
+
+func (p *categoryProvider) observe(now time.Time, sample categorySample) {
+	if sample.latency == 0 || now.Before(p.resume) {
+		return
+	}
+	switch {
+	case scanFailure(sample.err) == "quota":
+		// Count one strike per burst, even with several requests in flight.
+		p.quotas = min(p.quotas+1, 5)
+		p.resume = now.Add(categoryRetry(p.quotas, sample.err))
+		p.limit, p.fast = 1, 0
+	case errors.Is(sample.err, context.DeadlineExceeded) || sample.latency >= 5*time.Second:
+		// Keep two slots for slow accounts unless probing after quota.
+		p.limit, p.fast = min(p.limit, max(2, p.limit/2)), 0
+	case sample.err != nil:
+		p.fast = 0
+	default:
+		p.quotas = 0
+		if sample.latency > time.Second {
+			p.fast = 0
+			return
+		}
+		// Grow by one after a full window of fast successful pages.
+		p.fast++
+		if p.fast >= p.limit {
+			p.limit, p.fast = min(categoryProviderMax, p.limit+1), 0
+		}
+	}
+}
+
+func (p *categoryProvider) take(jobs map[uuid.UUID]*categoryJob, now time.Time) (accountWithProvider, bool) {
+	if p.active < p.limit && !now.Before(p.resume) {
+		// Prefer first scans 3:1, borrowing idle slots in either direction.
+		lane := 0
+		if p.turn == 3 {
+			lane = 1
+		}
+		for range 2 {
+			if a, ok := nextCategory(p.queues[lane], &p.next[lane], jobs, now); ok {
+				p.turn = (p.turn + 1) % 4
+				p.active++
+				return a, true
+			}
+			lane = 1 - lane
+		}
+	}
+	return accountWithProvider{}, false
+}
+
 type categoryResult struct {
-	id    uuid.UUID
-	delay time.Duration
-	err   error
+	provider *categoryProvider
+	sample   categorySample
+	id       uuid.UUID
+	delay    time.Duration
+	err      error
 }
 
 // The scheduler alone owns the queue. Grant one page per turn, never
 // overlapping an account, even if its SDK ignores cancellation.
 func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
-	const parallel = 8
-	results := make(chan categoryResult, parallel)
+	results := make(chan categoryResult, categoryParallel)
 	jobs := map[uuid.UUID]*categoryJob{}
-	var queues [2][]accountWithProvider
-	var next [2]int
+	providers := map[string]*categoryProvider{}
+	var ready []*categoryProvider
 	var active, turn int
 	var refresh time.Time
 	var workers sync.WaitGroup
@@ -84,6 +154,8 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 			return
 		case result := <-results:
 			active--
+			result.provider.active--
+			result.provider.observe(time.Now(), result.sample)
 			job := jobs[result.id]
 			job.busy = false
 			if result.err != nil {
@@ -104,7 +176,7 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 				cancel()
 				refresh = now.Add(10 * time.Second)
 				if err != nil {
-					queues = [2][]accountWithProvider{}
+					ready = nil
 					s.logger.Warn("cannot enumerate category accounts")
 					continue
 				}
@@ -114,13 +186,26 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 						current[id] = job
 					}
 				}
-				queues = [2][]accountWithProvider{}
+				ready = nil
+
+				for _, p := range providers {
+					p.queues = [2][]accountWithProvider{}
+				}
 				for _, a := range list {
 					lane := 0
 					if a.indexed {
 						lane = 1
 					}
-					queues[lane] = append(queues[lane], a.accountWithProvider)
+					slug := a.Provider.Slug
+					p := providers[slug]
+					if p == nil {
+						p = &categoryProvider{limit: 4}
+						providers[slug] = p
+					}
+					if len(p.queues[0])+len(p.queues[1]) == 0 {
+						ready = append(ready, p)
+					}
+					p.queues[lane] = append(p.queues[lane], a.accountWithProvider)
 					job := jobs[a.ID]
 					if job == nil || (!job.busy && job.epoch != a.epoch) {
 						job = &categoryJob{epoch: a.epoch}
@@ -128,28 +213,28 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 					current[a.ID] = job
 				}
 				jobs = current
+				for slug, p := range providers {
+					if len(p.queues[0])+len(p.queues[1]) == 0 && p.active == 0 && !now.Before(p.resume) {
+						delete(providers, slug)
+					}
+				}
 			}
-			// Prefer first scans 3:1, borrowing idle slots in either direction.
-			for active < parallel && ctx.Err() == nil {
-				lane := 0
-				if turn%4 == 3 {
-					lane = 1
-				}
-				a, ok := nextCategory(queues[lane], &next[lane], jobs, now)
+			// Round robin across providers. Stop after one empty pass.
+			for skipped := 0; skipped < len(ready) && active < categoryParallel && ctx.Err() == nil; {
+				p := ready[turn%len(ready)]
+				turn = (turn + 1) % len(ready)
+				a, ok := p.take(jobs, now)
 				if !ok {
-					lane = 1 - lane
-					a, ok = nextCategory(queues[lane], &next[lane], jobs, now)
+					skipped++
+					continue
 				}
-				if !ok {
-					break
-				}
-				turn++
-				job := jobs[a.ID]
-				job.busy = true
+				skipped = 0
+				jobs[a.ID].busy = true
 				active++
 				workers.Go(func() {
-					delay, err := s.step(ctx, a)
-					results <- categoryResult{a.ID, delay, err}
+					r := categoryResult{id: a.ID, provider: p}
+					r.delay, r.err = s.step(ctx, a, &r.sample)
+					results <- r
 				})
 			}
 		}
@@ -189,7 +274,7 @@ func categoryRetry(failures int, err error) time.Duration {
 	return min(15*time.Minute, base<<min(failures-1, 6))
 }
 
-func (s categoryScanner) step(ctx context.Context, a accountWithProvider) (time.Duration, error) {
+func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample *categorySample) (time.Duration, error) {
 	dbctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	state, err := s.store.Read(dbctx, a)
 	cancel()
@@ -208,9 +293,11 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider) (time.
 	}
 	pagectx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
+	started := time.Now()
 	conn, err := s.connect(pagectx, a)
 	var b categoryBatch
 	if err == nil {
+		pagectx = connectors.WithCategoryScope(pagectx, state.Scope)
 		b, err = cp.page(pagectx, a, conn, state.Generation)
 	}
 	if pagectx.Err() != nil {
@@ -219,6 +306,8 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider) (time.
 		cp = scanCheckpoint{}
 		_ = cp.decode(state.Checkpoint)
 	}
+	// Exclude checkpoint waits and database latency from provider feedback.
+	*sample = categorySample{latency: time.Since(started), err: err}
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}

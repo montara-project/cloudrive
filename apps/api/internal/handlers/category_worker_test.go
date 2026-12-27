@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cloudrive/api/internal/lib/connectors"
@@ -81,7 +83,7 @@ func TestCategoryWorkerResume(t *testing.T) {
 		}
 	}}
 	for i := range 5 {
-		_, err := provider.scanner(store).step(t.Context(), a)
+		_, err := provider.scanner(store).step(t.Context(), a, &categorySample{})
 		if (i == 1) != errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal(i, err)
 		}
@@ -117,7 +119,7 @@ func TestCategoryWorkerPartial(t *testing.T) {
 		}}
 		s := &scanTestStore{}
 		for range 2 {
-			if _, err := p.scanner(s).step(t.Context(), accountWithProvider{}); err != nil {
+			if _, err := p.scanner(s).step(t.Context(), accountWithProvider{}, &categorySample{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -161,13 +163,13 @@ func TestCategoryWorkerGoogle(t *testing.T) {
 				}
 				return page, nil
 			}}
-			if _, err := p.scanner(s).step(t.Context(), a); err != nil {
+			if _, err := p.scanner(s).step(t.Context(), a, &categorySample{}); err != nil {
 				t.Fatal(err)
 			}
 			if s.writes[0].Complete == (event == "incomplete") {
 				t.Fatal("bad coverage")
 			}
-			delay, err := p.scanner(s).step(t.Context(), a)
+			delay, err := p.scanner(s).step(t.Context(), a, &categorySample{})
 			b := s.writes[len(s.writes)-1]
 			switch event {
 			case "new folder":
@@ -265,7 +267,7 @@ func TestCategoryWorkerTerminalGaps(t *testing.T) {
 		var delay time.Duration
 		for range 3 {
 			var e error
-			delay, e = p.scanner(store).step(t.Context(), accountWithProvider{})
+			delay, e = p.scanner(store).step(t.Context(), accountWithProvider{}, &categorySample{})
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -277,7 +279,7 @@ func TestCategoryWorkerTerminalGaps(t *testing.T) {
 	}
 	store := &scanTestStore{}
 	root := scanProvider{list: func(string, string) (connectors.ListPage, error) { return connectors.ListPage{}, connectors.ErrDenied }}
-	if _, err := root.scanner(store).step(t.Context(), accountWithProvider{}); !errors.Is(err, connectors.ErrDenied) || !store.denied {
+	if _, err := root.scanner(store).step(t.Context(), accountWithProvider{}, &categorySample{}); !errors.Is(err, connectors.ErrDenied) || !store.denied {
 		t.Fatal("root denial")
 	}
 }
@@ -291,6 +293,7 @@ func TestCategoryWorkerPriority(t *testing.T) {
 	for i := range s.accounts {
 		a := &s.accounts[i]
 		a.ID = uuid.New()
+		a.Provider.Slug = []string{"first", "second"}[i%2]
 		a.indexed = i < 150
 		indexed[a.ID] = a.indexed
 	}
@@ -321,4 +324,171 @@ func TestCategoryWorkerPriority(t *testing.T) {
 	if refreshes != 2 {
 		t.Fatal("expected six initial scans and two refreshes", refreshes)
 	}
+}
+
+func TestCategoryWorkerFeedback(t *testing.T) {
+	now := time.Now()
+	p := categoryProvider{limit: 4}
+	observe := func(latency time.Duration, err error, want int) {
+		t.Helper()
+		p.observe(now, categorySample{latency, err})
+		if p.limit != want {
+			t.Fatalf("limit %d, want %d", p.limit, want)
+		}
+	}
+	observe(5*time.Second, nil, 2)
+	observe(time.Millisecond, context.DeadlineExceeded, 2)
+	observe(0, nil, 2) // deferred checkpoint
+	observe(time.Millisecond, connectors.ErrDenied, 2)
+	observe(2*time.Second, nil, 2)
+	observe(time.Millisecond, nil, 2)
+	for i, quota := range []error{connectors.ErrCategoryQuota, connectors.ErrGoogleQuota} {
+		observe(time.Millisecond, quota, 1)
+		observe(time.Millisecond, nil, 1) // in-flight completion during cooldown
+		observe(time.Millisecond, quota, 1)
+		if p.resume.Sub(now) != time.Minute<<i {
+			t.Fatal("wrong cooldown", p.resume.Sub(now))
+		}
+		now = p.resume
+	}
+	observe(time.Millisecond, nil, 2)
+	if p.quotas != 0 {
+		t.Fatal("quota not cleared")
+	}
+	for range 100 {
+		p.observe(now, categorySample{latency: time.Millisecond})
+	}
+	if p.limit != categoryProviderMax {
+		t.Fatal("growth or cap", p.limit)
+	}
+}
+
+func TestCategoryWorkerProviderIsolation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := &scanTestStore{accounts: make([]categoryAccount, 300)}
+		for i := range store.accounts {
+			a := &store.accounts[i]
+			a.ID = uuid.New()
+			a.Provider.Slug = []string{"limited", "healthy", "other"}[i/100]
+			a.indexed = i%2 == 0
+		}
+		var mu sync.Mutex
+		seen := map[uuid.UUID]int{}
+		active := map[string]int{}
+		peak, total, limited := 0, 0, 0
+		start := time.Now()
+		scanner := categoryScanner{store: readOnlyScanStore{store}, logger: slog.New(slog.DiscardHandler), connect: func(ctx context.Context, a accountWithProvider) (connectors.Connector, error) {
+			slug := a.Provider.Slug
+			mu.Lock()
+			active[slug]++
+			total++
+			peak = max(peak, total)
+			if active[slug] > categoryProviderMax || total > categoryParallel {
+				t.Error("cap exceeded")
+			}
+			if slug == "limited" {
+				limited++
+			}
+			seen[a.ID]++
+			if seen[a.ID] > 1 && (slug != "limited" || seen[a.ID] > 2 || time.Since(start) < time.Minute) {
+				t.Error("early duplicate")
+			}
+			mu.Unlock()
+			defer func() { mu.Lock(); total--; active[slug]--; mu.Unlock() }()
+			time.Sleep(150 * time.Millisecond)
+			if slug == "limited" && time.Since(start) < time.Minute {
+				return nil, connectors.ErrGoogleQuota
+			}
+			return scanProvider{list: func(string, string) (connectors.ListPage, error) { return connectors.ListPage{}, nil }}, nil
+		}}
+		done := make(chan struct{})
+		go func() { defer close(done); scanner.run(ctx, 100*time.Millisecond) }()
+		time.Sleep(59 * time.Second)
+		synctest.Wait()
+		mu.Lock()
+		before, unique, high := limited, len(seen), peak
+		mu.Unlock()
+		if before != 3 || unique != 203 || high != categoryParallel {
+			t.Fatalf("limited=%d unique=%d peak=%d", before, unique, high)
+		}
+		time.Sleep(15 * time.Second)
+		cancel()
+		<-done
+		if len(seen) != 300 || limited != 103 || total != 0 {
+			t.Fatalf("recovery unique=%d limited=%d active=%d", len(seen), limited, total)
+		}
+	})
+}
+
+func TestCategoryWorkerFullCursorRetry(t *testing.T) {
+	var a accountWithProvider
+	a.Provider.Slug = "google_drive"
+	store := &scanTestStore{}
+	old := uuid.New()
+	store.state.Generation = old
+	store.state.Checkpoint = scanCheckpoint{Stack: []scanDir{{Token: "expired"}}, Watermark: "old"}.encode()
+	provider := scanProvider{google: func(token, mark string, delta bool) (connectors.GoogleCategoryPage, error) {
+		if delta {
+			t.Fatal("unexpected delta")
+		}
+		if token == "expired" {
+			return connectors.GoogleCategoryPage{}, connectors.ErrCategoryCursor
+		}
+		if token != "" || mark != "" {
+			t.Fatal("stale cursor or watermark")
+		}
+		return connectors.GoogleCategoryPage{Watermark: "new"}, nil
+	}}
+	scan := provider.scanner(store)
+	delay, err := scan.step(t.Context(), a, &categorySample{})
+	if !errors.Is(err, connectors.ErrCategoryCursor) || delay <= 0 || len(store.writes) != 1 || !store.writes[0].Partial || store.writes[0].Reset {
+		t.Fatal("unsafe cursor reset", err)
+	}
+	var cp scanCheckpoint
+	if err := cp.decode(store.state.Checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	cp.After = time.Time{}
+	store.state.Checkpoint = cp.encode()
+	if _, err := scan.step(t.Context(), a, &categorySample{}); err != nil || len(store.writes) != 2 || !store.writes[1].Complete || store.state.Generation == old {
+		t.Fatal("fresh scan failed", err)
+	}
+}
+
+func TestCategoryWorkerTimeoutRotation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := &scanTestStore{accounts: make([]categoryAccount, 300)}
+		for i := range store.accounts {
+			store.accounts[i].ID = uuid.New()
+		}
+		seen := make(chan uuid.UUID, 310)
+		scanner := categoryScanner{store: readOnlyScanStore{store}, logger: slog.New(slog.DiscardHandler), connect: func(ctx context.Context, a accountWithProvider) (connectors.Connector, error) {
+			seen <- a.ID
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}
+		start := time.Now()
+		done := make(chan struct{})
+		go func() { defer close(done); scanner.run(ctx, 100*time.Millisecond) }()
+		ids := map[uuid.UUID]bool{}
+		deadline := time.After(50 * time.Minute)
+		for len(ids) < 300 {
+			select {
+			case id := <-seen:
+				if ids[id] {
+					t.Fatal("retry ahead of first turn")
+				}
+				ids[id] = true
+			case <-deadline:
+				t.Fatal("rotation exceeded 50 minutes", len(ids))
+			}
+		}
+		cancel()
+		<-done
+		t.Log("300 timeout accounts dispatched in", time.Since(start))
+	})
 }
