@@ -340,8 +340,14 @@ func TestCategoryWorkerFeedback(t *testing.T) {
 	observe(time.Millisecond, context.DeadlineExceeded, 2)
 	observe(0, nil, 2) // deferred checkpoint
 	observe(time.Millisecond, connectors.ErrDenied, 2)
-	observe(2*time.Second, nil, 2)
-	observe(time.Millisecond, nil, 2)
+	// Recover one slot per full window, even for multi-second pages.
+	for limit := 2; limit < categoryProviderMax; limit++ {
+		for range limit - 1 {
+			observe(2*time.Second, nil, limit)
+		}
+		observe(2*time.Second, nil, limit+1)
+	}
+	observe(5*time.Second, nil, 3)
 	for i, quota := range []error{connectors.ErrCategoryQuota, connectors.ErrGoogleQuota} {
 		observe(time.Millisecond, quota, 1)
 		observe(time.Millisecond, nil, 1) // in-flight completion during cooldown
@@ -490,5 +496,36 @@ func TestCategoryWorkerTimeoutRotation(t *testing.T) {
 		cancel()
 		<-done
 		t.Log("300 timeout accounts dispatched in", time.Since(start))
+	})
+}
+
+func TestCategoryWorkerRefreshDuringPage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := &scanTestStore{accounts: make([]categoryAccount, 1)}
+		store.accounts[0].ID = uuid.New()
+		provider := scanProvider{list: func(_, token string) (connectors.ListPage, error) {
+			if token == "" {
+				// Cross the ten-second account refresh while this page is busy.
+				time.Sleep(11 * time.Second)
+				return connectors.ListPage{IsTruncated: true, NextContinuationToken: "second"}, nil
+			}
+			if token != "second" {
+				t.Errorf("unexpected continuation %q", token)
+			}
+			time.Sleep(2 * time.Second)
+			return connectors.ListPage{}, nil
+		}}
+		scanner := provider.scanner(store)
+		scanner.logger = slog.New(slog.DiscardHandler)
+		done := make(chan struct{})
+		go func() { defer close(done); scanner.run(ctx, 100*time.Millisecond) }()
+		time.Sleep(21 * time.Second)
+		cancel()
+		<-done
+		if len(store.writes) != 2 || store.writes[0].Complete || !store.writes[1].Complete || store.writes[0].Generation != store.writes[1].Generation {
+			t.Fatalf("expected two pages in one completed generation, got %d writes", len(store.writes))
+		}
 	})
 }

@@ -70,7 +70,7 @@ type categoryProvider struct {
 	queues              [2][]accountWithProvider
 	next                [2]int
 	turn, active, limit int
-	fast, quotas        int
+	successes, quotas   int
 	resume              time.Time
 }
 
@@ -88,22 +88,18 @@ func (p *categoryProvider) observe(now time.Time, sample categorySample) {
 		// Count one strike per burst, even with several requests in flight.
 		p.quotas = min(p.quotas+1, 5)
 		p.resume = now.Add(categoryRetry(p.quotas, sample.err))
-		p.limit, p.fast = 1, 0
+		p.limit, p.successes = 1, 0
 	case errors.Is(sample.err, context.DeadlineExceeded) || sample.latency >= 5*time.Second:
 		// Keep two slots for slow accounts unless probing after quota.
-		p.limit, p.fast = min(p.limit, max(2, p.limit/2)), 0
+		p.limit, p.successes = min(p.limit, max(2, p.limit/2)), 0
 	case sample.err != nil:
-		p.fast = 0
+		p.successes = 0
 	default:
 		p.quotas = 0
-		if sample.latency > time.Second {
-			p.fast = 0
-			return
-		}
-		// Grow by one after a full window of fast successful pages.
-		p.fast++
-		if p.fast >= p.limit {
-			p.limit, p.fast = min(categoryProviderMax, p.limit+1), 0
+		// Grow by one after a full window of successful pages below the slow threshold.
+		p.successes++
+		if p.successes >= p.limit {
+			p.limit, p.successes = min(categoryProviderMax, p.limit+1), 0
 		}
 	}
 }
