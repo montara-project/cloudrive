@@ -65,7 +65,11 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 		if f.Folder {
 			kind = "folder"
 		}
-		entries = append(entries, DriveEntry{Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked, Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified, AccountID: id.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive"})
+		entries = append(entries, DriveEntry{
+			Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
+			Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified,
+			AccountID: id.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive",
+		})
 	}
 	return dtos.List(c, entries, dtos.Metadata{"next_token": page.Next, "partial": page.Partial})
 }
@@ -73,6 +77,7 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 type DriveEntry struct {
+	Owner        string    `json:"owner,omitempty"`
 	Starred      bool      `json:"starred,omitempty"`
 	ID           string    `json:"id"`
 	Prefix       string    `json:"prefix,omitempty"`

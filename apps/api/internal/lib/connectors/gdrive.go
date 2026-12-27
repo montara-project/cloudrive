@@ -53,6 +53,9 @@ type gdriveConnector struct {
 }
 
 type driveFile struct {
+	Owners []struct {
+		DisplayName string `json:"displayName"`
+	} `json:"owners"`
 	Starred  bool      `json:"starred"`
 	Parents  []string  `json:"parents"`
 	Trashed  bool      `json:"trashed"`
@@ -77,7 +80,10 @@ func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credenti
 		var settings struct {
 			RootFolderID string `json:"root_folder_id"`
 		}
-		if err := json.Unmarshal(account.Settings, &settings); err == nil && settings.RootFolderID != "" {
+		if err := json.Unmarshal(account.Settings, &settings); err != nil {
+			return nil, ErrInvalidPath
+		}
+		if settings.RootFolderID != "" {
 			rootFolder = settings.RootFolderID
 		}
 	}

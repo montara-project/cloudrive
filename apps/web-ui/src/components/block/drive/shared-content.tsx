@@ -1,15 +1,92 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
 import { Card, CardContent } from '@cloudrive/shared/ui'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
-import { Skeleton } from '@cloudrive/shared/ui'
-import { IconUsers } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { Tabs, TabsList, TabsTrigger, TabsContent, Button, Skeleton } from '@cloudrive/shared/ui'
+import { IconUsers, IconFolder, IconFile } from '@tabler/icons-react'
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+
+import { useGoogleAccounts } from './google-accounts'
+
+function SharedItems({ wsId, account }: { wsId: string; account: string }) {
+  const listing = useInfiniteQuery(queries.drive.metadata(wsId, account, 'shared'))
+  const items = listing.data?.pages.flatMap((page) => page.data) ?? []
+  return (
+    <div className="space-y-3">
+      {listing.isLoading && <Skeleton className="h-24" />}
+      {listing.isError && <p role="alert">Could not load shared files.</p>}
+      {listing.data?.pages.some((p) => p.metadata.partial) && (
+        <p role="alert">Google returned incomplete results.</p>
+      )}
+      {listing.isSuccess && !items.length && !listing.hasNextPage && (
+        <p>No items shared with this account.</p>
+      )}
+      <ul className="divide-y rounded-xl bg-card">
+        {items.map((item) => (
+          <li className="flex items-center gap-3 p-3 text-sm" key={item.id}>
+            {item.type === 'folder' ? (
+              <IconFolder className="size-5 shrink-0" />
+            ) : (
+              <IconFile className="size-5 shrink-0" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{item.name}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {item.owner || 'Unknown owner'}
+              </p>
+            </div>
+            <time dateTime={item.last_modified}>
+              {new Date(item.last_modified).toLocaleDateString()}
+            </time>
+          </li>
+        ))}
+      </ul>
+      {listing.hasNextPage && (
+        <Button
+          variant="outline"
+          disabled={listing.isFetchingNextPage}
+          onClick={() => listing.fetchNextPage()}
+        >
+          Load more shared items
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function SharedWithMe({ wsId }: { wsId: string }) {
+  const google = useGoogleAccounts(wsId)
+  if (google.failed) return <p role="alert">Could not load Google accounts.</p>
+  if (google.loading) return <Skeleton className="h-24" />
+  if (!google.accounts.length) return <p>No active Google Drive accounts.</p>
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">
+        Read-only list of items shared with each connected Google account.
+      </p>
+      {google.accounts.map((a) => {
+        const root = a.settings?.root_folder_id
+        return (
+          <section key={a.id} className="space-y-2">
+            <h2 className="font-medium">{a.account_email || a.display_name}</h2>
+            {root && root !== 'root' ? (
+              <p className="text-sm text-muted-foreground">
+                Unavailable for accounts restricted to a folder.
+              </p>
+            ) : (
+              <SharedItems wsId={wsId} account={a.id} />
+            )}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Admin',
@@ -26,11 +103,12 @@ export default function SharedContent() {
 
   const header = (
     <PageHeader
-      title="Workspace members"
+      title="Shared"
       description={
         <>
-          Members and roles in {workspace?.name ?? 'this workspace'}. Shared files are unavailable.
-          Organization membership can also grant Drive access.
+          Workspace members and incoming Google Drive shares in{' '}
+          {workspace?.name ?? 'this workspace'}. Organization membership can also grant Drive
+          access.
         </>
       }
     />
@@ -57,61 +135,77 @@ export default function SharedContent() {
     <div className="flex flex-col gap-5">
       {header}
 
-      {(membersQuery.data?.metadata?.total ?? 0) > members.length && (
-        <p>
-          Showing {members.length} of {membersQuery.data?.metadata?.total} members.
-        </p>
-      )}
-      {membersQuery.isError ? (
-        <p role="alert">Could not load workspace members.</p>
-      ) : membersQuery.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-20 rounded-2xl" />
-          ))}
-        </div>
-      ) : members.length === 0 ? (
-        <Empty className="rounded-2xl border border-dashed">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconUsers />
-            </EmptyMedia>
-            <EmptyTitle>No members listed</EmptyTitle>
-            <EmptyDescription>
-              Add teammates to this workspace from Settings → Workspaces.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {members.map((member) => {
-            const isCurrentUser = member.user_id === session?.user.id
-            const role = ROLE_LABELS[member.role] ?? member.role
+      <Tabs defaultValue="members">
+        <TabsList className="mb-4">
+          <TabsTrigger value="members">Workspace members</TabsTrigger>
+          <TabsTrigger value="shared">Shared with me</TabsTrigger>
+        </TabsList>
+        <TabsContent value="shared">
+          <SharedWithMe wsId={wsId} />
+        </TabsContent>
+        <TabsContent value="members">
+          {(membersQuery.data?.metadata?.total ?? 0) > members.length && (
+            <p>
+              Showing {members.length} of {membersQuery.data?.metadata?.total} members.
+            </p>
+          )}
+          {membersQuery.isError ? (
+            <p role="alert">Could not load workspace members.</p>
+          ) : membersQuery.isLoading ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 3 }, (_, index) => (
+                <Skeleton key={index} className="h-20 rounded-2xl" />
+              ))}
+            </div>
+          ) : members.length === 0 ? (
+            <Empty className="rounded-2xl border border-dashed">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IconUsers />
+                </EmptyMedia>
+                <EmptyTitle>No members listed</EmptyTitle>
+                <EmptyDescription>
+                  Add teammates to this workspace from Settings → Workspaces.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {members.map((member) => {
+                const isCurrentUser = member.user_id === session?.user.id
+                const role = ROLE_LABELS[member.role] ?? member.role
 
-            return (
-              <Card key={member.id} className="rounded-2xl">
-                <CardContent className="flex items-center gap-3">
-                  <Avatar className="size-10 rounded-xl">
-                    <AvatarImage src={isCurrentUser ? session?.user.image : undefined} alt={role} />
-                    <AvatarFallback className="rounded-xl">
-                      {(isCurrentUser
-                        ? (session?.user.first_name?.[0] ?? session?.user.email[0])
-                        : member.user_id[0]
-                      )?.toUpperCase() ?? 'U'}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {isCurrentUser ? `You (${session?.user.email})` : `Member ${member.user_id}`}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">{role}</p>
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
-      )}
+                return (
+                  <Card key={member.id} className="rounded-2xl">
+                    <CardContent className="flex items-center gap-3">
+                      <Avatar className="size-10 rounded-xl">
+                        <AvatarImage
+                          src={isCurrentUser ? session?.user.image : undefined}
+                          alt={role}
+                        />
+                        <AvatarFallback className="rounded-xl">
+                          {(isCurrentUser
+                            ? (session?.user.first_name?.[0] ?? session?.user.email[0])
+                            : member.user_id[0]
+                          )?.toUpperCase() ?? 'U'}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {isCurrentUser
+                            ? `You (${session?.user.email})`
+                            : `Member ${member.user_id}`}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">{role}</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

@@ -18,8 +18,8 @@ type MetadataPage struct {
 }
 type MetadataItem struct {
 	Object
-	Name, Prefix     string
-	Folder, Unlinked bool
+	Name, Prefix, Owner string
+	Folder, Unlinked    bool
 }
 type MetadataLister interface {
 	Metadata(context.Context, string, string, string) (MetadataPage, error)
@@ -48,6 +48,11 @@ func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client,
 func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
 	var filter string
 	switch view {
+	case "shared":
+		if c.rootFolder != "root" {
+			return MetadataPage{}, ErrNotSupported
+		}
+		filter = "sharedWithMe"
 	case "starred":
 		filter = "starred = true"
 	case "starred-folders":
@@ -62,8 +67,15 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 	default:
 		return MetadataPage{}, ErrNotSupported
 	}
-	params := url.Values{"q": {filter + " and trashed = false"}, "pageSize": {"100"}, "orderBy": {"modifiedTime desc"},
-		"fields": {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred)"}}
+	params := url.Values{
+		"q":        {filter + " and trashed = false"},
+		"pageSize": {"100"},
+		"orderBy":  {"modifiedTime desc"},
+		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred)"},
+	}
+	if view == "shared" {
+		params.Set("fields", "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,owners(displayName),trashed)")
+	}
 	if token != "" {
 		params.Set("pageToken", token)
 	}
@@ -84,6 +96,21 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		return MetadataPage{}, ErrInvalidPath
 	}
 	if len(result.Files) == 0 {
+		return page, nil
+	}
+
+	// Shared items need not have a traversable parent. They are metadata only.
+	if view == "shared" {
+		for _, f := range result.Files {
+			if f.ID == "" || f.Trashed {
+				continue
+			}
+			item := f.metadataItem("", false)
+			if len(f.Owners) > 0 {
+				item.Owner = f.Owners[0].DisplayName
+			}
+			page.Items = append(page.Items, item)
+		}
 		return page, nil
 	}
 
@@ -129,7 +156,7 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 			if !ok && c.rootFolder != "root" {
 				return
 			}
-			rows[i].item = MetadataItem{Object: Object{Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime}, Name: f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !ok}
+			rows[i].item = f.metadataItem(prefix, ok)
 		})
 	}
 	wg.Wait()
@@ -168,4 +195,11 @@ func metadataPrefix(f driveFile, root string, parent func(string) (driveFile, er
 		f = folder
 	}
 	return "", false, nil
+}
+
+func (f driveFile) metadataItem(prefix string, linked bool) MetadataItem {
+	return MetadataItem{
+		Object: Object{Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
+		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked,
+	}
 }

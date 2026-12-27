@@ -2,10 +2,13 @@ package connectors
 
 import (
 	"context"
-	"golang.org/x/oauth2"
+	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
+
+	"golang.org/x/oauth2"
 )
 
 func metadataTest(root string, transport driveHTTP) (context.Context, *gdriveConnector) {
@@ -66,5 +69,66 @@ func TestGoogleStar(t *testing.T) {
 	}
 	if err := c.SetStar(ctx, "item", "new", false); err != nil || writes != 1 {
 		t.Fatal(err, writes)
+	}
+}
+
+func TestGoogleSharedPagination(t *testing.T) {
+	calls := 0
+	ctx, c := metadataTest("custom", func(r *http.Request) (*http.Response, error) {
+		calls++
+		q := r.URL.Query()
+		if r.URL.Path != "/drive/v3/files" || q.Get("q") != "sharedWithMe and trashed = false" || q.Get("pageSize") != "100" {
+			t.Fatal(r.URL)
+		}
+		if calls == 1 {
+			files := make([]string, 100)
+			for i := range files {
+				files[i] = fmt.Sprintf(`{"id":"%d","name":"same"}`, i)
+			}
+			return driveReply(200, `{"files":[`+strings.Join(files, ",")+`],"nextPageToken":"next+/="}`)
+		}
+		if q.Get("pageToken") != "next+/=" {
+			t.Fatal(r.URL)
+		}
+		return driveReply(200, `{"files":[{"id":"100","name":"same","owners":[{"displayName":"Alice"}]}]}`)
+	})
+	if _, err := c.Metadata(ctx, "shared", "", ""); err != ErrNotSupported || calls != 0 {
+		t.Fatal(err, calls)
+	}
+	c.rootFolder = "root"
+	first, err := c.Metadata(ctx, "shared", "", "")
+	if err != nil || len(first.Items) != 100 || first.Items[0].Owner != "" {
+		t.Fatal(first, err)
+	}
+	last, err := c.Metadata(ctx, "shared", "", first.Next)
+	if err != nil || len(last.Items) != 1 || last.Items[0].Owner != "Alice" || last.Items[0].ID != "100" || last.Next != "" || calls != 2 {
+		t.Fatal(last, err)
+	}
+}
+
+func TestGoogleMetadataViews(t *testing.T) {
+	for view, want := range map[string]string{"recent": "mimeType != 'application/vnd.google-apps.folder'", "starred": "starred = true", "starred-folders": "starred = true and mimeType = 'application/vnd.google-apps.folder'"} {
+		t.Run(view, func(t *testing.T) {
+			ctx, c := metadataTest("root", func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/drive/v3/files/root" {
+					return driveReply(200, `{"id":"actual"}`)
+				}
+				if r.URL.Query().Get("q") != want+" and trashed = false" || r.URL.Query().Get("orderBy") != "modifiedTime desc" {
+					t.Fatal(r.URL)
+				}
+				return driveReply(200, `{"files":[{"id":"1","name":"one","starred":true,"parents":["actual"]}]}`)
+			})
+			page, err := c.Metadata(ctx, view, "", "")
+			if err != nil || len(page.Items) != 1 || page.Items[0].Unlinked || !page.Items[0].Starred {
+				t.Fatal(page, err)
+			}
+		})
+	}
+}
+
+func TestGoogleSharedAccessRevoked(t *testing.T) {
+	ctx, c := metadataTest("root", func(r *http.Request) (*http.Response, error) { return driveReply(403, "") })
+	if _, err := c.Metadata(ctx, "shared", "", "next"); err != ErrDenied {
+		t.Fatal(err)
 	}
 }
