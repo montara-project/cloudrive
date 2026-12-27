@@ -47,7 +47,7 @@ const s3BucketResources = (): S3BucketResources => {
 
 // Axios uses the fetch adapter for a ReadableStream. Stage on disk so even
 // browsers without showSaveFilePicker can save an authenticated download.
-async function download(url: string, key: string, filename: string) {
+async function download(url: string, key: string, filename: string, fileId?: string) {
   const picker = (
     window as Window & {
       showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle>
@@ -56,7 +56,7 @@ async function download(url: string, key: string, filename: string) {
   const stream = async (handle: FileSystemFileHandle) => {
     try {
       const res = await api.get<ReadableStream<Uint8Array>>(url, {
-        params: { key },
+        params: { key, id: fileId },
         adapter: 'fetch',
         responseType: 'stream',
       })
@@ -100,10 +100,10 @@ const driveResources = (): DriveResources => {
     execute: async (wsId, request) => {
       const { account, action, key } = request
       const url = `/v1/workspaces/${wsId}/drive/${account}/${action}`
-      const params = { key }
+      const params = { key, id: request.id }
       switch (request.action) {
         case 'download':
-          return download(url, key, request.filename)
+          return download(url, key, request.filename, request.id)
         case 'upload': {
           const { data } = await api.put<{ key: string } | ''>(url, request.file, {
             params: { ...params, keepBoth: request.keepBoth || undefined },
@@ -119,7 +119,7 @@ const driveResources = (): DriveResources => {
           break
         case 'move':
         case 'rename':
-          await api.patch(url, null, { params: { key, destination: request.destination } })
+          await api.patch(url, null, { params: { ...params, destination: request.destination } })
           break
         default:
           await api.delete(url, { params })

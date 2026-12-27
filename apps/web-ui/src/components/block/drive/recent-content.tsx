@@ -41,6 +41,17 @@ function RecentPage({ wsId }: { wsId: string }) {
     () =>
       (filesQuery.data?.data ?? []).map((file) => ({
         id: file.id ? `${file.storage_account_id}/${file.id}` : `${file.bucket}/${file.key}`,
+        entry: file.id
+          ? {
+              ...file,
+              id: file.id,
+              name: file.key.slice(file.key.lastIndexOf('/') + 1),
+              prefix: file.key.slice(0, file.key.lastIndexOf('/') + 1),
+              account_id: file.storage_account_id,
+              account_name: file.account_name || file.storage_account_id,
+              type: 'file' as const,
+            }
+          : undefined,
         account: file.id ? file.storage_account_id : undefined,
         unlinked: file.unlinked,
         name: file.key,

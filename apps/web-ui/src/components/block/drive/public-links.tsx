@@ -27,7 +27,7 @@ export function ShareDialog({
   ws: string
   account: string
   fileKey: string
-  fileId?: string
+  fileId: string
   close: () => void
 }) {
   const [days, setDays] = useState(7)

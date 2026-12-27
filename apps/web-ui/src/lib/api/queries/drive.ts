@@ -29,7 +29,10 @@ export const driveQueries = {
     mutationOptions({
       mutationFn: (request: StarRequest) => services.s3.drive.star(wsId, request),
       onSuccess: (_, __, ___, { client }) =>
-        client.invalidateQueries({ queryKey: ['drive', wsId] }),
+        Promise.all([
+          client.invalidateQueries({ queryKey: ['drive', wsId] }),
+          client.invalidateQueries({ queryKey: ['s3/recent-files', wsId] }),
+        ]),
     }),
   pinned: (wsId: string, account: string) =>
     queryOptions({

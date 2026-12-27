@@ -90,7 +90,7 @@ func googleRecent(ctx context.Context, a models.StorageAccount, source connector
 			result.partial = 1
 		}
 		for _, item := range page.Items {
-			result.files = append(result.files, RecentFile{ID: item.ID, Key: item.Key, Size: item.Size, LastModified: item.LastModified, ContentType: item.ContentType, StorageAccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive", Unlinked: item.Unlinked})
+			result.files = append(result.files, RecentFile{Starred: item.Starred, ID: item.ID, Key: item.Key, Size: item.Size, LastModified: item.LastModified, ContentType: item.ContentType, StorageAccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive", Unlinked: item.Unlinked})
 			result.total++
 		}
 		result.keepNewest(q)

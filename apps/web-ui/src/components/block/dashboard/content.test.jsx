@@ -13,7 +13,7 @@ mock.module('@/hooks/use-session', () => ({ useSession: () => ({ data: { user: {
 mock.module('@/lib/api/queries', () => ({
   queries: {
     organizations: { members: { list: () => 'members' } },
-    drive: { list: (id) => id, execute: () => ({}) },
+    drive: { star: () => ({}), list: (id) => id, execute: () => ({}) },
     storageAccounts: { list: () => 'accounts' },
     providers: { list: () => 'providers' },
   },
@@ -49,7 +49,7 @@ test('shows provider usage and root files without folders or inactive actions', 
   expect(html).toContain('100 B of 400 B used')
   expect(html).toContain('width:25%')
   expect(html).toContain('example.pdf')
-  expect(html).not.toMatch(/FolderOnly|Upload File|Create|Actions for|Annual-Report/)
+  expect(html).not.toMatch(/FolderOnly|Upload|Create|Actions for|Annual-Report/)
 })
 
 test('distinguishes loading, unavailable quota, empty results and errors', () => {
@@ -70,7 +70,7 @@ test('offers root actions only for connected supported accounts', () => {
   listing = { data: { data: [{ type: 'file', name: 'note.txt', size: 10, account_id: 'one' }] } }
   accounts = [{ id: 'one', provider_id: 'p', display_name: 'Drive', status: 'active' }]
   const html = render()
-  expect(html).toContain('Upload File')
+  expect(html).toContain('Upload')
   expect(html).toContain('Create folder')
   expect(html).toContain('Actions for note.txt')
   expect(html).not.toContain('Destination account')
@@ -78,11 +78,11 @@ test('offers root actions only for connected supported accounts', () => {
   expect(render()).toMatch(/<button[^>]*role="combobox"[^>]*aria-label="Destination account"/)
   accounts.pop()
   role = 'member'
-  expect(render()).not.toMatch(/Upload File|Create folder|Actions for/)
+  expect(render()).not.toMatch(/Upload|Create folder|Actions for/)
   role = 'admin'
   expect(render()).toContain('Actions for note.txt')
   role = 'owner'
   accounts[0].status = 'expired'
-  expect(render()).not.toMatch(/Upload File|Create folder|Actions for/)
+  expect(render()).not.toMatch(/Upload|Create folder|Actions for/)
   accounts = []
 })

@@ -115,7 +115,7 @@ func (c *gdriveConnector) ReadFile(ctx context.Context, id string, download bool
 		}
 	}
 	if !download {
-		return nil, Object{Key: file.Name, Size: file.Size}, nil
+		return nil, Object{ID: file.ID, Key: file.Name, Size: file.Size}, nil
 	}
 	return c.download(ctx, client, file.Name, file.driveFile, suffix)
 }

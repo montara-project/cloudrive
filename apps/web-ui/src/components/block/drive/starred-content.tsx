@@ -24,6 +24,7 @@ function GoogleStars({ account, label }: { account: string; label: string }) {
     stars.data?.pages.flatMap((page) =>
       page.data.map((entry) => ({
         ...entry,
+        entry,
         name: (entry.prefix ?? '') + entry.name,
         source_name: entry.account_name,
       }))
@@ -78,7 +79,15 @@ export default function StarredContent() {
     return (listing.data ?? []).flatMap((entry) => {
       const id = starredId(entry.account_id, entry.name, prefix, entry.type)
       if (!starred.has(id)) return []
-      return [{ ...entry, id, name: prefix + entry.name, source_name: entry.account_name }]
+      return [
+        {
+          ...entry,
+          entry: { ...entry, prefix },
+          id,
+          name: prefix + entry.name,
+          source_name: entry.account_name,
+        },
+      ]
     })
   })
 

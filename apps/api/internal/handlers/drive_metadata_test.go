@@ -36,7 +36,7 @@ func (recentGoogleStub) Metadata(ctx context.Context, view, term, token string) 
 	if view != "recent" || term != "" || token != "" {
 		return connectors.MetadataPage{}, connectors.ErrDenied
 	}
-	return connectors.MetadataPage{Items: []connectors.MetadataItem{{Object: connectors.Object{ID: "id", Key: "dir/file", LastModified: time.Unix(99, 0)}}}, Next: "next"}, nil
+	return connectors.MetadataPage{Items: []connectors.MetadataItem{{Object: connectors.Object{ID: "id", Starred: true, Key: "dir/file", LastModified: time.Unix(99, 0)}}}, Next: "next"}, nil
 }
 
 func TestRecentGooglePartial(t *testing.T) {
@@ -47,7 +47,7 @@ func TestRecentGooglePartial(t *testing.T) {
 	}
 	listing.files = append(listing.files, RecentFile{Bucket: "s3", LastModified: time.Unix(100, 0)})
 	listing.keepNewest(q)
-	if listing.files[0].Bucket != "s3" || listing.files[1].AccountName != "source" || listing.files[1].Key != "dir/file" {
+	if !listing.files[1].Starred || listing.files[1].ID != "id" || listing.files[0].Bucket != "s3" || listing.files[1].AccountName != "source" || listing.files[1].Key != "dir/file" {
 		t.Fatal(listing)
 	}
 }

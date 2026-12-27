@@ -74,7 +74,7 @@ func (h *s3GatewayHandler) DriveAction(action string) fiber.Handler {
 }
 
 func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) error {
-	op := connectors.DriveOperation{Action: action, Key: c.Query("key"), Destination: c.Query("destination")}
+	op := connectors.DriveOperation{ID: c.Query("id"), Action: action, Key: c.Query("key"), Destination: c.Query("destination")}
 	if !validDrivePath(op.Key) || (action == "rename" && (!validDrivePath(op.Destination) || strings.Contains(op.Destination, "/"))) ||
 		(action == "move" && (!c.Request().URI().QueryArgs().Has("destination") || op.Destination != "" && !validDrivePath(op.Destination))) {
 		return driveError(connectors.ErrInvalidPath)

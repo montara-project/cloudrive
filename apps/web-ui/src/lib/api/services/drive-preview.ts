@@ -10,11 +10,17 @@ const api = new ClientFetchApi({
   storageKey: AUTH_STORAGE_KEYS.AUTH_STORAGE,
 }).default
 
-export async function previewFile(wsId: string, account: string, key: string, signal: AbortSignal) {
+export async function previewFile(
+  wsId: string,
+  account: string,
+  key: string,
+  signal: AbortSignal,
+  id?: string
+) {
   const limitMessage = 'Preview limit is 16 MiB. Download the file instead.'
   try {
     const { data } = await api.get<Blob>(`/v1/workspaces/${wsId}/drive/${account}/download`, {
-      params: { key, preview: true },
+      params: { key, id, preview: true },
       signal,
       responseType: 'blob',
     })

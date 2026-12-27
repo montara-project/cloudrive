@@ -8,6 +8,7 @@ import { bindPreviewURL } from '@/lib/api/services/drive-preview'
 
 type Props = {
   wsId: string
+  id?: string
   account: string
   fileKey: string
   filename: string
@@ -15,8 +16,8 @@ type Props = {
   download: () => void
 }
 
-export function DrivePreview({ wsId, account, fileKey, filename, close, download }: Props) {
-  const { data, error } = useQuery(previewQuery(wsId, account, fileKey))
+export function DrivePreview({ wsId, id, account, fileKey, filename, close, download }: Props) {
+  const { data, error } = useQuery(previewQuery(wsId, account, fileKey, id))
   const [url, setUrl] = useState('')
   useEffect(() => {
     if (!data) return

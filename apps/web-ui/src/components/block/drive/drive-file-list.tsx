@@ -5,14 +5,18 @@ import { IconFolder } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { formatDistanceToNow } from 'date-fns'
 
+import type { DriveEntry } from '@/lib/api/services/types/s3'
+
 import FileIcon from '@/components/block/dashboard/file-icon'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { DriveMenu, useDriveActions } from './drive-actions'
 import { DriveRowsSkeleton } from './drive-views'
 
 export type DriveFileRow = {
   /** Stable key — callers build it from whatever makes the row unique. */
   id: string
+  entry?: DriveEntry
   account?: string
   unlinked?: boolean
   type?: 'file' | 'folder'
@@ -55,6 +59,8 @@ export default function DriveFileList({
   sourceLabel = 'Location',
   hrefFor,
 }: DriveFileListProps) {
+  const { wsId } = useWorkspaceContext()
+  const actions = useDriveActions(wsId)
   if (isLoading) {
     return <DriveRowsSkeleton />
   }
@@ -74,46 +80,48 @@ export default function DriveFileList({
         </div>
 
         {files.map((file) => (
-          <Link
-            key={file.id}
-            disabled={file.unlinked}
-            {...hrefToLocation(hrefFor(file))}
-            className="flex items-center gap-3 border-b border-border/60 px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              {file.type === 'folder' ? (
-                <IconFolder className="size-5 shrink-0" />
-              ) : (
-                <FileIcon fileName={file.name} contentType={file.content_type} />
-              )}
-              <div className="min-w-0">
-                <p className="truncate font-medium">
-                  {basename(file.name)}
-                  {file.unlinked && ' (outside My Drive)'}
-                </p>
-                {/* Only worth a second line when the path adds information the
-                    basename does not already show. */}
-                {file.name !== basename(file.name) && (
-                  <p className="truncate text-xs text-muted-foreground">{file.name}</p>
+          <div key={file.id} className="flex items-center border-b last:border-b-0">
+            <Link
+              disabled={file.unlinked}
+              {...hrefToLocation(hrefFor(file))}
+              className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                {file.type === 'folder' ? (
+                  <IconFolder className="size-5 shrink-0" />
+                ) : (
+                  <FileIcon fileName={file.name} contentType={file.content_type} />
                 )}
+                <div className="min-w-0">
+                  <p className="truncate font-medium">
+                    {basename(file.name)}
+                    {file.unlinked && ' (outside My Drive)'}
+                  </p>
+                  {/* Only worth a second line when the path adds information the
+                    basename does not already show. */}
+                  {file.name !== basename(file.name) && (
+                    <p className="truncate text-xs text-muted-foreground">{file.name}</p>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <div className="hidden w-56 items-center gap-2 md:flex">
-              <ProviderIcon slug={file.provider_slug} className="size-6 rounded-md" />
-              <span className="truncate text-muted-foreground">{file.source_name}</span>
-            </div>
+              <div className="hidden w-56 items-center gap-2 md:flex">
+                <ProviderIcon slug={file.provider_slug} className="size-6 rounded-md" />
+                <span className="truncate text-muted-foreground">{file.source_name}</span>
+              </div>
 
-            <span className="w-36 truncate text-muted-foreground">
-              {file.type === 'folder'
-                ? '—'
-                : formatDistanceToNow(new Date(file.last_modified), { addSuffix: true })}
-            </span>
+              <span className="w-36 truncate text-muted-foreground">
+                {file.type === 'folder'
+                  ? '—'
+                  : formatDistanceToNow(new Date(file.last_modified), { addSuffix: true })}
+              </span>
 
-            <span className="w-20 text-right text-muted-foreground tabular-nums">
-              {file.type === 'folder' ? '—' : formatBytes(file.size)}
-            </span>
-          </Link>
+              <span className="w-20 text-right text-muted-foreground tabular-nums">
+                {file.type === 'folder' ? '—' : formatBytes(file.size)}
+              </span>
+            </Link>
+            {file.entry && !file.unlinked && <DriveMenu entry={file.entry} actions={actions} />}
+          </div>
         ))}
       </div>
     </div>

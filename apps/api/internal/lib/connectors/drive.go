@@ -30,9 +30,9 @@ const folderMime = "application/vnd.google-apps.folder"
 
 // DriveOperation uses account-relative paths. An empty destination folder means root.
 type DriveOperation struct {
-	Action, Key, Destination, ContentType string
-	Body                                  io.Reader
-	Size                                  int64
+	ID, Action, Key, Destination, ContentType string
+	Body                                      io.Reader
+	Size                                      int64
 }
 
 type DriveEditor interface {
@@ -53,7 +53,7 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 		if err != nil {
 			return nil, Object{}, err
 		}
-		if !ok {
+		if !ok || op.ID != "" && op.ID != f.ID {
 			return nil, Object{}, ErrMissing
 		}
 		if strings.HasPrefix(f.MimeType, "application/vnd.google-apps.") {
@@ -148,7 +148,7 @@ func (c *gdriveConnector) change(ctx context.Context, op DriveOperation) error {
 		}
 		return err
 	}
-	if !exists {
+	if !exists || op.ID != "" && op.ID != file.ID {
 		return ErrMissing
 	}
 	params := url.Values{}

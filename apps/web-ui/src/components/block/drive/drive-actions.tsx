@@ -22,10 +22,12 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
-import { DrivePreview } from './drive-preview'
 import { DriveUploads } from './drive-uploads'
-import { syncStars } from './starred-store'
+import { useStarred, starredId, syncStars } from './starred-store'
 
+const DrivePreview = lazy(() =>
+  import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
+)
 const ShareDialog = lazy(() =>
   import('./public-links').then(({ ShareDialog }) => ({ default: ShareDialog }))
 )
@@ -49,6 +51,8 @@ export function useDriveActions(wsId: string, prefix = '') {
     if (!['google', 's3_compatible', 'smb'].includes(kind)) return []
     return [{ id: account.id, name: account.account_email || account.display_name, kind }]
   })
+  const star = useMutation(queries.drive.star(wsId))
+  const local = useStarred(wsId)
   const mutation = useMutation(queries.drive.execute(wsId, syncStars))
   const run = (request: DriveAction) =>
     mutation.mutate(request, {
@@ -68,7 +72,7 @@ export function useDriveActions(wsId: string, prefix = '') {
           }[request.action]
         ),
     })
-  return { wsId, targets, run, prefix, busy: mutation.isPending }
+  return { wsId, star, local, targets, run, prefix, busy: mutation.isPending }
 }
 type Actions = ReturnType<typeof useDriveActions>
 
@@ -132,12 +136,15 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
 
 export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Actions }) {
   const [sharing, setSharing] = useState(false)
-  const { targets, run, prefix, busy } = actions
+  const { targets, run, busy } = actions
+  const prefix = entry.prefix ?? actions.prefix
   const target = targets.find((t) => t.id === entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
   if (!target || (!google && entry.type === 'folder') || !validName(entry.name)) return null
-  const base = { account: entry.account_id, key: prefix + entry.name }
+  const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
+  const active = google ? entry.starred : actions.local.ids.includes(localKey)
+  const base = { id: entry.id || undefined, account: entry.account_id, key: prefix + entry.name }
   const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
   const pdf =
     native &&
@@ -199,6 +206,18 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
           {google && entry.type === 'file' && (!native || pdf) && (
             <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
           )}
+          <DropdownMenuItem
+            disabled={actions.star.isPending}
+            onSelect={() => {
+              if (!google) return actions.local.toggle(localKey)
+              actions.star.mutate(
+                { ...base, id: entry.id, starred: !active },
+                { onError: toastAxiosError }
+              )
+            }}
+          >
+            {active ? 'Unstar' : 'Star'}
+          </DropdownMenuItem>
           {google && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
           {google && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
           <DropdownMenuItem onSelect={remove} className="text-destructive">
@@ -207,15 +226,18 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
         </DropdownMenuContent>
       </DropdownMenu>
       {preview && previewable && (
-        <DrivePreview
-          key={base.account + '/' + base.key}
-          wsId={actions.wsId}
-          account={base.account}
-          fileKey={base.key}
-          filename={filename}
-          close={() => setPreview(false)}
-          download={download}
-        />
+        <Suspense fallback={null}>
+          <DrivePreview
+            id={base.id}
+            key={base.account + '/' + base.key}
+            wsId={actions.wsId}
+            account={base.account}
+            fileKey={base.key}
+            filename={filename}
+            close={() => setPreview(false)}
+            download={download}
+          />
+        </Suspense>
       )}
       {sharing && (
         <Suspense fallback={null}>
@@ -223,7 +245,7 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
             ws={actions.wsId}
             account={base.account}
             fileKey={base.key}
-            fileId={'id' in entry && typeof entry.id === 'string' ? entry.id : undefined}
+            fileId={entry.id}
             close={() => setSharing(false)}
           />
         </Suspense>

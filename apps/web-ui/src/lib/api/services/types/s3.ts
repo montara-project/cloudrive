@@ -30,6 +30,7 @@ export type S3BucketResources = {
 // S3RecentFile is one object aggregated across the workspace's gateway
 // buckets, keyed relative to the bucket's root prefix.
 export type S3RecentFile = {
+  starred?: boolean
   id?: string
   account_name?: string
   unlinked?: boolean
@@ -77,6 +78,7 @@ export type DriveResources = {
 }
 
 export type DriveAction = {
+  id?: string
   account: string
   key: string
 } & (
