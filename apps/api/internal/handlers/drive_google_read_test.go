@@ -14,11 +14,13 @@ import (
 // The connected Google account can fetch all of these fixtures by ID. The
 // workspace member must only get media reachable within its configured scope.
 type googleDownloadTransport struct {
-	revoked bool
-	media   int
+	requests int
+	revoked  bool
+	media    int
 }
 
 func (g *googleDownloadTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	g.requests++
 	reply := func(status int, body string) (*http.Response, error) {
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
 	}
@@ -96,6 +98,19 @@ func testGoogleDownload(t *testing.T, api *fiber.App, client *http.Client, ws, a
 			}
 		} else if mock.media != before || strings.Contains(string(raw), "sample") {
 			t.Errorf("%s reached media despite denied scope", path)
+		}
+	}
+	// Even a connected account with write access cannot grant a member
+	// permission to change files. Reject the request before contacting Google.
+	for method, action := range map[string]string{"PATCH": "restore", "PUT": "upload"} {
+		endpoint := "/" + ws + "/" + account + "/" + action + "?key=sample.txt&id=inside"
+		res, err := api.Test(httptest.NewRequest(method, endpoint, strings.NewReader("new")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden || mock.requests != 0 {
+			t.Fatalf("member %s returned %d, Google requests %d", action, res.StatusCode, mock.requests)
 		}
 	}
 	check(account, "link_inside", "inside", 200)
