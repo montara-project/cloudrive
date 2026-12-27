@@ -28,6 +28,7 @@ const s3CredentialResources = (): S3CredentialResources => {
 
 const s3BucketResources = (): S3BucketResources => {
   return {
+    config: () => api.get('/v1/s3/config'),
     list: (wsId, params) => {
       return api.get(`/v1/workspaces/${wsId}/s3/buckets`, { params })
     },

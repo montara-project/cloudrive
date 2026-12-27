@@ -1,14 +1,7 @@
 import { SectionCardPanel, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button, Input } from '@cloudrive/shared/ui'
-import {
-  IconCopy,
-  IconEye,
-  IconEyeOff,
-  IconKey,
-  IconPlus,
-  IconShieldCheck,
-} from '@tabler/icons-react'
+import { IconCopy, IconEye, IconEyeOff, IconKey, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -17,7 +10,7 @@ import type { Models } from '@/lib/api/models'
 
 import { queries } from '@/lib/api/queries'
 
-import { GATEWAY_REGION, maskAccessKey, formatRelTime } from './s3-parts'
+import { maskAccessKey, formatRelTime } from './s3-parts'
 
 /**
  * Signing keys card: real SigV4 credentials for the workspace. Create shows
@@ -38,7 +31,6 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
 
   const rows = credentials.data?.data ?? []
   const active = rows.filter((r) => r.status !== 'revoked')
-  const signer = active[0]
 
   const copy = async (text: string, name: string) => {
     try {
@@ -78,8 +70,8 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
   return (
     <SectionCardPanel
       icon={IconKey}
-      title="Who signs the request"
-      description="Access keys. Each one rotates a year after its last rotation."
+      title="S3 access keys"
+      description="To rotate a key, create a new one, update your clients, then revoke the old key."
       toolbar={
         <Button
           className="h-9 rounded-full px-4 text-[13px] font-bold"
@@ -91,24 +83,6 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
       }
     >
       <div className="flex flex-col gap-4 p-5">
-        {signer && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2.5 font-geist-mono text-xs text-muted-foreground">
-            <span>Authorization: AWS4-HMAC-SHA256 Credential=</span>
-            <span className="rounded bg-[#fdecec] px-1 py-px font-bold text-[#c02626]">
-              {maskAccessKey(signer.access_key_id)}
-            </span>
-            <span>/{new Date().toISOString().slice(0, 10).replace(/-/g, '')}/</span>
-            <span className="rounded bg-[#e3f0fb] px-1 py-px font-bold text-[#0060ab]">
-              {GATEWAY_REGION}
-            </span>
-            <span>/s3/aws4_request</span>
-            <span className="ml-auto inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-[#b45309]">
-              <IconShieldCheck className="size-3" aria-hidden="true" />
-              signed by {signer.label || 'a key'}
-            </span>
-          </p>
-        )}
-
         {credentials.isPending ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Loading keys…</p>
         ) : credentials.isError ? (

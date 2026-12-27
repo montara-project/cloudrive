@@ -105,6 +105,12 @@ export const s3BucketQueries = {
   list,
   recentFiles,
   starredFolder,
+  config: () =>
+    queryOptions({
+      queryKey: ['s3/config'],
+      queryFn: async () => (await services.s3.buckets.config()).data.data,
+      retry: false,
+    }),
   create,
   delete: del,
 } as const

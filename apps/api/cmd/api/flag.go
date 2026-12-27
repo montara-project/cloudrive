@@ -151,6 +151,7 @@ func parseFlag(cfg *config.Config) {
 
 	// S3-compatible gateway: separate listener speaking the S3 REST dialect
 	// (SigV4, path-style, XML). 0 disables the gateway listener.
+	flag.StringVar(&cfg.S3.PublicEndpoint, "s3-public-endpoint", envString("S3_PUBLIC_ENDPOINT", ""), "Public origin of the path-style S3 gateway")
 	flag.IntVar(&cfg.S3.APIPort, "s3-api-port", envInt("S3_API_PORT", 9000), "S3 gateway listen port; 0 disables it")
 	flag.StringVar(&cfg.S3.StagingDir, "s3-staging-dir", envString("S3_STAGING_DIR", ""), "Staging directory for multipart uploads to non-passthrough backends")
 

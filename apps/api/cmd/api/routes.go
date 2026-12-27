@@ -129,6 +129,9 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// S3-compatible gateway management (SigV4 access keys and bucket
 	// mappings). Creation/revocation requires org owner or admin.
+	v1.Get("/s3/config", m.Authorization, func(c fiber.Ctx) error {
+		return dtos.OK(c, app.Config.S3.PublicGateway())
+	})
 	v1.Post("/workspaces/:wsId/s3/credentials", m.Authorization, m.Idempotency, h.S3Gateway.CreateCredential)
 	v1.Get("/workspaces/:wsId/s3/credentials", m.Authorization, h.S3Gateway.ListCredentials)
 	v1.Delete("/workspaces/:wsId/s3/credentials/:credentialId", m.Authorization, m.Idempotency, h.S3Gateway.RevokeCredential)
