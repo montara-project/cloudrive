@@ -339,6 +339,21 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
+	if slug == "pcloud" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, "pcloud", slug)
+		quota, ok := conn.(interface {
+			Quota(context.Context) (int64, int64, error)
+		})
+		if err != nil || !ok {
+			return apperr.New(apperr.KindBadGateway, "Provider quota unavailable")
+		}
+		used, total, err := quota.Quota(c.Context())
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
+		}
+		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used})
+	}
+
 	// The manager refreshes just-in-time, so the profile call always runs on
 	// a token that is fresh or impossible to refresh (no configured flow).
 	flow := ConnectorRegistry(h.app).Flow(slug)
@@ -364,7 +379,7 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 }
 
 // authorizeOAuthAccount loads the account and enforces membership; manage
-// restricts to owner/admin. Only OAuth provider accounts are eligible.
+// restricts to owner/admin. Only OAuth accounts are eligible for management.
 // Returns the provider slug so no shared handler field carries per-request
 // state (the handler is a singleton).
 func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountID, userID uuid.UUID, manage bool) (models.StorageAccount, string, error) {
@@ -384,6 +399,10 @@ func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountI
 	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(c.Context(), accountID)
 	if err != nil {
 		return models.StorageAccount{}, "", err
+	}
+	// The read-only quota endpoint also accepts active pCloud accounts.
+	if !manage && provider.Protocol == "pcloud" && provider.Slug == "pcloud" && account.Status == "active" && account.DeletedAt == nil && provider.IsActive && provider.DeletedAt == nil {
+		return account, provider.Slug, nil
 	}
 	if provider.Protocol != "oauth2_cloud" {
 		return models.StorageAccount{}, "", apperr.New(apperr.KindBadRequest, "account is not an OAuth provider account")

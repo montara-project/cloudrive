@@ -13,7 +13,7 @@ export type AccountUsage = {
 /**
  * useStorageUsage aggregates provider-reported quota for the workspace's
  * connected accounts. Quotas come from the per-account quota endpoint, which
- * only OAuth (oauth2_cloud) providers implement — S3-style accounts are
+ * OAuth and quota-capable credential providers implement. Other accounts are
  * skipped, and failed provider calls are excluded instead of failing the
  * aggregate. React Query's 5-minute staleTime keeps the fan-out cheap.
  */
@@ -28,14 +28,18 @@ export function useStorageUsage(wsId?: string) {
     [accountsQuery.data]
   )
 
-  const oauthProviderIds = useMemo(() => {
+  const quotaProviderIds = useMemo(() => {
     const providers = providersQuery.data?.data ?? []
-    return new Set(providers.filter((p) => p.protocol === 'oauth2_cloud').map((p) => p.id))
+    return new Set(
+      providers
+        .filter((p) => p.protocol === 'oauth2_cloud' || p.capabilities?.quota === true)
+        .map((p) => p.id)
+    )
   }, [providersQuery.data])
 
   const quotaAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'active' && oauthProviderIds.has(a.provider_id)),
-    [accounts, oauthProviderIds]
+    () => accounts.filter((a) => a.status === 'active' && quotaProviderIds.has(a.provider_id)),
+    [accounts, quotaProviderIds]
   )
 
   const quotaQueries = useQueries({

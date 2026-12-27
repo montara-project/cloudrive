@@ -7,6 +7,7 @@ for (const [slug, field] of Object.entries({
   onedrive: 'ONEDRIVE_CLIENT_ID',
   dropbox: 'DROPBOX_CLIENT_ID',
   s3_compatible: 'secret_access_key',
+  pcloud: 'auth',
   smb: 'share',
 })) {
   test(`selects setup instructions for ${slug}`, () => {
