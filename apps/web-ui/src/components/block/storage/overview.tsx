@@ -25,7 +25,7 @@ import SummaryStrip from './summary-strip'
 import Toolbar, { statuses } from './toolbar'
 import { useUsageRefresh } from './usage-refresh'
 
-type Props = { onConnect: () => void }
+type Props = { onConnect: () => void; syncAt?: number }
 const parsers = {
   page: parseAsString.withDefault('0'),
   pageSize: parseAsString.withDefault('25'),
@@ -44,7 +44,7 @@ const parsers = {
   dir: parseAsStringLiteral(['asc', 'desc']).withDefault('desc'),
 }
 
-export default function StorageOverview({ onConnect }: Props) {
+export default function StorageOverview({ onConnect, syncAt }: Props) {
   const { wsId } = useWorkspaceContext()
   if (!wsId) {
     return (
@@ -62,10 +62,10 @@ export default function StorageOverview({ onConnect }: Props) {
     )
   }
 
-  return <WorkspaceStorage key={wsId} wsId={wsId} onConnect={onConnect} />
+  return <WorkspaceStorage syncAt={syncAt} key={wsId} wsId={wsId} onConnect={onConnect} />
 }
 
-function WorkspaceStorage({ wsId, onConnect }: Props & { wsId: string }) {
+function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: string }) {
   const [state, set] = useQueryStates(parsers)
   const { q, provider, status, sort, dir } = state
   const page = Number.isSafeInteger(+state.page) && +state.page >= 0 ? +state.page : 0
@@ -159,6 +159,7 @@ function WorkspaceStorage({ wsId, onConnect }: Props & { wsId: string }) {
             key={result.isPlaceholderData ? 'loading' : JSON.stringify(params)}
             wsId={wsId}
             rows={rows}
+            syncAt={syncAt}
             providers={providers.data?.data ?? []}
             pending={result.isPlaceholderData}
             page={page}
@@ -178,6 +179,7 @@ function WorkspaceStorage({ wsId, onConnect }: Props & { wsId: string }) {
 }
 
 function Accounts({
+  syncAt,
   wsId,
   rows,
   providers,
@@ -191,6 +193,7 @@ function Accounts({
   reset,
 }: {
   wsId: string
+  syncAt: number
   rows: Models.StorageAccount[]
   providers: Models.Provider[]
   pending: boolean
@@ -202,7 +205,7 @@ function Accounts({
   onSort: (id: string, desc: boolean) => void
   reset: () => void
 }) {
-  const refresh = useUsageRefresh(wsId, pending ? [] : rows)
+  const refresh = useUsageRefresh(wsId, pending ? [] : rows, syncAt)
   const { menu, dialogs } = useRowActions(wsId, refresh)
   return (
     <>

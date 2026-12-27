@@ -2,8 +2,9 @@ import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
 import { ProviderIcon, providerBrandName, StatusBadge } from '@cloudrive/shared/block'
-import { formatBytes, cn } from '@cloudrive/shared/lib'
+import { formatBytes, cn, hrefToLocation } from '@cloudrive/shared/lib'
 import { IconArrowUp, IconArrowDown, IconArrowsSort } from '@tabler/icons-react'
+import { Link } from '@tanstack/react-router'
 import { formatDistanceToNowStrict } from 'date-fns'
 
 import type { Models } from '@/lib/api/models'
@@ -49,7 +50,7 @@ function Usage({ usage }: { usage: Account['usage'] }) {
     return (
       <>
         Used {partial ? '≥ ' : ''}
-        {formatBytes(used)}
+        <span className="whitespace-nowrap">{formatBytes(used)}</span>
       </>
     )
   const pct = (100 * used) / total
@@ -107,9 +108,25 @@ export function columns(
             />
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <div className="font-semibold" title={a.display_name}>
-                {labels.get(a.id)}
+                {a.status === 'active' && p?.is_active ? (
+                  <Link
+                    className="hover:text-primary hover:underline"
+                    {...hrefToLocation(
+                      '/drive?' +
+                        new URLSearchParams({
+                          org: a.organization_id,
+                          ws: a.workspace_id,
+                          account: a.id,
+                        })
+                    )}
+                  >
+                    {labels.get(a.id)}
+                  </Link>
+                ) : (
+                  labels.get(a.id)
+                )}
               </div>
-              <div className="text-xs text-muted-foreground max-md:break-all">{identity}</div>
+              <div className="text-xs text-muted-foreground">{identity}</div>
             </div>
           </div>
         )
@@ -122,7 +139,9 @@ export function columns(
     },
     {
       ...sortable('status', 'Status'),
-      meta: meta('w-[4.5rem] md:w-24 [&_span]:whitespace-normal [&_span]:h-auto'),
+      meta: meta(
+        'w-[4.5rem] md:w-28 max-md:[&_span]:whitespace-normal max-md:[&_span]:h-auto max-md:[&_span]:px-1'
+      ),
       cell: ({ row }) => (
         <>
           <StatusBadge value={row.original.status} />

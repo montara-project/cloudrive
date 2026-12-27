@@ -12,17 +12,27 @@ import { queries } from '@/lib/api/queries'
 import { freshness, staleIds } from './usage'
 
 // Mount once per settled page. Updating snapshots must never refill the batch.
-export function useUsageRefresh(wsId: string, rows: Models.StorageAccount[]) {
+export function useUsageRefresh(wsId: string, rows: Models.StorageAccount[], syncAt: number) {
   const client = useQueryClient()
   const [ids] = useState(() => staleIds(rows))
   const controller = useRef<AbortController | null>(null)
   const [refresh] = useState(() => async (id: string, signal: AbortSignal, manual = false) => {
     while (!signal.aborted) {
       const quota = queries.storageAccounts.quota(id)
+      // A failed request has no fresh data, so staleTime alone cannot
+      // prevent retries when navigating back to a recently visited page.
+      const previous = client.getQueryState(quota.queryKey)
+      if (
+        !manual &&
+        previous?.status === 'error' &&
+        previous.errorUpdatedAt >= syncAt &&
+        Date.now() - previous.errorUpdatedAt < freshness
+      )
+        return false
       const data = await client.fetchQuery({
         ...quota,
         retry: false,
-        staleTime: manual ? 0 : freshness,
+        staleTime: manual || (previous?.dataUpdatedAt ?? 0) < syncAt ? 0 : freshness,
       })
       if (data.pending) {
         await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -32,7 +42,7 @@ export function useUsageRefresh(wsId: string, rows: Models.StorageAccount[]) {
       if (data.unavailable) return false
       const usage = {
         ...data,
-        total_bytes: data.total_bytes || null,
+        total_bytes: data.total_bytes > 0 ? data.total_bytes : null,
         partial: !!data.partial,
         checked_at: new Date(
           client.getQueryState(quota.queryKey)?.dataUpdatedAt ?? Date.now()

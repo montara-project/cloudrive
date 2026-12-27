@@ -164,6 +164,20 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
     [SESSION_QUERY_KEY, SESSION],
     [queries.organizations.list({ limit: 100 }).queryKey, listResponse([ORG])],
     [queries.workspaces.list(ORG.id, { limit: 100 }).queryKey, listResponse(WORKSPACES)],
+    ...WORKSPACES.slice(1).map(
+      (ws) =>
+        [
+          queries.storageAccounts.summary(ws.id).queryKey,
+          {
+            accounts_total: 0,
+            by_status: {},
+            by_provider: [],
+            quota: { accounts: 0, used_bytes: 0, total_bytes: 0 },
+            used_only: { accounts: 0, used_bytes: 0, partial_accounts: 0 },
+            unknown_accounts: 0,
+          },
+        ] as [readonly unknown[], unknown]
+    ),
     [queries.providers.list({ offset: 0, limit: 100 }).queryKey, listResponse(PROVIDERS)],
     [
       queries.storageAccounts.summary(WORKSPACES[0].id).queryKey,
