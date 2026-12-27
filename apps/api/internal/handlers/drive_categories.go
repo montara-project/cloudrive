@@ -12,6 +12,7 @@ import (
 	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/connectors"
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 type categoryEntry struct {
@@ -145,6 +146,12 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
 	if !validCategory(kind) || !utf8.ValidString(c.Query("q")) || utf8.RuneCountInString(q) > 200 || c.Query("account") != "" {
 		return apperr.New(apperr.KindBadRequest, "Invalid category or filter")
+	}
+	if h.app.DB != nil {
+		if _, pg := h.app.DB.Driver().(*stdlib.Driver); pg {
+			user, _ := currentUser(c)
+			return h.indexedCategories(c, categoryOwner{user, ws}, kind, q)
+		}
 	}
 	accounts, err := h.driveAccounts(c.Context(), ws, c)
 	if err != nil {

@@ -15,8 +15,10 @@ import (
 // references keep paths and provider tokens out of URLs. Replaying a cursor
 // clones the stack so concurrent retries do not advance one another.
 type categoryPosition struct {
-	account int
-	pending []categoryDir
+	account     int
+	pending     []categoryDir
+	lastAccount uuid.UUID
+	lastKey     string
 }
 type categoryDir struct{ prefix, token string }
 type categoryOwner struct{ user, workspace uuid.UUID }
@@ -33,12 +35,13 @@ type categoryCursors struct {
 	active map[categoryOwner]int
 }
 
-func categoryScope(c fiber.Ctx, ws uuid.UUID, accounts []accountWithProvider, version int64) [32]byte {
+func categoryScope(c fiber.Ctx, ws uuid.UUID, accounts []accountWithProvider, version int64, epochs ...uuid.UUID) [32]byte {
 	user, _ := currentUser(c) // driveWorkspace already verified membership
 	h := sha256.New()
 	enc := json.NewEncoder(h)
 	_ = enc.Encode([]string{ws.String(), user.String(), c.Query("category"), c.Query("q"), c.Query("providers"), c.Query("accounts")})
 	_ = enc.Encode(version)
+	_ = enc.Encode(epochs)
 	for _, a := range accounts {
 		_ = enc.Encode([]string{a.ID.String(), a.Provider.Slug, a.Provider.Protocol, string(a.Settings)})
 	}
