@@ -52,9 +52,8 @@ function createAxios({ baseURL, storageKey }: CreateAxiosProps) {
   axiosInstance.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
-      if (error.code === 'ERR_NETWORK') {
-        throw new Error('Network error')
-      }
+      // Keep the Axios response and code available to callers such as the upload queue.
+      if (!error.response && error.code === 'ERR_NETWORK') error.message = 'Network error'
 
       if (error.response?.status === 401) {
         if (storageKey === AUTH_STORAGE_KEYS.AUTH_STORAGE) {
@@ -77,12 +76,10 @@ function createAxios({ baseURL, storageKey }: CreateAxiosProps) {
           clearAuthTokens()
           window.location.href = '/sign-in'
         }
-        throw new Error('Unauthorized')
+        error.message = 'Unauthorized'
       }
 
-      if (error.response?.status === 403) {
-        throw new Error('Forbidden')
-      }
+      if (error.response?.status === 403) error.message = 'Forbidden'
 
       return Promise.reject(error)
     }

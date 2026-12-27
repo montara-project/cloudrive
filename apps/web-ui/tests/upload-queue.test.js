@@ -24,7 +24,7 @@ test('serial raw files, partial failure, provider confirmation and limit', async
   })
   expect(sent).toEqual(['folder/empty', 'folder/limit', 'folder/last'])
   expect(jobs.map((job) => job.state)).toEqual(['accepted', 'failed', 'oversize', 'accepted'])
-  expect(jobs[1].reason).toBe('Denied')
+  expect(jobs[1].reason).toBe('Upload failed.')
   queue.clear()
   expect(jobs).toEqual([])
 })
@@ -122,4 +122,50 @@ test('same name in two accounts retains its destination on conflict, retry and s
     ['a', 'docs/same.txt', false, false],
   ])
   expect(jobs.map((j) => j.state)).toEqual(['accepted', 'skipped'])
+})
+
+test('upload shows public messages and never echoes untrusted error details', async () => {
+  const provider = 'Storage provider could not complete the operation'
+  const b2 = 'Backblaze B2 did not confirm the upload. Refresh the folder before retrying.'
+  const cases = [
+    [502, { message: b2 }, b2 + ' (HTTP 502)'],
+    [502, { message: b2 + ' token=secret' }, 'Upload failed (HTTP 502).'],
+    [502, { message: provider }, provider + ' (HTTP 502)'],
+    [502, '<html>secret</html>', 'Upload failed (HTTP 502).'],
+    [502, { message: '<html>secret</html>' }, 'Upload failed (HTTP 502).'],
+    [502, { message: provider + ' token=secret' }, 'Upload failed (HTTP 502).'],
+    [503, { message: { token: 'secret' } }, 'Upload failed (HTTP 503).'],
+    [403, { message: 'forbidden' }, 'Upload denied (HTTP 403).'],
+    [413, undefined, 'Upload too large (HTTP 413).'],
+  ]
+  for (const [status, data, expected] of cases) {
+    let job
+    const queue = new UploadQueue(([next]) => {
+      job = next
+    })
+    await queue.add([new File(['x'], 'photo.jpg')], target, '', async () => {
+      throw { isAxiosError: true, response: { status, data }, message: 'secret' }
+    })
+    expect(job.reason).toBe(expected)
+    expect(job.state).toBe(status === 413 ? 'oversize' : 'failed')
+  }
+})
+
+test('unreadable response and timeout leave completion uncertain until manual retry', async () => {
+  let job
+  const queue = new UploadQueue(([next]) => {
+    job = next
+  })
+  const codes = ['ERR_NETWORK', 'ECONNABORTED']
+  const send = async () => {
+    const code = codes.shift()
+    if (code) throw { isAxiosError: true, code, message: 'secret' }
+  }
+  await queue.add([new File(['x'], 'photo.jpg')], target, 'folder/', send)
+  expect(job.reason).toBe('No response available. Check the destination before retrying.')
+  await queue.resume(job.controller, send)
+  expect(job.reason).toBe('Upload timed out. Check the destination before retrying.')
+  await queue.resume(job.controller, send)
+  expect(job.reason).toBeUndefined()
+  expect(job.state).toBe('accepted')
 })

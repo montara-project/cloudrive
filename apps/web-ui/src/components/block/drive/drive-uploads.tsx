@@ -14,7 +14,7 @@ function status(job: Job) {
     case 'accepted':
       return 'Accepted by provider'
     case 'oversize':
-      return 'Too large · 64 MiB maximum'
+      return job.reason ?? 'Too large · 64 MiB maximum'
     case 'skipped':
       return 'Skipped'
     case 'conflict':
