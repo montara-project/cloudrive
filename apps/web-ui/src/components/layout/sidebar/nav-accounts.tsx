@@ -1,145 +1,157 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
-import { cn, hrefToLocation } from '@cloudrive/shared/lib'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  SidebarGroup,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarMenuSkeleton,
-  useSidebar,
-} from '@cloudrive/shared/ui'
+import { cn } from '@cloudrive/shared/lib'
+import { SidebarGroup, SidebarMenuSkeleton } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Search } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
-import { useAccountLinks } from '@/components/layout/use-account-links'
+import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-import AccountTree from './account-tree'
+import { useAccountLinks } from '../use-account-links'
+import { type AccountSort, desktopAccounts, groupedAccounts } from './desktop-account-data'
+import { preferenceKey, readPreferences } from './mobile-account-data'
+import ProviderGroup from './provider-group'
 
-const OPEN_KEY = 'sidebar:accounts'
+type Options = { sort: AccountSort; closed: string[]; open: boolean }
+
+function readOptions(key: string): Options {
+  try {
+    const data = JSON.parse((key && localStorage.getItem(key + '.desktop')) || '{}')
+    return {
+      sort: data.sort === 'name' ? 'name' : 'email',
+      closed: Array.isArray(data.closed) ? data.closed : [],
+      open: data.open !== false,
+    }
+  } catch {
+    return { sort: 'email', closed: [], open: true }
+  }
+}
+
+function save(key: string, value: unknown) {
+  try {
+    if (key) localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Keep in-memory preferences when browser storage is unavailable.
+  }
+}
 
 export default function NavAccounts() {
   const { orgId, wsId, isLoading } = useWorkspaceContext()
-  const { loading, failed, links } = useAccountLinks(wsId)
-  const { setOpenMobile } = useSidebar()
-  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== 'false')
+  const { data: session } = useSession()
+  const key = preferenceKey(session?.user.id || '', orgId, wsId)
+  if (isLoading) return <SidebarMenuSkeleton showIcon />
+  return <Accounts key={key} storageKey={key} org={orgId} ws={wsId} />
+}
+
+function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws: string }) {
+  const { loading, failed, links } = useAccountLinks(ws)
+  const [options, setOptions] = useState(() => readOptions(storageKey))
+  const [pins, setPins] = useState(() => readPreferences(storageKey).pinned)
+  const [query, setQuery] = useState('')
   const [account] = useQueryState('account')
   const [prefix] = useQueryState('prefix')
   const path = prefix?.split('/').filter(Boolean).join('/')
-  const inDrive = useLocation().pathname.replace(/\/$/, '') === '/drive'
-  const manage = hrefToLocation(`/storage?${new URLSearchParams({ org: orgId, ws: wsId })}`)
-  const close = () => setOpenMobile(false)
-
+  const drive = useLocation().pathname.replace(/\/$/, '') === '/drive'
+  const selected = drive ? account || '' : ''
+  const { open, closed, sort } = options
+  const pinned = new Set(pins)
+  const groups = groupedAccounts(desktopAccounts(links), query, sort, pinned)
+  function update(changes: Partial<Options>) {
+    const next = { ...options, ...changes }
+    setOptions(next)
+    if (storageKey) save(storageKey + '.desktop', next)
+  }
+  function togglePin(id: string) {
+    const next = pinned.has(id) ? pins.filter((p) => p !== id) : [id, ...pins]
+    setPins(next)
+    save(storageKey, { ...readPreferences(storageKey), pinned: next })
+  }
   return (
-    <SidebarGroup className={inDrive ? 'border-t px-2 py-2' : 'px-3 py-1.5'}>
-      <Collapsible
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          localStorage.setItem(OPEN_KEY, String(next))
-        }}
-      >
-        <div className="flex items-center justify-between px-2">
-          <CollapsibleTrigger className="flex min-h-7 items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-            <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
-            {inDrive ? 'Accounts' : 'Storage Accounts'}
-          </CollapsibleTrigger>
-          <Link
-            {...manage}
-            onClick={close}
-            className={cn('flex items-center text-xs hover:underline', inDrive && 'text-primary')}
-          >
-            Manage
+    <SidebarGroup className="border-t px-2 py-2">
+      <div className="flex items-center justify-between px-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => update({ open: !open })}
+          className="flex h-7 items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+        >
+          <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
+          Accounts
+        </button>
+        <Link
+          to="/storage"
+          search={{ org, ws }}
+          className="text-xs font-medium text-primary hover:underline"
+        >
+          Manage
+        </Link>
+      </div>
+      {open &&
+        (loading ? (
+          <SidebarMenuSkeleton showIcon />
+        ) : failed ? (
+          <p role="alert" className="text-xs">
+            Could not load storage accounts.
+          </p>
+        ) : !links.length ? (
+          <Link to="/storage" search={{ org, ws }} className="p-2 text-xs text-primary">
+            Connect a storage account
           </Link>
-        </div>
-        <CollapsibleContent>
-          <SidebarMenu className="gap-0.5">
-            {isLoading || loading ? (
-              <SidebarMenuItem>
-                <SidebarMenuSkeleton showIcon />
-              </SidebarMenuItem>
-            ) : failed ? (
-              <li role="alert" className="px-2 text-xs">
-                Could not load storage accounts.
-              </li>
-            ) : !links.length ? (
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link {...manage} onClick={close}>
-                    Connect a storage account
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ) : (
-              links
-                .filter((link, i) => i < 8 || link.id === account)
-                .map((link) => {
-                  const location = hrefToLocation(link.href)
-                  const inactive = location.to === '/storage'
-                  if (inDrive && !inactive && wsId && link.id)
-                    return (
-                      <AccountTree
-                        key={wsId + ':' + link.id}
-                        name={link.label}
-                        slug={link.slug}
-                        org={orgId}
-                        ws={wsId}
-                        account={link.id}
-                        current={account === link.id ? (path ? path + '/' : '') : null}
-                        prefix=""
-                        depth={0}
-                      />
-                    )
-                  const active = !inactive && inDrive && account === link.id
-                  const name = link.label
-                  return (
-                    <SidebarMenuItem key={link.id}>
-                      <SidebarMenuButton
-                        asChild
-                        isActive={active}
-                        className={cn(
-                          inDrive ? 'h-8 gap-2 pl-6 text-[13px]' : 'h-9 gap-3 rounded-lg',
-                          inactive && 'opacity-60'
-                        )}
-                      >
-                        <Link
-                          to={location.to}
-                          search={{ org: orgId, ws: wsId, ...location.search }}
-                          onClick={close}
-                          title={link.account_email || name}
-                          aria-current={active ? 'page' : undefined}
-                        >
-                          <ProviderIcon
-                            slug={link.slug}
-                            className={
-                              inDrive ? 'size-4 shrink-0 rounded' : 'size-5 shrink-0 rounded-md'
-                            }
-                          />
-                          <span className="truncate">{name}</span>
-                          {inactive && <span className="ml-auto text-xs">Inactive</span>}
-                        </Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  )
-                })
+        ) : (
+          <>
+            <label className="mt-1 flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-2 focus-within:ring-2 focus-within:ring-ring">
+              <Search className="size-3.5 shrink-0 text-muted-foreground" />
+              <input
+                type="search"
+                aria-label="Find account"
+                placeholder="Find account"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-w-0 flex-1 text-xs outline-none"
+              />
+            </label>
+            <div className="flex h-8 items-center justify-between px-1 text-[11px] text-muted-foreground">
+              <span>Provider A–Z</span>
+              <select
+                aria-label="Sort within provider"
+                className="cursor-pointer rounded bg-sidebar py-1 font-medium text-sidebar-foreground"
+                value={sort}
+                onChange={(e) => update({ sort: e.target.value === 'name' ? 'name' : 'email' })}
+              >
+                <option value="email">Email A–Z</option>
+                <option value="name">Name A–Z</option>
+              </select>
+            </div>
+            {!groups.length && (
+              <p role="status" className="p-2 text-xs">
+                No matching accounts
+              </p>
             )}
-            {links.length > 8 && (
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link {...manage} onClick={close} className="text-primary">
-                    View all {links.length} accounts
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )}
-          </SidebarMenu>
-        </CollapsibleContent>
-      </Collapsible>
+            {groups.map(([provider, rows]) => (
+              <ProviderGroup
+                key={provider}
+                rows={rows}
+                org={org}
+                ws={ws}
+                drive={drive}
+                selected={selected}
+                path={path ? path + '/' : ''}
+                pinned={pinned}
+                togglePin={togglePin}
+                query={query}
+                closed={closed.includes(provider)}
+                onToggle={(hide) =>
+                  update({
+                    closed: hide
+                      ? [...new Set([...closed, provider])]
+                      : closed.filter((p) => p !== provider),
+                  })
+                }
+              />
+            ))}
+          </>
+        ))}
     </SidebarGroup>
   )
 }

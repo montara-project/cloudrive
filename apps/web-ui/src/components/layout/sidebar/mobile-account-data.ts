@@ -28,7 +28,7 @@ export function readPreferences(key: string): Preferences {
   return { pinned: [], recent: [] }
 }
 
-function alias(a: Account, provider: string) {
+export function alias(a: Account, provider: string) {
   let value = a.display_name?.trim() || ''
   for (const prefix of new Set([
     provider,

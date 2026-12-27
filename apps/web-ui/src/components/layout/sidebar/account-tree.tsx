@@ -21,8 +21,10 @@ type Branch = {
 export default function AccountTree({
   name,
   slug,
+  title,
+  action,
   ...branch
-}: Branch & { name: string; slug?: string }) {
+}: Branch & { name: string; slug?: string; title?: string; action?: React.ReactNode }) {
   const { org, ws, account, current, prefix, depth } = branch
   const { isMobile, setOpenMobile } = useSidebar()
   const active = current === prefix
@@ -41,7 +43,7 @@ export default function AccountTree({
         className={cn(
           'flex items-center rounded-md text-[13px] hover:bg-sidebar-accent',
           isMobile && !depth && 'rounded-lg pl-3 text-[15px] font-medium',
-          isMobile && !depth && ancestor && 'bg-primary/10',
+          !depth && ancestor && 'bg-primary/10',
           ancestor && 'font-medium',
           active && 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
         )}
@@ -61,17 +63,19 @@ export default function AccountTree({
             branch.onVisit?.()
             setOpenMobile(false)
           }}
-          title={prefix || name}
+          title={title || prefix || name}
           aria-current={active ? 'page' : undefined}
           className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded pr-1 max-md:gap-3"
         >
           {depth ? (
             <Icon className="size-4 shrink-0 fill-primary/15 text-primary" />
           ) : (
-            <ProviderIcon
-              slug={slug}
-              className="size-4 shrink-0 rounded max-md:size-6 max-md:bg-transparent max-md:[&_svg]:size-6"
-            />
+            isMobile && (
+              <ProviderIcon
+                slug={slug}
+                className="size-4 shrink-0 rounded max-md:size-6 max-md:bg-transparent max-md:[&_svg]:size-6"
+              />
+            )
           )}
           <span className="truncate">{split < 0 ? name : name.slice(0, split)}</span>
           {split >= 0 && <span className="shrink-0 text-[11px]">{name.slice(split)}</span>}
@@ -79,6 +83,7 @@ export default function AccountTree({
             <Check className="ml-auto size-5 shrink-0 text-primary" />
           )}
         </Link>
+        {action}
       </div>
       {open && <ChildrenList {...branch} />}
     </li>
