@@ -81,7 +81,31 @@ type Scope = { account?: string; accounts?: string; providers?: string }
 
 export type MetadataView = 'browse' | 'trash' | 'shared' | 'search' | 'starred' | 'starred-folders'
 export type StarRequest = { account: string; id: string; key: string; starred: boolean }
+export type FileCategory =
+  | 'pdf'
+  | 'document'
+  | 'spreadsheet'
+  | 'presentation'
+  | 'archive'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'code'
+  | 'other'
+
+export type CategoryFilters = {
+  category: FileCategory | 'gallery' | 'documents'
+  accounts?: string
+  providers?: string
+  q?: string
+}
+export type CategoryEntry = DriveEntry & { prefix: string; category: FileCategory }
 export type DriveResources = {
+  categories: (
+    wsId: string,
+    params: CategoryFilters & { cursor?: string },
+    signal: AbortSignal
+  ) => Promise<AxiosListResponse<CategoryEntry>>
   star: (wsId: string, request: StarRequest) => Promise<void>
   metadata: (
     wsId: string,

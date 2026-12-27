@@ -11,6 +11,7 @@ export const labels = {
   pdf: 'PDF',
   document: 'Documents',
   spreadsheet: 'Spreadsheets',
+  presentation: 'Presentations',
   archive: 'Archives',
   image: 'Images',
   video: 'Videos',

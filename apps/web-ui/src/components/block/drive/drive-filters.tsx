@@ -172,37 +172,7 @@ export function DriveFilters({
               Advanced Google Drive search
             </Button>
           )}
-          {!state.account && (
-            <>
-              <Multi
-                label="accounts"
-                options={
-                  new Map(
-                    readable.map((t) => [
-                      t.id,
-                      <AccountIdentity
-                        key={t.id}
-                        name={t.name}
-                        slug={t.slug}
-                        brand={t.brand}
-                        provider={t.provider}
-                      />,
-                    ])
-                  )
-                }
-                value={state.accounts}
-                change={(accounts) => void set({ accounts })}
-              />
-              <Multi
-                label="providers"
-                options={
-                  new Map(readable.map((t) => [t.slug, t.provider || providerTitle(t.slug)]))
-                }
-                value={state.providers}
-                change={(providers) => void set({ providers })}
-              />
-            </>
-          )}
+          {!state.account && <SourceFilters readable={readable} filters={filters} />}
           {(['type', 'time'] as const).map((key) => (
             <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
               <SelectTrigger
@@ -277,6 +247,45 @@ export function DriveFilters({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+    </>
+  )
+}
+
+export function SourceFilters({
+  readable,
+  filters,
+}: {
+  readable: ReturnType<typeof useDriveActions>['readable']
+  filters: ReturnType<typeof useDriveFilters>
+}) {
+  const [state, set] = filters
+  return (
+    <>
+      <Multi
+        label="accounts"
+        options={
+          new Map(
+            readable.map((t) => [
+              t.id,
+              <AccountIdentity
+                key={t.id}
+                name={t.name}
+                slug={t.slug}
+                brand={t.brand}
+                provider={t.provider}
+              />,
+            ])
+          )
+        }
+        value={state.accounts}
+        change={(accounts) => void set({ accounts })}
+      />
+      <Multi
+        label="providers"
+        options={new Map(readable.map((t) => [t.slug, t.provider || providerTitle(t.slug)]))}
+        value={state.providers}
+        change={(providers) => void set({ providers })}
+      />
     </>
   )
 }

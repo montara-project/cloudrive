@@ -102,6 +102,8 @@ const driveResources = (): DriveResources => {
     star: async (wsId, { account, ...body }) => {
       await api.patch(`/v1/workspaces/${wsId}/drive/${account}/star`, body)
     },
+    categories: (wsId, params, signal) =>
+      api.get(`/v1/workspaces/${wsId}/drive/categories`, { params, signal }),
     search: (wsId, params, signal) =>
       api.get(`/v1/workspaces/${wsId}/drive/search`, { params, signal }),
     metadata: (wsId, params, signal) => api.get(`/v1/workspaces/${wsId}/drive`, { params, signal }),

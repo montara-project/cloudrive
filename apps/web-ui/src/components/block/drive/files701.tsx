@@ -15,7 +15,7 @@ import type { DriveEntry } from '@/lib/api/services/types/s3'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 // Offset and cursor pagination can overlap after a provider change.
-export function uniqueEntries701(entries: DriveEntry[], prefix: string) {
+export function uniqueEntries701<T extends DriveEntry>(entries: T[], prefix: string) {
   const seen = new Set<string>()
   return entries.filter((entry) => {
     const key = entryKey(entry, prefix)

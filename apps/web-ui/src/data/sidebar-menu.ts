@@ -2,6 +2,7 @@ import type { NavMainItem, SidebarMenuData } from '@cloudrive/shared/types'
 
 import {
   IconClock,
+  IconCategory,
   IconTrash,
   IconFolder,
   IconHome,
@@ -28,6 +29,14 @@ const NAV_DRIVE: NavMainItem[] = [
     title: 'All Files',
     url: '/drive',
     icon: IconFolder,
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Categories',
+    url: '/categories',
+    icon: IconCategory,
     isActive: false,
     scope: 'workspace',
     items: [],

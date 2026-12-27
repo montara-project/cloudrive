@@ -1,0 +1,60 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+
+import type { CategoryEntry } from '@/lib/api/services/types/s3'
+
+import { previewQuery } from '@/lib/api/queries/drive-preview'
+import { bindPreviewURL } from '@/lib/api/services/drive-preview'
+
+import FileIcon from '../dashboard/file-icon'
+
+type Props = { wsId: string; file: CategoryEntry }
+
+function GoogleThumbnail({ wsId, file }: Props) {
+  const { data } = useQuery(
+    previewQuery(wsId, file.account_id, file.prefix + file.name, file.id, 2, true)
+  )
+  const [url, setUrl] = useState('')
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    if (data?.type.startsWith('image/')) return bindPreviewURL(data, setUrl)
+  }, [data])
+  return url && !broken ? (
+    <img
+      alt=""
+      src={url}
+      onError={() => setBroken(true)}
+      className="absolute inset-0 size-full object-cover"
+    />
+  ) : null
+}
+
+export function CategoryThumbnail({ wsId, file, enabled }: Props & { enabled: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  const supported = enabled && file.provider_slug === 'google_drive' && !!file.id
+  useEffect(() => {
+    if (!supported || !ref.current) return
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [supported])
+  return (
+    <span
+      ref={ref}
+      className="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-muted"
+    >
+      <FileIcon
+        fileName={file.name}
+        contentType={file.content_type}
+        className="size-14 rounded-xl [&_svg]:size-7"
+      />
+      {supported && visible && <GoogleThumbnail wsId={wsId} file={file} />}
+      {file.category === 'video' && (
+        <span className="absolute right-2 bottom-2 rounded bg-black/75 px-2 py-0.5 text-xs text-white">
+          Video
+        </span>
+      )}
+    </span>
+  )
+}

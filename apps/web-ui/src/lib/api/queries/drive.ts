@@ -1,6 +1,12 @@
 import { infiniteQueryOptions, mutationOptions, queryOptions } from '@tanstack/react-query'
 
-import type { DriveAction, MetadataView, StarRequest, DriveEntry } from '../services/types/s3'
+import type {
+  CategoryFilters,
+  DriveAction,
+  MetadataView,
+  StarRequest,
+  DriveEntry,
+} from '../services/types/s3'
 
 import { services } from '../services'
 
@@ -64,6 +70,25 @@ const search = (wsId: string, term: string, account = '', accounts = '', provide
 
 export const driveQueries = {
   list,
+  categories: (wsId: string, filters: CategoryFilters) =>
+    infiniteQueryOptions({
+      queryKey: ['drive', wsId, 'categories', filters],
+      initialPageParam: '',
+      queryFn: async ({ pageParam, signal }) =>
+        (
+          await services.s3.drive.categories(
+            wsId,
+            { ...filters, cursor: pageParam || undefined },
+            signal
+          )
+        ).data,
+      getNextPageParam: ({ metadata }, _, __, tokens) => {
+        const next = metadata.next_cursor
+        return typeof next === 'string' && next && !tokens.includes(next) ? next : undefined
+      },
+      enabled: !!wsId,
+      retry: false,
+    }),
   search,
   star: (wsId: string) =>
     mutationOptions({
