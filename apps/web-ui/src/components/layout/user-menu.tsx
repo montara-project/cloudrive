@@ -65,16 +65,20 @@ export default function UserMenu() {
           </Avatar>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="min-w-56 rounded-xl" align="end" sideOffset={8}>
+      <DropdownMenuContent
+        className="min-w-[min(14rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] rounded-xl"
+        align="end"
+        sideOffset={8}
+      >
         <DropdownMenuLabel className="p-0 font-normal">
           <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
             <Avatar className="size-8 rounded-full">
               <AvatarImage src={user.avatar} alt={user.name} />
               <AvatarFallback className="rounded-full">{initials(user.name)}</AvatarFallback>
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user.name}</span>
-              <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+              <span className="wrap-anywhere text-xs text-muted-foreground">{user.email}</span>
             </div>
           </div>
         </DropdownMenuLabel>

@@ -131,10 +131,10 @@ export default function MembersTab({ orgId }: { orgId: string }) {
           variant="primary"
           size="sm"
           autoHeight
-          className="max-w-full whitespace-normal"
+          className="max-w-full whitespace-normal max-sm:gap-[6px] max-sm:px-[6px]"
           onClick={() => setAdding(true)}
         >
-          <IconPlus className="size-4" /> Add member
+          <IconPlus className="size-4 max-sm:size-[16px]" /> Add member
         </Button>
       }
     >

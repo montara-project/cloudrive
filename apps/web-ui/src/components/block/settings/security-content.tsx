@@ -36,7 +36,12 @@ export default function SecurityContent() {
                   Request a one-time link for {user.email}. Open it or paste it here within one
                   hour.
                 </p>
-                <Button disabled={request.isPending} onClick={() => request.mutate(user.email)}>
+                <Button
+                  autoHeight
+                  className="py-1.5 whitespace-normal wrap-anywhere"
+                  disabled={request.isPending}
+                  onClick={() => request.mutate(user.email)}
+                >
                   {request.isPending ? 'Requesting…' : 'Request reset link'}
                 </Button>
                 {request.isError && <p role="alert">Could not request a reset link. Try again.</p>}

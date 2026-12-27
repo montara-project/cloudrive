@@ -110,7 +110,12 @@ export function ChangePassword({ token }: { token?: string }) {
       <form.Subscribe
         selector={(state) => state.isSubmitting}
         children={(pending) => (
-          <Button type="submit" disabled={pending}>
+          <Button
+            type="submit"
+            autoHeight
+            className="py-1.5 whitespace-normal wrap-anywhere"
+            disabled={pending}
+          >
             {pending ? 'Saving…' : 'Change password'}
           </Button>
         )}

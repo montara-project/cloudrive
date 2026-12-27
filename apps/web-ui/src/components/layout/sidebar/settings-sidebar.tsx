@@ -172,7 +172,7 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
 
   return (
     <Sidebar collapsible="none" className="min-w-0 flex-1" {...props}>
-      <SidebarHeader className="h-16 justify-center border-b px-4">
+      <SidebarHeader className="h-16 shrink-0 justify-center border-b px-4">
         <div className="flex items-center gap-2.5">
           <SidebarMenu className="max-md:w-[44px] w-9 shrink-0">
             <SidebarMenuItem>
@@ -202,15 +202,15 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="gap-0">
+      <SidebarContent className="gap-0 max-md:[@media(max-height:25rem)]:flex-none max-md:[@media(max-height:25rem)]:overflow-visible">
         <div className="px-4 pt-4 pb-1">
-          <label className="flex h-9 items-center gap-2.5 rounded-lg border border-border bg-background px-[13px] shadow-xs">
+          <label className="flex h-9 items-center gap-2.5 rounded-lg border border-input max-md:gap-[8px] bg-background px-[13px] shadow-xs focus-within:ring-2 focus-within:ring-ring">
             <IconSearch className="size-[15px] shrink-0 text-muted-foreground" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search settings"
-              className="min-w-0 flex-1 bg-transparent text-base md:text-sm outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 scroll-my-4 bg-transparent text-base md:text-sm outline-none placeholder:text-muted-foreground"
               aria-label="Search settings"
             />
             <kbd className="hidden md:block shrink-0 rounded-md border border-border bg-muted px-1.5 py-px font-geist-mono text-xs font-medium text-muted-foreground">

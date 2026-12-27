@@ -12,7 +12,7 @@ export default function AcceptInvitation() {
   const session = useSession()
   const accept = useMutation(queries.organizations.invitations.accept())
   return (
-    <main className="mx-auto mt-24 flex max-w-md flex-col gap-4 rounded-xl border bg-card p-6">
+    <main className="mx-auto mt-24 flex max-w-md flex-col gap-4 wrap-anywhere rounded-xl border bg-card p-3 sm:p-6">
       <PageHeader title="Organization invitation" />
       {!/^[a-f0-9]{64}$/.test(token) ? (
         <p>Open the complete invitation link.</p>
@@ -43,7 +43,12 @@ export default function AcceptInvitation() {
         <>
           <p>Join the organization as {session.data.user.email}?</p>
           {accept.isError && <p role="alert">{axiosErrorMessage(accept.error)}</p>}
-          <Button disabled={accept.isPending} onClick={() => accept.mutate(token)}>
+          <Button
+            autoHeight
+            className="py-1.5 whitespace-normal wrap-anywhere"
+            disabled={accept.isPending}
+            onClick={() => accept.mutate(token)}
+          >
             Accept invitation
           </Button>
         </>
