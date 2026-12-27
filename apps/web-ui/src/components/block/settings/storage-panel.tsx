@@ -75,16 +75,16 @@ export default function StorageSettingsPanel() {
         onValueChange={(value) => setView(value)}
         className="flex flex-col gap-4"
       >
-        <TabsList className="w-fit rounded-full border bg-background p-1">
+        <TabsList className="h-auto w-fit max-w-full flex-wrap rounded-2xl border bg-background p-1">
           <TabsTrigger
             value="overview"
-            className="rounded-full px-4 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+            className="rounded-full px-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
           >
             <IconChartPie className="size-4" /> Overview
           </TabsTrigger>
           <TabsTrigger
             value="providers"
-            className="rounded-full px-4 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
+            className="rounded-full px-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
           >
             <IconCloud className="size-4" /> Providers
           </TabsTrigger>

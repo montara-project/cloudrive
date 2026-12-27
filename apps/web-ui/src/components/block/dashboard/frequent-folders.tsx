@@ -41,7 +41,7 @@ export default function FrequentFolders({ view }: FrequentFoldersProps) {
               className="group rounded-xl border bg-background px-2.5 py-3 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-sm"
             >
               <FolderArt className="mx-auto w-full max-w-26 transition-transform duration-300 ease-out group-hover:-translate-y-0.5" />
-              <p className="mt-2 truncate text-[13px] font-semibold">{folder.name}</p>
+              <p className="mt-2 truncate text-base md:text-sm font-semibold">{folder.name}</p>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 Folder · {folder.openedLabel}
               </p>
@@ -59,7 +59,9 @@ export default function FrequentFolders({ view }: FrequentFoldersProps) {
                 )}
               >
                 <IconFolderFilled className="size-4.5 fill-amber-400 text-amber-500" />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{folder.name}</span>
+                <span className="min-w-0 flex-1 truncate text-base md:text-sm font-medium">
+                  {folder.name}
+                </span>
                 <span className="shrink-0 text-xs text-muted-foreground">{folder.openedLabel}</span>
               </Link>
             </li>

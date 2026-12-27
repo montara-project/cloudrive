@@ -71,13 +71,13 @@ export function MockDrive({ dark }: { dark: boolean }) {
     >
       <div
         className={cn(
-          'flex h-14 shrink-0 items-center gap-4 border-b px-5',
+          'flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-2 @md:px-5',
           dark ? 'border-[#223049]' : 'border-[#e2e8f0]'
         )}
       >
         <span
           className={cn(
-            'flex w-[180px] min-w-0 shrink items-center gap-2 overflow-hidden text-[15px] font-extrabold',
+            'hidden @xs:flex w-[180px] min-w-0 shrink items-center gap-2 overflow-hidden text-base font-extrabold',
             dark ? 'text-[#e5ebf3]' : 'text-[#0f172b]'
           )}
         >
@@ -86,15 +86,15 @@ export function MockDrive({ dark }: { dark: boolean }) {
         </span>
         <span
           className={cn(
-            'flex h-[34px] min-w-0 flex-1 items-center truncate rounded-lg border px-3 text-[12.5px]',
+            'hidden @lg:flex min-h-9 min-w-0 flex-1 items-center truncate rounded-lg border px-3 text-sm',
             dark
-              ? 'border-[#223049] bg-[#121c2f] text-[#8a9bb3]'
-              : 'border-[#e2e8f0] bg-[#f8fafc] text-[#62748e]'
+              ? 'border-[#223049] bg-[#121c2f] text-[#b6c7df]'
+              : 'border-[#e2e8f0] bg-[#f8fafc] text-[#3c4b60]'
           )}
         >
           Search across 4 storage accounts
         </span>
-        <span className="flex h-[34px] shrink-0 items-center rounded-full bg-primary px-3.5 text-[12.5px] font-bold text-white">
+        <span className="flex min-h-9 max-w-full items-center rounded-full bg-primary px-3.5 text-sm font-bold text-primary-foreground">
           ↑ Upload
         </span>
       </div>
@@ -102,7 +102,7 @@ export function MockDrive({ dark }: { dark: boolean }) {
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(
-            'relative flex w-[28%] min-w-[110px] shrink-0 flex-col gap-1 overflow-hidden border-r p-3 max-[640px]:hidden',
+            'relative flex w-[28%] min-w-[110px] shrink-0 flex-col gap-1 overflow-hidden border-r p-3 @max-2xl:hidden',
             dark ? 'border-[#223049]' : 'border-[#e2e8f0]'
           )}
         >
@@ -110,11 +110,11 @@ export function MockDrive({ dark }: { dark: boolean }) {
             <span
               key={item}
               className={cn(
-                'flex h-8 items-center rounded-lg px-2.5 text-[13px]',
+                'flex h-8 items-center rounded-lg px-2.5 text-sm',
                 i === 1
                   ? dark
                     ? 'bg-[#16283f] font-bold text-[#7cc0f5]'
-                    : 'bg-[#e3f0fb] font-bold text-[#0060ab]'
+                    : 'bg-[#e3f0fb] font-bold text-[#003c72]'
                   : dark
                     ? 'text-[#e5ebf3]'
                     : 'text-[#0f172b]'
@@ -128,8 +128,8 @@ export function MockDrive({ dark }: { dark: boolean }) {
         <div className="min-w-0 flex-1 px-2 py-2">
           <div
             className={cn(
-              'grid grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,90px)_minmax(0,130px)] gap-2 border-b px-3 py-2 text-[11.5px] font-bold',
-              dark ? 'border-[#223049] text-[#8a9bb3]' : 'border-[#e2e8f0] text-[#62748e]'
+              'grid grid-cols-1 @3xl:grid-cols-[minmax(0,1fr)_11rem_5rem_8rem] @max-3xl:[&>span:not(:first-child)]:hidden gap-2 border-b px-3 py-2 text-xs font-bold',
+              dark ? 'border-[#223049] text-[#b6c7df]' : 'border-[#e2e8f0] text-[#3c4b60]'
             )}
           >
             <span>Name</span>
@@ -141,13 +141,13 @@ export function MockDrive({ dark }: { dark: boolean }) {
             <div
               key={row.name}
               className={cn(
-                'grid grid-cols-[minmax(0,1fr)_minmax(0,180px)_minmax(0,90px)_minmax(0,130px)] items-center gap-2 rounded-lg px-3 py-[9px] text-[12.5px]',
+                'grid grid-cols-1 @3xl:grid-cols-[minmax(0,1fr)_11rem_5rem_8rem] @max-3xl:[&>span:not(:first-child)]:hidden items-center gap-2 rounded-lg px-3 py-[9px] text-sm',
                 i === 0 && (dark ? 'bg-[#16283f]' : 'bg-[#e3f0fb]')
               )}
             >
               <span
                 className={cn(
-                  'flex min-w-0 items-center gap-2 text-[13.5px] font-semibold',
+                  'flex min-w-0 items-center gap-2 text-sm font-semibold',
                   dark ? 'text-[#e5ebf3]' : 'text-[#0f172b]'
                 )}
               >
@@ -162,7 +162,7 @@ export function MockDrive({ dark }: { dark: boolean }) {
               <span
                 className={cn(
                   'flex items-center gap-1.5',
-                  dark ? 'text-[#8a9bb3]' : 'text-[#62748e]'
+                  dark ? 'text-[#b6c7df]' : 'text-[#3c4b60]'
                 )}
               >
                 <span
@@ -171,10 +171,10 @@ export function MockDrive({ dark }: { dark: boolean }) {
                 />
                 {row.stored}
               </span>
-              <span className={cn('truncate', dark ? 'text-[#8a9bb3]' : 'text-[#62748e]')}>
+              <span className={cn('truncate', dark ? 'text-[#b6c7df]' : 'text-[#3c4b60]')}>
                 {row.size}
               </span>
-              <span className={cn('truncate', dark ? 'text-[#8a9bb3]' : 'text-[#62748e]')}>
+              <span className={cn('truncate', dark ? 'text-[#b6c7df]' : 'text-[#3c4b60]')}>
                 {row.modified}
               </span>
             </div>

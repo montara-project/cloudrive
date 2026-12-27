@@ -20,7 +20,7 @@ export default function S3GatewayContent() {
 
   if (!wsId) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
         <p className="py-10 text-center text-sm text-muted-foreground">
           Pick a workspace in the sidebar to manage the S3 gateway.
         </p>
@@ -29,15 +29,10 @@ export default function S3GatewayContent() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
       <PageHeader
         title="S3 Gateway"
-        breadcrumb={
-          <>
-            Settings&nbsp;&nbsp;/&nbsp;&nbsp;Storage &amp; Workspace&nbsp;&nbsp;/&nbsp;&nbsp;S3
-            Gateway
-          </>
-        }
+        breadcrumb={<>Settings / Storage &amp; Workspace / S3 Gateway</>}
         description={
           <>
             Endpoint and access keys for apps talking to {workspace?.name ?? 'this workspace'} over
@@ -59,14 +54,14 @@ export default function S3GatewayContent() {
       <S3KeysCard wsId={wsId} />
 
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
           Region and path-style are set by the server. Keys revoke right away; bucket mappings live
           in the Buckets view.
         </p>
         <button
           type="button"
           onClick={() => void setView('buckets')}
-          className="shrink-0 cursor-pointer text-[12.5px] font-bold text-primary hover:underline"
+          className="max-w-full cursor-pointer text-sm font-bold text-primary hover:underline"
         >
           Open bucket mappings →
         </button>

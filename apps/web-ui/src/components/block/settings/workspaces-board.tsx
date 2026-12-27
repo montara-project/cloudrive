@@ -126,7 +126,7 @@ export default function WorkspacesBoard() {
 
   if (!orgId) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
         <p className="py-10 text-center text-sm text-muted-foreground">
           Create an organization first, then workspaces live inside it.
         </p>
@@ -135,15 +135,10 @@ export default function WorkspacesBoard() {
   }
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
       <PageHeader
         title="Workspaces"
-        breadcrumb={
-          <>
-            Settings&nbsp;&nbsp;/&nbsp;&nbsp;Storage &amp;
-            Workspace&nbsp;&nbsp;/&nbsp;&nbsp;Workspaces
-          </>
-        }
+        breadcrumb={<>Settings / Storage &amp; Workspace / Workspaces</>}
         description={
           <>
             Every workspace you belong to, drawn to scale. One square is 1 GB of quota, a filled
@@ -152,7 +147,7 @@ export default function WorkspacesBoard() {
         }
         actions={
           <Button
-            className="h-10 shrink-0 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             onClick={() => setOpenAdd(true)}
           >
             <IconPlus className="size-[15px]" aria-hidden="true" />
@@ -162,7 +157,7 @@ export default function WorkspacesBoard() {
       />
 
       {/* Floor plan */}
-      <section className="@container bg-fine-grid-board overflow-hidden rounded-2xl border border-border p-6">
+      <section className="@container bg-fine-grid-board overflow-hidden rounded-2xl border border-border p-3 sm:p-6">
         {rooms.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             No workspaces in {organization?.name ?? 'this organization'} yet.
@@ -182,17 +177,15 @@ export default function WorkspacesBoard() {
             <button
               type="button"
               onClick={() => setOpenAdd(true)}
-              className="flex min-h-[280px] w-[188px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-[#94a3b8] bg-white/50 p-3 text-center transition-colors hover:border-primary hover:bg-[#f3f9fe] dark:bg-card/50"
+              className="flex min-h-[280px] w-[188px] max-w-full shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border-[1.5px] border-dashed border-[#94a3b8] bg-white/50 p-3 text-center transition-colors hover:border-primary hover:bg-accent dark:bg-card/50"
             >
-              <span className="flex size-9 items-center justify-center rounded-full border border-[#cbd5e1] bg-white">
+              <span className="flex size-9 items-center justify-center rounded-full border border-input bg-card">
                 <IconPlus className="size-4 text-primary" aria-hidden="true" />
               </span>
-              <span className="text-[13px] font-bold">Build a new room</span>
-              <span className="text-[11.5px] leading-snug text-muted-foreground">
-                {unassignedLabel}.
-              </span>
+              <span className="text-sm font-bold">Build a new room</span>
+              <span className="text-xs leading-snug text-muted-foreground">{unassignedLabel}.</span>
               {orphanCount > 0 && (
-                <span className="mt-1 rounded-full bg-[#e3f0fb] px-3 py-[5px] font-geist-mono text-[10.5px] font-bold text-[#0060ab]">
+                <span className="mt-1 rounded-full bg-primary/10 px-3 py-[5px] font-geist-mono text-xs font-bold text-primary">
                   {orphanCount} UNASSIGNED
                 </span>
               )}
@@ -200,15 +193,12 @@ export default function WorkspacesBoard() {
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-4 text-[11.5px] text-muted-foreground">
+        <div className="mt-5 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span className="size-3 rounded-[3px] bg-primary" aria-hidden="true" /> used
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span
-              className="size-3 rounded-[3px] border border-[#cbd5e1] bg-white"
-              aria-hidden="true"
-            />{' '}
+            <span className="size-3 rounded-[3px] border border-input bg-card" aria-hidden="true" />{' '}
             free
           </span>
           <span>1 square ≈ 1 GB (scaled past 100 GB)</span>
@@ -237,11 +227,11 @@ export default function WorkspacesBoard() {
       )}
 
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
           Renames apply right away. Room size follows the connected providers&apos; quota.
         </p>
         <Button
-          className="h-10 shrink-0 rounded-full px-[18px] text-sm font-semibold"
+          className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
           onClick={() => setOpenAdd(true)}
         >
           <IconPlus className="size-4" aria-hidden="true" />

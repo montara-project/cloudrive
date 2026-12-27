@@ -74,7 +74,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
       description="To rotate a key, create a new one, update your clients, then revoke the old key."
       toolbar={
         <Button
-          className="h-9 rounded-full px-4 text-[13px] font-bold"
+          className="h-auto min-h-9 whitespace-normal rounded-full px-4 text-sm font-bold"
           onClick={() => setCreating(true)}
         >
           <IconPlus className="size-4" aria-hidden="true" />
@@ -95,7 +95,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
           </p>
         ) : (
           <>
-            <p className="flex items-center gap-4 font-geist-mono text-[10px] tracking-wide text-muted-foreground">
+            <p className="flex items-center gap-4 font-geist-mono text-xs tracking-wide text-muted-foreground">
               <span className="flex-1" />
               <span className="w-[470px] max-w-full text-center">Mar 2025</span>
               <span>Today</span>
@@ -105,24 +105,27 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
               <div key={cred.id} className="border-t border-border pt-3.5">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
-                      <IconKey className="size-3.5 text-[#b45309]" aria-hidden="true" />
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
+                      <IconKey
+                        className="size-3.5 text-amber-950 dark:text-amber-200"
+                        aria-hidden="true"
+                      />
                       {cred.label || 'Unnamed key'}
-                      <span className="font-geist-mono text-[11px] font-normal text-muted-foreground">
+                      <span className="font-geist-mono text-xs font-normal text-muted-foreground">
                         {maskAccessKey(cred.access_key_id)}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       Created {new Date(cred.created_at).toLocaleDateString()} · last used{' '}
                       {formatRelTime(cred.last_used_at)}
                     </p>
                   </div>
                   <span className="hidden w-[470px] max-w-full lg:block" aria-hidden="true" />
-                  <span className="flex shrink-0 items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 rounded-full border-[#f0a90e] px-3 text-[12px] font-bold text-[#b45309] hover:text-[#b45309] opacity-60"
+                      className="h-8 rounded-full border-[#f0a90e] px-3 text-xs font-bold text-amber-950 dark:text-amber-200 hover:text-amber-950 dark:hover:text-amber-200"
                       disabled
                       title="Rotation arrives with a rotate endpoint — create a new key, switch clients, then revoke this one"
                     >
@@ -131,7 +134,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 rounded-full border-[#f5c2c2] px-3 text-[12px] font-bold text-[#c02626] hover:text-[#c02626]"
+                      className="h-8 rounded-full border-[#f5c2c2] px-3 text-xs font-bold text-destructive hover:text-destructive"
                       onClick={() => setRevoking(cred)}
                     >
                       Revoke
@@ -142,13 +145,13 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
                 {created && created.id === cred.id && created.secret_key && (
                   <div className="mt-3 flex flex-wrap items-center gap-5 rounded-xl border border-[#fde4a8] bg-[#fffbeb] p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
                     <div className="w-full max-w-[300px]">
-                      <p className="font-geist-mono text-[10px] font-bold tracking-[0.8px] text-[#b45309]">
+                      <p className="font-geist-mono text-xs font-bold tracking-wide text-amber-950 dark:text-amber-200">
                         JUST CREATED
                       </p>
-                      <p className="mt-1 text-[13px] font-bold">
+                      <p className="mt-1 text-sm font-bold">
                         {cred.label || 'New key'} gets its secret now
                       </p>
-                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                         Shown once. Cloudrive stores only a hash — copy it before you leave this
                         page.
                       </p>
@@ -161,7 +164,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
                         readOnly
                         value={maskedSecret(created.secret_key)}
                         aria-label="Secret key (shown once)"
-                        className="h-9 min-w-0 flex-1 font-geist-mono text-xs shadow-xs"
+                        className="h-9 min-w-0 flex-1 font-geist-mono text-base md:text-sm shadow-xs"
                         onFocus={(e) => e.target.select()}
                       />
                       <Button
@@ -193,7 +196,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
           </>
         )}
 
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           Rotating today means creating a new key, pointing your clients at it, then revoking the
           old one — the old secret keeps signing until you revoke it.
         </p>
@@ -216,7 +219,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
               autoFocus
             />
           </label>
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <Button variant="outline" onClick={() => setCreating(false)}>
               Cancel
             </Button>

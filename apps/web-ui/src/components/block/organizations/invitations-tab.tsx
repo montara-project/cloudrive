@@ -227,7 +227,13 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
       icon={IconMail}
       title="Invitations"
       toolbar={
-        <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+        <Button
+          variant="primary"
+          size="sm"
+          autoHeight
+          className="max-w-full whitespace-normal"
+          onClick={() => setCreating(true)}
+        >
           <IconMail className="size-4" /> Invite member
         </Button>
       }

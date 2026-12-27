@@ -110,7 +110,7 @@ export default function StepUseCases({ defaultValues, onBack, onSubmit }: StepUs
         }
       </form.Subscribe>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <form.Subscribe selector={(state) => state.values}>
           {(values) => (
             <Button type="button" variant="ghost" onClick={() => onBack(values)}>
@@ -119,7 +119,7 @@ export default function StepUseCases({ defaultValues, onBack, onSubmit }: StepUs
             </Button>
           )}
         </form.Subscribe>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" autoHeight className="max-w-full whitespace-normal">
           Continue
           <ArrowRight aria-hidden />
         </Button>

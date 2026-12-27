@@ -72,7 +72,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
               <SelectTrigger
                 aria-label="Member role"
                 size="sm"
-                className="w-auto shrink-0 capitalize"
+                className="w-auto shrink-0 whitespace-nowrap capitalize"
                 onClick={(e) => e.stopPropagation()}
               >
                 <SelectValue />
@@ -127,7 +127,13 @@ export default function MembersTab({ orgId }: { orgId: string }) {
       icon={IconUsers}
       title="Members"
       toolbar={
-        <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
+        <Button
+          variant="primary"
+          size="sm"
+          autoHeight
+          className="max-w-full whitespace-normal"
+          onClick={() => setAdding(true)}
+        >
           <IconPlus className="size-4" /> Add member
         </Button>
       }

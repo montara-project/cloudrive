@@ -31,24 +31,25 @@ export default function Toolbar({
     const timer = setTimeout(() => change({ q: value }), 300)
     return () => clearTimeout(timer)
   }, [value, filters.q, change])
-  const select = 'min-w-0 rounded-lg border bg-background px-2 py-2 text-sm capitalize'
+  const select =
+    'min-w-0 rounded-lg border border-input bg-background px-2 py-2 text-base md:text-sm capitalize'
   return (
     <div className="flex flex-wrap gap-2">
-      <label className="flex min-w-0 grow basis-full items-center gap-2 rounded-lg border bg-background px-3 py-2 focus-within:ring-1 focus-within:ring-primary md:basis-56">
+      <label className="flex min-w-0 grow basis-full items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 focus-within:ring-1 focus-within:ring-primary md:basis-56">
         <IconSearch className="size-4 text-muted-foreground" />
         <input
-          className="min-w-0 grow text-sm outline-none"
+          className="min-w-0 grow text-base md:text-sm placeholder:text-muted-foreground outline-none"
           type="search"
           aria-label="Search accounts"
           maxLength={100}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="Search alias, email or provider"
+          placeholder="Search accounts"
         />
       </label>
       <select
         aria-label="Provider"
-        className={select + ' flex-1 md:max-w-48'}
+        className={select + ' flex-auto md:max-w-48'}
         value={filters.provider}
         onChange={(e) => change({ provider: e.target.value })}
       >
@@ -62,7 +63,7 @@ export default function Toolbar({
       </select>
       <select
         aria-label="Status"
-        className={select + ' flex-1 md:max-w-36'}
+        className={select + ' flex-auto md:max-w-36'}
         value={filters.status ?? ''}
         onChange={(e) => change({ status: e.target.value || null })}
       >

@@ -20,11 +20,11 @@ export default function ProviderContent() {
             No providers registered yet.
           </p>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
             {(providers.data?.data ?? []).map((p) => (
               <Card key={p.id}>
-                <CardContent className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                <CardContent className="flex flex-wrap items-start justify-between wrap-anywhere px-2 sm:px-6 gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       <IconCloud className="size-5" />
                     </div>

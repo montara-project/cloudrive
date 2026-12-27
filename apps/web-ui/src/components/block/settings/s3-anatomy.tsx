@@ -21,7 +21,7 @@ export default function S3Anatomy({
   }
 
   return (
-    <section className="bg-fine-grid-board flex flex-col gap-4 rounded-2xl border border-border p-6">
+    <section className="bg-fine-grid-board flex flex-col gap-4 rounded-2xl border border-border p-3 sm:p-6">
       <dl className="flex flex-wrap items-end gap-6">
         <div className="min-w-0">
           <dt className="text-sm text-muted-foreground">Path-style endpoint</dt>

@@ -80,21 +80,21 @@ export default function ProfileContent() {
   const handleCancel = () => setDraft(saved)
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
       <PageHeader
         title="Profile"
-        breadcrumb={<>Settings&nbsp;&nbsp;/&nbsp;&nbsp;Account&nbsp;&nbsp;/&nbsp;&nbsp;Profile</>}
+        breadcrumb={<>Settings / Account / Profile</>}
         description={
           <>Edit your name, job title, bio and phone. Your sign-in email is read-only.</>
         }
       />
 
       {isLoading && !user ? (
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
+        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
           <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         </div>
       ) : !user ? (
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
+        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
           Could not load your profile.
         </div>
       ) : (
@@ -108,7 +108,7 @@ export default function ProfileContent() {
                     aria-hidden="true"
                   />
                   <span
-                    className="absolute -bottom-[52px] flex size-[104px] items-center justify-center rounded-full border-[5px] border-white bg-primary font-nunito text-4xl font-extrabold text-white shadow-[0_4px_10px_rgba(15,23,43,0.2)]"
+                    className="absolute -bottom-13 flex size-[6.5rem] max-w-full items-center justify-center rounded-full border-[5px] border-white bg-primary text-3xl font-extrabold text-primary-foreground shadow-[0_4px_10px_rgba(15,23,43,0.2)]"
                     aria-hidden="true"
                   >
                     {user.image ? (
@@ -123,7 +123,7 @@ export default function ProfileContent() {
                   </span>
                 </div>
 
-                <div className="flex flex-col px-6 pt-[60px] pb-[22px]">
+                <div className="flex flex-col px-3 sm:px-6 pt-15 pb-[22px]">
                   <BadgeField meta={FIELD_META.name}>
                     <div className="flex items-end gap-2">
                       <Input
@@ -137,7 +137,7 @@ export default function ProfileContent() {
                             last_name: parts.slice(1).join(' '),
                           }))
                         }}
-                        className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 font-nunito text-[22px] leading-tight font-extrabold tracking-tight shadow-none outline-none placeholder:text-muted-foreground/60 focus-visible:ring-0 dark:bg-transparent"
+                        className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 text-2xl md:text-2xl font-extrabold tracking-tight shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent"
                         placeholder="Your name"
                       />
                     </div>
@@ -151,7 +151,7 @@ export default function ProfileContent() {
                       ariaLabel="Job title"
                       value={draft.job_title}
                       onChange={(value) => setDraft((prev) => ({ ...prev, job_title: value }))}
-                      className="text-sm font-semibold"
+                      className="text-base md:text-sm font-semibold"
                       placeholder="Add a job title"
                     />
                   </BadgeField>
@@ -161,13 +161,15 @@ export default function ProfileContent() {
                       ariaLabel="Bio"
                       value={draft.bio}
                       onChange={(value) => setDraft((prev) => ({ ...prev, bio: value }))}
-                      className="text-[13px] font-medium"
+                      className="text-base md:text-sm font-medium"
                       placeholder="A line about you"
                     />
                   </BadgeField>
 
                   <BadgeField meta={FIELD_META.email}>
-                    <p className="truncate text-sm font-semibold text-foreground">{user.email}</p>
+                    <p className="wrap-anywhere text-sm font-semibold text-foreground">
+                      {user.email}
+                    </p>
                   </BadgeField>
 
                   <BadgeField
@@ -178,17 +180,17 @@ export default function ProfileContent() {
                       ariaLabel="Phone number"
                       value={draft.phone}
                       onChange={(value) => setDraft((prev) => ({ ...prev, phone: value }))}
-                      className="text-sm font-semibold"
+                      className="text-base md:text-sm font-semibold"
                       placeholder="+62 800 0000 0000"
                       inputMode="tel"
                     />
                   </BadgeField>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-3">
-                    <span className="font-geist-mono text-[10.5px] font-bold tracking-wide text-[#0060ab] dark:text-primary">
+                  <div className="mt-3 flex flex-wrap items-center justify-between border-t border-border/70 pt-3">
+                    <span className="font-geist-mono text-xs font-bold tracking-wide text-primary">
                       {orgLabel} · {wsLabel}
                     </span>
-                    <span className="font-geist-mono text-[10.5px] tracking-wide text-muted-foreground">
+                    <span className="font-geist-mono text-xs tracking-wide text-muted-foreground">
                       {since}
                     </span>
                   </div>
@@ -200,33 +202,33 @@ export default function ProfileContent() {
           <footer className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-card px-[18px] py-[14px] shadow-xs">
             <div className="flex min-w-0 items-center gap-2.5">
               <span
-                className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold text-white ${dirty ? 'bg-[#0f8a55]' : 'bg-muted-foreground/40'}`}
+                className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${dirty ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground'}`}
                 aria-hidden="true"
               >
                 {dirty ? changed.length : '0'}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-[13px] font-bold">
+                <p className="wrap-anywhere text-sm font-bold">
                   {dirty && firstChange ? changeTitle(firstChange, draft) : 'No changes yet'}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="wrap-anywhere text-xs text-muted-foreground">
                   {dirty
                     ? 'Save to update your profile.'
                     : 'Edit the badge above — changes collect here before they save.'}
                 </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Button
                 variant="outline"
-                className="h-10 rounded-lg px-[18px] text-sm font-semibold"
+                className="h-auto min-h-10 max-w-full whitespace-normal rounded-lg px-[18px] text-sm font-semibold"
                 disabled={!dirty || save.isPending}
                 onClick={handleCancel}
               >
                 Cancel
               </Button>
               <Button
-                className="h-10 rounded-lg bg-primary px-[18px] text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-100 disabled:[background:#0078d4] dark:[background:#28a8ea]"
+                className="h-auto min-h-10 max-w-full whitespace-normal rounded-lg bg-primary px-[18px] text-sm font-semibold text-primary-foreground disabled:opacity-100"
                 disabled={!dirty || save.isPending}
                 onClick={handleSave}
               >

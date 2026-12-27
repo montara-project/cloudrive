@@ -54,15 +54,10 @@ export default function OrganizationsBoard() {
   if (!orgId) return <p className="py-6">Select an organization to manage members.</p>
 
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
       <PageHeader
         title="Organizations"
-        breadcrumb={
-          <>
-            Settings&nbsp;&nbsp;/&nbsp;&nbsp;Storage &amp;
-            Workspace&nbsp;&nbsp;/&nbsp;&nbsp;Organizations
-          </>
-        }
+        breadcrumb={<>Settings / Storage &amp; Workspace / Organizations</>}
         description={
           <>Manage membership and invitations for {organization?.name}. Billing is unavailable.</>
         }
@@ -78,7 +73,7 @@ export default function OrganizationsBoard() {
       <MembersTab key={orgId} orgId={orgId} />
       <InvitationsTab key={'invites-' + orgId} orgId={orgId} />
       {logRows.length > 0 && (
-        <section className="rounded-2xl border bg-card p-6">
+        <section className="rounded-2xl border bg-card p-3 sm:p-6">
           <h3 className="font-bold">Recent joins and pending invitations</h3>
           <ul>
             {logRows.map((row, i) => (
@@ -89,9 +84,9 @@ export default function OrganizationsBoard() {
           </ul>
         </section>
       )}
-      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
         <div className="flex flex-col gap-0.5">
-          <h3 className="flex items-center gap-2 font-nunito text-[17px] font-bold">
+          <h3 className="flex items-center gap-2 text-lg font-bold">
             <IconBuildingCommunity className="size-4 text-primary" aria-hidden="true" />
             Organization settings
           </h3>
@@ -101,7 +96,7 @@ export default function OrganizationsBoard() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="org-name" className="text-[13px] font-bold">
+          <label htmlFor="org-name" className="text-sm font-bold">
             Organization name
           </label>
           <Input
@@ -114,20 +109,20 @@ export default function OrganizationsBoard() {
       </section>
 
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
           Member changes are saved separately.
         </p>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="outline"
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!nameValue.trim() || nameValue.trim() === organization?.name}
             onClick={() => setOrgName(null)}
           >
             Cancel
           </Button>
           <Button
-            className="h-10 rounded-full bg-primary px-[18px] text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-100 disabled:[background:#0078d4] dark:[background:#28a8ea]"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full bg-primary px-[18px] text-sm font-semibold text-primary-foreground disabled:opacity-100"
             disabled={
               !nameValue.trim() || nameValue.trim() === organization?.name || updateOrg.isPending
             }

@@ -19,7 +19,7 @@ export default function SecurityContent() {
   })
   const user = session.data?.user
   return (
-    <div className="flex max-w-2xl flex-col gap-5 pb-6">
+    <div className="flex max-w-2xl wrap-anywhere flex-col gap-5 pb-6">
       <PageHeader title="Security" />
       {session.isPending || providers.isPending ? (
         <p>Loading…</p>
@@ -28,7 +28,7 @@ export default function SecurityContent() {
       ) : (
         <>
           <p>This browser is signed in as {user.email}.</p>
-          <section className="flex flex-col gap-4 rounded-2xl border bg-card p-6">
+          <section className="flex flex-col gap-4 rounded-2xl border bg-card p-3 sm:p-6">
             <h3 className="text-lg font-bold">Change password</h3>
             {providers.data?.password_reset ? (
               <>

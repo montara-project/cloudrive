@@ -175,7 +175,7 @@ export default function OverviewTable({ files, filter, onFilterChange }: Overvie
                   <td className="py-3 pr-4">
                     <span className="flex min-w-0 items-center gap-2.5">
                       <FileIcon fileName={file.name} className="size-8" />
-                      <span className="truncate font-medium">{file.name}</span>
+                      <span className="truncate text-base md:text-sm font-medium">{file.name}</span>
                     </span>
                   </td>
                   <td className="hidden py-3 pr-4 whitespace-nowrap text-muted-foreground lg:table-cell">
@@ -193,7 +193,7 @@ export default function OverviewTable({ files, filter, onFilterChange }: Overvie
                       <span
                         role="img"
                         aria-label={`Owner ${file.owner.name}`}
-                        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
+                        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-semibold text-violet-950 dark:bg-violet-950/50 dark:text-violet-300"
                       >
                         {file.owner.initials}
                       </span>
@@ -225,7 +225,7 @@ export default function OverviewTable({ files, filter, onFilterChange }: Overvie
             >
               <FileIcon fileName={file.name} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{file.name}</p>
+                <p className="truncate text-base md:text-sm font-medium">{file.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
                   {file.sizeLabel} · {file.typeLabel}
                 </p>
@@ -233,7 +233,7 @@ export default function OverviewTable({ files, filter, onFilterChange }: Overvie
               <span
                 role="img"
                 aria-label={`Owner ${file.owner.name}`}
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300"
+                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-violet-100 text-xs font-semibold text-violet-950 dark:bg-violet-950/50 dark:text-violet-300"
               >
                 {file.owner.initials}
               </span>

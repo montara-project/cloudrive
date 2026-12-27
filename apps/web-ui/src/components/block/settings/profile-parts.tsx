@@ -70,17 +70,17 @@ export function BadgeField({
 }) {
   return (
     <div className={`flex flex-col gap-[3px] py-2.5 ${input ? '' : 'border-b border-border/60'}`}>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span
           className="size-2 shrink-0 rounded-full"
           style={{ backgroundColor: meta.color }}
           aria-hidden="true"
         />
-        <span className="font-geist-mono text-[10px] font-bold tracking-[0.8px] text-muted-foreground">
+        <span className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
           {meta.label}
         </span>
         <span className="flex-1" aria-hidden="true" />
-        {tag && <span className="text-[10.5px] text-muted-foreground">{tag}</span>}
+        {tag && <span className="text-xs text-muted-foreground">{tag}</span>}
       </div>
       <div className="flex items-center gap-1">{children}</div>
     </div>
@@ -109,7 +109,7 @@ export function InlineInput({
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
       inputMode={inputMode}
-      className={`h-auto min-w-0 flex-1 basis-0 border-0 bg-transparent p-0 shadow-none outline-none placeholder:font-medium placeholder:text-muted-foreground/60 focus-visible:ring-0 dark:bg-transparent ${className ?? 'text-sm font-semibold'}`}
+      className={`h-auto min-w-0 flex-1 basis-0 border-0 bg-transparent p-0 shadow-none outline-none placeholder:font-medium placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent ${className ?? 'text-base md:text-sm font-semibold'}`}
     />
   )
 }
