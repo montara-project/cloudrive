@@ -22,7 +22,7 @@ import { groupEntries } from './drive-group'
 import { DriveNavigation } from './drive-navigation'
 import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
-import { Files701Toolbar } from './files701'
+import { Files701Toolbar, uniqueEntries701 } from './files701'
 import { Transfer702 } from './transfer702'
 
 export default function DriveContent() {
@@ -98,7 +98,10 @@ export default function DriveContent() {
   })
   const query = searching ? search : folderId ? children : list
   const pages = query.data?.pages ?? []
-  const listing = pages.flatMap((page) => page.data)
+  const listing = uniqueEntries701(
+    pages.flatMap((page) => page.data),
+    actions.prefix
+  )
   const names = listingLabels(actions.names, listing)
   const entries = listing.map((entry) => ({ ...entry, account_name: names.get(entry.account_id)! }))
   const failures = new Map<string, FailedAccount>()
