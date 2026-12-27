@@ -242,7 +242,7 @@ export default function DriveContent() {
   }, [entries, accountFilter, timeFilter, typeFilter, search, sortDir])
 
   const segments = useMemo(() => (prefix ?? '').split('/').filter(Boolean), [prefix])
-  const openFolder = (name: string) => setPrefix((prefix ?? '') + name + '/')
+  const openFolder = (name: string) => setPrefix([...segments, name].join('/') + '/')
 
   const header = (
     <PageHeader
