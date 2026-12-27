@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/url"
 	"strings"
 	"time"
@@ -184,6 +185,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		SendEmailOnSignUp:        true,
 		SendEmailVerification:    sendVerificationEmail(application),
 		SendPasswordResetEmail:   sendPasswordResetEmail(application),
+		ServiceHooks:             &emailpasswordplugintypes.EmailPasswordServiceHooksConfig{PasswordReset: &emailpasswordplugintypes.PasswordResetServiceHooksConfig{BeforeRequestPasswordReset: requireOwnPasswordReset}},
 	}))
 	if cfg.Resend.Enabled() {
 		plugins = append(plugins, magiclinkplugin.New(magiclinkplugintypes.MagicLinkPluginConfig{
@@ -448,4 +450,14 @@ func splitName(name string) (string, *string) {
 func mailer(application *app.Application) email.Service {
 	cfg := application.Config
 	return email.Service{AppName: cfg.App.Name, APIKey: cfg.Resend.ApiKey, FromEmail: cfg.Resend.FromEmail}
+}
+
+// Authula checks this before issuing a token and gives the same response
+// for a rejected request as for an unknown address.
+func requireOwnPasswordReset(ctx context.Context, user *authulamodels.User) error {
+	actor, ok := authulamodels.GetActorFromContext(ctx)
+	if !ok || actor == nil || actor.Type != authulamodels.ActorUser || actor.ID == "" || user == nil || user.ID != actor.ID {
+		return errors.New("password reset requires the current user")
+	}
+	return nil
 }
