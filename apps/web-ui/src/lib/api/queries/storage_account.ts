@@ -71,7 +71,8 @@ const update = (wsId: string) =>
       const res = await services.storageAccount.update(accountId, reqBody)
       return res.data
     },
-    onSuccess: () => {
+    onSuccess: (_, { accountId }) => {
+      getQueryClient().invalidateQueries({ queryKey: [...STORAGE_QUOTA_QUERY_KEY, accountId] })
       getQueryClient().invalidateQueries({ queryKey: ['storage/accounts', wsId] })
     },
   })
@@ -81,14 +82,19 @@ const rotate = (wsId: string) =>
     mutationFn: async ({
       accountId,
       credentials,
+      ...edit
     }: {
+      display_name?: string
+      status?: string
+      settings?: Record<string, unknown>
       accountId: string
       credentials: Record<string, unknown>
     }) => {
-      const res = await services.storageAccount.rotate(accountId, credentials)
+      const res = await services.storageAccount.rotate(accountId, credentials, edit)
       return res.data
     },
-    onSuccess: () => {
+    onSuccess: (_, { accountId }) => {
+      getQueryClient().invalidateQueries({ queryKey: [...STORAGE_QUOTA_QUERY_KEY, accountId] })
       getQueryClient().invalidateQueries({ queryKey: ['storage/accounts', wsId] })
     },
   })

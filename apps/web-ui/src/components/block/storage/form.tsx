@@ -3,15 +3,16 @@ import type z from 'zod'
 import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { toastAxiosError } from '@cloudrive/shared/lib'
+import { Button } from '@cloudrive/shared/ui'
 import { useSelector } from '@tanstack/react-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 import type { UpdateStorageAccountDto } from '@/lib/api/dtos/storage-account/schema'
 import type { Models } from '@/lib/api/models'
 
 import {
   ConnectStorageAccountSchema,
-  RotateStorageAccountCredentialsSchema,
   UpdateStorageAccountSchema,
 } from '@/lib/api/dtos/storage-account/schema'
 import { queries } from '@/lib/api/queries'
@@ -359,6 +360,7 @@ type EditStorageAccountFormProps = {
   wsId: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  provider: Models.Provider
   record: Models.StorageAccount
 }
 
@@ -367,30 +369,39 @@ export function EditStorageAccountForm({
   open,
   onOpenChange,
   record,
+  provider,
 }: EditStorageAccountFormProps) {
   const update = useMutation(queries.storageAccounts.update(wsId))
-  const mutation = {
-    mutateAsync: (value: UpdateStorageAccountDto) =>
-      update.mutateAsync({ accountId: record.id, ...value }),
-    isPending: update.isPending,
+  const rotate = useMutation(queries.storageAccounts.rotate(wsId))
+  const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
+  const oauth = provider.auth_type === 'oauth2'
+  const initialSettings = JSON.stringify(record.settings ?? {}, null, 2)
+  const defaultValues: z.input<typeof UpdateStorageAccountSchema> = {
+    display_name: record.display_name,
+    status: record.status as UpdateStorageAccountDto['status'],
+    settings: initialSettings,
+    credentials: '',
   }
-
   const form = useAppForm({
-    defaultValues: {
-      display_name: record.display_name,
-      status: record.status as UpdateStorageAccountDto['status'],
-    },
+    defaultValues,
     validators: {
       onSubmit: UpdateStorageAccountSchema,
       onChange: UpdateStorageAccountSchema,
     },
     onSubmit: async ({ value }) => {
       try {
-        await mutation.mutateAsync(value)
+        const { credentials, settings, ...fields } = UpdateStorageAccountSchema.parse(value)
+        const edit = {
+          accountId: record.id,
+          ...fields,
+          ...(value.settings !== initialSettings && settings ? { settings } : {}),
+        }
+        if (!oauth && credentials) await rotate.mutateAsync({ ...edit, credentials })
+        else await update.mutateAsync(edit)
+        toast.success('Storage account updated')
+        onOpenChange(false)
       } catch (error) {
         toastAxiosError(error)
-      } finally {
-        form.reset()
       }
     },
   })
@@ -405,7 +416,7 @@ export function EditStorageAccountForm({
       onOpenChange={onOpenChange}
       title="Edit storage account"
       confirmText="Update"
-      loading={mutation.isPending}
+      loading={update.isPending || rotate.isPending || authorize.isPending}
       size="xl"
     >
       <form.AppField
@@ -428,79 +439,62 @@ export function EditStorageAccountForm({
           />
         )}
       />
-    </SimpleAlertScrollableDialogForm>
-  )
-}
-
-type RotateCredentialsFormProps = {
-  wsId: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  record: Models.StorageAccount
-}
-
-export function RotateCredentialsForm({
-  wsId,
-  open,
-  onOpenChange,
-  record,
-}: RotateCredentialsFormProps) {
-  const rotate = useMutation(queries.storageAccounts.rotate(wsId))
-  const mutation = {
-    mutateAsync: (value: z.input<typeof RotateStorageAccountCredentialsSchema>) =>
-      rotate.mutateAsync({
-        accountId: record.id,
-        credentials: RotateStorageAccountCredentialsSchema.parse(value).credentials,
-      }),
-    isPending: rotate.isPending,
-  }
-
-  const defaultValues: z.input<typeof RotateStorageAccountCredentialsSchema> = {
-    credentials: '',
-  }
-
-  const form = useAppForm({
-    defaultValues,
-    validators: {
-      onSubmit: RotateStorageAccountCredentialsSchema,
-      onChange: RotateStorageAccountCredentialsSchema,
-    },
-    onSubmit: async ({ value }) => {
-      try {
-        await mutation.mutateAsync(value)
-      } catch (error) {
-        toastAxiosError(error)
-      } finally {
-        form.reset()
-      }
-    },
-  })
-
-  return (
-    <SimpleAlertScrollableDialogForm
-      onSubmit={(e) => {
-        e.preventDefault()
-        form.handleSubmit()
-      }}
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Rotate credentials"
-      description={`Replace the stored credentials for "${record.display_name}".`}
-      confirmText="Rotate"
-      loading={mutation.isPending}
-      size="xl"
-    >
+      <ProviderSetup provider={provider} />
       <form.AppField
-        name="credentials"
-        children={(field) => (
-          <field.TextareaField
-            label="New credentials (JSON)"
-            placeholder='{"access_key_id": "…", "secret_access_key": "…"}'
-            rows={4}
-            asterisk
-          />
-        )}
+        name="settings"
+        children={(field) => <field.TextareaField label="Settings (JSON)" rows={4} />}
       />
+      <p className="text-sm text-muted-foreground">
+        Settings are visible to workspace members. Never paste secrets here. Leave blank to keep
+        current settings or enter <code>{'{}'}</code> to clear them.
+        {provider.protocol === 's3_compatible' &&
+          ' Bucket and region here override credentials. To change the endpoint, replace the complete credentials below.'}
+        {provider.protocol === 'local' && ' To change the subfolder, replace credentials below.'}
+      </p>
+      {oauth ? (
+        <>
+          <p className="text-sm">Save edits first. Choose the same account when reconnecting.</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!provider.oauth?.configured || authorize.isPending || update.isPending}
+            onClick={() =>
+              authorize.mutate(
+                { providerSlug: provider.slug, wsId },
+                { onError: (error) => toastAxiosError(error) }
+              )
+            }
+          >
+            Reconnect
+          </Button>
+        </>
+      ) : (
+        <>
+          <form.AppField
+            name="credentials"
+            children={(field) => (
+              <field.TextareaField
+                label="Replace credentials (JSON)"
+                rows={4}
+                placeholder={credentialExamples[provider.protocol]}
+              />
+            )}
+          />
+          <p className="text-sm text-muted-foreground">
+            Stored credentials are never shown. Leave blank to keep them unchanged. To replace them,
+            enter the complete JSON object, including all required secrets.
+          </p>
+        </>
+      )}
     </SimpleAlertScrollableDialogForm>
   )
+}
+
+const credentialExamples: Record<string, string> = {
+  local: '{"subfolder":"team-documents"}',
+  mega: '{"email":"user@example.org","password":"…"}',
+  pcloud: '{"host":"eapi.pcloud.com","email":"user@example.org","password":"…"}',
+  smb: '{"host":"server","share":"media","username":"user","password":"…"}',
+  s3_compatible:
+    '{"endpoint":"s3.example.org","access_key_id":"…","secret_access_key":"…","bucket":"my-bucket"}',
 }

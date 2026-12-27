@@ -28,8 +28,8 @@ const storageAccountResources = (): StorageAccountResources => {
     update: (accountId, reqBody) => {
       return api.patch(`/v1/storage/accounts/${accountId}`, reqBody)
     },
-    rotate: (accountId, credentials) => {
-      return api.put(`/v1/storage/accounts/${accountId}/credentials`, { credentials })
+    rotate: (accountId, credentials, edit) => {
+      return api.put(`/v1/storage/accounts/${accountId}/credentials`, { ...edit, credentials })
     },
     disconnect: (accountId) => {
       return api.delete(`/v1/storage/accounts/${accountId}`)

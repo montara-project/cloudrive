@@ -209,6 +209,16 @@ func (h *storageAccountOAuthHandler) upsertConnectedAccount(
 		if err := h.app.Repositories.StorageAccount.UpdateCredentials(ctx, existing.ID, marshalCredentials(creds)); err != nil {
 			return err
 		}
+		var merged map[string]any
+		if json.Unmarshal(existing.Settings, &merged) == nil && merged != nil {
+			for k, v := range profile.Extra {
+				merged[k] = v
+			}
+			settings, err = json.Marshal(merged)
+			if err != nil {
+				return err
+			}
+		}
 		existing.Settings = settings
 		existing.Status = "active"
 		if profile.Email != "" {

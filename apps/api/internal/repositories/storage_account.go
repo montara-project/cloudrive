@@ -199,9 +199,7 @@ func (r *StorageAccountRepository) UpdateStatus(ctx context.Context, id uuid.UUI
 	return requireAffected(res, "storage account")
 }
 
-// Update changes the account's mutable columns: display name and settings.
-// Status has its own transition method; the external account identity is
-// immutable.
+// Update changes the account's mutable columns, leaving its external identity intact.
 func (r *StorageAccountRepository) Update(ctx context.Context, account models.StorageAccount) error {
 	// pgx encodes []byte as a bytea literal, which jsonb rejects; jsonb
 	// columns are sent as their JSON text instead.
@@ -212,9 +210,9 @@ func (r *StorageAccountRepository) Update(ctx context.Context, account models.St
 
 	res, err := r.execContext(ctx, `
 		UPDATE storage_accounts
-		SET display_name = $2, settings = $3, updated_at = now()
+		SET display_name = $2, settings = $3, status = $4, updated_at = now()
 		WHERE id = $1 AND deleted_at IS NULL`,
-		account.ID, account.DisplayName, settings,
+		account.ID, account.DisplayName, settings, account.Status,
 	)
 	if err != nil {
 		return err
@@ -225,6 +223,11 @@ func (r *StorageAccountRepository) Update(ctx context.Context, account models.St
 // UpdateCredentials replaces the stored credentials, sealing them with the
 // active key. Used on token refresh and during key rotation sweeps.
 func (r *StorageAccountRepository) UpdateCredentials(ctx context.Context, id uuid.UUID, credentials []byte) error {
+	return r.Rotate(ctx, id, credentials, nil)
+}
+
+// Rotate can commit an edit and its matching vault replacement atomically.
+func (r *StorageAccountRepository) Rotate(ctx context.Context, id uuid.UUID, credentials []byte, edit *models.StorageAccount) error {
 	box, err := r.box()
 	if err != nil {
 		return err
@@ -237,6 +240,15 @@ func (r *StorageAccountRepository) UpdateCredentials(ctx context.Context, id uui
 
 	return lib.WithTransaction(ctx, db, func(tx *sql.Tx) error {
 		txRepo := StorageAccountRepository{BaseRepository: BaseRepository{cfg: r.cfg, DB: tx}, Box: box}
+		if edit != nil {
+			if edit.ID != id {
+				return errors.New("account mismatch")
+			}
+			if err := txRepo.Update(ctx, *edit); err != nil {
+				return err
+			}
+			return txRepo.upsertSecret(ctx, box, id, credentials)
+		}
 		if err := txRepo.upsertSecret(ctx, box, id, credentials); err != nil {
 			return err
 		}

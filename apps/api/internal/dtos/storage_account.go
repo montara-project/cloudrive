@@ -45,10 +45,12 @@ func (dto UpdateStorageAccountRequest) Validate(v *validator.MapValidator) {
 }
 
 type UpdateCredentialsRequest struct {
+	UpdateStorageAccountRequest
 	Credentials json.RawMessage `json:"credentials"`
 }
 
 func (dto UpdateCredentialsRequest) Validate(v *validator.MapValidator) {
+	dto.UpdateStorageAccountRequest.Validate(v)
 	v.Field("credentials").Required()
 }
 

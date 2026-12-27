@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDots, IconKey, IconPlugConnected, IconPlugOff, IconRefresh } from '@tabler/icons-react'
+import { IconDots, IconPlugConnected, IconPlugOff, IconRefresh } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import type { AccountUsage } from '@/hooks/use-storage-usage'
 import type { Models } from '@/lib/api/models'
 
-import { EditStorageAccountForm, RotateCredentialsForm } from '@/components/block/storage/form'
+import { EditStorageAccountForm } from '@/components/block/storage/form'
 import { queries } from '@/lib/api/queries'
 
 type AccountCardProps = {
@@ -32,15 +32,12 @@ type AccountCardProps = {
 
 export default function AccountCard({ account, provider, usage, color, wsId }: AccountCardProps) {
   const [openEdit, setOpenEdit] = useState(false)
-  const [openRotate, setOpenRotate] = useState(false)
   const [openDisconnect, setOpenDisconnect] = useState(false)
 
   const disconnect = useMutation(queries.storageAccounts.disconnect(wsId))
   const refreshOAuth = useMutation(queries.storageAccounts.refreshOAuth(wsId))
 
-  // OAuth accounts carry a "<slug>:<identifier>" external id (server-side
-  // normalization); a prefixed id marks an OAuth-connected account.
-  const isOAuthAccount = account.external_account_id.includes(':')
+  const isOAuthAccount = provider?.auth_type === 'oauth2'
 
   const handleRefreshTokens = async () => {
     try {
@@ -112,7 +109,10 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => setOpenEdit(true)}>
+              <DropdownMenuItem
+                disabled={!provider || provider.connect_restricted}
+                onClick={() => setOpenEdit(true)}
+              >
                 <IconPlugConnected /> Edit
               </DropdownMenuItem>
               {isOAuthAccount && (
@@ -120,9 +120,6 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
                   <IconRefresh /> Renew tokens
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => setOpenRotate(true)}>
-                <IconKey /> Rotate credentials
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => setOpenDisconnect(true)}>
                 <IconPlugOff /> Disconnect
@@ -178,19 +175,15 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
         variant="destructive"
       />
 
-      <EditStorageAccountForm
-        wsId={wsId}
-        open={openEdit}
-        onOpenChange={setOpenEdit}
-        record={account}
-      />
-
-      <RotateCredentialsForm
-        wsId={wsId}
-        open={openRotate}
-        onOpenChange={setOpenRotate}
-        record={account}
-      />
+      {openEdit && provider && (
+        <EditStorageAccountForm
+          wsId={wsId}
+          open={openEdit}
+          onOpenChange={setOpenEdit}
+          record={account}
+          provider={provider}
+        />
+      )}
     </div>
   )
 }

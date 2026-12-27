@@ -47,7 +47,8 @@ export type StorageAccountResources = {
   ) => Promise<AxiosItemResponse<Models.StorageAccount>>
   rotate: (
     accountId: string,
-    credentials: Record<string, unknown>
+    credentials: Record<string, unknown>,
+    edit?: { display_name?: string; status?: string; settings?: Record<string, unknown> }
   ) => Promise<AxiosItemResponse<Models.StorageAccount>>
   disconnect: (accountId: string) => Promise<AxiosDeleteResponse>
   authorizeOAuth: (

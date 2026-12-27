@@ -215,78 +215,84 @@ func (h *storageAccountHandler) Update(c fiber.Ctx) error {
 	if err := lib.ValidateRequestBody(c, req); err != nil {
 		return err
 	}
-
-	if req.DisplayName != "" {
-		account.DisplayName = req.DisplayName
-	}
-	if len(req.Settings) > 0 {
-		p, err := h.app.Repositories.Provider.Get(c.Context(), account.ProviderID)
-		if err != nil {
-			return err
-		}
-		if !connectors.ValidRootSetting(p.Protocol, req.Settings) {
-			return apperr.New(apperr.KindBadRequest, "Invalid relative root folder")
-		}
-		account.Settings = req.Settings
-	}
-	if req.Status != "" {
-		account.Status = req.Status
-	}
-
-	if err := h.repo().Update(c.Context(), account); err != nil {
-		return err
-	}
-	h.app.AccountsChanged()
-
-	account, err = h.repo().Get(c.Context(), accountID)
-	if err != nil {
-		return err
-	}
-	return dtos.OK(c, account)
+	return h.edit(c, userID, account, *req, nil)
 }
 
-// Rotate replaces the stored credentials (e.g. after a token refresh). The
-// new value is encrypted by the repository.
+// Rotate accepts an optional edit so the new credentials are checked against
+// the proposed settings and both changes are committed together.
 func (h *storageAccountHandler) Rotate(c fiber.Ctx) error {
 	userID, err := currentUser(c)
 	if err != nil {
 		return err
 	}
-
-	accountID, err := pathID(c, "accountId", "Invalid account id")
+	id, err := pathID(c, "accountId", "Invalid account id")
 	if err != nil {
 		return err
 	}
-
-	account, err := h.authorize(c, accountID, userID, true)
+	account, err := h.authorize(c, id, userID, true)
 	if err != nil {
 		return err
 	}
-
 	req := &dtos.UpdateCredentialsRequest{}
 	if err := lib.ValidateRequestBody(c, req); err != nil {
 		return err
 	}
+	if len(req.Credentials) == 0 {
+		return apperr.ErrForbidden
+	}
+	return h.edit(c, userID, account, req.UpdateStorageAccountRequest, req.Credentials)
+}
 
-	provider, err := h.app.Repositories.Provider.Get(c.Context(), account.ProviderID)
+func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account models.StorageAccount, req dtos.UpdateStorageAccountRequest, replacement json.RawMessage) error {
+	ctx := c.Context()
+	p, err := h.app.Repositories.Provider.Get(ctx, account.ProviderID)
 	if err != nil {
 		return err
 	}
-	if err = h.validateLocal(c.Context(), userID, provider, req.Credentials); err != nil {
+	if req.DisplayName != "" {
+		account.DisplayName = req.DisplayName
+	}
+	if req.Status != "" {
+		account.Status = req.Status
+	}
+	if len(req.Settings) > 0 {
+		account.Settings = req.Settings
+	}
+	raw := replacement
+	if raw == nil && (p.Protocol == "local" || len(req.Settings) > 0 && (p.Protocol == "s3_compatible" || p.Protocol == "smb" || p.Protocol == "mega" || p.Protocol == "pcloud")) {
+		raw, err = h.repo().Credentials(ctx, account.ID)
+		if err != nil {
+			return err
+		}
+	}
+	if err = h.validateLocal(ctx, userID, p, raw); err != nil {
 		return err
 	}
-	finish, err := h.probe(c.Context(), account, provider, req.Credentials)
-	if err != nil {
-		return err
+	finish := func(bool) {}
+	if replacement != nil || len(req.Settings) > 0 {
+		finish, err = h.probe(ctx, account, p, raw)
+		if err != nil {
+			return err
+		}
 	}
-	err = h.repo().UpdateCredentials(c.Context(), accountID, req.Credentials)
+	if replacement != nil {
+		err = h.repo().Rotate(ctx, account.ID, replacement, &account)
+	} else {
+		err = h.repo().Update(ctx, account)
+	}
 	finish(err == nil)
 	if err != nil {
 		return err
 	}
 	h.app.AccountsChanged()
-
-	return dtos.Message(c, fiber.StatusOK, "Credentials updated")
+	if replacement != nil {
+		return dtos.Message(c, fiber.StatusOK, "Credentials updated")
+	}
+	account, err = h.repo().Get(ctx, account.ID)
+	if err != nil {
+		return err
+	}
+	return dtos.OK(c, account)
 }
 
 // Disconnect soft-deletes the account. Requires owner or admin of the
@@ -343,6 +349,12 @@ func (h *storageAccountHandler) validateLocal(ctx context.Context, userID uuid.U
 }
 
 func (h *storageAccountHandler) probe(ctx context.Context, a models.StorageAccount, p models.Provider, raw []byte) (func(bool), error) {
+	if !connectors.ValidSettings(p.Protocol, a.Settings) {
+		return nil, apperr.New(apperr.KindBadRequest, "Invalid settings. Use a JSON object with non-secret options and a valid root folder.")
+	}
+	if raw != nil && !connectors.ValidStaticConfig(p.Protocol, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, raw) {
+		return nil, apperr.New(apperr.KindBadRequest, "Check the complete credentials and settings for this provider.")
+	}
 	if p.Protocol != "mega" && p.Protocol != "pcloud" {
 		return func(bool) {}, nil
 	}

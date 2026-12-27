@@ -30,6 +30,8 @@ export const ConnectStorageAccountSchema = z.object({
 
 export const UpdateStorageAccountSchema = z.object({
   display_name: requiredString('display name'),
+  settings: jsonObject('settings', true),
+  credentials: jsonObject('credentials', true),
   status: z.enum(['pending_auth', 'active', 'expired', 'revoked', 'error']),
 })
 
