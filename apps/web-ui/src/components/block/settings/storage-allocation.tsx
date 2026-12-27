@@ -28,6 +28,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { accountBrand } from '@/components/block/storage/storage-source'
 import { AccountIcon } from '@/components/layout/account-identity'
 import { accountLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -235,6 +236,11 @@ export default function StorageAllocation() {
                       label={labels.get(account.id)!}
                       index={index}
                       total={orderedAccounts.length}
+                      brand={accountBrand(
+                        account,
+                        providerById.get(account.provider_id)?.slug,
+                        providerById.get(account.provider_id)?.protocol
+                      )}
                       providerSlug={providerById.get(account.provider_id)?.slug}
                       providerProtocol={providerById.get(account.provider_id)?.protocol}
                       providerName={providerBrandName(
@@ -278,6 +284,7 @@ type SortableAccountRowProps = {
   account: { id: string; display_name: string; account_email?: string }
   index: number
   total: number
+  brand?: string
   providerSlug?: string | null
   providerProtocol?: string | null
   providerName: string
@@ -290,6 +297,7 @@ function SortableAccountRow({
   label,
   index,
   total,
+  brand,
   providerSlug,
   providerProtocol,
   providerName,
@@ -324,6 +332,7 @@ function SortableAccountRow({
       </span>
 
       <AccountIcon
+        brand={brand}
         slug={providerSlug ?? undefined}
         protocol={providerProtocol ?? undefined}
         provider={providerName}

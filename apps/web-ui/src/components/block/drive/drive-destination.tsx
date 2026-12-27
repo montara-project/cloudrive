@@ -174,7 +174,13 @@ export function DriveDestinationPicker({
                   value={t.id}
                   className="py-[6px] ps-[32px] pe-[8px] wrap-anywhere [&>span:first-child]:start-[4px] [&>span:first-child]:w-[20px] [&_svg]:size-[16px]"
                 >
-                  <AccountIdentity wrap name={t.name} slug={t.slug} provider={t.provider} />
+                  <AccountIdentity
+                    wrap
+                    name={t.name}
+                    slug={t.slug}
+                    brand={t.brand}
+                    provider={t.provider}
+                  />
                 </SelectItem>
               ))}
             </SelectContent>
@@ -410,6 +416,7 @@ export function DriveDestination({
                   wrap
                   name={target.name}
                   slug={target.slug}
+                  brand={target.brand}
                   provider={target.provider}
                 />
                 /{path}

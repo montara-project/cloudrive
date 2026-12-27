@@ -3,7 +3,7 @@ import { accountName } from '@/components/layout/account-name'
 import type { useAccountLinks } from '../use-account-links'
 
 import { s3Guides } from '../../block/storage/s3-guides'
-import { brandFor, sourceLabel } from '../../block/storage/storage-source'
+import { accountBrand, sourceLabel } from '../../block/storage/storage-source'
 import { distinctLabels } from '../account-labels'
 import { alias } from './mobile-account-data'
 
@@ -13,13 +13,7 @@ const { compare } = new Intl.Collator('en', { numeric: true, sensitivity: 'base'
 
 export function desktopAccounts(links: Links, sort: AccountSort) {
   const rows = links.map((a) => {
-    const brand =
-      a.source || a.settings?.brand
-        ? brandFor(
-            a.source?.endpoint,
-            a.settings?.brand === 'other' ? undefined : a.settings?.brand
-          )
-        : undefined
+    const brand = a.brand ?? accountBrand(a, a.slug)
     const provider =
       (brand && brand !== 'other' && s3Guides.get(brand)?.name) ||
       a.providerName ||
@@ -41,7 +35,7 @@ export function desktopAccounts(links: Links, sort: AccountSort) {
       id: a.id,
       provider,
       slug: a.slug,
-      s3: !!brand || a.slug?.startsWith('s3'),
+      brand,
       display_name: (sort === 'email' && email) || display_name,
       alias: display_name,
       email,

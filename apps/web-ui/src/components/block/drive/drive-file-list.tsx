@@ -30,6 +30,7 @@ export type DriveFileRow = {
   last_modified: string
   /** Where the file lives — the provider account, or the gateway bucket. */
   source_name: string
+  brand?: string
   provider_slug?: string
 }
 
@@ -80,11 +81,13 @@ export default function DriveFileList({
   )
   files = files.map((f) => {
     const id = f.entry?.account_id ?? f.account
-    const slug = f.provider_slug || actions.byAccount.get(id ?? '')?.slug
+    const source = actions.byAccount.get(id ?? '')
+    const slug = f.provider_slug || source?.slug
     const label = id ? (names.get(id) ?? f.source_name) : f.source_name
     return {
       ...f,
       source_name: label,
+      brand: source?.brand,
       provider_slug: slug,
       entry: f.entry ? { ...f.entry, account_name: label } : undefined,
     }
@@ -128,7 +131,12 @@ export default function DriveFileList({
                     {!file.entry?.shortcut && file.unlinked && ' (outside My Drive)'}
                   </p>
                   <p className="wrap-anywhere text-xs text-muted-foreground @2xl:hidden">
-                    <AccountIdentity wrap name={file.source_name} slug={file.provider_slug} />
+                    <AccountIdentity
+                      wrap
+                      name={file.source_name}
+                      brand={file.brand}
+                      slug={file.provider_slug}
+                    />
                     {file.type !== 'folder' &&
                       !file.entry?.shortcut &&
                       ' · ' + formatBytes(file.size)}
@@ -143,7 +151,11 @@ export default function DriveFileList({
 
               <div className="hidden w-[24%] items-center gap-2 @2xl:flex">
                 <span className="min-w-0 text-muted-foreground">
-                  <AccountIdentity name={file.source_name} slug={file.provider_slug} />
+                  <AccountIdentity
+                    name={file.source_name}
+                    brand={file.brand}
+                    slug={file.provider_slug}
+                  />
                 </span>
               </div>
 

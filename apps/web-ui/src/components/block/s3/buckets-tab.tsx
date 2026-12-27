@@ -100,6 +100,7 @@ function BucketDialog({
                 <AccountIdentity
                   wrap
                   name={label}
+                  brand={original?.brand}
                   slug={original?.slug}
                   provider={original?.providerName}
                 />
@@ -158,6 +159,7 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
             <AccountIdentity
               wrap
               name={account.label}
+              brand={account.brand}
               slug={account.slug}
               provider={account.providerName}
             />

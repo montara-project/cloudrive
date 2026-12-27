@@ -21,6 +21,7 @@ type Branch = {
 export default function AccountTree({
   name,
   slug,
+  brand,
   provider,
   title,
   action,
@@ -28,6 +29,7 @@ export default function AccountTree({
 }: Branch & {
   name: string
   slug?: string
+  brand?: string
   provider?: string
   title?: string
   action?: React.ReactNode
@@ -75,7 +77,13 @@ export default function AccountTree({
           {depth ? (
             <Icon className="size-4 shrink-0 fill-primary/15 text-primary" />
           ) : (
-            <AccountIdentity smallSuffix={!isMobile} slug={slug} provider={provider} name={name} />
+            <AccountIdentity
+              smallSuffix={!isMobile}
+              brand={brand}
+              slug={slug}
+              provider={provider}
+              name={name}
+            />
           )}
           {depth > 0 && <span className="truncate">{name}</span>}
           {isMobile && !depth && current !== null && (

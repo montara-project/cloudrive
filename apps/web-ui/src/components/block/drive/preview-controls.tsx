@@ -67,12 +67,14 @@ export function typeLabel(file: DriveEntry, previewType?: string) {
 }
 
 export function Details({
+  brand,
   file,
   close,
   closeRef,
 }: {
   file: DriveEntry
   close: () => void
+  brand?: string
   closeRef: Ref<HTMLButtonElement>
 }) {
   const date = new Date(file.last_modified)
@@ -81,6 +83,7 @@ export function Details({
       <AccountIdentity
         wrap
         name={accountName(file.account_name, undefined, file.provider_slug)}
+        brand={brand}
         slug={file.provider_slug}
       />
     ),

@@ -12,6 +12,7 @@ import { IconBucket, IconCloud, IconSearch } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
+import { s3Guides } from '@/components/block/storage/s3-guides'
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -123,11 +124,12 @@ export default function GlobalSearch({
             {accounts.map((account) => (
               <CommandItem
                 key={account.id}
-                value={`${account.providerName ?? ''} ${account.slug ?? ''} ${account.display_name} ${account.label} ${account.account_email ?? ''} ${account.id}`}
+                value={`${s3Guides.get(account.brand ?? '')?.name ?? ''} ${account.providerName ?? ''} ${account.slug ?? ''} ${account.display_name} ${account.label} ${account.account_email ?? ''} ${account.id}`}
                 onSelect={() => go(account.href)}
               >
                 <AccountIdentity
                   name={account.label}
+                  brand={account.brand}
                   slug={account.slug}
                   provider={account.providerName}
                 />

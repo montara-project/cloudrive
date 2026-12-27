@@ -211,6 +211,7 @@ function Entry({
                 reflow
                 name={entry.account_name}
                 slug={entry.provider_slug || source?.slug}
+                brand={source?.brand}
                 provider={source?.provider}
               />
             )}
@@ -232,6 +233,7 @@ function Entry({
               <AccountIdentity
                 name={entry.account_name}
                 slug={entry.provider_slug || source?.slug}
+                brand={source?.brand}
                 provider={source?.provider}
               />
             </div>
@@ -354,7 +356,11 @@ export function DriveEntries(options: DriveEntriesViewProps) {
           {group.label && (
             <h2 className="col-span-full truncate border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
               {options.groupByAccount ? (
-                <AccountIdentity name={group.label} slug={group.entries[0]?.provider_slug} />
+                <AccountIdentity
+                  brand={actions.byAccount.get(group.entries[0]?.account_id)?.brand}
+                  name={group.label}
+                  slug={group.entries[0]?.provider_slug}
+                />
               ) : (
                 group.label
               )}{' '}

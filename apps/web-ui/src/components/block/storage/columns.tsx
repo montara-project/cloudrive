@@ -14,7 +14,7 @@ import { accountLabels } from '@/components/layout/account-labels'
 
 import type { useRowActions } from './row-actions'
 
-import { sourceLabel } from './storage-source'
+import { accountBrand, sourceLabel } from './storage-source'
 
 type Account = Models.StorageAccount
 type Column = ColumnDef<typeof features, Account, unknown>
@@ -97,7 +97,12 @@ export function columns(
           : a.account_email || a.external_account_id || brand(a)
         return (
           <div className="flex items-center gap-2">
-            <AccountIcon slug={p?.slug} provider={p?.name} protocol={p?.protocol} />
+            <AccountIcon
+              brand={accountBrand(a, p?.slug, p?.protocol)}
+              slug={p?.slug}
+              provider={p?.name}
+              protocol={p?.protocol}
+            />
             <div className="min-w-0 [overflow-wrap:anywhere]">
               <div className="font-semibold" title={labels.get(a.id)}>
                 {a.status === 'active' && p?.is_active ? (

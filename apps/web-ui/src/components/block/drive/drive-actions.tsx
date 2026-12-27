@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
+import { accountBrand } from '@/components/block/storage/storage-source'
 import { accountLabels } from '@/components/layout/account-labels'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -49,6 +50,7 @@ export function useDriveActions(wsId: string, prefix = '') {
     return [
       {
         slug: provider.slug,
+        brand: accountBrand(account, provider.slug, provider.protocol),
         provider: provider.name,
         id: account.id,
         name: names.get(account.id)!,
@@ -102,7 +104,10 @@ export function useDriveActions(wsId: string, prefix = '') {
 }
 type Actions = ReturnType<typeof useDriveActions>
 
-export function createDriveFolder({ run, prefix }: Actions, target: Actions['targets'][number]) {
+export function createDriveFolder(
+  { run, prefix }: Actions,
+  target: Pick<Actions['targets'][number], 'id' | 'name'>
+) {
   const name = window.prompt(`New folder in ${target.name} /${prefix}`)
   if (name === null) return
   if (!validName(name)) return toast.error('Enter a folder name without path separators.')
@@ -304,6 +309,7 @@ export function DriveMenu({
       {preview && previewable && (
         <Suspense fallback={null}>
           <DrivePreview
+            byAccount={actions.byAccount}
             entry={entry}
             entries={entries.filter(
               (e) =>

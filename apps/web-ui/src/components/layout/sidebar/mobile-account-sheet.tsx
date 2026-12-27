@@ -1,4 +1,3 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { cn } from '@cloudrive/shared/lib'
 import { SheetClose, SheetContent, SheetTitle } from '@cloudrive/shared/ui'
 import { Link } from '@tanstack/react-router'
@@ -69,7 +68,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
       viewport.removeEventListener('scroll', resize)
     }
   }, [])
-  const providers = new Map(accounts.map((a) => [a.provider, a.slug]))
+  const providers = new Map(accounts.map((a) => [a.provider, a]))
   const pins = new Set(pinned)
   const term = query.trim().toLowerCase()
   const matches = accounts.filter(
@@ -115,13 +114,10 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
             }}
           >
             {name && (
-              <ProviderIcon
-                slug={providers.get(name)}
-                protocol={providers.get(name)?.startsWith('s3') ? 's3' : undefined}
-                className={cn(
-                  'size-5 bg-transparent',
-                  name === provider && 'text-primary-foreground [&_svg]:text-primary-foreground'
-                )}
+              <AccountIcon
+                slug={providers.get(name)?.slug}
+                brand={providers.get(name)?.brand}
+                provider={name}
               />
             )}
             {name || 'All'}
@@ -162,7 +158,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
                             if (!a.inactive) visit(a.id)
                           }}
                         >
-                          <AccountIcon slug={a.slug} provider={a.provider} />
+                          <AccountIcon brand={a.brand} slug={a.slug} provider={a.provider} />
                           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                             <span className="block text-base font-semibold">{a.name}</span>
                             {a.identity !== a.name && (

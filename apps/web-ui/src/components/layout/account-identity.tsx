@@ -1,19 +1,52 @@
 import ProviderIcon from '@cloudrive/shared/block/provider-icon'
+import { cn } from '@cloudrive/shared/lib'
+
+import aws from '@/assets/s3/aws.svg'
+import b2 from '@/assets/s3/b2.png'
+import e2 from '@/assets/s3/e2.png'
+import hetzner from '@/assets/s3/hetzner.png'
+import spaces from '@/assets/s3/spaces.svg'
+import storj from '@/assets/s3/storj.svg'
+import wasabi from '@/assets/s3/wasabi.svg'
+import { s3Guides } from '@/components/block/storage/s3-guides'
 
 import { providerTitle } from './account-name'
 
-type Provider = { slug?: string; provider?: string; protocol?: string }
+const logos = new Map(Object.entries({ aws, b2, wasabi, spaces, hetzner, e2, storj }))
 
-export function AccountIcon({ slug, provider, protocol }: Provider) {
-  const title = provider || providerTitle(slug) || 'Storage'
-  const s3 = slug?.startsWith('s3') || slug === 'b2' || title === 'Backblaze B2' || title === 'B2'
+type Provider = { brand?: string; slug?: string; provider?: string; protocol?: string }
+
+export function AccountIcon({
+  slug,
+  provider,
+  protocol,
+  brand = slug === 'b2' ? 'b2' : undefined,
+}: Provider) {
+  const logo = logos.get(brand ?? '')
+  const title =
+    (brand && logo && s3Guides.get(brand)?.name) || provider || providerTitle(slug) || 'Storage'
+  const s3 = brand || slug?.startsWith('s3')
   return (
     <span role="img" aria-label={title} title={title} className="inline-flex shrink-0 align-middle">
-      <ProviderIcon
-        slug={slug}
-        protocol={protocol || (s3 ? 's3' : undefined)}
-        className="size-[16px] bg-transparent [&_svg]:size-[16px]"
-      />
+      {logo ? (
+        <img
+          src={logo}
+          alt=""
+          width={16}
+          height={16}
+          className={cn(
+            'size-[16px] object-contain [color-scheme:light] dark:[color-scheme:dark]',
+            brand === 'b2' && 'mx-[2px]',
+            (brand === 'storj' || brand === 'e2') && 'rounded-[3px] dark:bg-white'
+          )}
+        />
+      ) : (
+        <ProviderIcon
+          slug={slug}
+          protocol={protocol || (s3 ? 's3' : undefined)}
+          className="size-[16px] bg-transparent [&_svg]:size-[16px]"
+        />
+      )}
     </span>
   )
 }

@@ -41,6 +41,7 @@ export function DriveNavigation({
   filters,
   name,
   slug,
+  brand,
   browse,
   segments,
 }: {
@@ -52,6 +53,7 @@ export function DriveNavigation({
     disableSearch: boolean
   }
   slug?: string
+  brand?: string
   name: string
   segments: string[]
 }) {
@@ -132,7 +134,11 @@ export function DriveNavigation({
             >
               {!i && <IconCloud className="size-4.5 text-primary @max-[17rem]/toolbar:hidden" />}
               <span className="max-w-[36vw] truncate">
-                {!browse && i === 1 ? <AccountIdentity name={label} slug={slug} /> : label}
+                {!browse && i === 1 ? (
+                  <AccountIdentity name={label} brand={brand} slug={slug} />
+                ) : (
+                  label
+                )}
               </span>
             </button>
           </span>

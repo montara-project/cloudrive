@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { accountBrand } from '@/components/block/storage/storage-source'
 import { queries } from '@/lib/api/queries'
 
 import { accountLabels } from './account-labels'
@@ -18,6 +19,7 @@ export function useAccountLinks(wsId: string) {
         ...account,
         label: labels.get(account.id)!,
         slug: provider?.slug,
+        brand: accountBrand(account, provider?.slug, provider?.protocol),
         providerName: provider?.name,
         href: readable ? `/drive?account=${encodeURIComponent(account.id)}` : '/storage',
       }

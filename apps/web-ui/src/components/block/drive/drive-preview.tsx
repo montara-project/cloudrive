@@ -36,6 +36,7 @@ const loading = (
   </p>
 )
 type Props = {
+  byAccount?: ReadonlyMap<string, { brand?: string }>
   navigation?: Navigation
   readPath?: string
   wsId: string
@@ -158,6 +159,7 @@ function Viewer({
 }
 
 export function DrivePreview({
+  byAccount,
   wsId,
   entry,
   entries,
@@ -316,7 +318,12 @@ export function DrivePreview({
         {info && file && (
           <>
             <div className="absolute inset-0 bg-black/20 md:hidden" onClick={toggleDetails} />
-            <Details closeRef={closeDetails} file={file} close={toggleDetails} />
+            <Details
+              brand={byAccount?.get(file.account_id)?.brand}
+              closeRef={closeDetails}
+              file={file}
+              close={toggleDetails}
+            />
           </>
         )}
       </div>

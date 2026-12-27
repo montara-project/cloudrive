@@ -1,10 +1,9 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { cn } from '@cloudrive/shared/lib'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Star, TriangleAlert } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-import { AccountIdentity } from '@/components/layout/account-identity'
+import { AccountIcon, AccountIdentity } from '@/components/layout/account-identity'
 
 import AccountTree from './account-tree'
 import { type DesktopAccount, visibleAccounts } from './desktop-account-data'
@@ -38,7 +37,7 @@ export default function ProviderGroup({
   closed,
   onToggle,
 }: Props) {
-  const { provider, slug, s3 } = rows[0]
+  const { provider, slug, brand } = rows[0]
   const trigger = useRef<HTMLButtonElement>(null)
   const active = rows.some((a) => a.id === selected)
   const [hiddenFor, setHiddenFor] = useState<string>()
@@ -65,11 +64,7 @@ export default function ProviderGroup({
         )}
       >
         <ChevronRight className={cn('size-3.5 shrink-0', open && 'rotate-90')} />
-        <ProviderIcon
-          slug={slug}
-          protocol={s3 ? 's3_compatible' : undefined}
-          className="size-4 bg-transparent [&_svg]:size-4"
-        />
+        <AccountIcon slug={slug} provider={provider} brand={brand} />
         <span className="truncate" title={provider}>
           {provider}
         </span>
@@ -106,6 +101,7 @@ export default function ProviderGroup({
                 <AccountTree
                   key={a.id}
                   name={a.name}
+                  brand={a.brand}
                   slug={a.slug}
                   provider={a.provider}
                   org={org}
@@ -126,7 +122,13 @@ export default function ProviderGroup({
                   title={a.issue ? a.title + ' · Inactive · ' + a.issue : a.title}
                   className="flex h-8 min-w-0 flex-1 items-center gap-1 pl-6 text-sm"
                 >
-                  <AccountIdentity smallSuffix slug={a.slug} provider={a.provider} name={a.name} />
+                  <AccountIdentity
+                    smallSuffix
+                    brand={a.brand}
+                    slug={a.slug}
+                    provider={a.provider}
+                    name={a.name}
+                  />
                   {a.issue && (
                     <>
                       <TriangleAlert className="ml-auto size-3.5 shrink-0 text-amber-800 dark:text-amber-400" />

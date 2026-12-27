@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { accountBrand } from '@/components/block/storage/storage-source'
 import { AccountIcon } from '@/components/layout/account-identity'
 import { accountLabels } from '@/components/layout/account-labels'
 import { queries } from '@/lib/api/queries'
@@ -203,6 +204,11 @@ export function InsideRoom({
                 className="flex items-center gap-2.5 rounded-[10px] border border-border bg-white px-2.5 py-2 dark:bg-card"
               >
                 <AccountIcon
+                  brand={accountBrand(
+                    acct,
+                    providerById.get(acct.provider_id)?.slug,
+                    providerById.get(acct.provider_id)?.protocol
+                  )}
                   {...providerById.get(acct.provider_id)}
                   provider={providerById.get(acct.provider_id)?.name}
                 />

@@ -94,6 +94,7 @@ function Accounts({
               key={a.id}
               name={a.name}
               provider={a.provider}
+              brand={a.brand}
               slug={a.slug}
               org={org}
               ws={ws}
@@ -113,7 +114,12 @@ function Accounts({
                 }}
                 className="flex items-center gap-3 rounded-lg px-3 text-base font-medium hover:bg-muted"
               >
-                <AccountIdentity name={a.name} slug={a.slug} provider={a.provider} />
+                <AccountIdentity
+                  name={a.name}
+                  brand={a.brand}
+                  slug={a.slug}
+                  provider={a.provider}
+                />
                 {a.inactive && <span>Inactive</span>}
               </Link>
             </li>

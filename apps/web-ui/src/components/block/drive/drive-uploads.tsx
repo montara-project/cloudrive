@@ -112,6 +112,7 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
                   wrap
                   name={job.target.name}
                   slug={job.target.slug}
+                  brand={job.target.brand}
                   provider={job.target.provider}
                 />
                 / {job.key}

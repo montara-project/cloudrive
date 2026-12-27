@@ -126,6 +126,7 @@ export default function DriveContent() {
           key={wsId}
           filters={filters}
           name={accountName(account)}
+          brand={actions.byAccount.get(account)?.brand}
           slug={actions.byAccount.get(account)?.slug ?? entries[0]?.provider_slug}
           segments={segments}
         />

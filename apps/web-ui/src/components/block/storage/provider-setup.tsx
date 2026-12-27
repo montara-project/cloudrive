@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import { useSession } from '@/hooks/use-session'
 
 import { canShowSetup, providerGuide } from './provider-guides'
@@ -91,13 +92,16 @@ export function ProviderSetup({
                 S3 service
               </label>
               <Select value={brand} onValueChange={onBrand}>
-                <SelectTrigger id="s3-brand">
+                <SelectTrigger
+                  id="s3-brand"
+                  className="w-full min-w-0 h-auto gap-[4px] px-[8px] text-left text-sm whitespace-normal [&>span]:min-w-0 [&>span]:line-clamp-none py-1"
+                >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent position="popper">
+                <SelectContent position="popper" className="max-w-[calc(100vw-1rem)]">
                   {Array.from(s3Guides, ([id, service]) => (
-                    <SelectItem key={id} value={id}>
-                      {service.name}
+                    <SelectItem key={id} value={id} textValue={service.name}>
+                      <AccountIdentity wrap name={service.name} slug="s3_compatible" brand={id} />
                     </SelectItem>
                   ))}
                 </SelectContent>

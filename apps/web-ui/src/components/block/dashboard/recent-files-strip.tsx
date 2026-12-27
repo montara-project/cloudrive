@@ -69,6 +69,7 @@ export default function RecentFilesStrip() {
                   <AccountIdentity
                     wrap
                     name={file.account_name}
+                    brand={actions.byAccount.get(file.account_id)?.brand}
                     slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
                   />
                 </p>

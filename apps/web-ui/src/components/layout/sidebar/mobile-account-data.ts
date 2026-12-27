@@ -3,7 +3,7 @@ import { accountName } from '@/components/layout/account-name'
 import type { useAccountLinks } from '../use-account-links'
 
 import { s3Guides } from '../../block/storage/s3-guides'
-import { brandFor, sourceLabel } from '../../block/storage/storage-source'
+import { accountBrand, sourceLabel } from '../../block/storage/storage-source'
 import { distinctLabels } from '../account-labels'
 
 type Account = ReturnType<typeof useAccountLinks>['links'][number]
@@ -44,9 +44,9 @@ export function alias(a: Account, provider: string) {
 
 export function mobileAccounts(links: Account[]) {
   const accounts = links.map((a) => {
-    const brand = a.source && brandFor(a.source.endpoint, a.settings?.brand)
+    const brand = a.brand ?? accountBrand(a, a.slug)
     const provider =
-      (brand === 'b2' ? 'B2' : brand && s3Guides.get(brand)?.name) ||
+      (brand === 'b2' ? 'B2' : brand && brand !== 'other' && s3Guides.get(brand)?.name) ||
       a.providerName ||
       a.slug ||
       a.provider_id
@@ -60,6 +60,7 @@ export function mobileAccounts(links: Account[]) {
     return {
       id: a.id,
       slug: a.slug,
+      brand,
       display_name,
       provider,
       identity,

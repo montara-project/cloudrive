@@ -14,13 +14,26 @@ export function brandFor(host = '', saved?: unknown) {
     'storjshare.io': 'storj',
     'amazonaws.com': 'aws',
   }
-  const name = host.toLowerCase().split(':')[0]
+  const match = /^([a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d+)?$/i.exec(host)
+  if (!match) return 'other'
+  const name = match[1].toLowerCase()
   return (
     Object.entries(domains).find(
       ([domain]) => name === domain || name.endsWith('.' + domain)
     )?.[1] ?? 'other'
   )
 }
+export function accountBrand(
+  account: { source?: { endpoint: string }; settings?: Record<string, unknown> },
+  slug?: string,
+  protocol?: string
+) {
+  if (slug === 'b2') return 'b2'
+  if (slug?.startsWith('s3') || protocol === 's3_compatible' || (!slug && account.source))
+    return brandFor(account.source?.endpoint, account.settings?.brand)
+  return undefined
+}
+
 export function sourceLabel(
   source: { endpoint: string; bucket: string; region: string },
   brand?: unknown

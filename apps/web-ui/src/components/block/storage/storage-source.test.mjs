@@ -2,7 +2,14 @@ import { test, expect } from 'bun:test'
 
 import { UpdateStorageAccountSchema } from '../../../lib/api/dtos/storage-account/schema'
 import { s3Guides } from './s3-guides'
-import { brandFor, changeBrand, template, confirmSource, sourceLabel } from './storage-source'
+import {
+  accountBrand,
+  brandFor,
+  changeBrand,
+  template,
+  confirmSource,
+  sourceLabel,
+} from './storage-source'
 
 test('brand defaults and old endpoint detection', () => {
   for (const [id, guide] of s3Guides) {
@@ -58,4 +65,28 @@ test('duplicate prompt cleans only the quoted legacy name', async () => {
     }
   )
   expect(prompt).toBe('Duplicate source: "NAS — Media Share" already points here.')
+})
+
+test('S3 service uses saved settings or the endpoint and never the display name', () => {
+  const account = { display_name: 'B2-Versa01' }
+  const brand = (endpoint, saved) =>
+    accountBrand({ ...account, source: { endpoint }, settings: { brand: saved } }, 's3_compatible')
+  for (const key of ['aws', 'b2', 'wasabi', 'spaces', 'hetzner', 'e2', 'storj']) {
+    expect(brand(s3Guides.get(key).endpoint)).toBe(key)
+    expect(brand('custom.example.test', key)).toBe(key)
+  }
+  expect(brand('S3.BACKBLAZEB2.COM:443')).toBe('b2')
+  expect(brand('s3.backblazeb2.com', 'other')).toBe('other')
+  for (const host of [
+    'notbackblazeb2.com',
+    's3.backblazeb2.com.example.org',
+    's3.backblazeb2.com:443@evil.test',
+    'evil.test/path.backblazeb2.com',
+    '',
+  ]) {
+    expect(brand(host, 'unknown')).toBe('other')
+  }
+  expect(accountBrand(account, 's3_compatible')).toBe('other')
+  expect(accountBrand(account, 'b2')).toBe('b2')
+  expect(accountBrand({ ...account, settings: { brand: 'b2' } }, 'local')).toBeUndefined()
 })

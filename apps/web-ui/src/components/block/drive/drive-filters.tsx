@@ -166,6 +166,7 @@ export function DriveFilters({
                         key={t.id}
                         name={t.name}
                         slug={t.slug}
+                        brand={t.brand}
                         provider={t.provider}
                       />,
                     ])
