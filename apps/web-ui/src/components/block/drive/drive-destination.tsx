@@ -113,6 +113,7 @@ export function DriveDestinationPicker({
     enabled: !!target && !unavailable && !checking,
     refetchOnMount: 'always',
   })
+  const partial = listing.data?.pages.some((page) => page.metadata.partial)
   const folders =
     listing.data?.pages.flatMap((p) =>
       p.data.filter(
@@ -133,7 +134,7 @@ export function DriveDestinationPicker({
         if (!open) close()
       }}
     >
-      <DialogContent className="max-h-[90dvh] space-y-3 overflow-auto">
+      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-auto">
         <DialogHeader>
           <DialogTitle>Choose destination</DialogTitle>
           <DialogDescription>
@@ -149,10 +150,12 @@ export function DriveDestinationPicker({
           <SelectTrigger className="w-full min-w-0" aria-label="Destination account">
             <SelectValue placeholder="Choose destination" />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="max-w-[85vw]">
             {targets.map((t) => (
               <SelectItem key={t.id} value={t.id}>
-                {t.name} · {t.slug}
+                <span className="block max-w-[65vw] truncate">
+                  {t.name} · {t.slug}
+                </span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -180,7 +183,7 @@ export function DriveDestinationPicker({
               ))}
             </nav>
             <div className="max-h-52 overflow-auto rounded-lg border p-2">
-              {listing.isError || unavailable ? (
+              {listing.isError || partial || unavailable ? (
                 <p role="alert">Cannot open this folder. Choose another destination.</p>
               ) : listing.isLoading || checking ? (
                 'Loading folders…'
@@ -194,7 +197,7 @@ export function DriveDestinationPicker({
                     key={folder.id || folder.name}
                     onClick={() => select({ account, prefix: prefix + folder.name + '/' })}
                   >
-                    <IconFolder />
+                    <IconFolder className="text-primary" />
                     <span className="truncate">{folder.name}</span>
                   </Button>
                 ))
@@ -212,7 +215,14 @@ export function DriveDestinationPicker({
           </>
         )}
         <Button
-          disabled={!target || checking || unavailable || !listing.isSuccess || listing.isFetching}
+          disabled={
+            !target ||
+            checking ||
+            unavailable ||
+            !listing.isSuccess ||
+            listing.isFetching ||
+            partial
+          }
           onClick={() => {
             if (!target) return
             rememberDestination(wsId, account, prefix)
@@ -237,13 +247,17 @@ export function DriveDestination({
   context,
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
-  const [chosen, setChosen] = useState<Location>()
-  const [pending, setPending] = useState<File[]>()
-  const location = account ? { account, prefix } : chosen
+  const [pending, setPending] = useState<'folder' | 'upload' | 'choose' | File[]>()
+  const chosen = useRef<Location | null>(null)
+  // The dashboard retains a visible destination. Virtual Drive views require
+  // explicit confirmation for every action, even after a previous upload.
+  const [dashboard, setDashboard] = useState<Location>()
+  const location = context ? { account, prefix } : dashboard
   const target = targets.find((t) => t.id === location?.account)
   const path = location?.prefix ?? ''
+  const folderTargets = targets.filter((t) => t.kind !== 's3_compatible')
   function add(files: File[]) {
-    if (!files.length) return
+    if (!files.length || pending !== undefined) return
     if (target) send(files, target, path)
     else if (!account) setPending(files)
   }
@@ -252,7 +266,7 @@ export function DriveDestination({
     function drag(e: DragEvent) {
       if (!e.dataTransfer?.types.includes('Files')) return
       e.preventDefault()
-      if (e.type === 'drop' && pending === undefined) add(Array.from(e.dataTransfer.files))
+      if (e.type === 'drop') add(Array.from(e.dataTransfer.files))
     }
     window.addEventListener('dragover', drag)
     window.addEventListener('drop', drag)
@@ -264,32 +278,57 @@ export function DriveDestination({
   if (account && !target) return null
   return (
     <>
-      {!account && (
-        <Button variant="outline" onClick={() => setPending([])}>
-          {target ? 'Change destination' : 'Choose destination'}
-        </Button>
-      )}
-      {target && (
-        <>
-          <span className="max-w-full break-all text-sm">
-            {target.name} /{path}
-          </span>
-          <Quota account={target.id} />
-        </>
-      )}
       <input
         ref={input}
         type="file"
         hidden
         multiple
         onChange={(e) => {
-          add(Array.from(e.target.files ?? []))
+          const files = Array.from(e.target.files ?? [])
+          const location = chosen.current
+          chosen.current = null
+          if (location) {
+            const destination = targets.find((t) => t.id === location.account)
+            if (destination && files.length) send(files, destination, location.prefix)
+          } else add(files)
           e.target.value = ''
         }}
       />
+      {!context && (
+        <>
+          <Button variant="outline" onClick={() => setPending('choose')}>
+            {target ? 'Change destination' : 'Choose destination'}
+          </Button>
+          {target && (
+            <>
+              <span className="max-w-full break-all text-sm">
+                {target.name} /{path}
+              </span>
+              <Quota account={target.id} />
+            </>
+          )}
+        </>
+      )}
+      {folderTargets.length > 0 && target?.kind !== 's3_compatible' && (
+        <Button
+          size="sm"
+          className={context ? 'max-sm:size-8' : ''}
+          variant={context ? 'ghost' : 'outline'}
+          aria-label={context ? 'New folder' : 'Create folder'}
+          title="New folder"
+          disabled={busy || (!context && !target)}
+          onClick={() => (target ? create(target, path) : setPending('folder'))}
+        >
+          <IconFolderPlus className="size-4.5 text-primary" />
+          {context ? <span className="hidden sm:inline">New folder</span> : 'Create folder'}
+        </Button>
+      )}
       <Button
-        disabled={!target}
-        onClick={() => input.current?.click()}
+        size="sm"
+        disabled={!context && !target}
+        title="Drop files or upload · 64 MiB each"
+        aria-label="Upload files"
+        onClick={() => (target ? input.current?.click() : setPending('upload'))}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.stopPropagation()
@@ -297,32 +336,22 @@ export function DriveDestination({
           add(Array.from(e.dataTransfer.files))
         }}
       >
-        <IconUpload />
-        Upload files
+        <IconUpload className="size-4" /> Upload
       </Button>
-      {target?.kind !== 's3_compatible' && (
-        <Button
-          variant="outline"
-          disabled={!target || busy}
-          onClick={() => target && create(target, path)}
-        >
-          <IconFolderPlus />
-          Create folder
-        </Button>
-      )}
-      <span className="text-xs text-muted-foreground">
-        {context ? 'Drop files here' : 'Drop files on Upload'} · 64 MiB each
-      </span>
       {pending && (
         <DriveDestinationPicker
           wsId={wsId}
-          targets={targets}
-          files={pending}
-          initial={chosen}
+          initial={dashboard}
+          targets={pending === 'folder' ? folderTargets : targets}
+          files={typeof pending === 'string' ? [] : pending}
           close={() => setPending(undefined)}
-          confirm={(t, prefix) => {
-            setChosen({ account: t.id, prefix })
-            if (pending.length) send(pending, t, prefix)
+          confirm={(t, path) => {
+            if (!context) setDashboard({ account: t.id, prefix: path })
+            if (pending === 'folder') create(t, path)
+            else if (pending === 'upload') {
+              chosen.current = { account: t.id, prefix: path }
+              input.current?.click()
+            } else if (Array.isArray(pending)) send(pending, t, path)
             setPending(undefined)
           }}
         />

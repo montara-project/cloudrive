@@ -6,9 +6,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical } from '@tabler/icons-react'
+import { IconDotsVertical, IconEye, IconFolderOpen } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, useImperativeHandle, type Ref } from 'react'
 import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
@@ -18,6 +18,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { rememberDestination } from './drive-destination'
+import { accountLabels } from './drive-display'
 import { DriveUploads } from './drive-uploads'
 import { useStarred, starredId, syncStars } from './starred-store'
 
@@ -39,6 +40,7 @@ export function useDriveActions(wsId: string, prefix = '') {
   const role = members.data?.data.find((m) => m.user_id === session?.user.id)?.role
   const accounts = useQuery(queries.storageAccounts.list(wsId, { offset: 0, limit: 100 }))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
+  const names = accountLabels(accounts.data?.data ?? [])
   const readable = (accounts.data?.data ?? []).flatMap((account) => {
     const provider = providers.data?.data.find((p) => p.id === account.provider_id)
     if (!provider?.is_active || account.status !== 'active') return []
@@ -48,7 +50,7 @@ export function useDriveActions(wsId: string, prefix = '') {
       {
         slug: provider.slug,
         id: account.id,
-        name: account.account_email || account.display_name,
+        name: names.get(account.id)!,
         kind,
       },
     ]
@@ -83,7 +85,7 @@ export function useDriveActions(wsId: string, prefix = '') {
         )
       },
     })
-  return { wsId, star, local, readable, targets, run, prefix, busy: mutation.isPending }
+  return { names, wsId, star, local, readable, targets, run, prefix, busy: mutation.isPending }
 }
 type Actions = ReturnType<typeof useDriveActions>
 
@@ -118,11 +120,18 @@ export function DriveToolbar({
   )
 }
 
+export type MenuHandle = { preview: () => void; show: (point?: { x: number; y: number }) => void }
 export function DriveMenu({
+  ref,
+  toolbar,
+  openFolder,
   entry,
   actions,
   entries,
 }: {
+  ref?: Ref<MenuHandle>
+  toolbar?: boolean
+  openFolder?: () => void
   entry: DriveEntry
   actions: Actions
   entries: DriveEntry[]
@@ -136,7 +145,22 @@ export function DriveMenu({
   const google = target?.kind === 'google'
   const hasTrash = google
   const canOrganize = hasTrash || target?.kind === 'local'
-  if (!target || ((!editable || !canOrganize) && entry.type === 'folder') || !validName(entry.name))
+  const [open, setOpen] = useState(false)
+  const [point, setPoint] = useState<{ x: number; y: number }>()
+  useImperativeHandle(ref, () => ({
+    preview: () => setPreview(true),
+    show: (position) => {
+      if (!busy) {
+        setPoint(position)
+        setOpen(true)
+      }
+    },
+  }))
+  if (
+    !target ||
+    (!openFolder && (!editable || !canOrganize) && entry.type === 'folder') ||
+    !validName(entry.name)
+  )
     return null
   const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const active = google ? entry.starred : actions.local.ids.includes(localKey)
@@ -158,7 +182,7 @@ export function DriveMenu({
   }
   function move() {
     const path = window.prompt(
-      `Move “${entry.name}” within ${entry.account_name}. Enter an existing folder path, or / for root.`,
+      `Move “${entry.name}” within ${target?.name ?? entry.account_name}. Enter an existing folder path, or / for root.`,
       '/' + prefix
     )
     if (!path?.trim()) return
@@ -170,26 +194,58 @@ export function DriveMenu({
     if (
       window.confirm(
         hasTrash
-          ? `Move “${entry.name}” to Trash in ${entry.account_name}?`
-          : `Permanently delete “${entry.name}” from ${entry.account_name}? This cannot be undone.`
+          ? `Move “${entry.name}” to Trash in ${target?.name ?? entry.account_name}?`
+          : `Permanently delete “${entry.name}” from ${target?.name ?? entry.account_name}? This cannot be undone.`
       )
     )
       run({ ...base, action: hasTrash ? 'trash' : 'delete' })
   }
   return (
     <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <DropdownMenu>
+      {toolbar && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="hidden lg:inline-flex"
+          onClick={openFolder ?? (() => setPreview(true))}
+        >
+          {openFolder ? <IconFolderOpen /> : <IconEye />}
+          {openFolder ? 'Open' : 'Preview'}
+        </Button>
+      )}
+      <DropdownMenu
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value)
+          setPoint(undefined)
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
+            size={toolbar ? 'sm' : 'icon'}
+            className={toolbar ? 'hidden sm:inline-flex' : 'size-8'}
+            style={
+              point
+                ? {
+                    position: 'fixed',
+                    left: point.x,
+                    top: point.y,
+                    width: 1,
+                    height: 1,
+                    opacity: 0,
+                  }
+                : undefined
+            }
             disabled={busy}
-            aria-label={`Actions for ${entry.name}`}
+            aria-label={toolbar ? 'Selection actions' : `Actions for ${entry.name}`}
           >
             <IconDotsVertical />
+            {toolbar && 'Actions'}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align={point ? 'start' : 'end'}>
+          {openFolder && <DropdownMenuItem onSelect={openFolder}>Open folder</DropdownMenuItem>}
           {previewable && (
             <DropdownMenuItem onSelect={() => setPreview(true)}>Preview</DropdownMenuItem>
           )}
@@ -198,7 +254,7 @@ export function DriveMenu({
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
-          {editable && (
+          {editable && (canOrganize || previewable) && (
             <>
               {' '}
               {google && entry.id && entry.type === 'file' && (!native || pdf) && (

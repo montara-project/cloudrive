@@ -5,17 +5,26 @@ import {
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
-  Input,
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
   Select,
   SelectTrigger,
   SelectValue,
   SelectContent,
   SelectItem,
 } from '@cloudrive/shared/ui'
-import { IconChevronDown, IconSearch } from '@tabler/icons-react'
+import {
+  IconChevronDown,
+  IconFilter,
+  IconLayersIntersect,
+  IconArrowsSort,
+  IconCheck,
+} from '@tabler/icons-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 
 import type { useDriveActions } from './drive-actions'
+import type { SortOrder, SortField } from './drive-display'
 
 import { labels, modes } from './drive-group'
 
@@ -67,7 +76,7 @@ function Multi({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="rounded-full">
+        <Button variant="outline" className="w-full justify-between">
           {selected.size ? label + ' (' + selected.size + ')' : 'All ' + label}
           <IconChevronDown />
         </Button>
@@ -94,60 +103,128 @@ function Multi({
 }
 
 export function DriveFilters({
+  sort,
+  changeSort,
   readable,
   filters,
 }: {
+  sort: SortOrder
+  changeSort: (field: SortField) => void
   readable: ReturnType<typeof useDriveActions>['readable']
   filters: ReturnType<typeof useDriveFilters>
 }) {
   const [state, set] = filters
+  const active =
+    (!state.account && !!(state.accounts || state.providers)) ||
+    state.type !== 'all' ||
+    state.time !== 'all'
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {!state.account && (
-        <>
-          <Multi
-            label="accounts"
-            options={new Map(readable.map((t) => [t.id, t.name]))}
-            value={state.accounts}
-            change={(accounts) => void set({ accounts })}
-          />
-          <Multi
-            label="providers"
-            options={new Map(readable.map((t) => [t.slug, t.slug]))}
-            value={state.providers}
-            change={(providers) => void set({ providers })}
-          />
-        </>
-      )}
-      {(['type', 'time', 'group'] as const).map((key) => (
-        <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
-          <SelectTrigger
-            aria-label={key === 'group' ? 'Group by' : key}
-            className="w-fit rounded-full"
+    <>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Filters"
+            title="Filters"
+            className={active ? 'bg-primary/10 text-primary' : 'max-lg:size-8'}
           >
-            {key === 'group' && 'Group by '}
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries({ type: types, time: times, group: groups }[key]).map(([v, label]) => (
-              <SelectItem value={v} key={v}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ))}
-      <div className="relative w-full sm:ml-auto sm:w-64">
-        <IconSearch className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-        <Input
-          type="search"
-          className="rounded-full pl-9"
-          aria-label="Search files"
-          placeholder={state.account ? 'Search entire account' : 'Search files'}
-          value={state.q}
-          onChange={(e) => void set({ q: e.target.value })}
-        />
-      </div>
-    </div>
+            <IconFilter />
+            <span className="hidden lg:inline">Filters</span>
+            {active && <span className="size-1.5 rounded-full bg-primary" />}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="grid w-64 gap-2">
+          <div className="flex items-center justify-between text-sm font-medium">
+            Filters
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!active}
+              onClick={() => void set({ type: null, time: null, accounts: null, providers: null })}
+            >
+              Reset
+            </Button>
+          </div>
+          {!state.account && (
+            <>
+              <Multi
+                label="accounts"
+                options={new Map(readable.map((t) => [t.id, t.name]))}
+                value={state.accounts}
+                change={(accounts) => void set({ accounts })}
+              />
+              <Multi
+                label="providers"
+                options={new Map(readable.map((t) => [t.slug, t.slug]))}
+                value={state.providers}
+                change={(providers) => void set({ providers })}
+              />
+            </>
+          )}
+          {(['type', 'time'] as const).map((key) => (
+            <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
+              <SelectTrigger aria-label={key} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries({ type: types, time: times, group: groups }[key]).map(
+                  ([v, label]) => (
+                    <SelectItem value={v} key={v}>
+                      {label}
+                    </SelectItem>
+                  )
+                )}
+              </SelectContent>
+            </Select>
+          ))}
+        </PopoverContent>
+      </Popover>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="max-lg:size-8"
+            aria-label="Sort by"
+            title="Sort by"
+          >
+            <IconArrowsSort />
+            <span className="hidden lg:inline">Sort</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {(['name', 'size', 'modified'] as const).map((field) => (
+            <DropdownMenuItem key={field} onSelect={() => changeSort(field)} className="capitalize">
+              {field}
+              {field === sort.field && (sort.direction === 'asc' ? ' ↑' : ' ↓')}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="max-lg:size-8 data-[active=true]:text-primary"
+            data-active={state.group !== 'none'}
+            aria-label="Group by"
+            title="Group by"
+          >
+            <IconLayersIntersect />
+            <span className="hidden lg:inline">Group</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {modes.map((group) => (
+            <DropdownMenuItem key={group} onSelect={() => void set({ group })}>
+              {groups[group]}
+              {state.group === group && <IconCheck className="ml-auto" />}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   )
 }

@@ -1,5 +1,6 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
+import { IconChevronDown, IconChevronUp, IconCloudUpload } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
@@ -36,6 +37,18 @@ export function DriveUploads(props: DestinationProps) {
   const { wsId } = props
   const [jobs, setJobs] = useState<Job[]>([])
   const [queue] = useState(() => new UploadQueue(setJobs))
+  const [collapsedAt, collapse] = useState<number>()
+  const complete =
+    jobs.length > 0 && jobs.every((j) => j.state === 'accepted' || j.state === 'skipped')
+  const issues = jobs.filter(
+    (j) => !pending(j) && j.state !== 'accepted' && j.state !== 'skipped'
+  ).length
+  useEffect(() => {
+    if (!complete) return
+    const timer = setTimeout(() => collapse(0), 3000)
+    return () => clearTimeout(timer)
+  }, [complete])
+  const collapsed = collapsedAt === issues
   const execute = queries.drive.execute(wsId, syncStars)
   const { mutateAsync } = useMutation({
     ...execute,
@@ -59,80 +72,106 @@ export function DriveUploads(props: DestinationProps) {
     }
   }, [queue])
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div
+      className={
+        props.context
+          ? 'flex shrink-0 items-center gap-1'
+          : 'flex min-w-0 flex-wrap items-center gap-2'
+      }
+    >
       <DriveDestination
         key={props.context}
         {...props}
-        send={(files, target, prefix) => void queue.add(files, target, prefix, mutateAsync)}
+        send={(files, target, prefix) => {
+          collapse(undefined)
+          void queue.add(files, target, prefix, mutateAsync)
+        }}
       />
       {jobs.length > 0 && (
         <section
           aria-label="Upload queue"
-          className="order-last max-h-64 w-full min-w-0 overflow-auto rounded-lg border p-3 text-sm"
+          className="fixed right-3 bottom-3 z-30 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-lg"
         >
-          <div className="flex items-center justify-between">
-            <span>
-              Uploads · {formatBytes(jobs.reduce((size, job) => size + job.file.size, 0))} · Stay on
-              this page until finished
-            </span>
-            {jobs.some((job) => !pending(job)) && (
+          <div className="flex flex-wrap items-center gap-1 px-2 py-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1 justify-start"
+              aria-expanded={!collapsed}
+              onClick={() => collapse(collapsed ? undefined : issues)}
+            >
+              <IconCloudUpload className="text-primary" />{' '}
+              {complete ? 'Uploads finished' : 'Uploads'} · {jobs.length}{' '}
+              {issues > 0 && <span className="text-destructive">({issues} unresolved)</span>}
+              {collapsed ? <IconChevronUp /> : <IconChevronDown />}
+            </Button>
+            {jobs.some((j) => !pending(j)) && (
               <Button size="sm" variant="ghost" onClick={() => queue.clear()}>
                 Clear finished
               </Button>
             )}
           </div>
-          {jobs.map((job, index) => (
-            <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
-              <div className="min-w-32 flex-1">
-                <p className="break-all" title={job.key}>
-                  {job.target.name} / {job.key}
-                </p>
-                <p role="status" className="text-xs text-muted-foreground">
-                  {formatBytes(job.file.size)} · {status(job)}
-                </p>
-                {job.state === 'sending' && (
-                  <progress aria-label={job.file.name} max={job.file.size || 1} value={job.sent} />
-                )}
-              </div>
-              {(job.state === 'failed' || job.state === 'canceled') && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void queue.resume(job.controller, mutateAsync)}
-                >
-                  Retry
-                </Button>
-              )}
-              {job.state === 'conflict' && (
-                <>
-                  {job.canReplace && (
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => void queue.resume(job.controller, mutateAsync, 'replace')}
-                    >
-                      Replace
-                    </Button>
+          <div hidden={collapsed} className="max-h-[45dvh] overflow-auto px-3">
+            {jobs.some(pending) && (
+              <p className="pb-2 text-xs text-muted-foreground">Stay on this page until finished</p>
+            )}
+            {jobs.map((job, index) => (
+              <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
+                <div className="min-w-32 flex-1">
+                  <p className="break-all" title={job.key}>
+                    {job.target.name} / {job.key}
+                  </p>
+                  <p role="status" className="break-words text-xs text-muted-foreground">
+                    {formatBytes(job.file.size)} · {status(job)}
+                  </p>
+                  {job.state === 'sending' && (
+                    <progress
+                      aria-label={job.file.name}
+                      max={job.file.size || 1}
+                      value={job.sent}
+                    />
                   )}
-                  <Button size="sm" variant="outline" onClick={() => queue.skip(job.controller)}>
-                    Skip
-                  </Button>
+                </div>
+                {(job.state === 'failed' || job.state === 'canceled') && (
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => void queue.keepBoth(job.controller, mutateAsync)}
+                    onClick={() => void queue.resume(job.controller, mutateAsync)}
                   >
-                    Keep Both
+                    Retry
                   </Button>
-                </>
-              )}
-              {pending(job) && (
-                <Button size="sm" variant="outline" onClick={() => queue.cancel(job.controller)}>
-                  Cancel
-                </Button>
-              )}
-            </div>
-          ))}
+                )}
+                {job.state === 'conflict' && (
+                  <>
+                    {job.canReplace && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => void queue.resume(job.controller, mutateAsync, 'replace')}
+                      >
+                        Replace
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => queue.skip(job.controller)}>
+                      Skip
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void queue.keepBoth(job.controller, mutateAsync)}
+                    >
+                      Keep Both
+                    </Button>
+                  </>
+                )}
+                {pending(job) && (
+                  <Button size="sm" variant="outline" onClick={() => queue.cancel(job.controller)}>
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
         </section>
       )}
     </div>

@@ -1,67 +1,24 @@
 import { cn, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
-import { IconFolder, IconLayoutGrid, IconList } from '@tabler/icons-react'
+import { IconFolder, IconLayoutGrid, IconList, IconX } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { subDays } from 'date-fns'
 import { useEffect, useState } from 'react'
 
 import type { DriveEntry, FailedAccount } from '@/lib/api/services/types/s3'
 
-import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
 
 import { fileCategory } from '../dashboard/file-category'
-import { DriveToolbar, useDriveActions } from './drive-actions'
+import { DriveMenu, DriveToolbar, useDriveActions } from './drive-actions'
+import { sortEntries, type SortOrder, type SortField } from './drive-display'
 import { DriveFilters, useDriveFilters, writeAccount } from './drive-filters'
 import { groupEntries } from './drive-group'
-import { DriveGridView, DriveListView, DriveRowsSkeleton } from './drive-views'
-
-function DrivePathBreadcrumb({
-  account,
-  segments,
-  onSelect,
-}: {
-  account: string
-  segments: string[]
-  onSelect: (target: string | null) => void
-}) {
-  return (
-    <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Folder path">
-      <button
-        type="button"
-        onClick={() => onSelect(null)}
-        className="cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-      >
-        All Files
-      </button>{' '}
-      /{' '}
-      <button className="hover:underline" onClick={() => onSelect('')}>
-        {account}
-      </button>
-      {segments.map((segment, index) => {
-        const isLast = index === segments.length - 1
-        const target = segments.slice(0, index + 1).join('/') + '/'
-        return (
-          <span key={target} className="flex items-center gap-1">
-            <span className="text-muted-foreground/50">/</span>
-            <button
-              type="button"
-              onClick={() => onSelect(target)}
-              className={cn(
-                'cursor-pointer rounded-md px-1.5 py-0.5 hover:bg-muted',
-                isLast ? 'font-medium' : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {segment}
-            </button>
-          </span>
-        )
-      })}
-    </nav>
-  )
-}
+import { DriveNavigation } from './drive-navigation'
+import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 
 export default function DriveContent() {
   const { wsId } = useWorkspaceContext()
@@ -81,7 +38,24 @@ export default function DriveContent() {
     changeView(value)
     localStorage.setItem('drive:view', value)
   }
-  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc')
+  const [sort, setSort] = useState<SortOrder>({ field: 'modified', direction: 'desc' })
+  function changeSort(field: SortField) {
+    setSort({
+      field,
+      direction:
+        sort.field === field
+          ? sort.direction === 'desc'
+            ? 'asc'
+            : 'desc'
+          : field === 'name'
+            ? 'asc'
+            : 'desc',
+    })
+  }
+  const context = JSON.stringify([wsId, account, prefix, accounts, providers, q, time, type])
+  const [selection, setSelection] = useState({ context, id: '' })
+  const selected = selection.context === context ? selection.id : ''
+  const select = (id: string) => setSelection({ context, id })
   const starredSet = new Set(actions.local.ids)
   const star = actions.star
   const toggleStar = actions.local.toggle
@@ -114,7 +88,12 @@ export default function DriveContent() {
   )
   const query = searching ? search : list
   const pages = query.data?.pages ?? []
-  const entries = pages.flatMap((page) => page.data)
+  const entries = pages
+    .flatMap((page) => page.data)
+    .map((entry) => ({
+      ...entry,
+      account_name: actions.names.get(entry.account_id) ?? entry.account_name,
+    }))
   const failures = new Map<string, FailedAccount>()
   const truncated = new Set<string>()
   for (const page of pages) {
@@ -126,9 +105,9 @@ export default function DriveContent() {
     for (const id of meta.truncated_accounts ?? []) truncated.add(id)
   }
   const accountName = (id: string) =>
-    actions.readable.find((t) => t.id === id)?.name ??
+    actions.names.get(id) ??
     entries.find((e) => e.account_id === id)?.account_name ??
-    'Selected account'
+    'Account · ' + id.slice(-6)
   const cutoff = subDays(new Date(), time === 'today' ? 1 : time === '7d' ? 7 : 30)
   const matching = entries.filter((e) => {
     if (e.type === 'folder') return type === 'all' || type === 'folders'
@@ -137,18 +116,8 @@ export default function DriveContent() {
       (type === 'all' || fileCategory(e.name, e.content_type) === type)
     )
   })
-  const folders = matching
-    .filter((entry) => entry.type === 'folder')
-    .sort((a, b) => a.name.localeCompare(b.name))
-  const files = matching
-    .filter((entry) => entry.type === 'file')
-    .sort((a, b) =>
-      sortDir === 'desc'
-        ? new Date(b.last_modified).getTime() - new Date(a.last_modified).getTime()
-        : new Date(a.last_modified).getTime() - new Date(b.last_modified).getTime()
-    )
-
-  const filtered = [...folders, ...files]
+  const filtered = sortEntries(matching, sort)
+  const current = filtered.find((entry) => entryKey(entry, actions.prefix) === selected)
   const openFolder = (path: string, id: string) =>
     void set(
       { account: id, prefix: path + '/', q: null, type: null, time: null },
@@ -163,39 +132,9 @@ export default function DriveContent() {
     onToggleStar: toggleEntry,
     starBusy: star.isPending,
   }
-  const header = (
-    <PageHeader
-      title="All Files"
-      description="Manage the storage inside each connected provider account."
-      actions={
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn('rounded-full', view === 'list' && 'bg-primary/10 text-primary')}
-            aria-label="List view"
-            onClick={() => setView('list')}
-          >
-            <IconList className="size-4.5" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn('rounded-full', view === 'grid' && 'bg-primary/10 text-primary')}
-            aria-label="Grid view"
-            onClick={() => setView('grid')}
-          >
-            <IconLayoutGrid className="size-4.5" />
-          </Button>
-        </div>
-      }
-    />
-  )
-
   if (!wsId) {
     return (
       <div className="flex flex-col gap-5">
-        {header}
         <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -213,111 +152,190 @@ export default function DriveContent() {
 
   const invalid = searching && ([...term].length < 2 || [...term].length > 200)
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {header}
-      {account && (
-        <DrivePathBreadcrumb
+    <div className="relative min-h-0 min-w-0 flex-1">
+      <div className="absolute inset-0 flex flex-col text-sm">
+        <DriveNavigation
+          key={wsId}
+          filters={filters}
+          name={accountName(account)}
           segments={segments}
-          account={accountName(account)}
-          onSelect={(path) =>
-            void set(
-              { account: path === null ? null : account, prefix: path, q: null },
-              { history: 'push' }
-            )
-          }
         />
-      )}
-      <DriveFilters filters={filters} readable={actions.readable} />
-      <DriveToolbar
-        key={wsId}
-        actions={actions}
-        filter={writeAccount(filters[0])}
-        context={JSON.stringify([account, prefix, accounts, providers, q, time, type])}
-      />
-      {searching && (
-        <p className="text-sm text-muted-foreground">
-          Searching {account ? accountName(account) : 'selected storage'} across folders.{' '}
-          <button className="underline" onClick={() => void set({ q: null })}>
-            Clear search
-          </button>
-        </p>
-      )}
-      {pages.some((p) => p.metadata.partial) && (
-        <p role="alert">Some results could not be verified.</p>
-      )}
-      {(query.isError || failures.size > 0) && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-          {failures.size > 0
-            ? 'Could not load: ' +
-              [...failures.values()].map((f) => f.account_name + ' (' + f.reason + ')').join(', ') +
-              '.'
-            : 'Could not load Drive entries.'}
-          <Button
-            variant="outline"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
-          >
-            Retry
-          </Button>
+        <div className="flex shrink-0 items-center justify-between gap-1 border-t py-2">
+          <div className="flex min-w-0 items-center gap-1">
+            <DriveToolbar
+              key={wsId}
+              actions={actions}
+              filter={writeAccount(filters[0])}
+              context={context}
+            />
+            {current && !current.unlinked && (
+              <>
+                <DriveMenu
+                  toolbar
+                  key={selected}
+                  entry={current}
+                  entries={filtered}
+                  actions={actions}
+                  openFolder={
+                    current.type === 'folder'
+                      ? () =>
+                          openFolder(
+                            (current.prefix ?? actions.prefix) + current.name,
+                            current.account_id
+                          )
+                      : undefined
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="hidden size-8 md:flex"
+                  aria-label="Clear selection"
+                  onClick={() => select('')}
+                >
+                  <IconX />
+                </Button>
+              </>
+            )}
+          </div>
+          <div className="flex items-center">
+            <DriveFilters
+              filters={filters}
+              readable={actions.readable}
+              sort={sort}
+              changeSort={changeSort}
+            />
+            <div className="ml-1 flex rounded-lg bg-muted p-0.5">
+              {(
+                [
+                  ['list', IconList, 'List view'],
+                  ['grid', IconLayoutGrid, 'Grid view'],
+                ] as const
+              ).map(([value, Icon, label]) => (
+                <Button
+                  key={value}
+                  variant="ghost"
+                  size="icon"
+                  className={cn('size-7', view === value && 'bg-background text-primary shadow-sm')}
+                  aria-label={label}
+                  aria-pressed={view === value}
+                  title={label}
+                  onClick={() => setView(value)}
+                >
+                  <Icon />
+                </Button>
+              ))}
+            </div>
+          </div>
         </div>
-      )}
-      {[...truncated].map((id) => (
-        <p key={id} className="text-sm">
-          Showing first 200 items of {accountName(id)}.{' '}
-          <button
-            className="underline"
-            onClick={() =>
-              void set(
-                { account: id, prefix: null, q: null, type: null, time: null },
-                { history: 'push' }
-              )
-            }
-          >
-            Open the account to see everything.
-          </button>
-        </p>
-      ))}
-      <div className="rounded-2xl border bg-card">
-        {invalid ? (
-          <p className="p-5">Enter 2 to 200 characters to search.</p>
-        ) : query.isLoading || (searching && term !== debounced) ? (
-          <DriveRowsSkeleton />
-        ) : !filtered.length ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
-            {query.isError || failures.size
-              ? 'No entries available.'
-              : entries.length || searching
-                ? 'No matching entries on loaded pages.'
-                : 'No files yet.'}
-          </p>
-        ) : view === 'list' ? (
-          <DriveListView
-            {...props}
-            sortDir={sortDir}
-            onToggleSortDir={() => setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))}
-          />
-        ) : (
-          <DriveGridView {...props} />
-        )}
-      </div>
-      {pages.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          Showing {filtered.length}
-          {!searching ? ' of ' + (pages[0].metadata.total ?? entries.length) : ' results'}
-          {query.hasNextPage && (
-            <>
+        <div
+          key={context}
+          className="@container min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
+        >
+          {searching && (
+            <p className="break-words pb-2 text-sm text-muted-foreground">
+              Searching {account ? accountName(account) : 'selected storage'} across folders.{' '}
+              <button className="underline" onClick={() => void set({ q: null })}>
+                Clear search
+              </button>
+            </p>
+          )}
+          {pages.some((p) => p.metadata.partial) && (
+            <p role="alert">Some results could not be verified.</p>
+          )}
+          {(query.isError || failures.size > 0) && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+              {failures.size > 0
+                ? 'Could not load: ' +
+                  [...failures.values()]
+                    .map(
+                      (f) =>
+                        (actions.names.get(f.account_id) ?? f.account_name) + ' (' + f.reason + ')'
+                    )
+                    .join(', ') +
+                  '.'
+                : 'Could not load Drive entries.'}
               <Button
                 variant="outline"
                 disabled={query.isFetching}
-                onClick={() => void query.fetchNextPage()}
+                onClick={() => void query.refetch()}
               >
-                Load more
+                Retry
               </Button>
-              Type, time, grouping and sorting apply to loaded items.
-            </>
+            </div>
           )}
+          {[...truncated].map((id) => (
+            <p key={id} className="text-sm">
+              Showing first 200 items of {accountName(id)}.{' '}
+              <button
+                className="underline"
+                onClick={() =>
+                  void set(
+                    { account: id, prefix: null, q: null, type: null, time: null },
+                    { history: 'push' }
+                  )
+                }
+              >
+                Open the account to see everything.
+              </button>
+            </p>
+          ))}
+          <div>
+            {invalid ? (
+              <p className="p-5">Enter 2 to 200 characters to search.</p>
+            ) : query.isLoading || (searching && term !== debounced) ? (
+              <DriveRowsSkeleton />
+            ) : !filtered.length ? (
+              <p className="py-12 text-center text-sm text-muted-foreground">
+                {query.isError || failures.size
+                  ? 'No entries available.'
+                  : entries.length || searching
+                    ? 'No matching entries on loaded pages.'
+                    : 'No files yet.'}
+              </p>
+            ) : (
+              <DriveEntries
+                {...props}
+                grid={view === 'grid'}
+                showAccount={!account && group !== 'account'}
+                selected={selected}
+                select={select}
+                sort={sort}
+                changeSort={changeSort}
+              />
+            )}
+          </div>
         </div>
-      )}
+        {pages.length > 0 && (
+          <div
+            className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
+            role="status"
+          >
+            {current && (
+              <button className="flex items-center gap-1 text-primary" onClick={() => select('')}>
+                1 selected <IconX className="size-3" />
+              </button>
+            )}
+            {filtered.length}{' '}
+            {!searching ? ' of ' + (pages[0].metadata.total ?? entries.length) : ' results'}
+            {!searching && ' items'}
+            {query.hasNextPage && (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={query.isFetching}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  Load more
+                </Button>
+                <span className="hidden md:inline">
+                  Filters, grouping and sorting apply to loaded items.
+                </span>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
