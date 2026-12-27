@@ -91,6 +91,9 @@ func (c *gdriveConnector) walkReadPath(ctx context.Context, client *http.Client,
 		seen := map[string]bool{}
 		for len(seen) < 100 && !seen[f.ID] && f.ID != root {
 			seen[f.ID] = true
+			if len(f.Parents) > 1 {
+				return false
+			}
 			if c.rootFolder == "root" && f.SharedWithMeTime != "" {
 				return true
 			}
@@ -141,7 +144,9 @@ func (c *gdriveConnector) walkReadPath(ctx context.Context, client *http.Client,
 			if e != nil {
 				return empty, nil, e
 			}
-			if f.MimeType == shortcutMime || c.rootFolder != "root" && !inScope(f) {
+			// A shortcut and its resource key prove reachability at Google,
+			// but cannot grant members more access than a direct read.
+			if f.MimeType == shortcutMime || !inScope(f) {
 				return empty, nil, ErrDenied
 			}
 		}
