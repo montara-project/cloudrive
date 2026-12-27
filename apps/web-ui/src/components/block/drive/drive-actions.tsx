@@ -1,0 +1,185 @@
+import { toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@cloudrive/shared/ui'
+import { IconDotsVertical, IconUpload, IconFolderPlus } from '@tabler/icons-react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { toast } from 'sonner'
+
+import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
+
+import { queries } from '@/lib/api/queries'
+
+function validName(name: string) {
+  return name.trim() && !name.includes('/') && !name.includes('\\') && name !== '.' && name !== '..'
+}
+
+export function useDriveActions(wsId: string, prefix = '') {
+  const accounts = useQuery(queries.storageAccounts.list(wsId, { offset: 0, limit: 100 }))
+  const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
+  const targets = (accounts.data?.data ?? []).flatMap((account) => {
+    const provider = providers.data?.data.find((p) => p.id === account.provider_id)
+    if (!provider?.is_active || account.status !== 'active') return []
+    const kind = provider.slug === 'google_drive' ? 'google' : provider.protocol
+    if (!['google', 's3_compatible', 'smb'].includes(kind)) return []
+    return [{ id: account.id, name: account.account_email || account.display_name, kind }]
+  })
+  const mutation = useMutation(queries.drive.execute(wsId))
+  const run = (request: DriveAction) =>
+    mutation.mutate(request, {
+      onError: (error) => {
+        if (error.name !== 'AbortError') toastAxiosError(error)
+      },
+      onSuccess: () =>
+        toast.success(
+          {
+            upload: 'File uploaded',
+            download: 'Download ready',
+            folder: 'Folder created',
+            rename: 'Renamed',
+            move: 'Moved',
+            trash: 'Moved to Trash',
+            delete: 'File deleted',
+          }[request.action]
+        ),
+    })
+  return { targets, run, prefix, busy: mutation.isPending }
+}
+type Actions = ReturnType<typeof useDriveActions>
+
+export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; filter?: string }) {
+  const { targets, run, prefix, busy } = actions
+  const input = useRef<HTMLInputElement>(null)
+  const [chosen, setChosen] = useState('')
+  const options = targets.filter((t) => filter === 'all' || t.id === filter)
+  const target = options.find((t) => t.id === chosen) ?? options[0]
+  if (!target) return null
+  const create = () => {
+    const name = window.prompt(`New folder in ${target.name} /${prefix}`)
+    if (name === null) return
+    if (!validName(name)) return toast.error('Enter a folder name without path separators.')
+    run({ account: target.id, action: 'folder', key: prefix + name })
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {options.length > 1 ? (
+        <select
+          className="max-w-48 rounded-lg border bg-background p-2 text-sm"
+          aria-label="Destination account"
+          value={target.id}
+          onChange={(e) => setChosen(e.target.value)}
+        >
+          {options.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="max-w-52 truncate text-sm text-muted-foreground">{target.name}</span>
+      )}
+      <input
+        type="file"
+        ref={input}
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          if (file.size > 64 * 1024 * 1024) return toast.error('Upload limit is 64 MiB per file.')
+          run({ account: target.id, action: 'upload', key: prefix + file.name, file })
+        }}
+      />
+      <Button disabled={busy} onClick={() => input.current?.click()}>
+        <IconUpload />
+        Upload File
+      </Button>
+      {target.kind !== 's3_compatible' && (
+        <Button variant="outline" disabled={busy} onClick={create}>
+          <IconFolderPlus />
+          Create folder
+        </Button>
+      )}
+      <span className="text-xs text-muted-foreground" role="status">
+        {busy ? 'Working…' : 'Up to 64 MiB'}
+      </span>
+    </div>
+  )
+}
+
+export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Actions }) {
+  const { targets, run, prefix, busy } = actions
+  const target = targets.find((t) => t.id === entry.account_id)
+  const google = target?.kind === 'google'
+  if (!target || (!google && entry.type === 'folder') || !validName(entry.name)) return null
+  const base = { account: entry.account_id, key: prefix + entry.name }
+  const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
+  const pdf =
+    native &&
+    ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
+      entry.content_type?.split('.').pop() ?? ''
+    )
+  function rename() {
+    const destination = window.prompt('New name', entry.name)
+    if (destination === null || destination === entry.name) return
+    if (!validName(destination)) return toast.error('Enter a name without path separators.')
+    run({ ...base, action: 'rename', destination })
+  }
+  function move() {
+    const path = window.prompt(
+      `Move “${entry.name}” within ${entry.account_name}. Enter an existing folder path, or / for root.`,
+      '/' + prefix
+    )
+    if (!path?.trim()) return
+    const destination = path.replace(/^\/+|\/+$/g, '')
+    if (destination === prefix.replace(/\/$/, '')) return
+    run({ ...base, action: 'move', destination })
+  }
+  function remove() {
+    if (
+      window.confirm(
+        google
+          ? `Move “${entry.name}” to Trash in ${entry.account_name}?`
+          : `Permanently delete “${entry.name}” from ${entry.account_name}? This cannot be undone.`
+      )
+    )
+      run({ ...base, action: google ? 'trash' : 'delete' })
+  }
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={busy}
+            aria-label={`Actions for ${entry.name}`}
+          >
+            <IconDotsVertical />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {entry.type === 'file' && (!native || pdf) && (
+            <DropdownMenuItem
+              onSelect={() =>
+                run({ ...base, action: 'download', filename: entry.name + (pdf ? '.pdf' : '') })
+              }
+            >
+              {pdf ? 'Download PDF' : 'Download'}
+            </DropdownMenuItem>
+          )}
+          {google && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
+          {google && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={remove} className="text-destructive">
+            {google ? 'Move to Trash' : 'Delete permanently'}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  )
+}

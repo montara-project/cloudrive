@@ -52,8 +52,19 @@ export type DriveEntry = {
 }
 
 export type DriveResources = {
+  execute: (wsId: string, request: DriveAction) => Promise<void>
   list: (
     wsId: string,
     params?: { prefix?: string; account?: string; offset?: number; limit?: number }
   ) => Promise<AxiosListResponse<DriveEntry>>
 }
+
+export type DriveAction = {
+  account: string
+  key: string
+} & (
+  | { action: 'upload'; file: File }
+  | { action: 'move' | 'rename'; destination: string }
+  | { action: 'download'; filename: string }
+  | { action: 'folder' | 'trash' | 'delete' }
+)

@@ -1,19 +1,21 @@
-import { queryOptions } from '@tanstack/react-query'
+import { mutationOptions, queryOptions } from '@tanstack/react-query'
+
+import type { DriveAction } from '../services/types/s3'
 
 import { services } from '../services'
 
-export const DRIVE_LIST_QUERY_KEY = (wsId: string, prefix?: string) => {
-  return ['drive', wsId, prefix ?? '']
+export const DRIVE_LIST_QUERY_KEY = (wsId: string, prefix?: string, account?: string) => {
+  return ['drive', wsId, prefix ?? '', account ?? '']
 }
 
 // driveEntries lists one level of the workspace's provider drives. The
 // provider fan-out is the server's concern — this query just caches the
 // merged listing per prefix for the My Drive browser.
-const list = (wsId: string, prefix?: string) =>
+const list = (wsId: string, prefix?: string, account?: string) =>
   queryOptions({
-    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix),
+    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account),
     queryFn: async () => {
-      const res = await services.s3.drive.list(wsId, { prefix, limit: 200 })
+      const res = await services.s3.drive.list(wsId, { prefix, account, limit: 200 })
       return res.data
     },
     enabled: !!wsId,
@@ -23,4 +25,15 @@ const list = (wsId: string, prefix?: string) =>
 
 export const driveQueries = {
   list,
+  execute: (wsId: string) =>
+    mutationOptions({
+      mutationFn: (request: DriveAction) => services.s3.drive.execute(wsId, request),
+      onSuccess: async (_, request, _result, { client }) => {
+        if (request.action === 'download') return
+        await Promise.all([
+          client.invalidateQueries({ queryKey: ['drive', wsId] }),
+          client.invalidateQueries({ queryKey: ['storage/accounts/quota', request.account] }),
+        ])
+      },
+    }),
 } as const
