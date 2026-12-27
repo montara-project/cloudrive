@@ -87,7 +87,11 @@ function ReadFolder({
   const parent = location(ids.slice(0, -1).join('.'))
   const target = meta?.file ? pages[0]?.data[0] : undefined
   const entries = pages.flatMap((page) => page.data)
-  const failed = query.isError || !account || !wsId || (meta?.file && !target)
+  const failed =
+    query.isError ||
+    !account ||
+    !wsId ||
+    (meta?.file && (!target?.id || target.account_id !== account))
   const label =
     names.get(account) ?? (!failed ? entries[0]?.account_name : undefined) ?? 'Google Drive'
   const file = target ? { ...target, account_name: label } : undefined
@@ -161,7 +165,7 @@ function ReadFolder({
           )}
         </div>
         <div
-          key={JSON.stringify([trail, q, type, time])}
+          key={navigation ? 'preview' : JSON.stringify([trail, q, type, time])}
           className="@container min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
         >
           {failed ? (
@@ -169,20 +173,19 @@ function ReadFolder({
               Cannot open this item. It may have moved, access may have changed, or the shortcut is
               invalid.
             </p>
-          ) : query.isLoading ? (
-            <DriveRowsSkeleton />
-          ) : file ? (
+          ) : file || (navigation && query.isPending) ? (
             <DrivePreview
-              key={trail}
               wsId={wsId}
-              entry={file}
-              entries={[file]}
+              entry={query.isFetching ? undefined : file}
+              entries={[]}
               prefix=""
               readPath={trail}
               close={() => void navigate({ ...parent, replace: true })}
               run={run}
               {...{ navigation }}
             />
+          ) : query.isLoading ? (
+            <DriveRowsSkeleton />
           ) : (
             <>
               {term && (

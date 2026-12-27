@@ -82,3 +82,7 @@ export function providerGuide(slug: string, brand = 'other'): Guide | undefined 
   if (slug === 's3_compatible') return s3Guide(brand)
   return guides.get(slug)
 }
+
+export function canShowSetup(slug: string, role?: string) {
+  return slug !== 'google_drive' || role === 'super_user'
+}

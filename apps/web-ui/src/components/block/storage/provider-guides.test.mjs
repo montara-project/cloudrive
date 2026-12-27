@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { providerGuide } from './provider-guides'
+import { canShowSetup, providerGuide } from './provider-guides'
 
 for (const [slug, field] of Object.entries({
   google_drive: 'GOOGLE_CLIENT_ID',
@@ -65,4 +65,12 @@ test('Google guide notes the testing lifetime', () => {
 
 test('retired providers have no setup guides', () => {
   for (const slug of ['mega', 'pcloud']) expect(providerGuide(slug)).toBeUndefined()
+})
+
+test('only the global super user can see Google Drive setup', () => {
+  for (const role of [undefined, 'user', 'owner', 'admin', 'member']) {
+    expect(canShowSetup('google_drive', role)).toBe(false)
+    expect(canShowSetup('onedrive', role)).toBe(true)
+  }
+  expect(canShowSetup('google_drive', 'super_user')).toBe(true)
 })

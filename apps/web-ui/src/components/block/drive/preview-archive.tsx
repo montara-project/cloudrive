@@ -7,6 +7,16 @@ type Section = { title: string; rows: string[][] }
 const nodes = (el: Document | Element, name: string) =>
   Array.from(el.getElementsByTagNameNS('*', name))
 
+// Drop the declaration before XML parsing. Never resolve a DTD or accept an internal subset.
+const htmlDoctype =
+  /<!DOCTYPE\s+html(?:\s+PUBLIC\s+(?:"[^"<>[\]]*"|'[^'<>[\]]*')\s+(?:"[^"<>[\]]*"|'[^'<>[\]]*'))?\s*>/i
+
+export function archiveXml(text: string, ext: string) {
+  if (ext === 'epub') text = text.replace(htmlDoctype, '')
+  if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 300001).length > 300000) throw Error()
+  return text
+}
+
 // Limit actual decompressed bytes in addition to the sizes in the ZIP directory.
 // No paths are extracted to disk, no relationships or embedded objects are opened.
 export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) {
@@ -29,9 +39,7 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
       { signal, checkSignature: true }
     )
     text += decoder.decode()
-    if (ext === 'epub') text = text.replace(/<!DOCTYPE html>/i, '')
-    if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 300001).length > 300000) throw Error()
-    const doc = new DOMParser().parseFromString(text, 'application/xml')
+    const doc = new DOMParser().parseFromString(archiveXml(text, ext), 'application/xml')
     if (doc.querySelector('parsererror')) throw Error()
     // Bound repeated textContent traversal even for malicious nested paragraphs.
     const walk = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT)

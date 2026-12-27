@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { lexer } from 'marked'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { readArchive } from '../src/components/block/drive/preview-archive'
+import { archiveXml, readArchive } from '../src/components/block/drive/preview-archive'
 import { format, mediaAllowed, step } from '../src/components/block/drive/preview-format'
 import { markdown, source, tableRows } from '../src/components/block/drive/preview-text'
 
@@ -112,4 +112,20 @@ test('zip-based packages list contents and reject malformed ebook and Office par
     expect((await readArchive(blob, ext, signal))[0].rows[0][0]).toBe('script.js')
   for (const ext of ['epub', 'docm', 'xlsm', 'pptm'])
     await expect(readArchive(blob, ext, signal)).rejects.toThrow()
+})
+
+test('EPUB strips inert HTML doctypes and rejects DTDs with entities or subsets', () => {
+  const declaration = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN"
+    'http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd'>`
+  for (const header of ['<!DOCTYPE html>', declaration])
+    expect(archiveXml(header + '<html/>', 'epub')).toBe('<html/>')
+  expect(() => archiveXml(declaration, 'docx')).toThrow()
+  for (const header of [
+    '<!DOCTYPE html SYSTEM "external">',
+    '<!ENTITY x SYSTEM "external">',
+    declaration.slice(0, -1) + ' []>',
+    declaration.slice(0, -1) + ' [<!ENTITY x "value">]>',
+    declaration + declaration,
+  ])
+    expect(() => archiveXml(header, 'epub')).toThrow()
 })

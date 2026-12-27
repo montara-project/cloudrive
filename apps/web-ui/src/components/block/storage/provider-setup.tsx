@@ -11,7 +11,9 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
-import { providerGuide } from './provider-guides'
+import { useSession } from '@/hooks/use-session'
+
+import { canShowSetup, providerGuide } from './provider-guides'
 import { s3Guides } from './s3-guides'
 
 function RedirectURL({ url }: { url: string }) {
@@ -48,6 +50,21 @@ export function ProviderSetup({
   brand?: string
   onBrand?: (brand: string) => void
 }) {
+  const session = useSession()
+  // The optimistic cookie may describe a previous role. Wait for /v1/me.
+  const role =
+    session.isSuccess && !session.isPlaceholderData && session.fetchStatus === 'idle'
+      ? session.data?.user.role
+      : undefined
+  if (!canShowSetup(provider.slug, role)) {
+    return (
+      <p role="status" className="text-sm">
+        {provider.oauth?.configured
+          ? 'Sign in to give Cloudrive access to your Google Drive.'
+          : 'Google Drive sign-in is currently unavailable.'}
+      </p>
+    )
+  }
   const guide = providerGuide(provider.slug, brand)
   if (!guide) return null
   const oauth = provider.auth_type === 'oauth2'
