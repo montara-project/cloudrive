@@ -75,7 +75,15 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
               </kbd>
             </button>
           ) : (
-            <span className="truncate text-sm font-medium">{title}</span>
+            <span
+              className={
+                segment === 'categories'
+                  ? 'truncate text-sm font-medium @max-[16rem]/topbar:hidden'
+                  : 'truncate text-sm font-medium'
+              }
+            >
+              {title}
+            </span>
           )}
           <HeaderActions showMobileTheme={drive} />
         </header>
