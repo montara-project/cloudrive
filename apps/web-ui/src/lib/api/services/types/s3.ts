@@ -64,7 +64,7 @@ export type DriveAction = {
   account: string
   key: string
 } & (
-  | { action: 'upload'; file: File }
+  | { action: 'upload'; file: File; signal?: AbortSignal; onProgress?: (loaded: number) => void }
   | { action: 'move' | 'rename'; destination: string }
   | { action: 'download'; filename: string }
   | { action: 'folder' | 'trash' | 'delete' }

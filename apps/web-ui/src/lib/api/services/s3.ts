@@ -103,6 +103,8 @@ const driveResources = (): DriveResources => {
         case 'upload':
           await api.put(url, request.file, {
             params,
+            signal: request.signal,
+            onUploadProgress: ({ loaded }) => request.onProgress?.(loaded),
             headers: { 'Content-Type': 'application/octet-stream' },
           })
           break

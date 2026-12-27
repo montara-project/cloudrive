@@ -11,9 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconUpload, IconFolderPlus } from '@tabler/icons-react'
+import { IconDotsVertical, IconFolderPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
@@ -23,6 +23,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { DrivePreview } from './drive-preview'
+import { DriveUploads } from './drive-uploads'
 import { syncStars } from './starred-store'
 
 function validName(name: string) {
@@ -75,8 +76,7 @@ export function createDriveFolder({ run, prefix }: Actions, target: Actions['tar
 }
 
 export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; filter?: string }) {
-  const { targets, run, prefix, busy } = actions
-  const input = useRef<HTMLInputElement>(null)
+  const { targets, prefix, busy } = actions
   const [chosen, setChosen] = useState('')
   const options = targets.filter((t) => filter === 'all' || t.id === filter)
   const target = options.find((t) => t.id === chosen) ?? options[0]
@@ -108,22 +108,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
       ) : (
         <span className="max-w-52 truncate text-sm text-muted-foreground">{target.name}</span>
       )}
-      <input
-        type="file"
-        ref={input}
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          e.target.value = ''
-          if (!file) return
-          if (file.size > 64 * 1024 * 1024) return toast.error('Upload limit is 64 MiB per file.')
-          run({ account: target.id, action: 'upload', key: prefix + file.name, file })
-        }}
-      />
-      <Button disabled={busy} onClick={() => input.current?.click()}>
-        <IconUpload />
-        Upload File
-      </Button>
+      <DriveUploads key={actions.wsId} wsId={actions.wsId} target={target} prefix={prefix} />
       {target.kind !== 's3_compatible' && (
         <Button
           variant="outline"
@@ -135,7 +120,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
         </Button>
       )}
       <span className="text-xs text-muted-foreground" role="status">
-        {busy ? 'Working…' : 'Up to 64 MiB'}
+        {busy ? 'Working…' : 'Drop files on Upload · 64 MiB each'}
       </span>
     </div>
   )
