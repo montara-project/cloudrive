@@ -74,10 +74,11 @@ const guides = new Map<string, Guide>([
         'Check the data region in your pCloud account settings. Choose Europe (eapi.pcloud.com) or United States (api.pcloud.com).',
         'Enter a display name and a unique external account ID such as personal-eu.',
         'Use a pCloud API auth token if you already have one. Otherwise select email and password. Cloudrive encrypts these credentials.',
+        "Signed up with Google? Use Forgot password on pCloud with the same email to set a separate password. Never enter your Google password here.",
         'To restrict browsing, set root_prefix in Settings to an existing folder path relative to your account. Leave Settings empty for the entire account.',
       ],
       troubleshooting:
-        'If access fails, check the region and rotate expired credentials. Two-factor sign-in may require an API auth token. Check folder spelling and omit leading and trailing slashes.',
+        'Wait 60 seconds after a failed attempt. Check the region and rotate expired credentials. Two-factor sign-in may require an API auth token. Check folder spelling and omit leading and trailing slashes.',
     },
   ],
   [

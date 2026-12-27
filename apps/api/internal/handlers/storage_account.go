@@ -348,6 +348,9 @@ func (h *storageAccountHandler) probe(ctx context.Context, a models.StorageAccou
 	}
 	finish, err := h.app.Connectors.Probe(ctx, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, p.Protocol, raw)
 	if err != nil {
+		if p.Protocol == "pcloud" {
+			return nil, apperr.New(apperr.KindBadRequest, "%s", connectors.PCloudConnectMessage(err))
+		}
 		return nil, apperr.New(apperr.KindBadRequest, "%s account needs attention. Check credentials, region and folder settings. Wait a minute before retrying.", p.Name)
 	}
 	return finish, nil

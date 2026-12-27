@@ -44,7 +44,7 @@ func newPCloudConnector(account AccountInput, creds Credentials) (*pcloudConnect
 		c.host = "eapi.pcloud.com"
 	}
 	if c.host != "api.pcloud.com" && c.host != "eapi.pcloud.com" {
-		return nil, errors.New("invalid pCloud region")
+		return nil, errPCRegion
 	}
 	if c.auth == "" && (c.email == "" || c.password == "") {
 		return nil, ErrDenied
@@ -68,6 +68,13 @@ func pcPath(key string) bool {
 }
 
 type pcResponse struct {
+	Error    string
+	Location struct {
+		ID            int
+		API, Hostname string
+	}
+	LocationID       int
+	Hostname         string
 	Result           *int
 	Auth             string
 	Metadata         json.RawMessage
@@ -94,9 +101,6 @@ func (c *pcloudConnector) post(ctx context.Context, method, contentType string, 
 		return out, errors.New("pCloud request failed")
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == 401 || resp.StatusCode == 403 {
-		return out, ErrDenied
-	}
 	if resp.ContentLength > pcMaxResponse {
 		return out, ErrNotSupported
 	}
@@ -104,24 +108,19 @@ func (c *pcloudConnector) post(ctx context.Context, method, contentType string, 
 	if len(data) > pcMaxResponse {
 		return out, ErrNotSupported
 	}
-	if err != nil || resp.StatusCode != 200 || json.Unmarshal(data, &out) != nil || out.Result == nil {
+	if err == nil {
+		err = json.Unmarshal(data, &out)
+	}
+	if err == nil && out.Result != nil && *out.Result != 0 {
+		return out, c.failure(method, out)
+	}
+	if resp.StatusCode == 401 || resp.StatusCode == 403 {
+		return out, ErrDenied
+	}
+	if err != nil || resp.StatusCode != 200 || out.Result == nil {
 		return out, errPCResponse
 	}
-	switch *out.Result {
-	case 0:
-		return out, nil
-	case 1000, 2000, 2003, 2094:
-		return out, ErrDenied
-	case 2002, 2005, 2009, 2095:
-		return out, ErrMissing
-	case 2008:
-		return out, ErrPCQuota
-	case 2004:
-		return out, ErrCollision
-	case 2001, 2010, 2043:
-		return out, ErrInvalidPath
-	}
-	return out, fmt.Errorf("pCloud API error %d", *out.Result)
+	return out, nil
 }
 
 func (c *pcloudConnector) form(ctx context.Context, method string, v url.Values) (pcResponse, error) {
@@ -134,7 +133,7 @@ func (c *pcloudConnector) token(ctx context.Context) (string, error) {
 	c.login.Lock()
 	defer c.login.Unlock()
 	if c.blocked() {
-		return "", ErrDenied
+		return "", errPCBackoff
 	}
 	if c.auth == "" {
 		// pCloud uses userinfo with getauth for password login.
@@ -144,6 +143,9 @@ func (c *pcloudConnector) token(ctx context.Context) (string, error) {
 				return "", ctx.Err()
 			}
 			c.failed()
+			if err != nil {
+				return "", err
+			}
 			return "", ErrDenied
 		}
 		c.until.Store(0)
@@ -163,7 +165,7 @@ func (c *pcloudConnector) call(ctx context.Context, method string, v url.Values)
 	return out, err
 }
 func (c *pcloudConnector) rejected(token string, out pcResponse, err error) {
-	if err == ErrDenied && (out.Result == nil || *out.Result == 1000 || *out.Result == 2000 || *out.Result == 2094) {
+	if errors.Is(err, ErrDenied) && (out.Result == nil || *out.Result != 2003) {
 		c.login.Lock()
 		if c.auth == token {
 			c.failed()
@@ -224,7 +226,7 @@ func (c *pcloudConnector) children(ctx context.Context, parent int64, recursive 
 func (c *pcloudConnector) lookup(ctx context.Context, parent int64, name string) (pcEntry, error) {
 	children, err := c.children(ctx, parent, false)
 	// A missing parent must never be treated as a free destination name.
-	if err == ErrMissing {
+	if errors.Is(err, ErrMissing) {
 		return pcEntry{}, fmt.Errorf("pCloud parent: %w", err)
 	}
 	if err != nil {

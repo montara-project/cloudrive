@@ -2,6 +2,7 @@ package connectors
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	mega "github.com/t3rm1n4l/go-mega"
@@ -23,7 +24,7 @@ func TestBetaLoginBackoff(t *testing.T) {
 		r := Registry{cache: map[uuid.UUID]entry{uuid.Nil: {conn: c}}}
 		n.Store(0)
 		for range 4 {
-			if _, err := c.ListObjects(t.Context(), "", "/", "", 1); err != ErrDenied {
+			if _, err := c.ListObjects(t.Context(), "", "/", "", 1); !errors.Is(err, ErrDenied) {
 				t.Fatal(err)
 			}
 		}

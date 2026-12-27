@@ -348,6 +348,9 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
 		}
 		used, total, err := reporter.Quota(c.Context())
+		if slug == "pcloud" && err != nil {
+			return apperr.New(apperr.KindBadRequest, "%s", connectors.PCloudConnectMessage(err))
+		}
 		if err == connectors.ErrDenied {
 			return apperr.New(apperr.KindBadRequest, "Account needs attention. Check or rotate credentials.")
 		}

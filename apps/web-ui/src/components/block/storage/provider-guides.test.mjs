@@ -70,3 +70,9 @@ for (const slug of ['mega', 'pcloud']) {
     expect(providerGuide(slug).steps[0]).toMatch(/Beta.*not been tested.*test account/)
   })
 }
+
+test('pCloud explains social login and cooldown', () => {
+  const guide = providerGuide('pcloud')
+  expect(guide.steps.join(' ')).toMatch(/Google.*Forgot password.*Never enter your Google password/)
+  expect(guide.troubleshooting).toContain('60 seconds')
+})

@@ -336,7 +336,7 @@ func TestPCloudErrors(t *testing.T) {
 		{`invalid`, errPCResponse},
 	} {
 		c := pcMock(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, tc.reply) })
-		if _, _, err := c.Quota(t.Context()); err != tc.want {
+		if _, _, err := c.Quota(t.Context()); !errors.Is(err, tc.want) {
 			t.Fatal("incorrect provider error")
 		}
 	}

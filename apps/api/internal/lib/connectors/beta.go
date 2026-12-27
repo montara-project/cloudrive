@@ -86,16 +86,16 @@ func (r *Registry) Probe(ctx context.Context, a AccountInput, protocol string, r
 	}
 	if _, busy := r.attempts[loginKey]; busy || len(r.attempts) >= 1024 {
 		r.mu.Unlock()
+		if protocol == "pcloud" {
+			return nil, errPCBackoff
+		}
 		return nil, ErrDenied
 	}
 	r.attempts[loginKey] = now.Add(time.Minute)
 	r.mu.Unlock()
-	_, _, err = c.(interface {
-		Quota(context.Context) (int64, int64, error)
-	}).Quota(ctx)
-	if err != nil {
+	if err := probeQuota(ctx, c); err != nil {
 		retire(c)
-		return nil, errors.New("provider authentication or quota check failed")
+		return nil, err
 	}
 	return func(commit bool) {
 		r.mu.Lock()
@@ -125,4 +125,20 @@ func ValidRootSetting(protocol string, raw []byte) bool {
 		return false
 	}
 	return s.Root == "" || protocol == "mega" && megaPath(s.Root) || protocol == "pcloud" && pcPath(s.Root)
+}
+
+func probeQuota(ctx context.Context, c Connector) error {
+	_, _, err := c.(interface {
+		Quota(context.Context) (int64, int64, error)
+	}).Quota(ctx)
+	if pc, ok := c.(*pcloudConnector); ok {
+		if err == nil && pc.root != "" {
+			_, err = pc.folder(ctx, "")
+		}
+		return err
+	}
+	if err != nil {
+		return errors.New("provider authentication or quota check failed")
+	}
+	return nil
 }
