@@ -42,12 +42,8 @@ export default function CopyableButton({ value, sorted = true, size = 'md' }: Co
       title={value}
     >
       <span className="group-hover:cursor-pointer group-hover:underline">{sortedValue}</span>
-      <span className="text-muted-foreground/50 group-hover:text-muted-foreground transition-colors group-hover:cursor-pointer group-hover:underline">
-        {copied ? (
-          <IconCheck className="h-3 w-3 text-green-500" />
-        ) : (
-          <IconCopy className="h-3 w-3" />
-        )}
+      <span className="text-muted-foreground group-hover:text-muted-foreground transition-colors group-hover:cursor-pointer group-hover:underline">
+        {copied ? <IconCheck className="h-3 w-3 text-success" /> : <IconCopy className="h-3 w-3" />}
       </span>
     </button>
   )

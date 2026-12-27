@@ -10,7 +10,8 @@ const dialogContentVariants = cva(
   {
     variants: {
       variant: {
-        default: 'left-[50%] top-[50%] max-w-lg translate-x-[-50%] translate-y-[-50%] w-full',
+        default:
+          'max-h-dvh overflow-y-auto wrap-anywhere left-[50%] top-[50%] max-w-lg translate-x-[-50%] translate-y-[-50%] w-full',
         fullscreen: 'inset-5',
       },
     },
@@ -74,7 +75,7 @@ function DialogContent({
       >
         {children}
         {showCloseButton && (
-          <DialogClose className="ring-offset-background data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute end-5 top-5 cursor-pointer rounded-sm opacity-60 outline-0 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none">
+          <DialogClose className="ring-offset-background data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute end-5 top-5 cursor-pointer rounded-sm text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none">
             <X className="size-4" />
             <span className="sr-only">Close</span>
           </DialogClose>
@@ -89,7 +90,7 @@ export default DialogContent
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     data-slot="dialog-header"
-    className={cn('mb-5 flex flex-col space-y-1 text-center sm:text-start', className)}
+    className={cn('mb-5 pe-6 flex flex-col space-y-1 text-center sm:text-start', className)}
     {...props}
   />
 )
@@ -98,7 +99,7 @@ const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
   <div
     data-slot="dialog-footer"
     className={cn(
-      'flex flex-col-reverse pt-5 sm:flex-row sm:justify-end sm:space-x-2.5',
+      'flex flex-col-reverse max-sm:gap-2 sm:flex-wrap sm:gap-y-2 pt-5 sm:flex-row sm:justify-end sm:space-x-2.5',
       className
     )}
     {...props}
@@ -109,7 +110,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg leading-none font-semibold tracking-tight', className)}
+      className={cn('text-xl font-semibold tracking-tight', className)}
       {...props}
     />
   )

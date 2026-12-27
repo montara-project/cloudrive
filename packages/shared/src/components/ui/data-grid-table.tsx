@@ -141,7 +141,7 @@ function DataGridTableBase({ children }: { children: ReactNode }) {
     <table
       data-slot="data-grid-table"
       className={cn(
-        'text-foreground w-full caption-bottom text-left align-middle text-[13px] font-normal rtl:text-right',
+        'text-foreground w-full caption-bottom text-left align-middle text-sm font-normal rtl:text-right',
         !props.tableLayout?.columnsDraggable && 'border-separate border-spacing-0',
         props.tableLayout?.width === 'fixed' ? 'table-fixed' : 'table-auto',
         props.tableClassNames?.base
@@ -428,7 +428,7 @@ function DataGridTableLoader() {
 
   return (
     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-      <div className="text-muted-foreground bg-card flex items-center gap-2 rounded-md border px-4 py-2 text-sm leading-none font-medium shadow-xs">
+      <div className="text-muted-foreground bg-card flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium shadow-xs">
         <svg
           className="text-muted-foreground -ml-1 h-5 w-5 animate-spin"
           xmlns="http://www.w3.org/2000/svg"
