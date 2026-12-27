@@ -55,7 +55,7 @@ const recentFiles = (wsId: string, params?: PaginateDto) =>
 // Local bookmarks can refer to accounts without a gateway bucket.
 const starredFolder = (wsId: string, account: string, prefix: string) =>
   queryOptions({
-    queryKey: ['drive', wsId, prefix, 'starred', account],
+    queryKey: ['drive', wsId, 'starred', prefix, account],
     queryFn: async () => {
       const entries: DriveEntry[] = []
       for (;;) {

@@ -61,7 +61,19 @@ export type DriveEntry = {
   provider_slug?: string
 }
 
-export type MetadataView = 'shared' | 'search' | 'starred' | 'starred-folders'
+export type FailedAccount = {
+  account_id: string
+  account_name: string
+  provider_slug: string
+  reason: 'timeout' | 'denied' | 'quota' | 'unavailable'
+}
+
+export const entryKey = (e: DriveEntry, prefix = '') =>
+  `${e.account_id}:${e.id || `${e.type}:${e.prefix ?? prefix}${e.name}`}`
+
+type Scope = { account?: string; accounts?: string; providers?: string }
+
+export type MetadataView = 'trash' | 'shared' | 'search' | 'starred' | 'starred-folders'
 export type StarRequest = { account: string; id: string; key: string; starred: boolean }
 export type DriveResources = {
   star: (wsId: string, request: StarRequest) => Promise<void>
@@ -73,7 +85,12 @@ export type DriveResources = {
   execute: (wsId: string, request: DriveAction) => Promise<void>
   list: (
     wsId: string,
-    params?: { prefix?: string; account?: string; offset?: number; limit?: number }
+    params?: Scope & { prefix?: string; offset?: number; limit?: number }
+  ) => Promise<AxiosListResponse<DriveEntry>>
+  search: (
+    wsId: string,
+    params: Scope & { term: string; cursor?: string },
+    signal: AbortSignal
   ) => Promise<AxiosListResponse<DriveEntry>>
 }
 
@@ -86,11 +103,13 @@ export type DriveAction = {
       action: 'upload'
       file: File
       keepBoth?: boolean
+      replace?: boolean
       onSaved?: (key: string) => void
       signal?: AbortSignal
       onProgress?: (loaded: number) => void
     }
   | { action: 'move' | 'rename'; destination: string }
   | { action: 'download'; filename: string }
+  | { action: 'restore'; id: string }
   | { action: 'folder' | 'trash' | 'delete' }
 )

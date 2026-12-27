@@ -96,6 +96,8 @@ const driveResources = (): DriveResources => {
     star: async (wsId, { account, ...body }) => {
       await api.patch(`/v1/workspaces/${wsId}/drive/${account}/star`, body)
     },
+    search: (wsId, params, signal) =>
+      api.get(`/v1/workspaces/${wsId}/drive/search`, { params, signal }),
     metadata: (wsId, params, signal) => api.get(`/v1/workspaces/${wsId}/drive`, { params, signal }),
     execute: async (wsId, request) => {
       const { account, action, key } = request
@@ -106,7 +108,11 @@ const driveResources = (): DriveResources => {
           return download(url, key, request.filename, request.id)
         case 'upload': {
           const { data } = await api.put<{ key: string } | ''>(url, request.file, {
-            params: { ...params, keepBoth: request.keepBoth || undefined },
+            params: {
+              ...params,
+              keepBoth: request.keepBoth || undefined,
+              replace: (!request.keepBoth && request.replace) || undefined,
+            },
             signal: request.signal,
             onUploadProgress: ({ loaded }) => request.onProgress?.(loaded),
             headers: { 'Content-Type': 'application/octet-stream' },
@@ -114,6 +120,9 @@ const driveResources = (): DriveResources => {
           if (data) request.onSaved?.(data.key)
           break
         }
+        case 'restore':
+          await api.patch(url, null, { params })
+          break
         case 'folder':
           await api.post(url, null, { params })
           break
@@ -130,6 +139,8 @@ const driveResources = (): DriveResources => {
         params: {
           prefix: params?.prefix || undefined,
           account: params?.account || undefined,
+          accounts: params?.accounts || undefined,
+          providers: params?.providers || undefined,
           offset: params?.offset,
           limit: params?.limit,
         },

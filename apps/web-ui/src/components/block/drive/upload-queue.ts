@@ -11,7 +11,16 @@ export type Job = {
   key: string
   controller: AbortController
   sent: number
-  state: 'queued' | 'sending' | 'accepted' | 'conflict' | 'failed' | 'canceled' | 'oversize'
+  state:
+    | 'queued'
+    | 'sending'
+    | 'accepted'
+    | 'conflict'
+    | 'failed'
+    | 'canceled'
+    | 'oversize'
+    | 'skipped'
+  canReplace?: boolean
   reason?: string
 }
 
@@ -35,7 +44,7 @@ export class UploadQueue {
 
   // One refresh per selection, including when the last file fails.
   private refresh = new Map<string, Promise<void>>()
-  afterBatch(account: string, done: () => void | Promise<unknown>) {
+  afterBatch(account: string, invalidate: () => void | Promise<unknown>) {
     const batch = this.tail
     if (this.refresh.get(account) === batch) return
     this.refresh.set(account, batch)
@@ -43,7 +52,7 @@ export class UploadQueue {
       .then(() => {
         if (this.refresh.get(account) === batch) {
           this.refresh.delete(account)
-          return done()
+          return invalidate()
         }
       })
       .catch(() => {})
@@ -53,37 +62,60 @@ export class UploadQueue {
     for (const file of files) {
       const job: Job = {
         file,
-        target,
+        target: { ...target },
         key: prefix + file.name,
         controller: new AbortController(),
         sent: 0,
         state: file.size > 64 * 1024 * 1024 ? 'oversize' : 'queued',
       }
       this.jobs.push(job)
-      if (pending(job)) this.tail = this.tail.then(() => this.transfer(job, send))
+      if (pending(job)) this.enqueue(job, send)
     }
     this.update()
     return this.tail
   }
 
   keepBoth(controller: AbortController, send: Send) {
-    const job = this.jobs.find((item) => item.controller === controller)
-    if (!job || job.state !== 'conflict') return
+    return this.resume(controller, send, 'copy')
+  }
+
+  skip(controller: AbortController) {
+    const job = this.jobs.find((j) => j.controller === controller)
+    if (job?.state !== 'conflict') return
+    job.state = 'skipped'
+    this.update()
+  }
+
+  resume(controller: AbortController, send: Send, choice: 'retry' | 'copy' | 'replace' = 'retry') {
+    const job = this.jobs.find((j) => j.controller === controller)
+    if (!job) return
+    if (choice === 'retry' ? !['failed', 'canceled'].includes(job.state) : job.state !== 'conflict')
+      return
+    if (choice === 'replace' && !job.canReplace) return
+    job.canReplace = false
+    job.controller = new AbortController()
     job.state = 'queued'
     job.sent = 0
     this.update()
-    this.tail = this.tail.then(() => this.transfer(job, send, true))
+    this.enqueue(job, send, choice)
     return this.tail
   }
 
-  private async transfer(job: Job, send: Send, keepBoth = false) {
+  private enqueue(job: Job, send: Send, choice: 'retry' | 'copy' | 'replace' = 'retry') {
+    const controller = job.controller
+    this.tail = this.tail.then(() => {
+      if (!controller.signal.aborted) return this.transfer(job, send, choice)
+    })
+  }
+
+  private async transfer(job: Job, send: Send, choice: 'retry' | 'copy' | 'replace' = 'retry') {
     const {
       file,
       key,
       target,
       controller: { signal },
     } = job
-    if (signal.aborted) return
+    if (signal.aborted || job.state !== 'queued') return
     job.state = 'sending'
     this.update()
     try {
@@ -93,7 +125,8 @@ export class UploadQueue {
         account: target.id,
         file,
         signal,
-        keepBoth,
+        keepBoth: choice === 'copy',
+        replace: choice === 'replace',
         onSaved: (saved) => {
           job.key = saved
         },
@@ -103,17 +136,15 @@ export class UploadQueue {
           this.update()
         },
       })
+      if (signal.aborted) return
       job.state = 'accepted'
       job.sent = file.size
     } catch (error) {
       if (signal.aborted) return
       const response = isAxiosError(error) ? error.response : undefined
       job.state =
-        response?.status === 413
-          ? 'oversize'
-          : response?.status === 409 && !keepBoth
-            ? 'conflict'
-            : 'failed'
+        response?.status === 413 ? 'oversize' : response?.status === 409 ? 'conflict' : 'failed'
+      job.canReplace = job.state === 'conflict' && response?.data?.canReplace === true
       job.reason =
         response?.data?.message || (error instanceof Error ? error.message : 'Upload failed')
     }

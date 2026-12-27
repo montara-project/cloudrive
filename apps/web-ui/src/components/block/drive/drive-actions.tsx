@@ -5,13 +5,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconFolderPlus } from '@tabler/icons-react'
+import { IconDotsVertical } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { toast } from 'sonner'
@@ -22,6 +17,7 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { rememberDestination } from './drive-destination'
 import { DriveUploads } from './drive-uploads'
 import { useStarred, starredId, syncStars } from './starred-store'
 
@@ -48,7 +44,14 @@ export function useDriveActions(wsId: string, prefix = '') {
     if (!provider?.is_active || account.status !== 'active') return []
     const kind = provider.slug === 'google_drive' ? 'google' : provider.protocol
     if (!['google', 's3_compatible', 'smb', 'local'].includes(kind)) return []
-    return [{ id: account.id, name: account.account_email || account.display_name, kind }]
+    return [
+      {
+        slug: provider.slug,
+        id: account.id,
+        name: account.account_email || account.display_name,
+        kind,
+      },
+    ]
   })
   const targets = role === 'owner' || role === 'admin' ? readable : []
   const star = useMutation(queries.drive.star(wsId))
@@ -59,9 +62,16 @@ export function useDriveActions(wsId: string, prefix = '') {
       onError: (error) => {
         if (error.name !== 'AbortError') toastAxiosError(error)
       },
-      onSuccess: () =>
+      onSuccess: () => {
+        if (request.action === 'folder')
+          rememberDestination(
+            wsId,
+            request.account,
+            request.key.slice(0, request.key.lastIndexOf('/') + 1)
+          )
         toast.success(
           {
+            restore: 'Restored',
             upload: 'File uploaded',
             download: 'Download ready',
             folder: 'Folder created',
@@ -70,7 +80,8 @@ export function useDriveActions(wsId: string, prefix = '') {
             trash: 'Moved to Trash',
             delete: 'File deleted',
           }[request.action]
-        ),
+        )
+      },
     })
   return { wsId, star, local, readable, targets, run, prefix, busy: mutation.isPending }
 }
@@ -83,54 +94,27 @@ export function createDriveFolder({ run, prefix }: Actions, target: Actions['tar
   run({ account: target.id, action: 'folder', key: prefix + name })
 }
 
-export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; filter?: string }) {
-  const { targets, prefix, busy } = actions
-  const [chosen, setChosen] = useState('')
-  const options = targets.filter((t) => filter === 'all' || t.id === filter)
-  const target = options.find((t) => t.id === chosen) ?? options[0]
-  if (!target) return null
+export function DriveToolbar({
+  actions,
+  filter = '',
+  context = '',
+}: {
+  actions: Actions
+  filter?: string
+  context?: string
+}) {
+  if (!actions.targets.length) return null
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {options.length > 1 ? (
-        <Select value={target.id} onValueChange={setChosen}>
-          <SelectTrigger
-            aria-label="Destination account"
-            title={target.name}
-            className="w-60 max-w-full min-w-0 rounded-lg [&>span]:block [&>span]:truncate [&>svg]:shrink-0"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="max-w-[calc(100vw-2rem)]">
-            {options.map((t) => (
-              <SelectItem
-                key={t.id}
-                value={t.id}
-                title={t.name}
-                className="[&>span:last-child]:truncate"
-              >
-                {t.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <span className="max-w-52 truncate text-sm text-muted-foreground">{target.name}</span>
-      )}
-      <DriveUploads key={actions.wsId} wsId={actions.wsId} target={target} prefix={prefix} />
-      {target.kind !== 's3_compatible' && (
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => createDriveFolder(actions, target)}
-        >
-          <IconFolderPlus />
-          Create folder
-        </Button>
-      )}
-      <span className="text-xs text-muted-foreground" role="status">
-        {busy ? 'Working…' : 'Drop files on Upload · 64 MiB each'}
-      </span>
-    </div>
+    <DriveUploads
+      key={actions.wsId}
+      wsId={actions.wsId}
+      targets={actions.targets}
+      account={filter}
+      prefix={actions.prefix}
+      context={context}
+      busy={actions.busy}
+      create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}
+    />
   )
 }
 
