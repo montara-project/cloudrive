@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"cloudrive/api/internal/lib"
 	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/connectors"
+	"cloudrive/api/internal/middlewares"
 	"cloudrive/api/internal/repositories"
 
 	"github.com/gofiber/fiber/v3"
@@ -234,6 +236,38 @@ func TestDriveIdleDeadlines(t *testing.T) {
 					}
 				})
 			})
+		}
+	}
+}
+
+type rejectedB2Editor struct{}
+
+func (rejectedB2Editor) Drive(context.Context, connectors.DriveOperation) (io.ReadCloser, connectors.Object, error) {
+	return nil, connectors.Object{}, connectors.ErrB2Unconfirmed
+}
+
+func TestDriveEarlyB2Failure(t *testing.T) {
+	api := fiber.New(fiber.Config{StreamRequestBody: true, BodyLimit: 2 << 20, ErrorHandler: middlewares.ErrorHandler(slog.New(slog.NewTextHandler(io.Discard, nil)))})
+	api.Put("/", func(c fiber.Ctx) error { return executeDrive(c, rejectedB2Editor{}, "upload") })
+	api.Handler()
+	server, client := net.Pipe()
+	defer client.Close()
+	client.SetDeadline(time.Now().Add(5 * time.Second))
+	go api.Server().ServeConn(server)
+	// With synchronous writes a premature response would stall both ends.
+	for _, size := range []int{3379, 3 << 20} {
+		fmt.Fprintf(client, "PUT /?key=photo.jpg HTTP/1.1\r\nHost: test\r\nContent-Length: %d\r\n\r\n", size)
+		if _, err := io.CopyN(client, zeros{}, int64(size)); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(client), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 502 || string(body) != `{"message":"Backblaze B2 did not confirm the upload. Refresh the folder before retrying."}` {
+			t.Fatal(resp.StatusCode, string(body), err)
 		}
 	}
 }

@@ -143,11 +143,15 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 		}
 		if err != nil {
 			// A name check can fail before reading the first byte. Finish the
-			// bounded request so clients receive a 409 even on streaming PUTs.
-			if errors.Is(err, connectors.ErrCollision) || errors.Is(err, fs.ErrExist) {
+			// bounded request so early provider failures reach streaming clients.
+			conflict := errors.Is(err, connectors.ErrCollision) || errors.Is(err, fs.ErrExist)
+			var b2 *connectors.B2UploadError
+			if conflict || errors.As(err, &b2) {
 				if _, readErr := io.Copy(io.Discard, op.Body); readErr != nil {
 					c.RequestCtx().SetConnectionClose()
 				}
+			}
+			if conflict {
 				return c.Status(409).JSON(fiber.Map{
 					"message":    "Name already exists or is ambiguous. Choose a unique name.",
 					"canReplace": c.Query("keepBoth") != "true" && errors.Is(err, connectors.ErrReplaceable),
@@ -231,6 +235,10 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 }
 
 func driveError(err error) error {
+	var failure *connectors.B2UploadError
+	if errors.As(err, &failure) {
+		return apperr.New(apperr.KindBadGateway, "%s", failure.Error())
+	}
 	switch {
 	case errors.Is(err, connectors.ErrGoogleQuota):
 		return apperr.New(apperr.KindTooManyRequests, "Google Drive quota exceeded. Check available storage or try again later.")

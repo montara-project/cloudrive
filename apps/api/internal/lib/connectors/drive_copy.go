@@ -26,7 +26,7 @@ func UploadCopy(ctx context.Context, editor DriveEditor, op DriveOperation) (str
 		op.Key = base + " (" + strconv.Itoa(i) + ")" + ext
 		// A failed conditional PUT may already have consumed the body. For S3
 		// accounts preflight each candidate and keep If-None-Match on the write.
-		if s3, ok := editor.(*s3Connector); ok {
+		if s3, ok := editor.(*s3Connector); ok && s3.b2Drive == nil {
 			_, err := s3.StatObject(ctx, op.Key)
 			if err == nil {
 				continue

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,11 +21,14 @@ import (
 // Multipart uploads are passed through, so no staging is needed on this
 // backend.
 type s3Connector struct {
+	b2Drive    *minio.Core
 	core       *minio.Core
 	client     *minio.Client
 	bucket     string
 	rootPrefix string
 }
+
+var b2Endpoint = regexp.MustCompile(`^s3\.([a-z0-9-]+)\.backblazeb2\.com$`)
 
 func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, error) {
 	endpoint := creds.string("endpoint")
@@ -73,6 +78,11 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		return nil, fmt.Errorf("s3_compatible account %s requires a bucket (credentials or settings)", account.ID)
 	}
 
+	host := (&url.URL{Host: endpoint}).Hostname()
+	b2 := b2Endpoint.FindStringSubmatch(strings.TrimSuffix(strings.ToLower(host), "."))
+	if b2 != nil && region == "" {
+		region = b2[1]
+	}
 	opts := &minio.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure: secure,
@@ -90,7 +100,15 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		return nil, (err)
 	}
 
+	var drive *minio.Core
+	if b2 != nil {
+		drive, err = newB2DriveCore(endpoint, *opts)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &s3Connector{
+		b2Drive:    drive,
 		core:       &minio.Core{Client: client},
 		client:     client,
 		bucket:     bucket,

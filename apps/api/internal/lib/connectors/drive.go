@@ -251,11 +251,17 @@ func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadClos
 		if dir := pathDir(op.Key); dir != "" {
 			page, e := c.ListObjects(ctx, dir+"/", "", "", 1)
 			if e != nil {
+				if c.b2Drive != nil {
+					return nil, Object{}, b2Failure("folder", e)
+				}
 				return nil, Object{}, e
 			}
 			if len(page.Objects) == 0 && len(page.CommonPrefixes) == 0 {
 				return nil, Object{}, ErrMissing
 			}
+		}
+		if c.b2Drive != nil {
+			return nil, Object{}, c.uploadB2(ctx, op)
 		}
 		opts := minio.PutObjectOptions{ContentType: op.ContentType}
 		opts.SetMatchETagExcept("*")
