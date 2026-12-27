@@ -140,6 +140,7 @@ func NewGoogleDriveFlow(cfg Client, serverURL string, client *http.Client) *Goog
 				"email",
 				"profile",
 				"https://www.googleapis.com/auth/drive",
+				"https://www.googleapis.com/auth/drive.activity.readonly",
 			},
 		},
 		client:  client,

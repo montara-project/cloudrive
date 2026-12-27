@@ -12,6 +12,8 @@ import { IconBucket, IconCloud, IconSearch } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
+import { Search704 } from '@/components/block/drive/tools704-search'
+import { useChanges704 } from '@/components/block/drive/tools704-sync'
 import { s3Guides } from '@/components/block/storage/s3-guides'
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
@@ -54,6 +56,14 @@ export default function GlobalSearch({
   const { wsId, orgId } = useWorkspaceContext()
 
   const { links: accounts } = useAccountLinks(wsId)
+  const google = accounts
+    .filter((a) => a.slug === 'google_drive' && a.href.startsWith('/drive?'))
+    .map((a) => ({ id: a.id, name: a.label }))
+  useChanges704(
+    wsId,
+    google.map((a) => a.id)
+  )
+  const [advanced, setAdvanced] = useState<string>()
   const { setOpenMobile } = useSidebar()
   const [input, setInput] = useState('')
   const term = input.trim()
@@ -82,67 +92,94 @@ export default function GlobalSearch({
   }
 
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={(value) => {
-        setInput('')
-        setOpen(value)
-      }}
-    >
-      <CommandInput
-        value={input}
-        onValueChange={setInput}
-        maxLength={200}
-        placeholder="Search files, pages and accounts…"
-      />
-      <CommandList>
-        <CommandEmpty>No results found.</CommandEmpty>
+    <>
+      <CommandDialog
+        open={open}
+        onOpenChange={(value) => {
+          setInput('')
+          setOpen(value)
+        }}
+      >
+        <CommandInput
+          value={input}
+          onValueChange={setInput}
+          maxLength={200}
+          placeholder="Search files, pages and accounts…"
+        />
+        <CommandList>
+          <CommandEmpty>No results found.</CommandEmpty>
 
-        {wsId && Array.from(term).length >= 2 && (
-          <CommandGroup heading="Files">
-            <CommandItem
-              key={term}
-              value={`Search files for “${input}”`}
-              onSelect={() => go(`/drive?q=${encodeURIComponent(term)}`)}
-            >
-              <IconSearch />
-              <span className="truncate">Search files for “{term}”</span>
-            </CommandItem>
-          </CommandGroup>
-        )}
-        <CommandGroup heading="Navigation">
-          {NAV_ITEMS.map((item) => (
-            <CommandItem key={item.title} value={item.title} onSelect={() => go(item.url)}>
-              {item.icon && <item.icon />}
-              <span>{item.title}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-
-        {wsId && accounts.length > 0 && (
-          <CommandGroup heading="Storage accounts">
-            {accounts.map((account) => (
+          {wsId && Array.from(term).length >= 2 && (
+            <CommandGroup heading="Files">
               <CommandItem
-                key={account.id}
-                value={`${s3Guides.get(account.brand ?? '')?.name ?? ''} ${account.providerName ?? ''} ${account.slug ?? ''} ${account.display_name} ${account.label} ${account.account_email ?? ''} ${account.id}`}
-                onSelect={() => go(account.href)}
+                key={term}
+                value={`Search files for “${input}”`}
+                onSelect={() => go(`/drive?q=${encodeURIComponent(term)}`)}
               >
-                <AccountIdentity
-                  name={account.label}
-                  brand={account.brand}
-                  slug={account.slug}
-                  provider={account.providerName}
-                />
-                {account.account_email && !account.label.includes(account.account_email) && (
-                  <span className="truncate text-xs text-muted-foreground">
-                    {account.account_email}
-                  </span>
-                )}
+                <IconSearch />
+                <span className="truncate">Search files for “{term}”</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
+          {!!wsId && google.length > 0 && (
+            <CommandGroup heading="Google Drive">
+              <CommandItem
+                value={'Advanced Google Drive search ' + term}
+                onSelect={() => {
+                  setAdvanced(term)
+                  setOpen(false)
+                  setInput('')
+                  setOpenMobile(false)
+                }}
+              >
+                <IconSearch />
+                Advanced Google Drive search
+              </CommandItem>
+            </CommandGroup>
+          )}
+          <CommandGroup heading="Navigation">
+            {NAV_ITEMS.map((item) => (
+              <CommandItem key={item.title} value={item.title} onSelect={() => go(item.url)}>
+                {item.icon && <item.icon />}
+                <span>{item.title}</span>
               </CommandItem>
             ))}
           </CommandGroup>
-        )}
-      </CommandList>
-    </CommandDialog>
+
+          {wsId && accounts.length > 0 && (
+            <CommandGroup heading="Storage accounts">
+              {accounts.map((account) => (
+                <CommandItem
+                  key={account.id}
+                  value={`${s3Guides.get(account.brand ?? '')?.name ?? ''} ${account.providerName ?? ''} ${account.slug ?? ''} ${account.display_name} ${account.label} ${account.account_email ?? ''} ${account.id}`}
+                  onSelect={() => go(account.href)}
+                >
+                  <AccountIdentity
+                    name={account.label}
+                    brand={account.brand}
+                    slug={account.slug}
+                    provider={account.providerName}
+                  />
+                  {account.account_email && !account.label.includes(account.account_email) && (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {account.account_email}
+                    </span>
+                  )}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+        </CommandList>
+      </CommandDialog>
+      {advanced !== undefined && google.length > 0 && (
+        <Search704
+          key={wsId}
+          accounts={google}
+          initial=""
+          term={advanced}
+          close={() => setAdvanced(undefined)}
+        />
+      )}
+    </>
   )
 }

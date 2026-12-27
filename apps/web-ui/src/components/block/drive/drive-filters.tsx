@@ -22,6 +22,7 @@ import {
   IconCheck,
 } from '@tabler/icons-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
+import { useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { providerTitle } from '@/components/layout/account-name'
@@ -30,6 +31,7 @@ import type { useDriveActions } from './drive-actions'
 import type { SortOrder, SortField } from './drive-display'
 
 import { labels, modes } from './drive-group'
+import { Search704 } from './tools704-search'
 
 const types = { all: 'All types', ...labels }
 const times = {
@@ -117,13 +119,16 @@ export function DriveFilters({
   filters: ReturnType<typeof useDriveFilters>
 }) {
   const [state, set] = filters
+  const google = readable.filter((t) => t.kind === 'google')
+  const [advanced, setAdvanced] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
   const active =
     (!state.account && !!(state.accounts || state.providers)) ||
     state.type !== 'all' ||
     state.time !== 'all'
   return (
     <>
-      <Popover>
+      <Popover open={filterOpen} onOpenChange={setFilterOpen}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
@@ -154,6 +159,18 @@ export function DriveFilters({
               Reset
             </Button>
           </div>
+          {google.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setFilterOpen(false)
+                setAdvanced(true)
+              }}
+            >
+              Advanced Google Drive search
+            </Button>
+          )}
           {!state.account && (
             <>
               <Multi
@@ -206,6 +223,14 @@ export function DriveFilters({
           ))}
         </PopoverContent>
       </Popover>
+      {advanced && (
+        <Search704
+          accounts={google}
+          initial={state.account}
+          term={state.q}
+          close={() => setAdvanced(false)}
+        />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
