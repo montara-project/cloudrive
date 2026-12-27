@@ -1,0 +1,47 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { expect, mock, test } from 'bun:test'
+
+let response, request
+mock.module('../src/config/env', () => ({ env: { API_URL: 'https://example.invalid' } }))
+mock.module('../src/lib/api/client-fetch', () => ({
+  ClientFetchApi: class {
+    default = {
+      get: (_url, config) => {
+        request = config
+        return response
+      },
+    }
+  },
+}))
+const { previewFile, bindPreviewURL } = await import('../src/lib/api/services/drive-preview')
+const { previewQuery } = await import('../src/lib/api/queries/drive-preview')
+
+test('closing the viewer cancels the authenticated request', () => {
+  response = new Promise(() => {})
+  const observer = new QueryObserver(new QueryClient(), previewQuery('ws', 'a', 'doc'))
+  const unsubscribe = observer.subscribe(() => {})
+  expect(request.params.preview).toBe(true)
+  unsubscribe()
+  expect(request.signal.aborted).toBe(true)
+})
+
+test('rejects active types and over-limit exports before creating URLs', async () => {
+  for (const [type, size] of [
+    ['text/html', 1],
+    ['image/svg+xml', 1],
+    ['application/pdf', 16 * 1024 * 1024 + 1],
+  ]) {
+    response = { data: { type, size } }
+    await expect(previewFile('ws', 'a', 'doc', new AbortController().signal)).rejects.toThrow()
+  }
+})
+
+test('releases the temporary PDF URL on close', async () => {
+  let src
+  const close = bindPreviewURL(new Blob(['%PDF-1.4'], { type: 'application/pdf' }), (url) => {
+    src = url
+  })
+  expect(await (await fetch(src)).text()).toBe('%PDF-1.4')
+  close()
+  await expect(fetch(src)).rejects.toThrow()
+})

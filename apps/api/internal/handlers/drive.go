@@ -125,6 +125,9 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	c.Set("Content-Type", "application/octet-stream")
 	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(obj.Key)}))
 	stream.Reader, stream.body = body, body
+	if c.Query("preview") == "true" {
+		return sendPreview(c, stream, obj)
+	}
 	return c.SendStream(stream, int(obj.Size))
 }
 

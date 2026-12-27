@@ -22,6 +22,7 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { DrivePreview } from './drive-preview'
 import { syncStars } from './starred-store'
 
 function validName(name: string) {
@@ -62,7 +63,7 @@ export function useDriveActions(wsId: string, prefix = '') {
           }[request.action]
         ),
     })
-  return { targets, run, prefix, busy: mutation.isPending }
+  return { wsId, targets, run, prefix, busy: mutation.isPending }
 }
 type Actions = ReturnType<typeof useDriveActions>
 
@@ -143,6 +144,7 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
 export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Actions }) {
   const { targets, run, prefix, busy } = actions
   const target = targets.find((t) => t.id === entry.account_id)
+  const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
   if (!target || (!google && entry.type === 'folder') || !validName(entry.name)) return null
   const base = { account: entry.account_id, key: prefix + entry.name }
@@ -152,6 +154,10 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
     ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
       entry.content_type?.split('.').pop() ?? ''
     )
+  const filename = entry.name + (pdf ? '.pdf' : '')
+  const download = () => run({ ...base, action: 'download', filename })
+  const previewable =
+    entry.type === 'file' && (pdf || (!native && /\.(pdf|png|jpe?g|webp|gif)$/i.test(entry.name)))
   function rename() {
     const destination = window.prompt('New name', entry.name)
     if (destination === null || destination === entry.name) return
@@ -192,12 +198,11 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {previewable && (
+            <DropdownMenuItem onSelect={() => setPreview(true)}>Preview</DropdownMenuItem>
+          )}
           {entry.type === 'file' && (!native || pdf) && (
-            <DropdownMenuItem
-              onSelect={() =>
-                run({ ...base, action: 'download', filename: entry.name + (pdf ? '.pdf' : '') })
-              }
-            >
+            <DropdownMenuItem onSelect={download}>
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
@@ -208,6 +213,17 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {preview && previewable && (
+        <DrivePreview
+          key={base.account + '/' + base.key}
+          wsId={actions.wsId}
+          account={base.account}
+          fileKey={base.key}
+          filename={filename}
+          close={() => setPreview(false)}
+          download={download}
+        />
+      )}
     </span>
   )
 }
