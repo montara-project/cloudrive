@@ -193,6 +193,10 @@ func (c *s3Connector) DeleteObject(ctx context.Context, key string) error {
 }
 
 func (c *s3Connector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
+	return c.listObjects(prefix, delimiter, continuationToken, maxKeys, false)
+}
+
+func (c *s3Connector) listObjects(prefix, delimiter, continuationToken string, maxKeys int, categories bool) (ListPage, error) {
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
@@ -208,6 +212,9 @@ func (c *s3Connector) ListObjects(ctx context.Context, prefix, delimiter, contin
 	}
 
 	for _, info := range result.Contents {
+		if categories && !strings.HasPrefix(info.Key, c.fullPrefix(prefix)) {
+			return ListPage{}, ErrDenied
+		}
 		page.Objects = append(page.Objects, Object{
 			Key:          c.stripKey(info.Key),
 			Size:         info.Size,
@@ -218,6 +225,9 @@ func (c *s3Connector) ListObjects(ctx context.Context, prefix, delimiter, contin
 	}
 
 	for _, cp := range result.CommonPrefixes {
+		if categories && !strings.HasPrefix(cp.Prefix, c.fullPrefix(prefix)) {
+			return ListPage{}, ErrDenied
+		}
 		page.CommonPrefixes = append(page.CommonPrefixes, c.stripKey(cp.Prefix))
 	}
 
