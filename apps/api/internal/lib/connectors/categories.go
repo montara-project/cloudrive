@@ -2,8 +2,11 @@ package connectors
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/minio/minio-go/v7"
 )
 
 // CategoryConnector checks that the cached connector still represents the
@@ -33,7 +36,18 @@ func CategoryObjects(ctx context.Context, conn Connector, prefix, token string, 
 	case *localConnector:
 		return c.listObjects(ctx, prefix, token, limit, true)
 	case *s3Connector:
-		return c.listObjects(prefix, "", token, limit, true)
+		// Core.ListObjectsV2 uses a background context. Bind this page's
+		// transport to the caller without mutating the shared client.
+		opts := c.options
+		opts.Transport = categoryTransport{ctx, opts.Transport}
+		opts.MaxRetries = 1
+		core, err := minio.NewCore(c.endpoint, &opts)
+		if err != nil {
+			return ListPage{}, err
+		}
+		pageClient := *c
+		pageClient.core = core
+		return pageClient.listObjects(prefix, "", token, limit, true)
 	case *smbConnector:
 		return c.listObjects(ctx, prefix, token, limit, true)
 	default:
@@ -116,4 +130,13 @@ func (c *onedriveConnector) categoryPage(ctx context.Context, prefix, token stri
 		}
 	}
 	return page, nil
+}
+
+type categoryTransport struct {
+	ctx  context.Context
+	base http.RoundTripper
+}
+
+func (t categoryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return t.base.RoundTrip(req.WithContext(t.ctx))
 }

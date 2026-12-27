@@ -19,16 +19,18 @@ type categoryPosition struct {
 	pending []categoryDir
 }
 type categoryDir struct{ prefix, token string }
+type categoryOwner struct{ user, workspace uuid.UUID }
 type categoryCursor struct {
+	owner    categoryOwner
 	key      string
 	scope    [32]byte
 	expires  time.Time
 	position categoryPosition
 }
 type categoryCursors struct {
-	mu    sync.Mutex
-	slots [512]categoryCursor
-	next  int
+	mu     sync.Mutex
+	slots  [512]categoryCursor
+	active map[categoryOwner]int
 }
 
 func categoryScope(c fiber.Ctx, ws uuid.UUID, accounts []accountWithProvider, version int64) [32]byte {
@@ -56,12 +58,58 @@ func (s *categoryCursors) load(key string, scope [32]byte) (categoryPosition, bo
 	return categoryPosition{}, false
 }
 
-func (s *categoryCursors) save(scope [32]byte, p categoryPosition) string {
+func (s *categoryCursors) save(owner categoryOwner, scope [32]byte, p categoryPosition) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := rand.Text()
 	p.pending = append([]categoryDir(nil), p.pending...)
-	s.slots[s.next] = categoryCursor{key, scope, time.Now().Add(15 * time.Minute), p}
-	s.next = (s.next + 1) % len(s.slots)
+	// Prefer unused slots. Under pressure reclaim the oldest position
+	// from the largest consumer so one busy reader cannot flush the ring.
+	now := time.Now()
+	counts := make(map[categoryOwner]int)
+	index := -1
+	for i, slot := range s.slots {
+		if !now.Before(slot.expires) {
+			index = i
+			break
+		}
+		counts[slot.owner]++
+	}
+	if index < 0 {
+		counts[owner]++
+		for i, slot := range s.slots {
+			if index < 0 {
+				index = i
+				continue
+			}
+			best := s.slots[index]
+			if counts[slot.owner] > counts[best.owner] || (counts[slot.owner] == counts[best.owner] && slot.expires.Before(best.expires)) {
+				index = i
+			}
+		}
+	}
+	s.slots[index] = categoryCursor{owner, key, scope, now.Add(15 * time.Minute), p}
 	return key
+}
+
+// Keep a single user's stalled calls from taking every provider slot.
+func (s *categoryCursors) reserve(owner categoryOwner) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active == nil {
+		s.active = make(map[categoryOwner]int)
+	}
+	if s.active[owner] >= 2 {
+		return false
+	}
+	s.active[owner]++
+	return true
+}
+func (s *categoryCursors) release(owner categoryOwner) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.active[owner]--
+	if s.active[owner] == 0 {
+		delete(s.active, owner)
+	}
 }

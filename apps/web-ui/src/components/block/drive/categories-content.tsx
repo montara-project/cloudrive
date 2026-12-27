@@ -98,6 +98,7 @@ export default function CategoriesContent() {
   const denied = responseStatus === 401 || responseStatus === 403
   const expired = query.isFetchNextPageError && responseStatus === 400
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
+  const retryable = Boolean(pages.at(-1)?.metadata.retryable)
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
     ''
@@ -295,7 +296,7 @@ export default function CategoriesContent() {
               </>
             ) : query.hasNextPage ? (
               <Button variant="outline" onClick={() => void query.fetchNextPage()}>
-                Load more
+                {retryable ? 'Retry loading files' : 'Load more'}
               </Button>
             ) : (
               !files.length && (

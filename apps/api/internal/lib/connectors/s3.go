@@ -21,6 +21,8 @@ import (
 // Multipart uploads are passed through, so no staging is needed on this
 // backend.
 type s3Connector struct {
+	endpoint   string
+	options    minio.Options
 	b2Drive    *minio.Core
 	core       *minio.Core
 	client     *minio.Client
@@ -95,6 +97,13 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		}
 	}
 
+	if opts.Transport == nil {
+		transport, err := minio.DefaultTransport(secure)
+		if err != nil {
+			return nil, err
+		}
+		opts.Transport = transport
+	}
 	client, err := minio.New(endpoint, opts)
 	if err != nil {
 		return nil, (err)
@@ -108,6 +117,7 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		}
 	}
 	return &s3Connector{
+		endpoint: endpoint, options: *opts,
 		b2Drive:    drive,
 		core:       &minio.Core{Client: client},
 		client:     client,

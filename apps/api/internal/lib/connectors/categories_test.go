@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/oauth2"
 )
@@ -75,5 +76,33 @@ func TestCategoryS3(t *testing.T) {
 	}
 	if _, err = CategoryObjects(t.Context(), c, "", page.NextContinuationToken, 100); err != ErrDenied {
 		t.Fatal(err)
+	}
+}
+
+func TestCategoryS3Cancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		select {
+		case <-r.Context().Done():
+			close(stopped)
+		case <-time.After(2 * time.Second):
+			t.Error("S3 request still active")
+		}
+	}))
+	defer srv.Close()
+	c, err := newS3Connector(AccountInput{}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = CategoryObjects(ctx, c, "", "", 100); err == nil {
+		t.Fatal("expected cancellation")
+	}
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancellation not propagated")
 	}
 }

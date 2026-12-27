@@ -34,6 +34,7 @@ type driveResponse struct {
 		Truncated []string       `json:"truncated_accounts"`
 		Partial   bool
 		Next      string `json:"next_cursor"`
+		Retryable bool   `json:"retryable"`
 	}
 }
 
@@ -414,7 +415,17 @@ func TestUnifiedDrive(t *testing.T) {
 		exec("UPDATE storage_accounts SET status='inactive' WHERE id=?", b)
 		call("GET", resume, 400)
 		exec("UPDATE storage_accounts SET status='active' WHERE id=?", b)
-		second := call("GET", resume, 200)
+		owner := categoryOwner{uid, ws}
+		if !h.categories.reserve(owner) || !h.categories.reserve(owner) {
+			t.Fatal("reserve")
+		}
+		paused := call("GET", resume, 200)
+		h.categories.release(owner)
+		h.categories.release(owner)
+		if !paused.Metadata.Retryable || paused.Metadata.Next == "" || len(paused.Data) != 0 {
+			t.Fatal(paused.Metadata)
+		}
+		second := call("GET", query+"&cursor="+paused.Metadata.Next, 200)
 		last := call("GET", query+"&cursor="+second.Metadata.Next, 200)
 		if len(second.Data) != 100 || len(last.Data) != 5 || last.Metadata.Next != "" || second.Data[0].Name != "match100" || last.Data[4].Name != "match204" {
 			t.Fatal(second.Metadata, last.Metadata)

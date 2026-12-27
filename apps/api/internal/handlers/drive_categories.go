@@ -32,16 +32,21 @@ type categoryPage struct {
 // SDK outlives its HTTP request. Google also bounds parent reads internally.
 var categorySlots = make(chan struct{}, 8)
 
-func (h *s3GatewayHandler) categoryRead(ctx context.Context, a accountWithProvider, dir categoryDir) categoryPage {
+func (h *s3GatewayHandler) categoryRead(ctx context.Context, owner categoryOwner, a accountWithProvider, dir categoryDir) categoryPage {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	if !h.categories.reserve(owner) {
+		return categoryPage{err: context.DeadlineExceeded}
+	}
 	select {
 	case categorySlots <- struct{}{}:
 	case <-ctx.Done():
+		h.categories.release(owner)
 		return categoryPage{err: ctx.Err()}
 	}
 	done := make(chan categoryPage, 1)
 	go func() {
+		defer h.categories.release(owner)
 		defer func() { <-categorySlots }()
 		conn, err := h.app.Connectors.CategoryConnector(ctx, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, a.Provider.Protocol, a.Provider.Slug)
 		if err != nil {
@@ -145,6 +150,8 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	user, _ := currentUser(c)
+	owner := categoryOwner{user, ws}
 	scope := categoryScope(c, ws, accounts, h.app.AccountsVersion())
 	var pos categoryPosition
 	if key := c.Query("cursor"); key != "" {
@@ -158,12 +165,13 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	defer cancel()
 	data := []categoryEntry{}
 	failed := []driveFailure{}
+	retryable := false
 	lastFailure := -1
 	partial := false
 	// A page bounds provider work even when no files match the filters.
 	for reads := 0; reads < 8 && pos.account < len(accounts) && len(data) < 100; reads++ {
 		if ctx.Err() != nil {
-			partial = true
+			retryable = true
 			break
 		}
 		a := accounts[pos.account]
@@ -171,9 +179,15 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 			pos.pending = []categoryDir{{}}
 		}
 		dir := pos.pending[len(pos.pending)-1]
-		page := h.categoryRead(ctx, a, dir)
+		page := h.categoryRead(ctx, owner, a, dir)
 		if page.err != nil {
 			reason := failReason(page.err)
+			// Keep the exact stack and page token on timeout, including
+			// a deadline while waiting for provider capacity.
+			if reason == "timeout" || ctx.Err() != nil || (reason != "denied" && (dir.token != "" || dir.prefix != "")) {
+				retryable = true
+				break
+			}
 			if lastFailure != pos.account {
 				failed = append(failed, driveFailure{a.ID.String(), accountLabel(a.StorageAccount), a.Provider.Slug, reason})
 				lastFailure = pos.account
@@ -203,8 +217,8 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	}
 	next := ""
 	if pos.account < len(accounts) {
-		next = h.categories.save(scope, pos)
+		next = h.categories.save(owner, scope, pos)
 	}
 	c.Set("Cache-Control", "private, no-store")
-	return dtos.List(c, data, dtos.Metadata{"next_cursor": next, "partial": partial, "failed_accounts": failed})
+	return dtos.List(c, data, dtos.Metadata{"next_cursor": next, "partial": partial, "retryable": retryable, "failed_accounts": failed})
 }
