@@ -23,6 +23,8 @@ import {
 } from '@tabler/icons-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+
 import type { useDriveActions } from './drive-actions'
 import type { SortOrder, SortField } from './drive-display'
 
@@ -68,7 +70,7 @@ function Multi({
   change,
 }: {
   label: string
-  options: Map<string, string>
+  options: Map<string, React.ReactNode>
   value: string
   change: (v: string) => void
 }) {
@@ -155,7 +157,19 @@ export function DriveFilters({
             <>
               <Multi
                 label="accounts"
-                options={new Map(readable.map((t) => [t.id, t.name]))}
+                options={
+                  new Map(
+                    readable.map((t) => [
+                      t.id,
+                      <AccountIdentity
+                        key={t.id}
+                        name={t.name}
+                        slug={t.slug}
+                        provider={t.provider}
+                      />,
+                    ])
+                  )
+                }
                 value={state.accounts}
                 change={(accounts) => void set({ accounts })}
               />

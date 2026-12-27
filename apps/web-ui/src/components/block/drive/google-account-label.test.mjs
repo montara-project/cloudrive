@@ -11,7 +11,7 @@ test('keeps the full Google identity and separates identical usernames', () => {
   expect(googleAccountLabel(accounts, 'a123456', display_name)).toEqual({
     short: 'alex',
     suffix: '· a123456',
-    full: display_name,
+    full: 'alex@example.com',
   })
   expect(googleAccountLabel(accounts, 'b123456', 'alex@example.org').suffix).toBe('· b123456')
   expect(accounts[0].display_name).toBe(display_name)

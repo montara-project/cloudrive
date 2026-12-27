@@ -1,8 +1,10 @@
+import { accountName } from '@/components/layout/account-name'
+
 import type { useAccountLinks } from '../use-account-links'
 
 import { s3Guides } from '../../block/storage/s3-guides'
 import { brandFor, sourceLabel } from '../../block/storage/storage-source'
-import { accountLabels } from '../account-labels'
+import { distinctLabels } from '../account-labels'
 
 type Account = ReturnType<typeof useAccountLinks>['links'][number]
 export type MobileAccount = ReturnType<typeof mobileAccounts>[number]
@@ -29,21 +31,7 @@ export function readPreferences(key: string): Preferences {
 }
 
 export function alias(a: Account, provider: string) {
-  let value = a.display_name?.trim() || ''
-  for (const prefix of new Set([
-    provider,
-    a.providerName,
-    a.slug === 'google_drive' ? 'Google Drive' : '',
-  ])) {
-    if (!prefix) continue
-    while (value.toLowerCase().startsWith(prefix.toLowerCase())) {
-      const rest = value.slice(prefix.length)
-      const separator = /^\s*(?:[—–:]\s*|-\s+)/
-      if (!separator.test(rest)) break
-      value = rest.replace(separator, '')
-    }
-    if (value.toLowerCase() === prefix.toLowerCase() && a.account_email) value = ''
-  }
+  const value = accountName(a.display_name, a.account_email, a.slug, a.providerName || provider)
   return (
     value ||
     a.account_email ||
@@ -66,7 +54,7 @@ export function mobileAccounts(links: Account[]) {
       (a.source && sourceLabel(a.source, brand)) ||
       a.account_email ||
       a.external_account_id ||
-      a.display_name ||
+      accountName(a.display_name, undefined, a.slug, provider) ||
       a.id
     const display_name = alias(a, provider)
     return {
@@ -91,7 +79,7 @@ export function mobileAccounts(links: Account[]) {
         .toLowerCase(),
     }
   })
-  const labels = accountLabels(accounts)
+  const labels = distinctLabels(accounts)
   return accounts.map((a) => ({ ...a, name: labels.get(a.id)! }))
 }
 

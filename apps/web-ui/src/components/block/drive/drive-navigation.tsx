@@ -11,6 +11,8 @@ import {
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { createContext, useContext, type ReactNode, useEffect, useRef, useState } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+
 import type { useDriveFilters } from './drive-filters'
 
 const HistoryContext = createContext({ back: false, forward: false })
@@ -38,6 +40,7 @@ export function DriveHistory({ children }: { children: ReactNode }) {
 export function DriveNavigation({
   filters,
   name,
+  slug,
   browse,
   segments,
 }: {
@@ -48,6 +51,7 @@ export function DriveNavigation({
     navigate: (depth: number) => void
     disableSearch: boolean
   }
+  slug?: string
   name: string
   segments: string[]
 }) {
@@ -127,7 +131,9 @@ export function DriveNavigation({
               onClick={() => (browse ? browse.navigate(i) : navigate(i - 1))}
             >
               {!i && <IconCloud className="size-4.5 text-primary @max-[17rem]/toolbar:hidden" />}
-              <span className="max-w-[36vw] truncate">{label}</span>
+              <span className="max-w-[36vw] truncate">
+                {!browse && i === 1 ? <AccountIdentity name={label} slug={slug} /> : label}
+              </span>
             </button>
           </span>
         ))}

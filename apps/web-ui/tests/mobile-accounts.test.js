@@ -28,7 +28,7 @@ test('quick access includes selection before pinned, recent and fallback account
     '3',
   ])
   expect(accounts[436].name).toBe('team437')
-  expect(accounts[436].identity).toBe(links[436].display_name)
+  expect(accounts[436].identity).toBe('team437@example.com')
 })
 
 test('mobile aliases are unique across the workspace and keep meaningful hyphens', () => {

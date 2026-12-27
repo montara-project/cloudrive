@@ -3,6 +3,8 @@ import { IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { listingLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
@@ -17,13 +19,14 @@ export default function RecentFilesStrip() {
   const actions = useDriveActions(wsId)
   const { data, isLoading, isError } = useInfiniteQuery(queries.drive.list(wsId))
   // The Drive endpoint returns folders first, then files by modification time.
-  const files = (data?.pages[0]?.data ?? [])
+  const recent = (data?.pages[0]?.data ?? [])
     .filter((entry) => entry.type === 'file' || entry.shortcut)
     .slice(0, 8)
-    .map((file) => ({
-      ...file,
-      account_name: actions.names.get(file.account_id) ?? file.account_name,
-    }))
+  const names = listingLabels(actions.names, recent)
+  const files = recent.map((file) => ({
+    ...file,
+    account_name: names.get(file.account_id)!,
+  }))
 
   return (
     <section className="min-w-0 rounded-xl border bg-card wrap-anywhere px-2 sm:px-5 py-4 shadow-xs">
@@ -62,7 +65,12 @@ export default function RecentFilesStrip() {
                     : file.shortcut
                       ? 'Shortcut'
                       : formatBytes(file.size)}{' '}
-                  · {file.account_name}
+                  ·{' '}
+                  <AccountIdentity
+                    wrap
+                    name={file.account_name}
+                    slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
+                  />
                 </p>
               </div>
               <DriveMenu entries={files} entry={file} actions={actions} />

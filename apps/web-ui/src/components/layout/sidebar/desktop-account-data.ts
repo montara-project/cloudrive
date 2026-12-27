@@ -1,8 +1,10 @@
+import { accountName } from '@/components/layout/account-name'
+
 import type { useAccountLinks } from '../use-account-links'
 
 import { s3Guides } from '../../block/storage/s3-guides'
 import { brandFor, sourceLabel } from '../../block/storage/storage-source'
-import { accountLabels } from '../account-labels'
+import { distinctLabels } from '../account-labels'
 import { alias } from './mobile-account-data'
 
 type Links = ReturnType<typeof useAccountLinks>['links']
@@ -27,7 +29,7 @@ export function desktopAccounts(links: Links, sort: AccountSort) {
     const display_name = alias(a, provider)
     const identity = [
       provider,
-      a.display_name,
+      accountName(a.display_name, a.account_email, a.slug, provider),
       display_name,
       email,
       a.source && sourceLabel(a.source, brand),
@@ -44,7 +46,7 @@ export function desktopAccounts(links: Links, sort: AccountSort) {
       alias: display_name,
       email,
       title,
-      search: [title, a.providerName, a.slug].join(' ').toLowerCase(),
+      search: [title, a.display_name, a.providerName, a.slug].join(' ').toLowerCase(),
       issue:
         a.href === '/storage'
           ? a.status === 'active'
@@ -53,7 +55,7 @@ export function desktopAccounts(links: Links, sort: AccountSort) {
           : null,
     }
   })
-  const labels = accountLabels(rows)
+  const labels = distinctLabels(rows)
   return rows.map((row) => ({ ...row, name: labels.get(row.id)! }))
 }
 

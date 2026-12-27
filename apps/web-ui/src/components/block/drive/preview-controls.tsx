@@ -5,6 +5,9 @@ import { IconChevronLeft, IconChevronRight, IconX, type TablerIcon } from '@tabl
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { accountName } from '@/components/layout/account-name'
+
 export function Tool({
   icon: Icon,
   label,
@@ -74,7 +77,13 @@ export function Details({
 }) {
   const date = new Date(file.last_modified)
   const fields = {
-    'Storage account': file.account_name,
+    'Storage account': file.account_name && (
+      <AccountIdentity
+        wrap
+        name={accountName(file.account_name, undefined, file.provider_slug)}
+        slug={file.provider_slug}
+      />
+    ),
     Owner: file.owner,
     Size: file.size > 0 ? formatBytes(file.size) : 'Unknown or empty',
     Modified:

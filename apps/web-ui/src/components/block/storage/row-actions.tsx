@@ -21,6 +21,7 @@ import { supportsUsage } from './usage'
 
 type Selection = {
   account: Models.StorageAccount
+  label: string
   provider?: Models.Provider
   action: 'edit' | 'disconnect'
 }
@@ -31,7 +32,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
   const close = () => select(undefined)
   const account = selected?.account
   return {
-    menu: (account: Models.StorageAccount, provider?: Models.Provider) => (
+    menu: (account: Models.StorageAccount, label: string, provider?: Models.Provider) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -45,7 +46,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuItem
             disabled={!provider || provider.connect_restricted}
-            onClick={() => select({ account, provider, action: 'edit' })}
+            onClick={() => select({ account, label, provider, action: 'edit' })}
           >
             <IconPlugConnected /> Edit
           </DropdownMenuItem>
@@ -70,7 +71,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
-            onClick={() => select({ account, action: 'disconnect' })}
+            onClick={() => select({ account, label, action: 'disconnect' })}
           >
             <IconPlugOff /> Disconnect
           </DropdownMenuItem>
@@ -82,7 +83,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
         {account && (
           <SimpleAlertDialog
             title="Disconnect storage account"
-            description={`Disconnect "${account.display_name}"? Buckets backed by this account will stop working.`}
+            description={`Disconnect "${selected?.label}"? Buckets backed by this account will stop working.`}
             open={selected?.action === 'disconnect'}
             onOpenChange={close}
             onConfirm={async () => {

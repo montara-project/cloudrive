@@ -1,3 +1,5 @@
+import { accountName } from '@/components/layout/account-name'
+
 import { s3Guides } from './s3-guides'
 
 export function brandFor(host = '', saved?: unknown) {
@@ -83,7 +85,11 @@ export async function confirmSource(
     const res = (error as { response?: { status: number; data?: { message?: string } } }).response
     const message = res?.data?.message
     if (res?.status !== 409 || !message?.startsWith('Duplicate source:')) throw error
-    if (!ask(message)) return false
+    const prompt = message.replace(
+      /^Duplicate source: "([^"]+)" /,
+      (_, name: string) => `Duplicate source: "${accountName(name)}" `
+    )
+    if (!ask(prompt)) return false
     await save(true)
   }
   return true

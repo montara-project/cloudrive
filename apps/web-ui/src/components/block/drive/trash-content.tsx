@@ -3,6 +3,8 @@ import { Button, Skeleton } from '@cloudrive/shared/ui'
 import { IconFile, IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { accountName } from '@/components/layout/account-name'
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -67,12 +69,25 @@ function TrashItems({
                         {item.name}
                       </p>
                       <p className="break-all text-xs text-muted-foreground @2xl:hidden">
-                        {actions.names.get(account) ?? item.account_name} · {size} · {modified}
+                        <AccountIdentity
+                          name={
+                            actions.names.get(account) ??
+                            accountName(item.account_name, undefined, 'google_drive')
+                          }
+                          slug="google_drive"
+                        />
+                        · {size} · {modified}
                       </p>
                     </div>
                   </div>
                   <span className="truncate @max-2xl:hidden">
-                    {actions.names.get(account) ?? item.account_name}
+                    <AccountIdentity
+                      name={
+                        actions.names.get(account) ??
+                        accountName(item.account_name, undefined, 'google_drive')
+                      }
+                      slug="google_drive"
+                    />
                   </span>
                   <span className="@max-2xl:hidden">{size}</span>
                   <time className="@max-2xl:hidden" dateTime={item.last_modified}>
@@ -129,7 +144,9 @@ export default function TrashContent() {
         <GoogleAccountPage key={wsId} google={google}>
           {(account) => (
             <section key={account.id} className="space-y-2">
-              <h2 className="font-medium wrap-anywhere">{actions.names.get(account.id)}</h2>
+              <h2 className="font-medium wrap-anywhere">
+                <AccountIdentity wrap name={actions.names.get(account.id)!} slug="google_drive" />
+              </h2>
               <TrashItems account={account.id} actions={actions} />
             </section>
           )}

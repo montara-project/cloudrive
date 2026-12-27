@@ -1,10 +1,10 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { Sheet, SheetTrigger, useSidebar } from '@cloudrive/shared/ui'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
@@ -93,6 +93,7 @@ function Accounts({
             <AccountTree
               key={a.id}
               name={a.name}
+              provider={a.provider}
               slug={a.slug}
               org={org}
               ws={ws}
@@ -112,8 +113,7 @@ function Accounts({
                 }}
                 className="flex items-center gap-3 rounded-lg px-3 text-base font-medium hover:bg-muted"
               >
-                <ProviderIcon slug={a.slug} className="size-6 bg-transparent [&_svg]:size-6" />
-                <span className="truncate">{a.name}</span>
+                <AccountIdentity name={a.name} slug={a.slug} provider={a.provider} />
                 {a.inactive && <span>Inactive</span>}
               </Link>
             </li>

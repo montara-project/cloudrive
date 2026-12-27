@@ -40,7 +40,7 @@ export function useDriveActions(wsId: string, prefix = '') {
   const role = members.data?.data.find((m) => m.user_id === session?.user.id)?.role
   const accounts = useQuery(queries.storageAccounts.all(wsId))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
-  const names = accountLabels(accounts.data?.data ?? [])
+  const names = accountLabels(accounts.data?.data ?? [], providers.data?.data)
   const readable = (accounts.data?.data ?? []).flatMap((account) => {
     const provider = providers.data?.data.find((p) => p.id === account.provider_id)
     if (!provider?.is_active || account.status !== 'active') return []
@@ -49,6 +49,7 @@ export function useDriveActions(wsId: string, prefix = '') {
     return [
       {
         slug: provider.slug,
+        provider: provider.name,
         id: account.id,
         name: names.get(account.id)!,
         kind,
@@ -88,6 +89,7 @@ export function useDriveActions(wsId: string, prefix = '') {
   return {
     accounts: accounts.data?.data ?? [],
     names,
+    byAccount: new Map(readable.map((t) => [t.id, t])),
     wsId,
     star,
     local,
@@ -156,7 +158,7 @@ export function DriveMenu({
   const { targets, run, busy } = actions
   const prefix = entry.prefix ?? actions.prefix
   const editable = targets.some((t) => t.id === entry.account_id)
-  const target = actions.readable.find((t) => t.id === entry.account_id)
+  const target = actions.byAccount.get(entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
   const hasTrash = google

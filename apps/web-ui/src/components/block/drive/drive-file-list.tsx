@@ -1,4 +1,3 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import { hrefToLocation } from '@cloudrive/shared/lib'
 import { IconFolder } from '@tabler/icons-react'
@@ -8,6 +7,8 @@ import { formatDistanceToNow } from 'date-fns'
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
 import FileIcon from '@/components/block/dashboard/file-icon'
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { listingLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import { DriveMenu, useDriveActions } from './drive-actions'
@@ -73,11 +74,18 @@ export default function DriveFileList({
     )
   }
 
+  const names = listingLabels(
+    actions.names,
+    files.flatMap((f) => (f.entry ? [f.entry] : []))
+  )
   files = files.map((f) => {
-    const label = actions.names.get(f.entry?.account_id ?? f.account ?? '') ?? f.source_name
+    const id = f.entry?.account_id ?? f.account
+    const slug = f.provider_slug || actions.byAccount.get(id ?? '')?.slug
+    const label = id ? (names.get(id) ?? f.source_name) : f.source_name
     return {
       ...f,
       source_name: label,
+      provider_slug: slug,
       entry: f.entry ? { ...f.entry, account_name: label } : undefined,
     }
   })
@@ -120,7 +128,7 @@ export default function DriveFileList({
                     {!file.entry?.shortcut && file.unlinked && ' (outside My Drive)'}
                   </p>
                   <p className="wrap-anywhere text-xs text-muted-foreground @2xl:hidden">
-                    {file.source_name}
+                    <AccountIdentity wrap name={file.source_name} slug={file.provider_slug} />
                     {file.type !== 'folder' &&
                       !file.entry?.shortcut &&
                       ' · ' + formatBytes(file.size)}
@@ -134,8 +142,9 @@ export default function DriveFileList({
               </div>
 
               <div className="hidden w-[24%] items-center gap-2 @2xl:flex">
-                <ProviderIcon slug={file.provider_slug} className="size-6 rounded-md" />
-                <span className="truncate text-muted-foreground">{file.source_name}</span>
+                <span className="min-w-0 text-muted-foreground">
+                  <AccountIdentity name={file.source_name} slug={file.provider_slug} />
+                </span>
               </div>
 
               <span className="hidden @2xl:block w-36 truncate text-muted-foreground">

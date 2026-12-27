@@ -42,3 +42,27 @@ test('raster details use the verified MIME while converted documents retain thei
   )
   expect(typeLabel({ name: 'Book.epub' }, 'application/zip')).toBe('EPUB file')
 })
+
+test('preview uses one accessible provider glyph and a clean account fallback', () => {
+  for (const [slug, provider, icon] of [
+    ['s3_compatible', 'S3 Compatible', 'bucket'],
+    ['google_drive', 'Google Drive', 'brand-google-drive'],
+    ['local', 'Local', 'cloud'],
+  ]) {
+    const html = renderToStaticMarkup(
+      <Details
+        file={{
+          name: 'a',
+          provider_slug: slug,
+          account_name: provider + ' — Studio-1',
+          last_modified: '2026-01-01',
+        }}
+      />
+    )
+    expect(html).toContain('aria-label="' + provider + '"')
+    expect(html).toContain('tabler-icon-' + icon)
+    expect(html.match(/role="img"/g)).toHaveLength(1)
+    expect(html).toContain('Studio-1')
+    expect(html).not.toContain(provider + ' — ')
+  }
+})

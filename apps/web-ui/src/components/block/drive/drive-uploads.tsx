@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import { queries } from '@/lib/api/queries'
 
 import { DriveDestination, type DestinationProps, rememberDestination } from './drive-destination'
@@ -107,7 +108,13 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
           <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
             <div className="min-w-[min(8rem,100%)] flex-1">
               <p className="break-all" title={job.key}>
-                {job.target.name} / {job.key}
+                <AccountIdentity
+                  wrap
+                  name={job.target.name}
+                  slug={job.target.slug}
+                  provider={job.target.provider}
+                />
+                / {job.key}
               </p>
               <p role="status" className="break-words text-xs text-muted-foreground">
                 {formatBytes(job.file.size)} · {status(job)}

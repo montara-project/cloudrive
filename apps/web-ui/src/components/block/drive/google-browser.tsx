@@ -1,4 +1,3 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { hrefToLocation } from '@cloudrive/shared/lib'
 import {
   Button,
@@ -15,6 +14,8 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 import { useState, useEffect, type ReactNode } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { accountName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
@@ -29,7 +30,7 @@ import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 import { googleAccountLabel } from './google-account-label'
 import { readHref } from './google-read-link'
 
-function GoogleAccountBadge({ short, suffix, full }: ReturnType<typeof googleAccountLabel>) {
+function GoogleAccountInfo({ short, suffix, full }: ReturnType<typeof googleAccountLabel>) {
   const [open, setOpen] = useState(false)
   const [hovered, setHovered] = useState(false)
   return (
@@ -37,12 +38,10 @@ function GoogleAccountBadge({ short, suffix, full }: ReturnType<typeof googleAcc
       <Tooltip open={!open && hovered} onOpenChange={setHovered}>
         <TooltipTrigger asChild>
           <PopoverTrigger
-            aria-label={full}
-            className="flex h-7 min-w-0 max-w-56 items-center gap-1.5 rounded-md bg-success px-2 text-xs font-medium text-success-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={'Google Drive · ' + full}
+            className="flex h-7 min-w-0 max-w-56 items-center gap-1.5 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ProviderIcon slug="google_drive" className="size-4 bg-transparent [&_svg]:size-4" />
-            <span className="truncate">{short}</span>
-            {suffix && <span className="shrink-0">{suffix}</span>}
+            <AccountIdentity slug="google_drive" name={[short, suffix].filter(Boolean).join(' ')} />
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent
@@ -138,11 +137,15 @@ function ReadFolder({
     !wsId ||
     (meta?.file && (!target?.id || target.account_id !== account))
   const label =
-    names.get(account) ?? (!failed ? entries[0]?.account_name : undefined) ?? 'Google Drive'
+    names.get(account) ??
+    (accountName(!failed ? entries[0]?.account_name : undefined, undefined, 'google_drive') ||
+      'Account')
   const file = target ? { ...target, account_name: label } : undefined
   const term = q.trim().toLocaleLowerCase()
   const filtered = matchingEntries(
-    entries.filter((e) => e.name.toLocaleLowerCase().includes(term)),
+    entries
+      .map((e) => ({ ...e, account_name: label }))
+      .filter((e) => e.name.toLocaleLowerCase().includes(term)),
     type,
     time,
     sort
@@ -182,7 +185,7 @@ function ReadFolder({
               <IconLock className="size-3.5" aria-hidden />
               Read only
             </span>
-            <GoogleAccountBadge {...googleAccountLabel(actions.accounts, account, label)} />
+            <GoogleAccountInfo {...googleAccountLabel(actions.accounts, account, label)} />
             <Button
               variant="ghost"
               size="icon"
@@ -253,6 +256,7 @@ function ReadFolder({
                   actions={actions}
                   entries={filtered}
                   groups={groups}
+                  groupByAccount={group === 'account'}
                   grid={view === 'grid'}
                   showAccount={false}
                   selected={selection.trail === trail ? selection.key : ''}

@@ -12,7 +12,9 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import PageHeader from '@/components/layout/page-header'
+import { useAccountLinks } from '@/components/layout/use-account-links'
 import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
 import { queries } from '@/lib/api/queries'
 
@@ -31,13 +33,13 @@ function BucketDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const accounts = useQuery(queries.storageAccounts.all(wsId))
+  const { links, loading } = useAccountLinks(wsId)
   const create = useMutation(queries.s3.buckets.create(wsId))
   const [isLoading, setIsLoading] = useState(false)
 
-  const accountOptions = (accounts.data?.data ?? [])
+  const accountOptions = links
     .filter((a) => a.status === 'active')
-    .map((a) => ({ label: a.display_name, value: a.id }))
+    .map((a) => ({ label: a.label, value: a.id, original: a }))
 
   const form = useAppForm({
     defaultValues: {
@@ -93,7 +95,15 @@ function BucketDialog({
               label="Storage account"
               placeholder="Select account"
               options={accountOptions}
-              loading={accounts.isLoading}
+              loading={loading}
+              itemRender={({ label, original }) => (
+                <AccountIdentity
+                  wrap
+                  name={label}
+                  slug={original?.slug}
+                  provider={original?.providerName}
+                />
+              )}
               asterisk
             />
           )}
@@ -119,7 +129,7 @@ function BucketDialog({
 
 export default function BucketsTab({ wsId, description }: { wsId: string; description?: string }) {
   const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
-  const accounts = useQuery(queries.storageAccounts.all(wsId))
+  const { links } = useAccountLinks(wsId)
   const del = useMutation(queries.s3.buckets.delete(wsId))
 
   const [creating, setCreating] = useState(false)
@@ -143,10 +153,17 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
         header: 'Storage account',
         cell: ({ row }) => {
           const b = row.original
-          const displayName =
-            accounts.data?.data.find((a) => a.id === b.storage_account_id)?.display_name ??
+          const account = links.find((a) => a.id === b.storage_account_id)
+          return account ? (
+            <AccountIdentity
+              wrap
+              name={account.label}
+              slug={account.slug}
+              provider={account.providerName}
+            />
+          ) : (
             b.storage_account_id
-          return <span className="text-muted-foreground">{displayName}</span>
+          )
         },
       },
       {
@@ -179,7 +196,7 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
         ),
       },
     ]
-  }, [accounts.data])
+  }, [links])
 
   return (
     <div className="flex min-w-0 flex-col gap-5">

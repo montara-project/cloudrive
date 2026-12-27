@@ -7,6 +7,7 @@ import { useQuery, useInfiniteQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 import { useMemo } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -87,7 +88,9 @@ function SharedWithMe({ wsId }: { wsId: string }) {
           const root = a.settings?.root_folder_id
           return (
             <section key={a.id} className="space-y-2">
-              <h2 className="font-medium wrap-anywhere">{google.names.get(a.id)!}</h2>
+              <h2 className="font-medium wrap-anywhere">
+                <AccountIdentity wrap name={google.names.get(a.id)!} slug="google_drive" />
+              </h2>
               {root && root !== 'root' ? (
                 <p className="text-sm text-muted-foreground">
                   Unavailable for accounts restricted to a folder.

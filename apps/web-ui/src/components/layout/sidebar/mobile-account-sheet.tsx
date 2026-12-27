@@ -5,6 +5,8 @@ import { Link } from '@tanstack/react-router'
 import { Check, Search, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { AccountIcon } from '@/components/layout/account-identity'
+
 import type { MobileAccount } from './mobile-account-data'
 
 type Props = {
@@ -115,6 +117,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
             {name && (
               <ProviderIcon
                 slug={providers.get(name)}
+                protocol={providers.get(name)?.startsWith('s3') ? 's3' : undefined}
                 className={cn(
                   'size-5 bg-transparent',
                   name === provider && 'text-primary-foreground [&_svg]:text-primary-foreground'
@@ -159,15 +162,14 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
                             if (!a.inactive) visit(a.id)
                           }}
                         >
-                          <ProviderIcon
-                            slug={a.slug}
-                            className="size-[24px] bg-transparent [&_svg]:size-[24px]"
-                          />
+                          <AccountIcon slug={a.slug} provider={a.provider} />
                           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                             <span className="block text-base font-semibold">{a.name}</span>
-                            <span className="block text-xs text-muted-foreground">
-                              {a.identity}
-                            </span>
+                            {a.identity !== a.name && (
+                              <span className="block text-xs text-muted-foreground">
+                                {a.identity}
+                              </span>
+                            )}
                             {a.inactive ? (
                               <span className="text-xs font-medium text-muted-foreground">
                                 Inactive{a.status !== 'active' && ' · ' + a.status} · Manage

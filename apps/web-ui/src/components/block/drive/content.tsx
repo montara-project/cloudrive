@@ -7,6 +7,8 @@ import { useEffect, useState } from 'react'
 
 import type { DriveEntry, FailedAccount } from '@/lib/api/services/types/s3'
 
+import { listingLabels } from '@/components/layout/account-labels'
+import { accountName as cleanName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
@@ -67,12 +69,9 @@ export default function DriveContent() {
   )
   const query = searching ? search : list
   const pages = query.data?.pages ?? []
-  const entries = pages
-    .flatMap((page) => page.data)
-    .map((entry) => ({
-      ...entry,
-      account_name: actions.names.get(entry.account_id) ?? entry.account_name,
-    }))
+  const listing = pages.flatMap((page) => page.data)
+  const names = listingLabels(actions.names, listing)
+  const entries = listing.map((entry) => ({ ...entry, account_name: names.get(entry.account_id)! }))
   const failures = new Map<string, FailedAccount>()
   const truncated = new Set<string>()
   for (const page of pages) {
@@ -83,10 +82,7 @@ export default function DriveContent() {
     for (const failure of meta.failed_accounts ?? []) failures.set(failure.account_id, failure)
     for (const id of meta.truncated_accounts ?? []) truncated.add(id)
   }
-  const accountName = (id: string) =>
-    actions.names.get(id) ??
-    entries.find((e) => e.account_id === id)?.account_name ??
-    'Account · ' + id.slice(-6)
+  const accountName = (id: string) => names.get(id) ?? 'Account · ' + id.slice(-6)
   const filtered = matchingEntries(entries, type, time, sort)
   const current = filtered.find((entry) => entryKey(entry, actions.prefix) === selected)
   const openFolder = (path: string, id: string) =>
@@ -98,6 +94,7 @@ export default function DriveContent() {
     actions,
     entries: filtered,
     groups: groupEntries(filtered, group),
+    groupByAccount: group === 'account',
     starredSet,
     onOpenFolder: openFolder,
     onToggleStar: toggleEntry,
@@ -129,6 +126,7 @@ export default function DriveContent() {
           key={wsId}
           filters={filters}
           name={accountName(account)}
+          slug={actions.byAccount.get(account)?.slug ?? entries[0]?.provider_slug}
           segments={segments}
         />
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t [&_button_svg]:max-w-[20px] [&_button_svg]:max-h-[20px] py-[8px]">
@@ -202,7 +200,11 @@ export default function DriveContent() {
                   [...failures.values()]
                     .map(
                       (f) =>
-                        (actions.names.get(f.account_id) ?? f.account_name) + ' (' + f.reason + ')'
+                        (actions.names.get(f.account_id) ??
+                          cleanName(f.account_name, undefined, f.provider_slug)) +
+                        ' (' +
+                        f.reason +
+                        ')'
                     )
                     .join(', ') +
                   '.'

@@ -1,7 +1,7 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { ProviderIcon, providerBrandName, StatusBadge } from '@cloudrive/shared/block'
+import { providerBrandName, StatusBadge } from '@cloudrive/shared/block'
 import { formatBytes, cn, hrefToLocation } from '@cloudrive/shared/lib'
 import { IconArrowUp, IconArrowDown, IconArrowsSort } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
@@ -9,6 +9,7 @@ import { formatDistanceToNowStrict } from 'date-fns'
 
 import type { Models } from '@/lib/api/models'
 
+import { AccountIcon } from '@/components/layout/account-identity'
 import { accountLabels } from '@/components/layout/account-labels'
 
 import type { useRowActions } from './row-actions'
@@ -77,17 +78,13 @@ function Usage({ usage }: { usage: Account['usage'] }) {
 export function columns(
   rows: Account[],
   providers: Models.Provider[],
-  menu: ReturnType<typeof useRowActions>['menu']
+  menu: ReturnType<typeof useRowActions>['menu'],
+  workspace: Account[] = []
 ): Column[] {
   const provider = (a: Account) => providers.find((p) => p.id === a.provider_id)
   const brand = (a: Account) => providerBrandName(provider(a)?.slug, provider(a)?.name)
-  const aliases = rows.map((a) => ({
-    ...a,
-    display_name: a.account_email
-      ? a.display_name.replace(/^Google Drive\s*[—–-]\s*/i, '').replace(/^([^@]+)@[^@]+$/, '$1')
-      : a.display_name,
-  }))
-  const labels = accountLabels(aliases)
+  const all = new Map([...workspace, ...rows].map((a) => [a.id, a]))
+  const labels = accountLabels([...all.values()], providers)
   return [
     {
       ...sortable('display_name', 'Account'),
@@ -100,14 +97,9 @@ export function columns(
           : a.account_email || a.external_account_id || brand(a)
         return (
           <div className="flex items-center gap-2">
-            <ProviderIcon
-              slug={p?.slug}
-              name={p?.name}
-              protocol={p?.protocol}
-              className="size-6 shrink-0 rounded-md max-sm:hidden"
-            />
+            <AccountIcon slug={p?.slug} provider={p?.name} protocol={p?.protocol} />
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <div className="font-semibold" title={a.display_name}>
+              <div className="font-semibold" title={labels.get(a.id)}>
                 {a.status === 'active' && p?.is_active ? (
                   <Link
                     className="hover:text-primary hover:underline"
@@ -126,7 +118,9 @@ export function columns(
                   labels.get(a.id)
                 )}
               </div>
-              <div className="text-xs text-muted-foreground">{identity}</div>
+              {!labels.get(a.id)?.includes(identity) && (
+                <div className="text-xs text-muted-foreground">{identity}</div>
+              )}
             </div>
           </div>
         )
@@ -193,7 +187,7 @@ export function columns(
       id: 'actions',
       header: () => null,
       meta: { headerClassName: 'w-11 p-0', cellClassName: 'p-0' },
-      cell: ({ row }) => menu(row.original, provider(row.original)),
+      cell: ({ row }) => menu(row.original, labels.get(row.original.id)!, provider(row.original)),
     },
   ]
 }

@@ -34,38 +34,38 @@ export default function ProviderIcon({ slug, protocol, className }: ProviderIcon
   if (brand) {
     const Icon = brand.Icon
     return (
-      <div
+      <span
         className={cn(
           'flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted',
           className
         )}
       >
         <Icon className={cn('size-5', brand.className)} />
-      </div>
+      </span>
     )
   }
 
   if (protocol?.startsWith('s3')) {
     return (
-      <div
+      <span
         className={cn(
           'flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted',
           className
         )}
       >
         <IconBucket className="size-5 text-muted-foreground" />
-      </div>
+      </span>
     )
   }
 
   return (
-    <div
+    <span
       className={cn(
         'flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary',
         className
       )}
     >
       <IconCloud className="size-5" />
-    </div>
+    </span>
   )
 }

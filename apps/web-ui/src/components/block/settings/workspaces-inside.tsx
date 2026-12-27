@@ -8,11 +8,13 @@ import {
   SelectValue,
 } from '@cloudrive/shared/ui'
 import { IconPencil, IconUserPlus } from '@tabler/icons-react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { AccountIcon } from '@/components/layout/account-identity'
+import { accountLabels } from '@/components/layout/account-labels'
 import { queries } from '@/lib/api/queries'
 
 import {
@@ -42,6 +44,8 @@ export function InsideRoom({
   onInvite: () => void
   onRemoveMember: (m: Models.WorkspaceMember) => void
 }) {
+  const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 })).data?.data
+  const labels = accountLabels(accounts, providers)
   const updateRole = useMutation(queries.workspaces.members.update(room.workspace.id))
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
@@ -197,12 +201,18 @@ export function InsideRoom({
                 key={acct.id}
                 className="flex items-center gap-2.5 rounded-[10px] border border-border bg-white px-2.5 py-2 dark:bg-card"
               >
-                <span className="h-6 w-1 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                <AccountIcon {...providers?.find((p) => p.id === acct.provider_id)} />
                 <span className="min-w-0 flex-1">
-                  <span className="block wrap-anywhere text-sm font-bold">{acct.display_name}</span>
-                  <span className="block wrap-anywhere text-xs text-muted-foreground">
-                    {acct.account_email ?? acct.external_account_id}
+                  <span className="block wrap-anywhere text-sm font-bold">
+                    {labels.get(acct.id)}
                   </span>
+                  {!labels
+                    .get(acct.id)
+                    ?.includes(acct.account_email || acct.external_account_id) && (
+                    <span className="block wrap-anywhere text-xs text-muted-foreground">
+                      {acct.account_email || acct.external_account_id}
+                    </span>
+                  )}
                 </span>
               </div>
             ))}

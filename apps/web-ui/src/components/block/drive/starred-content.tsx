@@ -9,6 +9,7 @@ import {
 import { IconFolderOpen, IconStar } from '@tabler/icons-react'
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -32,7 +33,9 @@ function GoogleStars({ account, label }: { account: string; label: string }) {
     ) ?? []
   return (
     <section className="space-y-2">
-      <h2 className="font-medium wrap-anywhere">Google Drive · {label}</h2>
+      <h2 className="font-medium wrap-anywhere">
+        <AccountIdentity wrap name={label!} slug="google_drive" />
+      </h2>
       {stars.isError && <p role="alert">Could not load Google stars.</p>}
       {stars.data?.pages.some((p) => p.metadata.partial) && (
         <p role="alert">Some stars could not be verified.</p>

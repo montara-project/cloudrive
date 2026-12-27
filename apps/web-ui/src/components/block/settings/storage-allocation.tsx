@@ -1,4 +1,4 @@
-import { ProviderIcon, providerBrandName } from '@cloudrive/shared/block'
+import { providerBrandName } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import { cn } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
@@ -28,6 +28,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { AccountIcon } from '@/components/layout/account-identity'
+import { accountLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
@@ -99,6 +101,7 @@ export default function StorageAllocation() {
   const { data, isLoading } = useQuery(queries.storageAccounts.all(wsId))
   const accounts = data?.data ?? []
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
+  const labels = accountLabels(accounts, providers.data?.data)
   const providerById = new Map(providers.data?.data.map((p) => [p.id, p]))
   const queryClient = useQueryClient()
 
@@ -229,6 +232,7 @@ export default function StorageAllocation() {
                     <SortableAccountRow
                       key={account.id}
                       account={account}
+                      label={labels.get(account.id)!}
                       index={index}
                       total={orderedAccounts.length}
                       providerSlug={providerById.get(account.provider_id)?.slug}
@@ -270,6 +274,7 @@ export default function StorageAllocation() {
 }
 
 type SortableAccountRowProps = {
+  label: string
   account: { id: string; display_name: string; account_email?: string }
   index: number
   total: number
@@ -282,6 +287,7 @@ type SortableAccountRowProps = {
 
 function SortableAccountRow({
   account,
+  label,
   index,
   total,
   providerSlug,
@@ -293,8 +299,6 @@ function SortableAccountRow({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: account.id,
   })
-
-  const label = account.account_email || account.display_name
 
   return (
     <div
@@ -319,7 +323,11 @@ function SortableAccountRow({
         {index + 1}
       </span>
 
-      <ProviderIcon slug={providerSlug} protocol={providerProtocol} className="size-8 rounded-lg" />
+      <AccountIcon
+        slug={providerSlug ?? undefined}
+        protocol={providerProtocol ?? undefined}
+        provider={providerName}
+      />
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{label}</p>

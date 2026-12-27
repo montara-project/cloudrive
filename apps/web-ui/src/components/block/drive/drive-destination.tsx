@@ -15,7 +15,6 @@ import {
 import {
   IconArrowUp,
   IconChevronRight,
-  IconCloud,
   IconFolderOpen,
   IconFolder,
   IconFolderPlus,
@@ -24,13 +23,14 @@ import {
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import { queries } from '@/lib/api/queries'
 
 import type { Destination } from './upload-queue'
 
 import { isDestinationFolder } from './destination-folder'
 
-type Target = Destination & { kind: string; slug: string }
+type Target = Destination & { kind: string; slug: string; provider: string }
 type Location = { account: string; prefix: string }
 export type DestinationProps = Location & {
   wsId: string
@@ -164,17 +164,17 @@ export function DriveDestinationPicker({
               className="w-full min-w-0 text-left [&>span]:min-w-0 [&>span]:flex-1"
               aria-label="Destination account"
             >
-              {target && <IconCloud className="size-4 shrink-0 text-primary" />}
               <SelectValue placeholder="Select an account" />
             </SelectTrigger>
             <SelectContent className="min-w-0 max-w-[calc(100vw-16px)]">
               {targets.map((t) => (
                 <SelectItem
                   key={t.id}
+                  textValue={t.name}
                   value={t.id}
                   className="py-[6px] ps-[32px] pe-[8px] wrap-anywhere [&>span:first-child]:start-[4px] [&>span:first-child]:w-[20px] [&_svg]:size-[16px]"
                 >
-                  {t.name}
+                  <AccountIdentity wrap name={t.name} slug={t.slug} provider={t.provider} />
                 </SelectItem>
               ))}
             </SelectContent>
@@ -406,7 +406,13 @@ export function DriveDestination({
           {target && (
             <>
               <span className="max-w-full break-all text-sm">
-                {target.name} /{path}
+                <AccountIdentity
+                  wrap
+                  name={target.name}
+                  slug={target.slug}
+                  provider={target.provider}
+                />
+                /{path}
               </span>
               <DriveQuota account={target.id} />
             </>

@@ -45,3 +45,17 @@ test('duplicate confirmation retries only after explicit consent', async () => {
     expect(calls).toEqual(allowed ? [false, true] : [false])
   }
 })
+test('duplicate prompt cleans only the quoted legacy name', async () => {
+  const message = 'Duplicate source: "Local — NAS — Media Share" already points here.'
+  let prompt
+  await confirmSource(
+    async () => {
+      throw { response: { status: 409, data: { message } } }
+    },
+    (text) => {
+      prompt = text
+      return false
+    }
+  )
+  expect(prompt).toBe('Duplicate source: "NAS — Media Share" already points here.')
+})

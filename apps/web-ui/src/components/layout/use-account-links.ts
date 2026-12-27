@@ -7,7 +7,7 @@ import { accountLabels } from './account-labels'
 export function useAccountLinks(wsId: string) {
   const accounts = useQuery(queries.storageAccounts.all(wsId))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
-  const labels = accountLabels(accounts.data?.data ?? [])
+  const labels = accountLabels(accounts.data?.data ?? [], providers.data?.data)
   return {
     loading: accounts.isLoading || providers.isLoading,
     failed: accounts.isError || providers.isError,

@@ -4,6 +4,8 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight, Star, TriangleAlert } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+
 import AccountTree from './account-tree'
 import { type DesktopAccount, visibleAccounts } from './desktop-account-data'
 
@@ -104,6 +106,8 @@ export default function ProviderGroup({
                 <AccountTree
                   key={a.id}
                   name={a.name}
+                  slug={a.slug}
+                  provider={a.provider}
                   org={org}
                   ws={ws}
                   account={a.id}
@@ -114,7 +118,6 @@ export default function ProviderGroup({
                   action={action}
                 />
               )
-            const split = a.name.lastIndexOf(' · ')
             return (
               <li key={a.id} className="flex items-center rounded-md hover:bg-sidebar-accent">
                 <Link
@@ -123,8 +126,7 @@ export default function ProviderGroup({
                   title={a.issue ? a.title + ' · Inactive · ' + a.issue : a.title}
                   className="flex h-8 min-w-0 flex-1 items-center gap-1 pl-6 text-sm"
                 >
-                  <span className="truncate">{split < 0 ? a.name : a.name.slice(0, split)}</span>
-                  {split >= 0 && <span className="shrink-0 text-xs">{a.name.slice(split)}</span>}
+                  <AccountIdentity slug={a.slug} provider={a.provider} name={a.name} />
                   {a.issue && (
                     <>
                       <TriangleAlert className="ml-auto size-3.5 shrink-0 text-amber-800 dark:text-amber-400" />

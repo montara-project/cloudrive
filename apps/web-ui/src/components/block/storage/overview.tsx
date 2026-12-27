@@ -224,12 +224,13 @@ function Accounts({
   // On mobile the page owns vertical scrolling, including pagination resets.
   const resetScroll = mobile ? scrollToAccounts : undefined
   const refresh = useUsageRefresh(wsId, pending ? [] : rows, providers, syncAt)
+  const workspace = useQuery(queries.storageAccounts.all(wsId))
   const { menu, dialogs } = useRowActions(wsId, refresh)
   return (
     <>
       <ReactTable
         data={rows}
-        columns={columns(rows, providers, menu)}
+        columns={columns(rows, providers, menu, workspace.data?.data)}
         total={total}
         pageIndex={page}
         pageSize={limit}

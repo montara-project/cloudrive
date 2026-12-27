@@ -1,4 +1,3 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { cn, hrefToLocation } from '@cloudrive/shared/lib'
 import { useSidebar } from '@cloudrive/shared/ui'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -6,6 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { Check, ChevronRight, Folder, FolderOpen } from 'lucide-react'
 import { useState } from 'react'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
 import { queries } from '@/lib/api/queries'
 
 type Branch = {
@@ -21,10 +21,17 @@ type Branch = {
 export default function AccountTree({
   name,
   slug,
+  provider,
   title,
   action,
   ...branch
-}: Branch & { name: string; slug?: string; title?: string; action?: React.ReactNode }) {
+}: Branch & {
+  name: string
+  slug?: string
+  provider?: string
+  title?: string
+  action?: React.ReactNode
+}) {
   const { org, ws, account, current, prefix, depth } = branch
   const { isMobile, setOpenMobile } = useSidebar()
   const active = current === prefix
@@ -33,8 +40,6 @@ export default function AccountTree({
   const open = override?.location === current ? override.open : !!ancestor
   const search = new URLSearchParams({ org, ws, account })
   if (prefix) search.set('prefix', prefix)
-  // Keep the account discriminator visible when a long email is truncated.
-  const split = depth === 0 ? name.lastIndexOf(' · ') : -1
   const Icon = open ? FolderOpen : Folder
 
   return (
@@ -70,15 +75,9 @@ export default function AccountTree({
           {depth ? (
             <Icon className="size-4 shrink-0 fill-primary/15 text-primary" />
           ) : (
-            isMobile && (
-              <ProviderIcon
-                slug={slug}
-                className="size-4 shrink-0 rounded max-md:size-6 max-md:bg-transparent max-md:[&_svg]:size-6"
-              />
-            )
+            <AccountIdentity slug={slug} provider={provider} name={name} />
           )}
-          <span className="truncate">{split < 0 ? name : name.slice(0, split)}</span>
-          {split >= 0 && <span className="shrink-0 text-xs">{name.slice(split)}</span>}
+          {depth > 0 && <span className="truncate">{name}</span>}
           {isMobile && !depth && current !== null && (
             <Check className="ml-auto size-5 shrink-0 text-primary" />
           )}

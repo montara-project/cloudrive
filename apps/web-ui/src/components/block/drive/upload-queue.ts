@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios'
 
 import type { DriveAction } from '@/lib/api/services/types/s3'
 
-export type Destination = { id: string; name: string }
+export type Destination = { id: string; name: string; slug?: string; provider?: string }
 type Send = (request: Extract<DriveAction, { action: 'upload' }>) => Promise<void>
 
 export type Job = {

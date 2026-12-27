@@ -1,4 +1,3 @@
-import { ProviderIcon } from '@cloudrive/shared/block'
 import { cn, formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
 import { Skeleton } from '@cloudrive/shared/ui'
 import { IconArrowDown, IconArrowUp, IconFolderFilled } from '@tabler/icons-react'
@@ -9,6 +8,7 @@ import { useRef, useState } from 'react'
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
 import FileIcon from '@/components/block/dashboard/file-icon'
+import { AccountIdentity } from '@/components/layout/account-identity'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { entryKey } from '@/lib/api/services/types/s3'
 
@@ -39,6 +39,7 @@ export function DriveRowsSkeleton({ count = 6 }: { count?: number }) {
 
 type DriveEntriesViewProps = {
   actions: ReturnType<typeof useDriveActions>
+  groupByAccount?: boolean
   groups: ReturnType<typeof groupEntries>
   entries: DriveEntry[]
   grid: boolean
@@ -74,6 +75,7 @@ function Entry({
   const navigate = useNavigate()
   const prefix = entry.prefix ?? actions.prefix
   const key = entryKey(entry, prefix)
+  const source = actions.byAccount.get(entry.account_id)
   const folder = entry.type === 'folder'
   const menu = useRef<MenuHandle>(null)
   const touch = useRef(false)
@@ -204,7 +206,14 @@ function Entry({
             {name}
           </p>
           <div className={cn('text-xs text-muted-foreground', !grid && '@2xl:hidden')}>
-            {showAccount && <p className="truncate">{entry.account_name}</p>}
+            {showAccount && (
+              <AccountIdentity
+                reflow
+                name={entry.account_name}
+                slug={entry.provider_slug || source?.slug}
+                provider={source?.provider}
+              />
+            )}
             {!folder && (
               <p className="tabular-nums">
                 {size} · {date}
@@ -220,10 +229,11 @@ function Entry({
               role="gridcell"
               className="hidden min-w-0 w-[23%] items-center gap-2 text-xs text-muted-foreground @2xl:flex"
             >
-              <ProviderIcon slug={entry.provider_slug} className="size-5 shrink-0 rounded" />
-              <span className="truncate" title={entry.account_name}>
-                {entry.account_name}
-              </span>
+              <AccountIdentity
+                name={entry.account_name}
+                slug={entry.provider_slug || source?.slug}
+                provider={source?.provider}
+              />
             </div>
           )}
           <span
@@ -343,7 +353,12 @@ export function DriveEntries(options: DriveEntriesViewProps) {
         <section key={group.label} className="contents">
           {group.label && (
             <h2 className="col-span-full truncate border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
-              {group.label} · {group.entries.length}
+              {options.groupByAccount ? (
+                <AccountIdentity name={group.label} slug={group.entries[0]?.provider_slug} />
+              ) : (
+                group.label
+              )}{' '}
+              · {group.entries.length}
             </h2>
           )}
           {group.entries.map((entry) => (
