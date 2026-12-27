@@ -1,0 +1,64 @@
+# Cloudrive on dypod: Dokploy Compose service "cloudrive" (project Personal, source: raw).
+# Sent to Dokploy by scripts/deploy-dypod.sh; images are built locally and loaded
+# into dypod's Docker (no registry), hence pull_policy: never.
+# Secrets live in the service's Environment tab in Dokploy (written to .env here).
+# Public through the Domains tab in Dokploy (Traefik, behind the dypod-dokploy Cloudflare tunnel):
+#   cloudrive.nimb.us.ci -> web:3000, cloudrive-api.nimb.us.ci -> api:8080.
+# Dokploy adds the Traefik labels and dokploy-network on deploy. The published ports are loopback-only.
+
+services:
+  db:
+    image: postgres:18-alpine  # migrations need uuidv7() (PostgreSQL 18+)
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - db-data:/var/lib/postgresql  # the 18+ image keeps PGDATA under a versioned subdirectory
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: cloudrive-api:latest
+    pull_policy: never
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENV: production
+      DEBUG: "false"
+      PORT: "8080"
+      MACHINE_ID: "1"
+      DB_DSN: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+      MIGRATE_ON_BOOT: "true"
+      SEED_ON_BOOT: "true"
+      S3_STAGING_DIR: /app/tmp/s3-staging
+    volumes:
+      - s3-staging:/app/tmp
+    ports:
+      - 127.0.0.1:18091:8080
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: cloudrive-web:latest
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:?}
+      MAIN_URL: ${MAIN_URL:-}
+    ports:
+      - 127.0.0.1:18090:3000
+    depends_on:
+      - api
+
+# Fixed names, so the data survives a redeploy and a rename of the Dokploy service.
+volumes:
+  db-data:
+    name: cloudrive-db-data
+  s3-staging:
+    name: cloudrive-s3-staging
