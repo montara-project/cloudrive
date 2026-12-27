@@ -47,3 +47,28 @@ test('releases the temporary PDF URL on close', async () => {
   close()
   await expect(fetch(src)).rejects.toThrow()
 })
+
+test('hard reload can request control from an already active media worker', async () => {
+  const listeners = {}
+  let claims = 0
+  const previous = globalThis.self
+  try {
+    globalThis.self = {
+      addEventListener: (type, cb) => (listeners[type] = cb),
+      clients: {
+        claim: async () => {
+          claims++
+        },
+      },
+    }
+    await import('../public/drive-media.js')
+    listeners.message({
+      source: { type: 'window' },
+      data: 'claim-drive-media',
+      waitUntil: () => {},
+    })
+    expect(claims).toBe(1)
+  } finally {
+    globalThis.self = previous
+  }
+})
