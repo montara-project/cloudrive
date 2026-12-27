@@ -67,7 +67,7 @@ function NewFolder({
 
 export default function NavFolders() {
   const { orgId, wsId, isLoading } = useWorkspaceContext()
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const { ids } = useStarred(wsId)
   const google = useGoogleAccounts(wsId)
   const [filters] = useDriveFilters()
@@ -92,13 +92,20 @@ export default function NavFolders() {
   const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
   const currentPrefix = path ? path + '/' : ''
 
-  if (inDrive && !items.length && !limited && !incomplete && !pins.some((pin) => pin.data?.more))
+  if (
+    !isMobile &&
+    inDrive &&
+    !items.length &&
+    !limited &&
+    !incomplete &&
+    !pins.some((pin) => pin.data?.more)
+  )
     return null
 
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
-      <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
-        {inDrive ? 'Pinned folders' : 'Folders'}
+      <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase max-md:text-xs! max-md:text-muted-foreground!">
+        {inDrive && !isMobile ? 'Pinned folders' : 'Folders'}
       </SidebarGroupLabel>
       {wsId && !googlePath && pathname !== '/trash' && (
         <NewFolder
@@ -138,8 +145,8 @@ export default function NavFolders() {
                   asChild
                   isActive={active}
                   className={
-                    inDrive
-                      ? 'h-8 gap-2 text-[13px] data-active:bg-primary/10! data-active:text-primary!'
+                    inDrive || isMobile
+                      ? 'max-md:text-[15px] max-md:gap-3 h-8 gap-2 text-[13px] data-active:bg-primary/10! data-active:text-primary!'
                       : 'h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
                   }
                 >
@@ -149,7 +156,7 @@ export default function NavFolders() {
                     aria-current={active ? 'page' : undefined}
                     onClick={() => setOpenMobile(false)}
                   >
-                    <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 text-amber-500" />
+                    <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 max-md:size-5! text-amber-500" />
                     <span className="truncate">{item.name}</span>
                   </Link>
                 </SidebarMenuButton>

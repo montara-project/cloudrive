@@ -3,7 +3,7 @@ import { cn, hrefToLocation } from '@cloudrive/shared/lib'
 import { useSidebar } from '@cloudrive/shared/ui'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, Folder, FolderOpen } from 'lucide-react'
+import { Check, ChevronRight, Folder, FolderOpen } from 'lucide-react'
 import { useState } from 'react'
 
 import { queries } from '@/lib/api/queries'
@@ -15,6 +15,7 @@ type Branch = {
   current: string | null
   prefix: string
   depth: number
+  onVisit?: () => void
 }
 
 export default function AccountTree({
@@ -23,7 +24,7 @@ export default function AccountTree({
   ...branch
 }: Branch & { name: string; slug?: string }) {
   const { org, ws, account, current, prefix, depth } = branch
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const active = current === prefix
   const ancestor = !active && current?.startsWith(prefix)
   const [override, setOverride] = useState<{ location: string | null; open: boolean }>()
@@ -39,6 +40,8 @@ export default function AccountTree({
       <div
         className={cn(
           'flex items-center rounded-md text-[13px] hover:bg-sidebar-accent',
+          isMobile && !depth && 'rounded-lg pl-3 text-[15px] font-medium',
+          isMobile && !depth && ancestor && 'bg-primary/10',
           ancestor && 'font-medium',
           active && 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
         )}
@@ -47,25 +50,34 @@ export default function AccountTree({
           type="button"
           aria-expanded={open}
           aria-label={(open ? 'Collapse ' : 'Expand ') + name}
-          className="grid h-8 w-6 shrink-0 place-items-center rounded hover:bg-primary/10 max-md:w-10"
+          className="grid h-8 w-6 shrink-0 place-items-center rounded hover:bg-primary/10 max-md:w-11 max-md:order-last"
           onClick={() => setOverride({ location: current, open: !open })}
         >
           <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
         </button>
         <Link
           {...hrefToLocation('/drive?' + search)}
-          onClick={() => setOpenMobile(false)}
+          onClick={() => {
+            branch.onVisit?.()
+            setOpenMobile(false)
+          }}
           title={prefix || name}
           aria-current={active ? 'page' : undefined}
-          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded pr-1"
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded pr-1 max-md:gap-3"
         >
           {depth ? (
             <Icon className="size-4 shrink-0 fill-primary/15 text-primary" />
           ) : (
-            <ProviderIcon slug={slug} className="size-4 shrink-0 rounded" />
+            <ProviderIcon
+              slug={slug}
+              className="size-4 shrink-0 rounded max-md:size-6 max-md:bg-transparent max-md:[&_svg]:size-6"
+            />
           )}
           <span className="truncate">{split < 0 ? name : name.slice(0, split)}</span>
           {split >= 0 && <span className="shrink-0 text-[11px]">{name.slice(split)}</span>}
+          {isMobile && !depth && current !== null && (
+            <Check className="ml-auto size-5 shrink-0 text-primary" />
+          )}
         </Link>
       </div>
       {open && <ChildrenList {...branch} />}

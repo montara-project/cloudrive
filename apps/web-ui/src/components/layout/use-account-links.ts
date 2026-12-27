@@ -18,6 +18,7 @@ export function useAccountLinks(wsId: string) {
         ...account,
         label: labels.get(account.id)!,
         slug: provider?.slug,
+        providerName: provider?.name,
         href: readable ? `/drive?account=${encodeURIComponent(account.id)}` : '/storage',
       }
     }),

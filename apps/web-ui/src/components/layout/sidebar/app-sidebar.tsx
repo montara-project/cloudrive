@@ -18,6 +18,7 @@ import React from 'react'
 import { SearchButton } from '@/components/layout/global-search'
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 
+import MobileSidebar from './mobile-sidebar'
 import NavAccounts from './nav-accounts'
 import NavFolders from './nav-folders'
 import NavMain from './nav-main'
@@ -45,14 +46,11 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
     (pathname === '/preview' &&
       new URLSearchParams(window.location.search).get('content') === 'settings')
 
+  if (isMobile) return <MobileSidebar drive={drive} inSettings={inSettings} onSearch={onSearch} />
+
   return (
     <Sidebar collapsible="icon" className="overflow-clip" {...props}>
-      <div
-        className="flex size-full min-h-0 max-md:[&_a]:min-h-11 max-md:[&_button]:min-h-11"
-        onClick={(event) => {
-          if (isMobile && (event.target as Element).closest('a[href]')) setOpenMobile(false)
-        }}
-      >
+      <div className="flex size-full min-h-0">
         {/* Organization rail — always icon width, holds the org switcher */}
         <Sidebar
           collapsible="none"
@@ -77,14 +75,10 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
           <SidebarFooter className="px-1 md:px-2">
             <RailCollapseButton />
           </SidebarFooter>
-          {!isMobile && <SidebarRail className="right-0! w-2 translate-x-0!" />}
+          <SidebarRail className="right-0! w-2 translate-x-0!" />
         </Sidebar>
 
-        {/* Main panel swaps to the settings nav on /settings (see
-          SettingsSidebar) — the org rail beside it stays. Visible in the
-          mobile sheet too; hiding it here would leave phone users a rail
-          with no navigation. */}
-        {(isMobile || open) &&
+        {open &&
           (inSettings ? (
             <SettingsSidebar />
           ) : (

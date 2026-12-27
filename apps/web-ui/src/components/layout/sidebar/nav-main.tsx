@@ -62,7 +62,7 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
             isActive={active}
             className={
               compact
-                ? 'h-8 gap-2.5 rounded-md text-[13px] text-sidebar-foreground hover:bg-sidebar-accent data-active:bg-primary/10! data-active:text-primary!'
+                ? 'h-8 gap-2.5 rounded-md text-[13px] max-md:rounded-lg max-md:px-4 max-md:gap-4 max-md:text-base max-md:font-medium max-md:[&_svg]:size-5! max-md:data-active:font-semibold! text-sidebar-foreground hover:bg-sidebar-accent data-active:bg-primary/10! data-active:text-primary!'
                 : 'h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
             }
           >
