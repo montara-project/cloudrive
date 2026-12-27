@@ -40,7 +40,7 @@ export default function RecentFilesStrip() {
                   {formatBytes(file.size)} · {file.account_name}
                 </p>
               </div>
-              <DriveMenu entry={file} actions={actions} />
+              <DriveMenu entries={files} entry={file} actions={actions} />
             </li>
           ))}
         </ul>

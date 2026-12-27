@@ -30,6 +30,8 @@ const folderMime = "application/vnd.google-apps.folder"
 
 // DriveOperation uses account-relative paths. An empty destination folder means root.
 type DriveOperation struct {
+	Range                                     string
+	Thumbnail                                 bool
 	ID, Action, Key, Destination, ContentType string
 	Body                                      io.Reader
 	Size                                      int64
@@ -55,6 +57,12 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 		}
 		if !ok || op.ID != "" && op.ID != f.ID {
 			return nil, Object{}, ErrMissing
+		}
+		if op.Thumbnail {
+			return fresh.thumbnail(ctx, client, f)
+		}
+		if op.Range != "" {
+			return fresh.mediaRange(ctx, client, op, f)
 		}
 		if strings.HasPrefix(f.MimeType, "application/vnd.google-apps.") {
 			switch strings.TrimPrefix(f.MimeType, "application/vnd.google-apps.") {
@@ -215,6 +223,9 @@ func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadClos
 		opts.SetMatchETagExcept("*")
 		_, err = c.core.PutObject(ctx, c.bucket, c.fullKey(op.Key), op.Body, op.Size, "", "", opts)
 	case "download":
+		if op.Range != "" {
+			return c.mediaRange(ctx, op)
+		}
 		body, obj, err = c.GetObject(ctx, op.Key)
 	case "delete":
 		if _, err = c.StatObject(ctx, op.Key); err == nil {
@@ -236,6 +247,9 @@ func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadClos
 
 func (c *smbConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
 	if op.Action == "download" {
+		if op.Range != "" {
+			return c.mediaRange(ctx, op)
+		}
 		return c.GetObject(ctx, op.Key)
 	}
 	path, err := c.fullKey(op.Key)

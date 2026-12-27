@@ -18,7 +18,7 @@ const { previewQuery } = await import('../src/lib/api/queries/drive-preview')
 
 test('closing the viewer cancels the authenticated request', () => {
   response = new Promise(() => {})
-  const observer = new QueryObserver(new QueryClient(), previewQuery('ws', 'a', 'doc'))
+  const observer = new QueryObserver(new QueryClient(), previewQuery('ws', 'a', 'doc', 'id', 32))
   const unsubscribe = observer.subscribe(() => {})
   expect(request.params.preview).toBe(true)
   unsubscribe()
@@ -29,10 +29,12 @@ test('rejects active types and over-limit exports before creating URLs', async (
   for (const [type, size] of [
     ['text/html', 1],
     ['image/svg+xml', 1],
-    ['application/pdf', 16 * 1024 * 1024 + 1],
+    ['application/pdf', 32 * 1024 * 1024 + 1],
   ]) {
     response = { data: { type, size } }
-    await expect(previewFile('ws', 'a', 'doc', new AbortController().signal)).rejects.toThrow()
+    await expect(
+      previewFile('ws', 'a', 'doc', new AbortController().signal, 'id', 32, false)
+    ).rejects.toThrow()
   }
 })
 

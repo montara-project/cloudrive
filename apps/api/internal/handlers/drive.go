@@ -16,6 +16,7 @@ import (
 	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/connectors"
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 )
 
 const maxDriveUpload = 64 << 20
@@ -33,6 +34,27 @@ func validDrivePath(key string) bool {
 }
 
 func (h *s3GatewayHandler) DriveAction(action string) fiber.Handler {
+	return h.driveAction(action, h.driveEditor)
+}
+func (h *s3GatewayHandler) driveEditor(ctx context.Context, ws, accountID uuid.UUID) (connectors.DriveEditor, error) {
+	account, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if account.WorkspaceID != ws || account.DeletedAt != nil || account.Status != "active" || !provider.IsActive || provider.DeletedAt != nil {
+		return nil, apperr.ErrNotFound
+	}
+	conn, err := ConnectorRegistry(h.app).For(ctx, connectors.AccountInput{ID: account.ID, Settings: account.Settings}, provider.Protocol, provider.Slug)
+	if err != nil {
+		return nil, apperr.New(apperr.KindBadGateway, "Could not connect to storage account")
+	}
+	editor, ok := conn.(connectors.DriveEditor)
+	if !ok {
+		return nil, driveError(connectors.ErrNotSupported)
+	}
+	return editor, nil
+}
+func (h *s3GatewayHandler) driveAction(action string, load func(context.Context, uuid.UUID, uuid.UUID) (connectors.DriveEditor, error)) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		user, err := currentUser(c)
 		if err != nil {
@@ -47,27 +69,20 @@ func (h *s3GatewayHandler) DriveAction(action string) fiber.Handler {
 		if err != nil {
 			return err
 		}
-		if _, err = requireOrgMember(ctx, h.app, workspace.OrganizationID, user, "owner", "admin"); err != nil {
+		roles := []string{"owner", "admin"}
+		if action == "download" {
+			roles = nil
+		}
+		if _, err = requireOrgMember(ctx, h.app, workspace.OrganizationID, user, roles...); err != nil {
 			return err
 		}
 		accountID, err := pathID(c, "accountId", "Invalid account id")
 		if err != nil {
 			return err
 		}
-		account, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, accountID)
+		editor, err := load(ctx, ws, accountID)
 		if err != nil {
 			return err
-		}
-		if account.WorkspaceID != ws || account.DeletedAt != nil || account.Status != "active" || !provider.IsActive || provider.DeletedAt != nil {
-			return apperr.ErrNotFound
-		}
-		conn, err := ConnectorRegistry(h.app).For(ctx, connectors.AccountInput{ID: account.ID, Settings: account.Settings}, provider.Protocol, provider.Slug)
-		if err != nil {
-			return apperr.New(apperr.KindBadGateway, "Could not connect to storage account")
-		}
-		editor, ok := conn.(connectors.DriveEditor)
-		if !ok {
-			return driveError(connectors.ErrNotSupported)
 		}
 		return executeDrive(c, editor, action)
 	}
@@ -134,6 +149,16 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 		}
 		return c.SendStatus(204)
 	}
+	if action == "download" {
+		c.Set("X-Content-Type-Options", "nosniff")
+		c.Set("Cache-Control", "private, no-store")
+		if c.Query("preview") == "true" {
+			if (c.Query("stream") == "true" || c.Get("Range") != "") && mediaExtension(op.Key) {
+				return sendMedia(c, ctx, stream, editor, op)
+			}
+			op.Thumbnail = c.Query("thumbnail") == "true"
+		}
+	}
 	body, obj, err := editor.Drive(ctx, op)
 	if err != nil {
 		if action == "download" {
@@ -149,7 +174,7 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(obj.Key)}))
 	stream.Reader, stream.body = body, body
 	if c.Query("preview") == "true" {
-		return sendPreview(c, stream, obj)
+		return sendPreview(c, stream, obj, op.Thumbnail)
 	}
 	return c.SendStream(stream, int(obj.Size))
 }

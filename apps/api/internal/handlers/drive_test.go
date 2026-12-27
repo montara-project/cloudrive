@@ -101,7 +101,7 @@ func TestDriveLimit(t *testing.T) {
 	}
 }
 
-func TestDriveMemberForbidden(t *testing.T) {
+func TestDriveMemberAccess(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -123,18 +123,37 @@ func TestDriveMemberForbidden(t *testing.T) {
 	application := &app.Application{DB: db}
 	application.Repositories = repositories.New(application.Config.App, db, nil)
 	h := s3GatewayHandler{app: application}
-	for _, action := range []string{"download", "upload", "folder", "rename", "move", "trash", "delete"} {
+	account := uuid.New()
+	for _, action := range []string{"download", "preview", "upload", "folder", "rename", "move", "trash", "delete", "star"} {
 		t.Run(action, func(t *testing.T) {
 			api := fiber.New(fiber.Config{ErrorHandler: func(c fiber.Ctx, err error) error { status, _ := apperr.From(err); return c.SendStatus(status) }})
 			api.Use(func(c fiber.Ctx) error { lib.ContextSetUID(c, uid); return c.Next() })
-			api.Post("/:wsId", h.DriveAction(action))
-			res, err := api.Test(httptest.NewRequest("POST", "/"+ws.String()+"?preview=true", nil))
+			op, want, query := action, 403, ""
+			if action == "preview" {
+				op = "download"
+				query = "&preview=true"
+			}
+			if op == "download" {
+				want = 200
+			}
+			handler := h.driveAction(op, func(_ context.Context, w, a uuid.UUID) (connectors.DriveEditor, error) {
+				if w != ws || a != account || want != 200 {
+					t.Fatal("unexpected account access")
+				}
+				return &previewEditor{obj: connectors.Object{Key: "a.pdf", Size: 8}, data: "%PDF-1.4"}, nil
+			})
+			if action == "star" {
+				handler = h.DriveStar
+			}
+			api.Get("/:wsId/:accountId", handler)
+			res, err := api.Test(httptest.NewRequest("GET", "/"+ws.String()+"/"+account.String()+"?key=a.pdf"+query, nil))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer res.Body.Close()
-			if res.StatusCode != 403 {
-				t.Fatal(res.StatusCode)
+			data, _ := io.ReadAll(res.Body)
+			if res.StatusCode != want || want == 200 && string(data) != "%PDF-1.4" {
+				t.Fatal(res.StatusCode, string(data))
 			}
 		})
 	}

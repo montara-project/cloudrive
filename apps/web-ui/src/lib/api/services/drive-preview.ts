@@ -10,31 +10,67 @@ const api = new ClientFetchApi({
   storageKey: AUTH_STORAGE_KEYS.AUTH_STORAGE,
 }).default
 
+const endpoint = (ws: string, account: string) => `/v1/workspaces/${ws}/drive/${account}/download`
+
+export function mediaStream(
+  ws: string,
+  account: string,
+  key: string,
+  id: string,
+  range: string | null,
+  signal: AbortSignal
+) {
+  return api.get<ReadableStream<Uint8Array>>(endpoint(ws, account), {
+    adapter: 'fetch',
+    responseType: 'stream',
+    signal,
+    timeout: 0,
+    headers: range ? { Range: range } : {},
+    params: { key, id, preview: true, stream: true },
+    validateStatus: (status) => [200, 206, 416].includes(status),
+  })
+}
+
 export async function previewFile(
-  wsId: string,
+  ws: string,
   account: string,
   key: string,
   signal: AbortSignal,
-  id?: string
+  id: string,
+  limit: number,
+  thumbnail: boolean
 ) {
-  const limitMessage = 'Preview limit is 16 MiB. Download the file instead.'
+  const message = `Preview limit is ${limit} MiB. Download the file instead.`
   try {
-    const { data } = await api.get<Blob>(`/v1/workspaces/${wsId}/drive/${account}/download`, {
-      params: { key, id, preview: true },
+    const { data } = await api.get<Blob>(endpoint(ws, account), {
+      params: { key, id, preview: true, thumbnail },
       signal,
       responseType: 'blob',
     })
-    if (data.size > 16 * 1024 * 1024) throw new Error(limitMessage)
+    if (data.size > limit * 1024 * 1024) throw Error(message)
     if (
-      !['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'].includes(data.type)
+      ![
+        'application/pdf',
+        'application/zip',
+        'application/octet-stream',
+        'image/png',
+        'image/jpeg',
+        'image/gif',
+        'image/webp',
+        'image/bmp',
+        'image/x-icon',
+        'image/avif',
+        'text/plain',
+      ].includes(data.type)
     )
-      throw new Error('Unsupported preview format.')
+      throw Error('Unsupported preview format.')
     return data
   } catch (error) {
     if (isAxiosError(error)) {
-      if (error.response?.status === 413) throw new Error(limitMessage)
-      if (error.response?.status === 415) throw new Error('Unsupported preview format.')
-      throw new Error('Could not load preview.')
+      if (error.response?.status === 413) throw Error(message)
+      if (error.response?.status === 415)
+        throw Error('The file contents do not match a supported preview format.')
+      throw Error('Could not load preview.')
     }
     throw error
   }

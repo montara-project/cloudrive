@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+
+import { mediaStream } from '@/lib/api/services/drive-preview'
+import { getStoredUser } from '@/lib/auth/token-storage'
+
+import { mediaAllowed } from './preview-format'
+
+const current = () => getStoredUser<{ id: string }>()?.id
+export default function Media({
+  kind,
+  ws,
+  account,
+  fileKey,
+  id,
+  fail,
+}: {
+  kind: 'audio' | 'video'
+  ws: string
+  account: string
+  fileKey: string
+  id: string
+  fail: () => void
+}) {
+  const [src, setSrc] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    async function start() {
+      const service = navigator.serviceWorker
+      const user = current()
+      if (!service || !user) throw Error()
+      await service.register('/drive-media.js')
+      await service.ready
+      if (!service.controller)
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(reject, 5000)
+          service.addEventListener(
+            'controllerchange',
+            () => {
+              clearTimeout(timer)
+              resolve()
+            },
+            { once: true, signal }
+          )
+        })
+      if (signal.aborted) return
+      const grant = {
+        user,
+        url: location.origin + '/_drive_media/' + crypto.randomUUID(),
+        until: Date.now() + 2 * 60 * 60 * 1000,
+      }
+      service.addEventListener(
+        'message',
+        async (event) => {
+          if (
+            event.source !== service.controller ||
+            event.data?.type !== 'drive-media' ||
+            !event.ports[0]
+          )
+            return
+          const port = event.ports[0]
+          const allowed = () => mediaAllowed(grant, event.data.url, current(), Date.now())
+          try {
+            if (!allowed()) throw Error()
+            const response = await mediaStream(ws, account, fileKey, id, event.data.range, signal)
+            if (!allowed() || signal.aborted) {
+              await response.data.cancel()
+              throw Error()
+            }
+            const headers: Record<string, string> = {
+              'Cache-Control': 'private, no-store',
+              'X-Content-Type-Options': 'nosniff',
+            }
+            for (const name of [
+              'content-length',
+              'content-range',
+              'accept-ranges',
+              'content-type',
+            ]) {
+              const value = response.headers[name]
+              if (value) headers[name] = String(value)
+            }
+            port.postMessage({ status: response.status, headers, stream: response.data }, [
+              response.data,
+            ])
+          } catch {
+            port.postMessage(null)
+          } finally {
+            port.close()
+          }
+        },
+        { signal }
+      )
+      setSrc(grant.url)
+    }
+    start().catch(() => {
+      if (!signal.aborted) fail()
+    })
+    return () => controller.abort()
+  }, [kind, ws, account, fileKey, id, fail])
+  const Player = kind
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4">
+      {!loaded && <p role="status">Loading media…</p>}
+      {src && (
+        <Player
+          aria-label={fileKey}
+          controls
+          preload="metadata"
+          className="max-h-full w-full"
+          src={src}
+          onLoadedMetadata={() => setLoaded(true)}
+          onError={fail}
+        />
+      )}
+    </div>
+  )
+}

@@ -69,6 +69,7 @@ export default function DriveFileList({
     return <p className="py-12 text-center text-sm text-muted-foreground">{emptyMessage}</p>
   }
 
+  const entries = files.flatMap((f) => (f.entry ? [f.entry] : []))
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[40rem] text-sm">
@@ -120,7 +121,9 @@ export default function DriveFileList({
                 {file.type === 'folder' ? '—' : formatBytes(file.size)}
               </span>
             </Link>
-            {file.entry && !file.unlinked && <DriveMenu entry={file.entry} actions={actions} />}
+            {file.entry && !file.unlinked && (
+              <DriveMenu entries={entries} entry={file.entry} actions={actions} />
+            )}
           </div>
         ))}
       </div>

@@ -43,14 +43,14 @@ export function useDriveActions(wsId: string, prefix = '') {
   const role = members.data?.data.find((m) => m.user_id === session?.user.id)?.role
   const accounts = useQuery(queries.storageAccounts.list(wsId, { offset: 0, limit: 100 }))
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
-  const targets = (accounts.data?.data ?? []).flatMap((account) => {
-    if (role !== 'owner' && role !== 'admin') return []
+  const readable = (accounts.data?.data ?? []).flatMap((account) => {
     const provider = providers.data?.data.find((p) => p.id === account.provider_id)
     if (!provider?.is_active || account.status !== 'active') return []
     const kind = provider.slug === 'google_drive' ? 'google' : provider.protocol
     if (!['google', 's3_compatible', 'smb'].includes(kind)) return []
     return [{ id: account.id, name: account.account_email || account.display_name, kind }]
   })
+  const targets = role === 'owner' || role === 'admin' ? readable : []
   const star = useMutation(queries.drive.star(wsId))
   const local = useStarred(wsId)
   const mutation = useMutation(queries.drive.execute(wsId, syncStars))
@@ -72,7 +72,7 @@ export function useDriveActions(wsId: string, prefix = '') {
           }[request.action]
         ),
     })
-  return { wsId, star, local, targets, run, prefix, busy: mutation.isPending }
+  return { wsId, star, local, readable, targets, run, prefix, busy: mutation.isPending }
 }
 type Actions = ReturnType<typeof useDriveActions>
 
@@ -134,14 +134,24 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
   )
 }
 
-export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Actions }) {
+export function DriveMenu({
+  entry,
+  actions,
+  entries,
+}: {
+  entry: DriveEntry
+  actions: Actions
+  entries: DriveEntry[]
+}) {
   const [sharing, setSharing] = useState(false)
   const { targets, run, busy } = actions
   const prefix = entry.prefix ?? actions.prefix
-  const target = targets.find((t) => t.id === entry.account_id)
+  const editable = targets.some((t) => t.id === entry.account_id)
+  const target = actions.readable.find((t) => t.id === entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
-  if (!target || (!google && entry.type === 'folder') || !validName(entry.name)) return null
+  if (!target || ((!editable || !google) && entry.type === 'folder') || !validName(entry.name))
+    return null
   const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const active = google ? entry.starred : actions.local.ids.includes(localKey)
   const base = { id: entry.id || undefined, account: entry.account_id, key: prefix + entry.name }
@@ -153,8 +163,7 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
     )
   const filename = entry.name + (pdf ? '.pdf' : '')
   const download = () => run({ ...base, action: 'download', filename })
-  const previewable =
-    entry.type === 'file' && (pdf || (!native && /\.(pdf|png|jpe?g|webp|gif)$/i.test(entry.name)))
+  const previewable = entry.type === 'file'
   function rename() {
     const destination = window.prompt('New name', entry.name)
     if (destination === null || destination === entry.name) return
@@ -203,39 +212,48 @@ export function DriveMenu({ entry, actions }: { entry: DriveEntry; actions: Acti
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
-          {google && entry.type === 'file' && (!native || pdf) && (
-            <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            disabled={actions.star.isPending}
-            onSelect={() => {
-              if (!google) return actions.local.toggle(localKey)
-              actions.star.mutate(
-                { ...base, id: entry.id, starred: !active },
-                { onError: toastAxiosError }
-              )
-            }}
-          >
-            {active ? 'Unstar' : 'Star'}
-          </DropdownMenuItem>
-          {google && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
-          {google && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
-          <DropdownMenuItem onSelect={remove} className="text-destructive">
-            {google ? 'Move to Trash' : 'Delete permanently'}
-          </DropdownMenuItem>
+          {editable && (
+            <>
+              {' '}
+              {google && entry.type === 'file' && (!native || pdf) && (
+                <DropdownMenuItem onSelect={() => setSharing(true)}>Share link</DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                disabled={actions.star.isPending}
+                onSelect={() => {
+                  if (!google) return actions.local.toggle(localKey)
+                  actions.star.mutate(
+                    { ...base, id: entry.id, starred: !active },
+                    { onError: toastAxiosError }
+                  )
+                }}
+              >
+                {active ? 'Unstar' : 'Star'}
+              </DropdownMenuItem>
+              {google && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
+              {google && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={remove} className="text-destructive">
+                {google ? 'Move to Trash' : 'Delete permanently'}
+              </DropdownMenuItem>
+            </>
+          )}{' '}
         </DropdownMenuContent>
       </DropdownMenu>
       {preview && previewable && (
         <Suspense fallback={null}>
           <DrivePreview
-            id={base.id}
-            key={base.account + '/' + base.key}
+            entry={entry}
+            entries={entries.filter(
+              (e) =>
+                !e.unlinked &&
+                e.type === 'file' &&
+                validName(e.name) &&
+                actions.readable.some((t) => t.id === e.account_id)
+            )}
             wsId={actions.wsId}
-            account={base.account}
-            fileKey={base.key}
-            filename={filename}
+            prefix={actions.prefix}
             close={() => setPreview(false)}
-            download={download}
+            run={run}
           />
         </Suspense>
       )}

@@ -137,14 +137,12 @@ export function DriveListView({
               {isFolder ? '—' : formatBytes(entry.size)}
             </span>
 
-            {!entry.unlinked && <DriveMenu entry={entry} actions={{ ...actions, prefix }} />}
+            {!entry.unlinked && <DriveMenu entry={entry} entries={entries} actions={actions} />}
             <span className="w-8">
               {!entry.unlinked && (
                 <StarToggle
                   disabled={
-                    entry.provider_slug === 'google_drive' &&
-                    !starredSet.has(starKey) &&
-                    (starBusy || !actions.targets.some((target) => target.id === entry.account_id))
+                    starBusy || !actions.targets.some((target) => target.id === entry.account_id)
                   }
                   active={!!entry.starred || starredSet.has(starKey)}
                   label={
@@ -204,16 +202,14 @@ export function DriveGridView({
             tabIndex={isFolder ? 0 : undefined}
           >
             <span className="absolute top-2 right-10">
-              {!entry.unlinked && <DriveMenu entry={entry} actions={{ ...actions, prefix }} />}
+              {!entry.unlinked && <DriveMenu entry={entry} entries={entries} actions={actions} />}
             </span>
 
             <span className="absolute top-2 right-2 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-pressed:opacity-100">
               {!entry.unlinked && (
                 <StarToggle
                   disabled={
-                    entry.provider_slug === 'google_drive' &&
-                    !starredSet.has(starKey) &&
-                    (starBusy || !actions.targets.some((target) => target.id === entry.account_id))
+                    starBusy || !actions.targets.some((target) => target.id === entry.account_id)
                   }
                   active={!!entry.starred || starredSet.has(starKey)}
                   label={

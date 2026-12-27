@@ -135,7 +135,8 @@ func serve(app *app.Application) error {
 		},
 		AllowOrigins:     allowOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
+		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range"},
+		AllowHeaders:     []string{"Range", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
 		AllowCredentials: true,
 		MaxAge:           3600,
 	}))

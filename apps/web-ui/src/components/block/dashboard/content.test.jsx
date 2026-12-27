@@ -78,7 +78,8 @@ test('offers root actions only for connected supported accounts', () => {
   expect(render()).toMatch(/<button[^>]*role="combobox"[^>]*aria-label="Destination account"/)
   accounts.pop()
   role = 'member'
-  expect(render()).not.toMatch(/Upload|Create folder|Actions for/)
+  expect(render()).toContain('Actions for note.txt')
+  expect(render()).not.toMatch(/Upload|Create folder/)
   role = 'admin'
   expect(render()).toContain('Actions for note.txt')
   role = 'owner'

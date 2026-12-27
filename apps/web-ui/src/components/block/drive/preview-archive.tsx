@@ -1,0 +1,171 @@
+import { BlobReader, ZipReader, type FileEntry } from '@zip.js/zip.js'
+import { useEffect, useState } from 'react'
+
+type Section = { title: string; rows: string[][] }
+const nodes = (el: Document | Element, name: string) =>
+  Array.from(el.getElementsByTagNameNS('*', name))
+
+// Limit actual decompressed bytes in addition to the sizes in the ZIP directory.
+// No paths are extracted to disk, no relationships or embedded objects are opened.
+export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) {
+  const zip = new ZipReader(new BlobReader(blob), { useWebWorkers: false })
+  let remaining = 8 * 1024 * 1024
+  const files = new Map<string, FileEntry>()
+  async function xml(name: string) {
+    const entry = files.get(name)
+    if (!entry || entry.encrypted || entry.uncompressedSize > remaining) throw Error()
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let text = ''
+    await entry.getData(
+      new WritableStream<Uint8Array>({
+        write(chunk) {
+          remaining -= chunk.length
+          if (remaining < 0) throw Error()
+          text += decoder.decode(chunk, { stream: true })
+        },
+      }),
+      { signal, checkSignature: true }
+    )
+    text += decoder.decode()
+    if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 150001).length > 150000) throw Error()
+    const doc = new DOMParser().parseFromString(text, 'application/xml')
+    if (doc.querySelector('parsererror')) throw Error()
+    return doc
+  }
+  try {
+    const rows: string[][] = []
+    for await (const entry of zip.getEntriesGenerator()) {
+      if (signal.aborted || rows.length >= 2000) throw Error()
+      rows.push([entry.filename, entry.uncompressedSize + ' B'])
+      if (!entry.directory) files.set(entry.filename, entry)
+    }
+    if (ext === 'zip') return [{ title: 'Archive contents', rows }]
+    const sections: Section[] = []
+    const paragraphs = (doc: Document | Element) =>
+      nodes(doc, 'p')
+        .slice(0, 3000)
+        .map((p) => [p.textContent ?? ''])
+    const names = (re: RegExp) =>
+      [...files.keys()]
+        .filter((n) => re.test(n))
+        .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+        .slice(0, 100)
+    if (ext === 'docx')
+      sections.push({ title: 'Document', rows: paragraphs(await xml('word/document.xml')) })
+    else if (ext === 'pptx') {
+      for (const name of names(/^ppt\/slides\/slide\d+\.xml$/))
+        sections.push({
+          title: 'Slide ' + (sections.length + 1),
+          rows: paragraphs(await xml(name)),
+        })
+    } else if (ext === 'xlsx') {
+      const strings = files.has('xl/sharedStrings.xml')
+        ? nodes(await xml('xl/sharedStrings.xml'), 'si').map((n) => n.textContent ?? '')
+        : []
+      for (const name of names(/^xl\/worksheets\/sheet\d+\.xml$/)) {
+        const sheet = await xml(name)
+        sections.push({
+          title: 'Sheet ' + (sections.length + 1),
+          rows: nodes(sheet, 'row')
+            .slice(0, 500)
+            .map((row) =>
+              nodes(row, 'c')
+                .slice(0, 80)
+                .map((cell) => {
+                  const value =
+                    nodes(cell, 'v')[0]?.textContent ?? nodes(cell, 'is')[0]?.textContent ?? ''
+                  return (
+                    (cell.getAttribute('r') ?? '') +
+                    ' ' +
+                    (cell.getAttribute('t') === 's' ? (strings[Number(value)] ?? '') : value)
+                  )
+                })
+            ),
+        })
+      }
+    } else {
+      const doc = await xml('content.xml')
+      if (ext === 'ods') {
+        for (const table of nodes(doc, 'table').slice(0, 100))
+          sections.push({
+            title: table.getAttribute('table:name') || 'Sheet',
+            rows: nodes(table, 'table-row')
+              .slice(0, 500)
+              .map((row) =>
+                nodes(row, 'table-cell')
+                  .slice(0, 80)
+                  .map((cell) => cell.textContent ?? '')
+              ),
+          })
+      } else if (ext === 'odp' || ext === 'odg') {
+        for (const page of nodes(doc, 'page').slice(0, 100))
+          sections.push({ title: 'Page ' + (sections.length + 1), rows: paragraphs(page) })
+      } else sections.push({ title: 'Document', rows: paragraphs(doc) })
+    }
+    if (!sections.some((s) => s.rows.some((r) => r.some(Boolean)))) throw Error()
+    return sections
+  } finally {
+    await zip.close()
+  }
+}
+
+export default function Archive({
+  blob,
+  extension,
+  fail,
+}: {
+  blob: Blob
+  extension: string
+  fail: () => void
+}) {
+  const [pages, setPages] = useState<Section[]>([])
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    readArchive(blob, extension, controller.signal)
+      .then(setPages)
+      .catch(() => {
+        if (!controller.signal.aborted) fail()
+      })
+    return () => controller.abort()
+  }, [blob, extension, fail])
+  const section = pages[index]
+  return section ? (
+    <article className="mx-auto max-w-5xl p-4">
+      {extension !== 'zip' && (
+        <p className="mb-3 text-xs text-muted-foreground">
+          Text and saved values only · up to 100 slides or sheets, 500 rows × 80 cells, 3,000
+          paragraphs per section
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        {pages.length > 1 && (
+          <button disabled={!index} onClick={() => setIndex(index - 1)}>
+            Previous
+          </button>
+        )}
+        <h3 className="font-semibold">{section.title}</h3>
+        {pages.length > 1 && (
+          <button disabled={index + 1 >= pages.length} onClick={() => setIndex(index + 1)}>
+            Next
+          </button>
+        )}
+      </div>
+      <table className="text-sm">
+        <tbody>
+          {section.rows.map((row, i) => (
+            <tr key={i}>
+              {row.map((value, j) => (
+                <td className="border-b p-2 whitespace-pre-wrap wrap-anywhere" key={j}>
+                  {value}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </article>
+  ) : (
+    <p role="status">Opening archive…</p>
+  )
+}
