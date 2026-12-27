@@ -1,6 +1,8 @@
 import { BlobReader, ZipReader, type FileEntry } from '@zip.js/zip.js'
 import { useEffect, useState } from 'react'
 
+const listing = (ext: string) =>
+  'zip jar war ear apk aab xpi cbz kmz whl vsix nupkg'.split(' ').includes(ext)
 type Section = { title: string; rows: string[][] }
 const nodes = (el: Document | Element, name: string) =>
   Array.from(el.getElementsByTagNameNS('*', name))
@@ -27,6 +29,7 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
       { signal, checkSignature: true }
     )
     text += decoder.decode()
+    if (ext === 'epub') text = text.replace(/<!DOCTYPE html>/i, '')
     if (/<!DOCTYPE|<!ENTITY/i.test(text) || text.split('<', 300001).length > 300000) throw Error()
     const doc = new DOMParser().parseFromString(text, 'application/xml')
     if (doc.querySelector('parsererror')) throw Error()
@@ -43,12 +46,13 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
   try {
     const rows: string[][] = []
     for await (const entry of zip.getEntriesGenerator()) {
-      if (rows.length >= 2000 && ext === 'zip') break
+      if (rows.length >= 2000 && listing(ext)) break
+      if (entry.filename.length > 4096) throw Error()
       if (signal.aborted || rows.length >= 2000) throw Error()
       rows.push([entry.filename, entry.uncompressedSize + ' B'])
       if (!entry.directory) files.set(entry.filename, entry)
     }
-    if (ext === 'zip')
+    if (listing(ext))
       return [
         {
           title:
@@ -58,9 +62,10 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
       ]
     const sections: Section[] = []
     let output = 2000000
+    let cells = 50000
     function bounded(value: string) {
       output -= value.length
-      if (output < 0) throw Error()
+      if (output < 0 || --cells < 0) throw Error()
       return value
     }
     const paragraphs = (doc: Document | Element) =>
@@ -73,15 +78,30 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
         .filter((n) => re.test(n))
         .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
         .slice(0, 100)
-    if (ext === 'docx')
+    if (ext === 'epub') {
+      // Read local XHTML as XML in filename order. Never load the spine,
+      // stylesheets or image references into the live document.
+      const container = await xml('META-INF/container.xml')
+      if (!nodes(container, 'rootfile').length) throw Error()
+      for (const name of names(/\.x?html$/i)) {
+        const doc = await xml(name)
+        const body = nodes(doc, 'body')[0]
+        if (!body) continue
+        const rows = Array.from(body.getElementsByTagName('*'))
+          .filter((el) => /^(p|h[1-6]|li|pre|blockquote)$/.test(el.localName))
+          .slice(0, 3000)
+          .map((el) => [bounded(el.textContent ?? '')])
+        if (rows.length) sections.push({ title: name, rows })
+      }
+    } else if (['docx', 'docm', 'dotx', 'dotm'].includes(ext))
       sections.push({ title: 'Document', rows: paragraphs(await xml('word/document.xml')) })
-    else if (ext === 'pptx') {
+    else if (['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm'].includes(ext)) {
       for (const name of names(/^ppt\/slides\/slide\d+\.xml$/))
         sections.push({
           title: 'Slide ' + (sections.length + 1),
           rows: paragraphs(await xml(name)),
         })
-    } else if (ext === 'xlsx') {
+    } else if (['xlsx', 'xlsm', 'xltx', 'xltm'].includes(ext)) {
       const strings = files.has('xl/sharedStrings.xml')
         ? nodes(await xml('xl/sharedStrings.xml'), 'si').map((n) => n.textContent ?? '')
         : []
@@ -108,7 +128,7 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
       }
     } else {
       const doc = await xml('content.xml')
-      if (ext === 'ods') {
+      if (ext === 'ods' || ext === 'ots') {
         for (const table of nodes(doc, 'table').slice(0, 100))
           sections.push({
             title: table.getAttribute('table:name') || 'Sheet',
@@ -120,7 +140,7 @@ export async function readArchive(blob: Blob, ext: string, signal: AbortSignal) 
                   .map((cell) => bounded(cell.textContent ?? ''))
               ),
           })
-      } else if (ext === 'odp' || ext === 'odg') {
+      } else if (['odp', 'odg', 'otp', 'otg'].includes(ext)) {
         for (const page of nodes(doc, 'page').slice(0, 100))
           sections.push({ title: 'Page ' + (sections.length + 1), rows: paragraphs(page) })
       } else sections.push({ title: 'Document', rows: paragraphs(doc) })
@@ -155,7 +175,7 @@ export default function Archive({
   const section = pages[index]
   return section ? (
     <article className="mx-auto max-w-5xl p-4">
-      {extension !== 'zip' && (
+      {!listing(extension) && (
         <p className="mb-3 text-xs text-muted-foreground">
           Text and saved values in archive filename order · up to 100 slides or sheets, 500 rows ×
           80 cells, 3,000 paragraphs per section

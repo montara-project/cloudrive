@@ -137,3 +137,31 @@ func TestPreviewSignatures(t *testing.T) {
 		t.Fatal("unsafe thumbnail")
 	}
 }
+
+func TestAdditionalPreviewFormats(t *testing.T) {
+	for _, tc := range []struct{ name, header, want string }{
+		{"src/Dockerfile", "FROM example", "text/plain"},
+		{"src/.gitignore", "dist", "text/plain"},
+		{"note.ipynb", "{\"nbformat\":4,\"cells\":[]}", "text/plain"},
+		{"note.ipynb", "{\x00", ""},
+		{"data.geojson", "{}", "text/plain"},
+		{"book.epub", "PK\x03\x04", "application/zip"},
+		{"book.epub", "<script>", ""},
+		{"slides.ppsx", "PK\x03\x04", "application/zip"},
+		{"empty.zip", "PK\x05\x06", "application/zip"},
+		{"a.jfif", "\xff\xd8\xff", "image/jpeg"},
+		{"a.cur", "\x00\x00\x02\x00", "image/x-icon"},
+		{"a.apng", "\x89PNG\r\n\x1a\n", "image/png"},
+		{"a.png", "RIFF1234WEBPVP8 ", "image/webp"},
+		{"a.png", "%PDF-1.4", ""},
+	} {
+		if got, _ := previewType(extension(tc.name), []byte(tc.header), false); got != tc.want {
+			t.Errorf("%s: %q", tc.name, got)
+		}
+	}
+	for ext, data := range map[string]string{"m4b": "1234ftypM4B ", "wave": "RIFF1234WAVE", "weba": "\x1a\x45\xdf\xa3"} {
+		if !mediaExtension("audio."+ext) || !strings.HasPrefix(mediaType(ext, []byte(data)), "audio/") || mediaType(ext, []byte("<html>")) != "" {
+			t.Errorf("unexpected audio signature %s", ext)
+		}
+	}
+}

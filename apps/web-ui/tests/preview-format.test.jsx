@@ -8,12 +8,12 @@ import { format, mediaAllowed, step } from '../src/components/block/drive/previe
 import { markdown, source, tableRows } from '../src/components/block/drive/preview-text'
 
 for (const [kind, extensions] of Object.entries({
-  image: 'png jpg jpeg gif webp avif bmp ico svg',
+  image: 'apng jpe jfif cur png jpg jpeg gif webp avif bmp ico svg',
   pdf: 'pdf',
-  audio: 'mp3 wav ogg m4a flac',
+  audio: 'wave weba m4b mp3 wav ogg m4a flac',
   video: 'mp4 webm mov',
-  text: 'html ts tsx json yaml yml csv tsv md txt',
-  archive: 'docx xlsx pptx zip odt ods odp odg',
+  text: 'ipynb geojson ndjson dockerfile gitignore dart scala mjs tar tgz gz bz2 html ts tsx json yaml yml csv tsv md txt',
+  archive: 'epub jar apk cbz docm xlsm pptm docx xlsx pptx zip odt ods odp odg',
   fallback: 'exe doc xls',
 })) {
   test('selects ' + kind + ' from extension independently of claimed MIME', () => {
@@ -73,4 +73,43 @@ test('zip lists entries without running content and Office requires expected par
   const signal = new AbortController().signal
   expect((await readArchive(blob, 'zip', signal))[0].rows).toEqual([['report.html', '8 B']])
   await expect(readArchive(blob, 'docx', signal)).rejects.toThrow()
+})
+
+test('notebooks show only source and saved text, with escaped HTML and no active output', async () => {
+  const { notebook } = await import('../src/components/block/drive/preview-notebook')
+  const doc = {
+    nbformat: 4,
+    cells: [
+      { cell_type: 'markdown', source: ['# Header', '\n<img src="https://example.invalid">'] },
+      {
+        cell_type: 'code',
+        source: 'print(42)',
+        outputs: [
+          { text: ['42\n'] },
+          { data: { 'text/plain': 'saved', 'text/html': 'unsafe' } },
+          { data: { 'application/javascript': 'unsafe' } },
+          { traceback: ['ExampleError'] },
+        ],
+      },
+    ],
+  }
+  const html = renderToStaticMarkup(notebook(JSON.stringify(doc)))
+  expect(html).toContain('print(42)')
+  expect(html).toContain('42\n')
+  expect(html).toContain('saved')
+  expect(html).toContain('ExampleError')
+  expect(html).not.toMatch(/<img|unsafe/)
+  for (const bad of ['{}', 'null', '{"nbformat":4,"cells":[{"cell_type":"code","source":[1]}]}'])
+    expect(() => notebook(bad)).toThrow()
+})
+
+test('zip-based packages list contents and reject malformed ebook and Office parts', async () => {
+  const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false })
+  await writer.add('script.js', new TextReader('throw Error()'), { level: 0 })
+  const blob = await writer.close()
+  const signal = new AbortController().signal
+  for (const ext of ['jar', 'apk', 'cbz', 'whl'])
+    expect((await readArchive(blob, ext, signal))[0].rows[0][0]).toBe('script.js')
+  for (const ext of ['epub', 'docm', 'xlsm', 'pptm'])
+    await expect(readArchive(blob, ext, signal)).rejects.toThrow()
 })
