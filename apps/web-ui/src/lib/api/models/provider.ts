@@ -6,6 +6,7 @@ export interface Provider {
   name: string
   protocol: string
   auth_type: string
+  oauth?: { configured: boolean; redirect_uri: string }
   capabilities?: Record<string, unknown>
   is_active: boolean
   deleted_at?: ISO8601DateString | null

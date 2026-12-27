@@ -1,11 +1,10 @@
 import type z from 'zod'
 
 import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
-import { PROVIDER } from '@cloudrive/shared/constants'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { toastAxiosError } from '@cloudrive/shared/lib'
+import { useSelector } from '@tanstack/react-form'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
 
 import type { UpdateStorageAccountDto } from '@/lib/api/dtos/storage-account/schema'
 import type { Models } from '@/lib/api/models'
@@ -16,6 +15,9 @@ import {
   UpdateStorageAccountSchema,
 } from '@/lib/api/dtos/storage-account/schema'
 import { queries } from '@/lib/api/queries'
+
+import { providerGuide } from './provider-guides'
+import { ProviderSetup } from './provider-setup'
 
 type ConnectFormValues = z.input<typeof ConnectStorageAccountSchema>
 
@@ -34,18 +36,11 @@ export function ConnectStorageAccountForm({
   const mutation = useMutation(queries.storageAccounts.connect())
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
 
-  const providerById = useMemo(
-    () =>
-      Object.fromEntries((providers.data?.data ?? []).map((p) => [p.id, p])) as Record<
-        string,
-        Models.Provider
-      >,
-    [providers.data]
-  )
+  const available = (providers.data?.data ?? []).filter((p) => p.is_active && providerGuide(p.slug))
 
   const defaultValues: ConnectFormValues = {
     workspace_id: wsId,
-    provider_id: PROVIDER.S3,
+    provider_id: '',
     display_name: '',
     account_email: '',
     external_account_id: '',
@@ -57,12 +52,13 @@ export function ConnectStorageAccountForm({
     defaultValues,
     onSubmit: async ({ value }) => {
       try {
-        const provider = providerById[value.provider_id]
+        const provider = available.find((p) => p.id === value.provider_id)
+        if (!provider || (provider.auth_type === 'oauth2' && !provider.oauth?.configured)) return
 
         // Validation is conditional: OAuth providers never fill the
         // credentials form, so the full schema (which requires it) cannot
         // run for them — only the workspace + provider pair is needed.
-        if (provider?.auth_type === 'oauth2') {
+        if (provider.auth_type === 'oauth2') {
           const dto = ConnectStorageAccountSchema.pick({
             workspace_id: true,
             provider_id: true,
@@ -95,10 +91,8 @@ export function ConnectStorageAccountForm({
     },
   })
 
-  // SelectField's onSelect keeps a plain React state in sync with the form
-  // value; TanStack's useStore is not exposed by the createFormHook wrapper.
-  const [selectedProviderId, setSelectedProviderId] = useState('')
-  const selectedProvider = providerById[selectedProviderId]
+  const selectedProviderId = useSelector(form.store, (state) => state.values.provider_id)
+  const selectedProvider = available.find((p) => p.id === selectedProviderId)
   const isOAuthProvider = selectedProvider?.auth_type === 'oauth2'
 
   // Credential shapes differ per provider, so the placeholders show the
@@ -106,10 +100,8 @@ export function ConnectStorageAccountForm({
   const isSMBProvider = selectedProvider?.slug === 'smb'
   const credentialsPlaceholder = isSMBProvider
     ? '{"host": "192.168.1.10", "share": "media", "username": "user", "password": "…"}'
-    : '{"access_key_id": "…", "secret_access_key": "…"}'
-  const settingsPlaceholder = isSMBProvider
-    ? '{"root_prefix": "media/music"}'
-    : '{"region": "us-east-1"}'
+    : '{"endpoint": "s3.amazonaws.com", "bucket": "my-bucket", "access_key_id": "…", "secret_access_key": "…"}'
+  const settingsPlaceholder = isSMBProvider ? '{"root_prefix": "music"}' : '{"region": "us-east-1"}'
 
   return (
     <SimpleAlertScrollableDialogForm
@@ -125,7 +117,7 @@ export function ConnectStorageAccountForm({
         isOAuthProvider ? `Continue with ${selectedProvider?.name ?? 'provider'}` : 'Connect'
       }
       loading={mutation.isPending || authorize.isPending}
-      disabled={!selectedProviderId}
+      disabled={!selectedProvider || (isOAuthProvider && !selectedProvider.oauth?.configured)}
       size="xl"
     >
       <form.AppField
@@ -134,27 +126,29 @@ export function ConnectStorageAccountForm({
           <field.SelectField
             label="Provider"
             placeholder="Select provider"
-            options={(providers.data?.data ?? [])
-              .filter((p) => p.is_active)
-              .map((p) => ({ label: p.name, value: p.id }))}
+            options={available.map((p) => ({ label: p.name, value: p.id }))}
             loading={providers.isLoading}
-            onSelect={(value) => setSelectedProviderId(value)}
+            onSelect={() => {
+              form.resetField('credentials')
+              form.resetField('settings')
+            }}
             asterisk
           />
         )}
       />
 
-      {isOAuthProvider ? (
-        <p className="text-sm text-muted-foreground">
-          You will be redirected to {selectedProvider?.name} to authorize access. Cloudrive never
-          sees or stores your password — only encrypted tokens it can renew.
-        </p>
-      ) : (
+      {selectedProvider && <ProviderSetup key={selectedProvider.id} provider={selectedProvider} />}
+
+      {selectedProvider && !isOAuthProvider && (
         <>
           <form.AppField
             name="display_name"
             children={(field) => (
-              <field.TextField label="Display name" placeholder="Production bucket" asterisk />
+              <field.TextField
+                label="Display name"
+                placeholder={isSMBProvider ? 'Media share' : 'Production bucket'}
+                asterisk
+              />
             )}
           />
 
@@ -163,7 +157,7 @@ export function ConnectStorageAccountForm({
             children={(field) => (
               <field.TextField
                 label="External account ID"
-                placeholder="Bucket name / account ID at the provider"
+                placeholder={isSMBProvider ? 'nas-media' : 'my-bucket'}
                 asterisk
               />
             )}
