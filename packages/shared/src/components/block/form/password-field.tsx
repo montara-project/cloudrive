@@ -7,6 +7,7 @@ import React, { useState } from 'react'
 import type { inputVariants } from '../../ui/input-variants'
 
 import { useFieldContext } from '../../../hooks/form-context'
+import { cn } from '../../../lib/utils'
 import { Button } from '../../ui/button'
 import { Field, FieldError, FieldLabel } from '../../ui/field'
 import { Input } from '../../ui/input'
@@ -21,6 +22,7 @@ export default function PasswordField({
   label,
   placeholder,
   asterisk = false,
+  className,
   ...props
 }: PasswordInputProps) {
   const [passwordVisible, setPasswordVisible] = useState(false)
@@ -48,6 +50,7 @@ export default function PasswordField({
           placeholder={placeholder}
           autoComplete="off"
           variant="lg"
+          className={cn('pe-11', className)}
           {...props}
         />
         <Button

@@ -27,7 +27,7 @@ export default function SubmitButton({
         <Button
           type="submit"
           className={cn(
-            'bg-primary text-primary-foreground hover:bg-primary/90 h-10 rounded-lg px-6 transition-colors',
+            'bg-primary text-primary-foreground hover:bg-primary/90 h-auto min-h-10 whitespace-normal wrap-anywhere rounded-lg px-6 transition-colors',
             className
           )}
           disabled={isSubmitting}

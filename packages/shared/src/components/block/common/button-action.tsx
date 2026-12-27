@@ -29,7 +29,7 @@ export function ButtonRemove({
       return loading ? (
         <IconLoader2 className="animate-spin" />
       ) : (
-        <IconTrash className="size-4 text-red-500 dark:text-red-400" />
+        <IconTrash className="size-4 text-destructive" />
       )
     }
     return null
@@ -48,8 +48,7 @@ export function ButtonRemove({
       variant="outline"
       size="sm"
       className={cn(
-        'border-red-300 bg-red-50 text-red-500 hover:border-red-400 hover:bg-red-100 hover:text-red-600',
-        'dark:border-red-800 dark:bg-red-950 dark:text-red-400 dark:hover:border-red-700 dark:hover:bg-red-900 dark:hover:text-red-300',
+        'border-destructive bg-destructive/5 text-destructive hover:bg-destructive/10',
         className
       )}
       onClick={onClick}

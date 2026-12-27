@@ -31,7 +31,7 @@ export default function UsageCard({
       background: 'bg-rose-50 ring-rose-200/70 dark:bg-rose-950/30 dark:ring-rose-900/60',
     },
     success: {
-      icon: 'text-emerald-600 dark:text-emerald-300',
+      icon: 'text-success',
       background:
         'bg-emerald-50 ring-emerald-200/70 dark:bg-emerald-950/30 dark:ring-emerald-900/60',
     },
@@ -56,7 +56,7 @@ export default function UsageCard({
         </span>
       </div>
       <div className="mt-4 flex items-baseline gap-2">
-        <span className="text-3xl font-semibold tracking-tight tabular-nums text-neutral-100">
+        <span className="text-3xl font-semibold tracking-tight tabular-nums text-foreground">
           {primary}
         </span>
         <span className="text-xs text-muted-foreground tracking-wide">{primaryLabel}</span>
@@ -67,16 +67,16 @@ export default function UsageCard({
             <div
               className={`truncate text-xs font-semibold tabular-nums sm:text-sm ${
                 item.tone === 'good'
-                  ? 'text-emerald-600 dark:text-emerald-300'
+                  ? 'text-success'
                   : item.tone === 'danger'
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-neutral-100'
+                    ? 'text-destructive'
+                    : 'text-foreground'
               }`}
               title={item.value}
             >
               {item.value}
             </div>
-            <div className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="mt-0.5 text-xs wrap-anywhere font-medium uppercase tracking-wider text-muted-foreground">
               {item.label}
             </div>
           </div>

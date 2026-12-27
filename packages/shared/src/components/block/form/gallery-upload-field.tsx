@@ -201,9 +201,9 @@ function GalleryImageGrid({
               </Button>
             </div>
 
-            <div className="absolute right-0 bottom-0 left-0 rounded-b-lg bg-black/70 p-2 text-white opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="absolute right-0 bottom-0 left-0 rounded-b-lg bg-black/80 p-2 text-white opacity-0 transition-opacity group-hover:opacity-100">
               <p className="truncate text-xs font-medium">{fileItem.file.name}</p>
-              <p className="text-xs text-gray-300">{formatBytes(fileItem.file.size)}</p>
+              <p className="text-xs text-white">{formatBytes(fileItem.file.size)}</p>
             </div>
           </div>
         ))}

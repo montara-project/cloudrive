@@ -2,8 +2,8 @@ import { cva } from 'class-variance-authority'
 
 export const inputVariants = cva(
   `
-    flex w-full bg-background border border-input shadow-xs shadow-black/5 transition-[color,box-shadow] text-foreground placeholder:text-muted-foreground/80 
-    focus-visible:ring-ring/30  focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px]     
+    flex min-w-0 w-full bg-background border border-input shadow-xs shadow-black/5 transition-[color,box-shadow] text-foreground placeholder:text-muted-foreground
+    focus-visible:ring-ring  focus-visible:border-ring focus-visible:outline-none focus-visible:ring-[3px]
     disabled:cursor-not-allowed disabled:opacity-60 
     [&[readonly]]:bg-muted/80 [&[readonly]]:cursor-not-allowed
     file:h-full [&[type=file]]:py-0 file:border-solid file:border-input file:bg-transparent 
@@ -14,9 +14,9 @@ export const inputVariants = cva(
     variants: {
       variant: {
         xl: 'h-12 px-4 text-base rounded-lg file:pe-4 file:me-4',
-        lg: 'h-10 px-4 text-sm rounded-md file:pe-4 file:me-4',
-        md: 'h-9 px-3 text-sm rounded-md file:pe-3 file:me-3',
-        sm: 'h-8 px-2.5 text-xs rounded-md file:pe-2.5 file:me-2.5',
+        lg: 'h-10 px-4 text-base md:text-sm rounded-md file:pe-4 file:me-4',
+        md: 'h-9 px-3 text-base md:text-sm rounded-md file:pe-3 file:me-3',
+        sm: 'h-8 px-2.5 text-base md:text-sm rounded-md file:pe-2.5 file:me-2.5',
       },
     },
     defaultVariants: {
@@ -33,7 +33,7 @@ export const inputAddonVariants = cva(
         xl: 'rounded-lg h-12 min-w-12 px-4 text-base [&_svg:not([class*=size-])]:size-4.5',
         lg: 'rounded-md h-10 min-w-10 px-4 text-sm [&_svg:not([class*=size-])]:size-4.5',
         md: 'rounded-md h-9 min-w-9 px-3 text-sm [&_svg:not([class*=size-])]:size-4.5',
-        sm: 'rounded-md h-8 min-w-7 text-xs px-2.5 [&_svg:not([class*=size-])]:size-3.5',
+        sm: 'rounded-md h-8 min-w-7 text-sm px-2.5 [&_svg:not([class*=size-])]:size-3.5',
       },
       mode: {
         default: '',
@@ -77,7 +77,7 @@ export const inputGroupVariants = cva(
 export const inputWrapperVariants = cva(
   `
     flex items-center gap-1.5
-    has-[:focus-visible]:ring-ring/30 
+    has-[:focus-visible]:ring-ring
     has-[:focus-visible]:border-ring
     has-[:focus-visible]:outline-none 
     has-[:focus-visible]:ring-[3px]
