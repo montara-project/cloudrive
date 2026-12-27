@@ -10,6 +10,7 @@ import { entryKey } from '@/lib/api/services/types/s3'
 
 import { useDriveActions } from './drive-actions'
 import { useGoogleAccounts } from './google-accounts'
+import { trashRestore } from './trash-restore'
 
 function TrashItems({
   account,
@@ -49,6 +50,7 @@ function TrashItems({
           </div>
           <ul className="divide-y">
             {items.map((item) => {
+              const restore = trashRestore(item, account, writable)
               const Icon = item.type === 'folder' ? IconFolder : IconFile
               const size = item.type === 'folder' ? '—' : formatBytes(item.size)
               const modified = new Date(item.last_modified).toLocaleDateString()
@@ -72,19 +74,12 @@ function TrashItems({
                   <time className="max-md:hidden" dateTime={item.last_modified}>
                     {modified}
                   </time>
-                  {writable && !item.read_only && item.id && item.account_id === account && (
+                  {restore && (
                     <Button
                       variant="outline"
                       disabled={actions.busy}
                       aria-label={`Restore ${item.name}`}
-                      onClick={() =>
-                        actions.run({
-                          account: item.account_id,
-                          action: 'restore',
-                          id: item.id,
-                          key: item.name,
-                        })
-                      }
+                      onClick={() => actions.run(restore)}
                     >
                       Restore
                     </Button>

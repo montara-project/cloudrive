@@ -40,6 +40,9 @@ type driveResponse struct {
 type searchTransport struct{}
 
 func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method == "PATCH" && r.URL.Path != "/drive/v3/files/deleted" {
+		return nil, fmt.Errorf("unexpected patch to %s", r.URL.Path)
+	}
 	reply := func(data string) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
 	}
@@ -59,7 +62,7 @@ func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if q.Get("q") == "'target' in parents and trashed = false" {
 		return reply(`{"files":[{"id":"child","parents":["target"],"name":"child","mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetMimeType":"application/vnd.google-apps.folder"}}]}`)
 	}
-	const trashed = `{"id":"deleted","name":"file","trashed":true,"parents":["custom"]}`
+	const trashed = `{"id":"deleted","name":"file","mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetId":"target"},"trashed":true,"parents":["custom"]}`
 	if r.URL.Path == "/drive/v3/files/deleted" {
 		if r.Method == "PATCH" {
 			return reply("{}")
@@ -218,16 +221,17 @@ func TestUnifiedDrive(t *testing.T) {
 	if len(next.Data) != 1 || next.Data[0].ID != "g2" || next.Metadata.Next != "" || next.Metadata.Partial {
 		t.Fatal(next)
 	}
-	if got := call("GET", "?view=trash&account="+google, 200); len(got.Data) != 1 || got.Data[0].ID != "deleted" {
+	if got := call("GET", "?view=trash&account="+google, 200); len(got.Data) != 1 || got.Data[0].ID != "deleted" || !got.Data[0].Shortcut || !got.Data[0].ReadOnly {
 		t.Fatal(got)
 	}
 	call("GET", "?view=trash&account="+foreign, 404)
-	call("PATCH", "/"+google+"/restore?key=x&id=x", 403)
+	call("PATCH", "/"+google+"/restore?key=file&id=deleted", 403)
 	call("PUT", "/"+a+"/upload?key=same&replace=true", 403)
 	exec("UPDATE organization_members SET role='admin'")
-	call("PATCH", "/"+google+"/restore?key=x&id=deleted&read_path=shortcut", 403)
+	call("PATCH", "/"+google+"/restore?key=file&id=deleted&read_path=shortcut", 403)
 	call("PATCH", "/"+google+"/restore?key=x", 400)
 	call("PATCH", "/"+foreign+"/restore?key=file&id=deleted", 404)
+	call("PATCH", "/"+google+"/restore?key=file&id=target", 404)
 	call("PATCH", "/"+google+"/restore?key=file&id=deleted", 204)
 	call("PUT", "/"+foreign+"/upload?key=same", 404)
 	call("PUT", "/"+off+"/upload?key=same", 404)
