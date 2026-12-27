@@ -35,7 +35,7 @@ services:
       MACHINE_ID: "1"
       DB_DSN: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
       MIGRATE_ON_BOOT: "true"
-      SEED_ON_BOOT: "true"
+      SEED_ON_BOOT: "false"
       S3_STAGING_DIR: /app/tmp/s3-staging
       LOCAL_STORAGE_ROOT: /data/local
     volumes:

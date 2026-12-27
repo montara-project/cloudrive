@@ -15,8 +15,25 @@ export default function SummaryStrip({
   const { quota, used_only } = data
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border bg-card px-4 py-3 text-xs tabular-nums">
-      <div className="text-sm font-semibold">
-        {data.accounts_total} {data.accounts_total === 1 ? 'account' : 'accounts'}
+      <div>
+        <div className="text-sm font-semibold">
+          {data.accounts_total} {data.accounts_total === 1 ? 'account' : 'accounts'}
+        </div>
+        {data.oldest_checked_at && (
+          <time
+            className="text-muted-foreground"
+            dateTime={data.oldest_checked_at}
+            title={new Date(data.oldest_checked_at).toLocaleString()}
+          >
+            Oldest check ·{' '}
+            {new Date(data.oldest_checked_at).toLocaleString(undefined, {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </time>
+        )}
       </div>
       <div className="grow">
         <div className="text-muted-foreground">Known quota · {quota.accounts}</div>

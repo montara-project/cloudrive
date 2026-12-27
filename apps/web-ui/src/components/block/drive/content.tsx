@@ -273,7 +273,7 @@ export default function DriveContent() {
             {!searching ? ' of ' + (pages[0].metadata.total ?? entries.length) : ' results'}
             {!searching && ' items'}
             {writeAccount(filters[0]) && actions.targets.some((t) => t.id === account) && (
-              <DriveQuota wsId={wsId} account={account} />
+              <DriveQuota account={account} />
             )}
             {query.hasNextPage && (
               <>

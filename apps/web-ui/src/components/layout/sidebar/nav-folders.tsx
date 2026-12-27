@@ -73,9 +73,10 @@ export default function NavFolders() {
   const [filters] = useDriveFilters()
   // The sidebar mounts on every route. Never scan hundreds of Google Drives.
   const limited = google.accounts.length > 8
-  const visible = limited
-    ? google.accounts.filter((a) => a.id === filters.account)
-    : google.accounts
+  const selected = google.accounts.find((a) => a.id === filters.account)
+  const first = google.accounts.slice(0, 8)
+  // Prioritize the selected account even if the first seven fill the folder list.
+  const visible = selected ? [selected, ...first.filter((a) => a !== selected)] : first
   const pins = useQueries({ queries: visible.map((a) => queries.drive.pinned(wsId, a.id)) })
   const { items, hasMore } = sidebarFolders(
     pinnedIds(
@@ -119,7 +120,7 @@ export default function NavFolders() {
             {incomplete
               ? 'Could not load Google folders'
               : limited
-                ? 'Open an account to see its pins'
+                ? 'View all starred items for more accounts'
                 : 'Star a folder to pin it here'}
           </li>
         ) : (

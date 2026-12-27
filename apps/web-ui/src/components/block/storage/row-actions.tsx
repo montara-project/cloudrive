@@ -17,6 +17,8 @@ import type { Models } from '@/lib/api/models'
 import { EditStorageAccountForm } from '@/components/block/storage/form'
 import { queries } from '@/lib/api/queries'
 
+import { supportsUsage } from './usage'
+
 type Selection = {
   account: Models.StorageAccount
   provider?: Models.Provider
@@ -60,7 +62,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
             </DropdownMenuItem>
           )}
           <DropdownMenuItem
-            disabled={account.status !== 'active'}
+            disabled={account.status !== 'active' || !supportsUsage(provider)}
             onClick={() => refresh(account.id)}
           >
             <IconRefresh /> Refresh usage

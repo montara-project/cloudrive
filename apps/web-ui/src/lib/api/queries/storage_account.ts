@@ -156,13 +156,25 @@ const refreshOAuth = (wsId: string) =>
 
 export const STORAGE_QUOTA_QUERY_KEY = ['storage/accounts/quota'] as const
 
+// Share two network slots across pages, manual refreshes and the Drive picker.
+const waiting: Array<() => void> = []
+let running = 0
+async function fetchQuota(accountId: string) {
+  if (running >= 2) await new Promise<void>((resolve) => waiting.push(resolve))
+  else running++
+  try {
+    return (await services.storageAccount.quota(accountId)).data.data
+  } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else running--
+  }
+}
+
 const quota = (accountId: string) =>
   queryOptions({
     queryKey: [...STORAGE_QUOTA_QUERY_KEY, accountId],
-    queryFn: async () => {
-      const res = await services.storageAccount.quota(accountId)
-      return res.data.data
-    },
+    queryFn: () => fetchQuota(accountId),
     refetchInterval: (query) => (query.state.data?.pending ? 2000 : false),
     enabled: !!accountId,
   })

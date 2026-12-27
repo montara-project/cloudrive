@@ -148,7 +148,7 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
         <p role="alert">
           Could not load accounts. <button onClick={() => void result.refetch()}>Retry</button>
         </p>
-      ) : !result.data ? (
+      ) : !result.data || providers.isLoading ? (
         <Skeleton className="h-64" />
       ) : (
         <section
@@ -205,7 +205,7 @@ function Accounts({
   onSort: (id: string, desc: boolean) => void
   reset: () => void
 }) {
-  const refresh = useUsageRefresh(wsId, pending ? [] : rows, syncAt)
+  const refresh = useUsageRefresh(wsId, pending ? [] : rows, providers, syncAt)
   const { menu, dialogs } = useRowActions(wsId, refresh)
   return (
     <>
