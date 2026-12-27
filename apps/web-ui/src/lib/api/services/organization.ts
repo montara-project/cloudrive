@@ -54,6 +54,7 @@ const organizationMemberResources = (): OrganizationMemberResources => {
 
 const organizationInvitationResources = (): OrganizationInvitationResources => {
   return {
+    accept: (token) => api.post('/v1/invitations/accept', { token }),
     list: (orgId, params) => {
       return api.get(`/v1/organizations/${orgId}/invitations`, { params })
     },

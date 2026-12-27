@@ -17,15 +17,6 @@ const ROLE_LABELS: Record<string, string> = {
   viewer: 'Viewer',
 }
 
-/**
- * SharedContent shows who can reach the workspace's drive. Sharing today is
- * workspace membership — there are no per-file ACLs server side — so this is
- * the honest answer to "what have I shared, and with whom": the people and
- * their roles, with the current user marked.
- *
- * The member listing carries only user ids, so the rows render an initial plus
- * the role, and call out the signed-in user when they are on the list.
- */
 export default function SharedContent() {
   const { wsId, workspace } = useWorkspaceContext()
   const { data: session } = useSession()
@@ -35,12 +26,11 @@ export default function SharedContent() {
 
   const header = (
     <PageHeader
-      title="Shared"
+      title="Workspace members"
       description={
         <>
-          {workspace
-            ? `People with access to ${workspace.name} and the drive inside it.`
-            : 'People with access to this workspace and the drive inside it.'}
+          Members and roles in {workspace?.name ?? 'this workspace'}. Shared files are unavailable.
+          Organization membership can also grant Drive access.
         </>
       }
       leading={
@@ -61,9 +51,7 @@ export default function SharedContent() {
               <IconUsers />
             </EmptyMedia>
             <EmptyTitle>No workspace selected</EmptyTitle>
-            <EmptyDescription>
-              Pick a workspace in the sidebar to see who it is shared with.
-            </EmptyDescription>
+            <EmptyDescription>Pick a workspace in the sidebar to see its members.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       </div>
@@ -74,7 +62,14 @@ export default function SharedContent() {
     <div className="flex flex-col gap-5">
       {header}
 
-      {membersQuery.isLoading ? (
+      {(membersQuery.data?.metadata?.total ?? 0) > members.length && (
+        <p>
+          Showing {members.length} of {membersQuery.data?.metadata?.total} members.
+        </p>
+      )}
+      {membersQuery.isError ? (
+        <p role="alert">Could not load workspace members.</p>
+      ) : membersQuery.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }, (_, index) => (
             <Skeleton key={index} className="h-20 rounded-2xl" />
@@ -86,9 +81,9 @@ export default function SharedContent() {
             <EmptyMedia variant="icon">
               <IconUsers />
             </EmptyMedia>
-            <EmptyTitle>Only you, so far</EmptyTitle>
+            <EmptyTitle>No members listed</EmptyTitle>
             <EmptyDescription>
-              Add teammates to this workspace from Settings → Workspaces to share the drive.
+              Add teammates to this workspace from Settings → Workspaces.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

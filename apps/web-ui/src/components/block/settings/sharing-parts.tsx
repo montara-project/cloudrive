@@ -42,29 +42,3 @@ export function validLabel(days: Models.SharingValidDays): string {
   if (days === 365) return '365 days'
   return `${days} days`
 }
-
-/** Expiry date a link made today gets (Pen: "10 Jan 2027" for 30 days). */
-export function expiryDate(days: Models.SharingValidDays, from = new Date()): Date | null {
-  if (days === 0) return null
-  const d = new Date(from)
-  d.setDate(d.getDate() + days)
-  return d
-}
-
-export function formatExpiry(days: Models.SharingValidDays, from = new Date()): string {
-  const d = expiryDate(days, from)
-  if (!d) return 'never expires'
-  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-export const TICKET_CODE = 'k7Qm2x'
-export const TICKET_URL = `cloudrive.app/s/${TICKET_CODE}`
-
-/** Ticket field tag chip shown on the visitor specimen (e.g. FILE NAMES). */
-export function TicketTag({ label }: { label: string }) {
-  return (
-    <span className="shrink-0 rounded-md bg-[#e8f1fd] px-[7px] py-[2px] font-geist-mono text-[9.5px] font-bold tracking-[0.4px] text-[#0b5fae]">
-      {label}
-    </span>
-  )
-}

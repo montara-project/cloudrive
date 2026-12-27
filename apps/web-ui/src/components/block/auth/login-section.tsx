@@ -220,12 +220,17 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
   const oidcName = providers?.oidc_name || 'Pocket ID'
   const turnstileSiteKey = providers?.turnstile === false ? undefined : env.VITE_TURNSTILE_SITE_KEY
 
-  const activeMode: LoginMode = passwordAvailable ? mode : 'magic-link'
+  const magicAvailable = providers?.magic_link !== false
+  const activeMode: LoginMode = passwordAvailable
+    ? magicAvailable
+      ? mode
+      : 'password'
+    : 'magic-link'
 
   const alternatives: Array<{ id: LoginMode | 'google' | 'oidc'; label: string }> = []
   if (activeMode === 'magic-link' && passwordAvailable) {
     alternatives.push({ id: 'password', label: MODE_LABEL.password })
-  } else if (activeMode === 'password') {
+  } else if (activeMode === 'password' && magicAvailable) {
     alternatives.push({ id: 'magic-link', label: MODE_LABEL['magic-link'] })
   }
   if (oidcAvailable) {
@@ -269,7 +274,7 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
           <AnimatePresence mode="wait" initial={false}>
             <m.div key={activeMode} transition={transition} {...formMotion}>
               {activeMode === 'magic-link' ? (
-                <MagicLinkForm turnstileSiteKey={turnstileSiteKey} />
+                magicAvailable && <MagicLinkForm turnstileSiteKey={turnstileSiteKey} />
               ) : (
                 <PasswordForm turnstileSiteKey={turnstileSiteKey} />
               )}

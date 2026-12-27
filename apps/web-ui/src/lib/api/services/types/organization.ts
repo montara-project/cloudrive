@@ -42,6 +42,7 @@ export type OrganizationMemberResources = {
 }
 
 export type OrganizationInvitationResources = {
+  accept: (token: string) => Promise<AxiosItemResponse<Models.OrganizationMember>>
   list: (
     orgId: string,
     params?: PaginateDto
@@ -49,7 +50,7 @@ export type OrganizationInvitationResources = {
   create: (
     orgId: string,
     reqBody: CreateInvitationDto
-  ) => Promise<AxiosItemResponse<Models.OrganizationInvitation>>
+  ) => Promise<AxiosItemResponse<Models.OrganizationInvitation & { email_sent: boolean }>>
   update: (
     orgId: string,
     invitationId: string,

@@ -1,6 +1,9 @@
 package config
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Accepted App.Env values. Only EnvDevelopment enables development-only
 // behaviour (the loopback rate-limit exemption). The default is
@@ -141,6 +144,10 @@ type ConfigResend struct {
 	ApiKey       string
 	FromEmail    string
 	DebugToEmail string
+}
+
+func (r ConfigResend) Enabled() bool {
+	return r.ApiKey != "" && r.FromEmail != "" && !strings.Contains(strings.ToLower(r.ApiKey), "placeholder")
 }
 
 type ConfigGoogle struct {

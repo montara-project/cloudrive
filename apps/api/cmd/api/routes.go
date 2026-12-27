@@ -26,7 +26,8 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	r.Get(authBasePath+"/providers", func(c fiber.Ctx) error {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
-			"magic_link":     true,
+			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
+			"magic_link":     app.Config.Resend.Enabled(),
 			"google":         app.Config.Google.ClientID != "" && app.Config.Google.ClientSecret != "",
 			"oidc":           app.Config.Auth.OIDC.Enabled(),
 			"oidc_name":      app.Config.Auth.OIDC.ProviderName,
@@ -93,6 +94,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Delete("/organizations/:orgId/members/:userId", m.Authorization, m.Idempotency, h.OrganizationMember.Remove)
 
 	// Organization invitations.
+	v1.Post("/invitations/accept", m.Authorization, h.OrganizationInvitation.Accept)
 	v1.Post("/organizations/:orgId/invitations", m.Authorization, m.Idempotency, h.OrganizationInvitation.Create)
 	v1.Get("/organizations/:orgId/invitations", m.Authorization, h.OrganizationInvitation.List)
 	v1.Patch("/organizations/:orgId/invitations/:invitationId", m.Authorization, m.Idempotency, h.OrganizationInvitation.UpdateStatus)

@@ -27,7 +27,7 @@ export function JourneyCard({
     ? (workspaces.find(
         (w) => w.slug === draft.upload_destination || w.id === draft.upload_destination
       )?.name ?? draft.upload_destination)
-    : `${workspace?.name ?? 'WS 1'} / Inbox`
+    : `${workspace?.name ?? 'Current workspace'} / Inbox`
   const destValue = draft.upload_destination || workspace?.slug || workspace?.id || ''
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs">
@@ -91,7 +91,7 @@ export function JourneyCard({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={workspace?.slug ?? workspace?.id ?? 'inbox'}>
-                  {workspace?.name ?? 'WS 1'} / Inbox
+                  {workspace?.name ?? 'Current workspace'} / Inbox
                 </SelectItem>
                 {workspaces
                   .filter((w) => w.slug !== workspace?.slug)

@@ -13,6 +13,7 @@ import { getStoredAccessToken } from './token-storage'
 export type AuthProviders = {
   email_password: boolean
   magic_link: boolean
+  password_reset?: boolean
   google: boolean
   oidc: boolean
   oidc_name: string
