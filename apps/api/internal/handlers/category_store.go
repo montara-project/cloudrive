@@ -62,11 +62,12 @@ type postgresCategories struct{ db *sql.DB }
 
 func newCategoryStore(db *sql.DB) categoryStore { return postgresCategories{db} }
 
+const activeCategoryAccount = `a.status='active' AND a.deleted_at IS NULL AND p.is_active AND p.deleted_at IS NULL`
+
 const categorySources = `
 FROM storage_accounts a JOIN providers p ON p.id=a.provider_id
 JOIN workspaces w ON w.id=a.workspace_id
-WHERE a.status='active' AND a.deleted_at IS NULL AND p.is_active
-AND p.deleted_at IS NULL AND w.deleted_at IS NULL`
+WHERE ` + activeCategoryAccount + ` AND w.deleted_at IS NULL`
 
 func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.workspace_id,a.provider_id,a.external_account_id,a.display_name,a.account_email,
@@ -152,6 +153,8 @@ type indexedFile struct {
 	Entry  DriveEntry
 }
 
+// Migration 17 maintains file_count on bulk INSERT and DELETE in this
+// transaction. Upserts never move an existing file between accounts.
 func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st categoryState, b categoryBatch) error {
 	if b.Delta && b.Generation == uuid.Nil {
 		b.Generation = st.Generation
