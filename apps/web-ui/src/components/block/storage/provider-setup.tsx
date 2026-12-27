@@ -1,10 +1,19 @@
-import { Button } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@cloudrive/shared/ui'
 import { IconCopy, IconExternalLink } from '@tabler/icons-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
 import { providerGuide } from './provider-guides'
+import { s3Guides } from './s3-guides'
 
 function RedirectURL({ url }: { url: string }) {
   async function copy() {
@@ -32,7 +41,8 @@ function RedirectURL({ url }: { url: string }) {
 }
 
 export function ProviderSetup({ provider }: { provider: Models.Provider }) {
-  const guide = providerGuide(provider.slug)
+  const [brand, setBrand] = useState('other')
+  const guide = providerGuide(provider.slug, brand)
   if (!guide) return null
   const oauth = provider.auth_type === 'oauth2'
   const setup = provider.oauth
@@ -52,6 +62,28 @@ export function ProviderSetup({ provider }: { provider: Models.Provider }) {
           {provider.name} {oauth ? 'server setup' : 'setup'}
         </summary>
         <div className="mt-3 space-y-3">
+          {guide.example && (
+            <div className="space-y-1">
+              <label htmlFor="s3-brand" className="font-medium">
+                S3 service (guide only)
+              </label>
+              <Select value={brand} onValueChange={setBrand}>
+                <SelectTrigger id="s3-brand">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {Array.from(s3Guides, ([id, service]) => (
+                    <SelectItem key={id} value={id}>
+                      {service.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                These examples do not change your form. Live compatibility has not been tested.
+              </p>
+            </div>
+          )}
           {guide.consoleLink && (
             <a
               className="inline-flex items-center gap-1 text-primary underline underline-offset-4"
@@ -67,6 +99,17 @@ export function ProviderSetup({ provider }: { provider: Models.Provider }) {
               <li key={step}>{step}</li>
             ))}
           </ol>
+          {guide.example && (
+            <div className="space-y-1 rounded-md bg-background p-3">
+              <p className="font-medium">Example only</p>
+              <p>
+                Credentials · endpoint <code className="select-all">{guide.example.endpoint}</code>
+              </p>
+              <p>
+                Settings · region <code className="select-all">{guide.example.region}</code>
+              </p>
+            </div>
+          )}
           {setup?.redirect_uri && <RedirectURL url={setup.redirect_uri} />}
           <p className="text-muted-foreground">{guide.troubleshooting}</p>
         </div>
