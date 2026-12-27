@@ -197,7 +197,11 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 	var reuseErr error
 	var clean bool
 	var unreachable, invalid, shortcuts int
-	canReuse := epoch != "" && prior.epoch == epoch && !delta && token != "" && prior.scope == c.categoryScope && prior.root == root.ID && prior.watermark == watermark && time.Now().Before(prior.until)
+	sameScan := epoch != "" && prior.epoch == epoch && !delta && token != "" &&
+		prior.scope == c.categoryScope && prior.root == root.ID && prior.watermark == watermark &&
+		time.Now().Before(prior.until)
+	dirty := sameScan && prior.dirty
+	canReuse := sameScan && !prior.dirty
 	// Coalesce both hits and failures within a page.
 	var mu sync.Mutex
 	cache := map[string]*categoryLookup{}
@@ -217,6 +221,7 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 				// A folder can move even when the child is unchanged.
 				// Require a complete, empty change window before reuse.
 				clean, reuseErr = unchangedParents(watermark, read)
+				dirty = reuseErr == nil && !clean
 			})
 			if reuseErr != nil {
 				v.err = reuseErr
@@ -294,12 +299,18 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 		if len(page.Items) == 0 && page.Next != "" {
 			slog.Info("Drive category page advanced without eligible files", "listed", len(files), "unreachable", unreachable, "invalid", invalid, "shortcuts", shortcuts, "partial", page.Partial)
 		}
-		if epoch != "" && !page.Partial && page.Next != "" && c.accountID != "" && c.categoryScope != [32]byte{} {
+		if epoch != "" && (dirty || !page.Partial) && page.Next != "" && c.accountID != "" && c.categoryScope != [32]byte{} {
 			next := parentSnapshot{epoch: epoch, scope: c.categoryScope, root: root.ID, watermark: watermark, until: time.Now().Add(parentTTL)}
-			if clean {
-				next.until = prior.until
+			// A nonempty change window cannot become clean at the same
+			// watermark. Renew only the marker while this scan progresses.
+			if dirty {
+				next.dirty = true
+			} else {
+				if clean {
+					next.until = prior.until
+				}
+				next.collect(cache)
 			}
-			next.collect(cache)
 			saveParents(c.accountID, next)
 		}
 	}

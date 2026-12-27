@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	parentTTL     = 30 * time.Second
+	parentTTL     = 3 * time.Minute
 	parentLimit   = 64
 	snapshotLimit = 320
 )
@@ -36,6 +36,7 @@ type parentSnapshot struct {
 	scope                  [32]byte
 	epoch, root, watermark string
 	until                  time.Time
+	dirty                  bool // Marker only. Never carries folder metadata.
 	parents                map[string]categoryFolder
 }
 
@@ -53,7 +54,7 @@ func takeParents(account string) parentSnapshot {
 }
 
 func saveParents(account string, next parentSnapshot) {
-	if len(next.parents) == 0 {
+	if !next.dirty && len(next.parents) == 0 {
 		return
 	}
 	snapshots.Lock()

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -200,4 +201,66 @@ func TestCategoryGoogleParentBounds(t *testing.T) {
 	if saved != snapshotLimit {
 		t.Fatal(saved)
 	}
+}
+
+// Each round simulates one turn per account, 74 seconds apart. A change
+// disables reuse only for the affected scan. Clean hits never extend TTL.
+func TestCategoryGoogle300Accounts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var wg sync.WaitGroup
+		for i := range 300 {
+			wg.Go(func() {
+				id := uuid.New()
+				defer takeParents(id.String())
+				dirty := i%2 == 0
+				var round, probes, reads, roots int
+				transport := driveHTTP(func(r *http.Request) (*http.Response, error) {
+					switch r.URL.Path {
+					case "/drive/v3/files/root":
+						roots++
+						return driveReply(200, `{"id":"actual","mimeType":"application/vnd.google-apps.folder"}`)
+					case "/drive/v3/changes/startPageToken":
+						return driveReply(200, `{"startPageToken":"start"}`)
+					case "/drive/v3/files":
+						return driveReply(200, fmt.Sprintf(`{"nextPageToken":"p%d","files":[{"id":"f%d","name":"test","mimeType":"text/plain","parents":["leaf"]}]}`, round+1, round))
+					case "/drive/v3/changes":
+						probes++
+						if dirty && round == 1 {
+							return driveReply(200, `{"newStartPageToken":"end","changes":[{"removed":true}]}`)
+						}
+						return driveReply(200, `{"newStartPageToken":"end","changes":[]}`)
+					case "/drive/v3/files/leaf":
+						reads++
+						if dirty && round == 3 {
+							return driveReply(403, "{}")
+						}
+						return driveReply(200, `{"id":"leaf","name":"dir","mimeType":"application/vnd.google-apps.folder","ownedByMe":true,"shared":false,"parents":["actual"]}`)
+					}
+					return nil, errors.New("unexpected request")
+				})
+				ctx := WithCategoryScope(context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport}), "epoch")
+				c := &gdriveConnector{accountID: id.String(), categoryScope: [32]byte{1}, rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})}
+				var page GoogleCategoryPage
+				for round = 0; round < 4; round++ {
+					if round > 0 {
+						time.Sleep(74 * time.Second)
+					}
+					var err error
+					page, err = c.CategoryGoogle(ctx, page.Next, page.Watermark, false)
+					if dirty && round == 3 {
+						if !errors.Is(err, ErrDenied) || len(page.Items) != 0 {
+							t.Errorf("revocation missed: %v", err)
+						}
+					} else if err != nil || len(page.Items) != 1 {
+						t.Errorf("round %d: %v", round, err)
+						return
+					}
+				}
+				if roots != 4 || dirty && (probes != 1 || reads != 4) || !dirty && (probes != 2 || reads != 2) {
+					t.Errorf("dirty=%t roots=%d probes=%d reads=%d", dirty, roots, probes, reads)
+				}
+			})
+		}
+		wg.Wait()
+	})
 }
