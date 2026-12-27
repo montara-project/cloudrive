@@ -24,7 +24,11 @@ import { queries } from '@/lib/api/queries'
 import { rememberDestination } from './drive-destination'
 import { DriveUploads } from './drive-uploads'
 import { useStarred, starredId, syncStars } from './starred-store'
+import { Tools704 } from './tools704'
 
+const Access703 = lazy(() =>
+  import('./access703').then(({ Access703 }) => ({ default: Access703 }))
+)
 const DrivePreview = lazy(() =>
   import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
 )
@@ -169,13 +173,16 @@ export function DriveMenu({
   actions: Actions
   entries: DriveEntry[]
 }) {
+  const [access703, setAccess703] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
   const { targets, run, busy } = actions
   const prefix = entry.prefix ?? actions.prefix
   const editable = targets.some((t) => t.id === entry.account_id)
   const target = actions.byAccount.get(entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
+  const hasTools = google && !!entry.id && !entry.unlinked
   const hasTrash = google
   const canOrganize = hasTrash || target?.kind === 'local'
   const [open, setOpen] = useState(false)
@@ -192,7 +199,7 @@ export function DriveMenu({
   if (
     entry.read_only ||
     !target ||
-    (!openFolder && (!editable || !canOrganize) && entry.type === 'folder') ||
+    (!openFolder && !hasTools && (!editable || !canOrganize) && entry.type === 'folder') ||
     !validName(entry.name)
   )
     return null
@@ -294,6 +301,14 @@ export function DriveMenu({
               {pdf ? 'Download PDF' : 'Download'}
             </DropdownMenuItem>
           )}
+          {editable && google && entry.id && (
+            <DropdownMenuItem onSelect={() => setAccess703(true)}>Google access</DropdownMenuItem>
+          )}
+          {hasTools && (
+            <DropdownMenuItem onSelect={() => setToolsOpen(true)}>
+              Google Drive tools
+            </DropdownMenuItem>
+          )}
           {editable && (canOrganize || previewable) && (
             <>
               {' '}
@@ -321,6 +336,26 @@ export function DriveMenu({
           )}{' '}
         </DropdownMenuContent>
       </DropdownMenu>
+      {editable && google && entry.id && access703 && (
+        <Suspense fallback={opening}>
+          <Access703
+            wsId={actions.wsId}
+            account={entry.account_id}
+            id={entry.id}
+            open={access703}
+            onOpenChange={setAccess703}
+          />
+        </Suspense>
+      )}
+      {hasTools && toolsOpen && (
+        <Tools704
+          wsId={actions.wsId}
+          entry={entry}
+          editable={editable}
+          open={toolsOpen}
+          onOpenChange={setToolsOpen}
+        />
+      )}
       {preview && previewable && (
         <Suspense fallback={opening}>
           <DrivePreview

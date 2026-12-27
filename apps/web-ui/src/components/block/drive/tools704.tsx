@@ -178,7 +178,7 @@ function History({
       {history.isError && (
         <p role="alert">
           {tab === 'activity'
-            ? 'Activity unavailable. Check the Drive Activity API and reconnect in Storage to grant read-only activity access.'
+            ? 'Activity unavailable. Ask the project administrator to check that the Drive Activity API is enabled. If permission is missing, the account manager can reconnect in Storage to grant read-only activity access.'
             : 'Google could not load versions. Check access and quota.'}
         </p>
       )}

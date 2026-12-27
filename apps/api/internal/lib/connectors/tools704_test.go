@@ -21,7 +21,7 @@ func client704(t *testing.T, transport driveHTTP) (context.Context, *gdriveConne
 	return ctx, &gdriveConnector{tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fake"}), rootFolder: "stale"}
 }
 func TestTools704ScopeAndActivities(t *testing.T) {
-	for _, scenario := range []string{"valid", "outside", "cycle", "trashed", "wrong ID", "multiple parents", "scope denied", "bad ID", "quota"} {
+	for _, scenario := range []string{"valid", "outside", "cycle", "trashed", "wrong ID", "multiple parents", "scope denied", "disabled", "bad ID", "quota"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx, c := client704(t, func(r *http.Request) (*http.Response, error) {
 				switch r.URL.Path {
@@ -45,6 +45,9 @@ func TestTools704ScopeAndActivities(t *testing.T) {
 				case "/drive/v3/files/outside":
 					return driveReply(200, strings.Replace(fixtureRoot704, "scope", "outside", 1))
 				case "/v2/activity:query":
+					if scenario == "disabled" {
+						return driveReply(403, `{"error":{"details":[{"reason":"SERVICE_DISABLED"}]}}`)
+					}
 					if scenario == "scope denied" {
 						return driveReply(403, `{"error":{"reason":"ACCESS_TOKEN_SCOPE_INSUFFICIENT"}}`)
 					}
@@ -70,7 +73,7 @@ func TestTools704ScopeAndActivities(t *testing.T) {
 				if err != nil || !strings.Contains(string(b), "edit") || !strings.Contains(string(b), "p2") || strings.Contains(string(b), "private") {
 					t.Fatal(string(b), err)
 				}
-			} else if err == nil || scenario == "scope denied" && !errors.Is(err, ErrToolsConsent) || scenario == "quota" && !errors.Is(err, ErrGoogleQuota) {
+			} else if err == nil || scenario == "disabled" && !errors.Is(err, ErrDenied) || scenario == "scope denied" && !errors.Is(err, ErrToolsConsent) || scenario == "quota" && !errors.Is(err, ErrGoogleQuota) {
 				t.Fatal(err)
 			}
 		})
