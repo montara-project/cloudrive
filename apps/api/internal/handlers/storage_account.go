@@ -126,45 +126,61 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 	return dtos.Created(c, account, "Storage account connected")
 }
 
-// List returns the workspace's connected accounts. Requires the workspace_id
-// query parameter.
-func (h *storageAccountHandler) List(c fiber.Ctx) error {
+func (h *storageAccountHandler) readWorkspace(c fiber.Ctx, lq *dtos.ListStorageAccountsQuery) (uuid.UUID, error) {
 	userID, err := currentUser(c)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 
-	lq := &dtos.ListStorageAccountsQuery{}
 	if err := lib.ValidateRequestQuery(c, lq); err != nil {
-		return err
+		return uuid.Nil, apperr.New(apperr.KindBadRequest, "invalid storage query: %v", err)
 	}
 	wsID, err := uuid.Parse(lq.WorkspaceID)
 	if err != nil {
-		return apperr.New(apperr.KindBadRequest, "Invalid workspace_id")
+		return uuid.Nil, apperr.New(apperr.KindBadRequest, "Invalid workspace_id")
 	}
 
 	workspace, err := h.app.Repositories.Workspace.Get(c.Context(), wsID)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 
 	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID); err != nil {
-		return err
+		return uuid.Nil, err
 	}
 
-	var q dtos.ListQuery
-	if err := lib.ValidateRequestQuery(c, &q); err != nil {
+	return wsID, nil
+}
+
+func (h *storageAccountHandler) Summary(c fiber.Ctx) error {
+	wsID, err := h.readWorkspace(c, &dtos.ListStorageAccountsQuery{})
+	if err != nil {
 		return err
 	}
+	summary, err := h.repo().SummaryByWorkspace(c.Context(), wsID)
+	if err != nil {
+		return err
+	}
+	return dtos.OK(c, summary)
+}
+
+func (h *storageAccountHandler) List(c fiber.Ctx) error {
+	var lq dtos.ListStorageAccountsQuery
+	wsID, err := h.readWorkspace(c, &lq)
+	if err != nil {
+		return err
+	}
+	filter := repositories.StorageAccountFilter{WorkspaceID: wsID, Q: lq.Q, ProviderID: lq.ProviderID, Status: lq.Status}
+	q := lq.ListQuery
 	q.Clamp()
 
 	params := listParams(q)
 
-	accounts, err := h.repo().ListByWorkspace(c.Context(), wsID, params)
+	accounts, err := h.repo().ListByWorkspaceFiltered(c.Context(), filter, params)
 	if err != nil {
 		return err
 	}
-	total, err := h.repo().CountByWorkspace(c.Context(), wsID)
+	total, err := h.repo().CountByWorkspaceFiltered(c.Context(), filter)
 	if err != nil {
 		return err
 	}
