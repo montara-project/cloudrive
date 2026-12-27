@@ -59,6 +59,13 @@ export default function Toolbar({
         </SelectTrigger>
         <SelectContent className={popup} collisionPadding={padding}>
           <SelectItem value="all">All providers</SelectItem>
+          {filters.provider &&
+            filters.provider !== 'all' &&
+            !providers.some((p) => p.id === filters.provider) && (
+              <SelectItem value={filters.provider} disabled>
+                Selected provider
+              </SelectItem>
+            )}
           {providers.map((p) => (
             <SelectItem key={p.id} value={p.id}>
               {providerBrandName(p.slug, p.name)} (
