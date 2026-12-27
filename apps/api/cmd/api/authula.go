@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"net/url"
 	"strings"
 	"time"
 
@@ -307,6 +308,8 @@ func routeMappings() []authulamodels.RouteMapping {
 		{
 			Paths: []string{
 				"GET:/email-password/verify-email",
+				// The reset token authorizes this step, including in another browser.
+				"POST:/email-password/change-password",
 				"POST:/magic-link/sign-in",
 				"GET:/magic-link/verify",
 				"GET:/oauth2/authorize/google",
@@ -320,7 +323,6 @@ func routeMappings() []authulamodels.RouteMapping {
 			Paths: []string{
 				"POST:/email-password/send-email-verification",
 				"POST:/email-password/request-password-reset",
-				"POST:/email-password/change-password",
 				"POST:/email-password/request-email-change",
 			},
 			Plugins: []string{"bearer.auth"},
@@ -363,7 +365,7 @@ func sendPasswordResetEmail(application *app.Application) func(emailpasswordplug
 		if _, err := mailer(application).SendEmail(email.SendEmailParams{
 			Subject:      "Reset your password",
 			To:           params.User.Email,
-			Data:         emailTemplateData{Fullname: params.User.Name, Link: params.URL, AppName: application.Config.App.Name},
+			Data:         emailTemplateData{Fullname: params.User.Name, Link: application.Config.App.WebURL + "/reset-password#token=" + url.QueryEscape(params.Token), AppName: application.Config.App.Name},
 			HtmlTemplate: "templates/emails/password-reset.html",
 		}); err != nil {
 			application.Logger.Error("failed to send password reset email", "error", err, "email", params.User.Email)

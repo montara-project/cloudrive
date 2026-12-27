@@ -26,6 +26,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	r.Get(authBasePath+"/providers", func(c fiber.Ctx) error {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
+			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
 			"magic_link":     app.Config.Resend.Enabled(),
 			"google":         app.Config.Google.ClientID != "" && app.Config.Google.ClientSecret != "",
 			"oidc":           app.Config.Auth.OIDC.Enabled(),
