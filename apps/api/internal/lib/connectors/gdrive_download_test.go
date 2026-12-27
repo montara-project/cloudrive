@@ -16,7 +16,7 @@ func TestGoogleDuplicateDownload(t *testing.T) {
 	}{
 		{"second", nil}, {"later", nil}, {"range", nil}, {"thumbnail", nil},
 		{"no-id", ErrCollision}, {"wrong-id", ErrMissing}, {"renamed", ErrMissing},
-		{"ambiguous-parent", ErrCollision}, {"incomplete", ErrCollision}, {"cycle", ErrCollision},
+		{"ambiguous-parent", nil}, {"incomplete", ErrCollision}, {"cycle", ErrCollision},
 		{"denied", ErrDenied}, {"revoked", ErrDenied}, {"write", ErrCollision}, {"outside", ErrMissing},
 		{"range-conflict", ErrCollision}, {"range-revoked", ErrDenied}, {"provider", ErrCollision}, {"folder", ErrMissing},
 	} {
@@ -25,6 +25,16 @@ func TestGoogleDuplicateDownload(t *testing.T) {
 				q := r.URL.Query()
 				if r.Method != "GET" {
 					t.Fatal("unexpected mutation")
+				}
+				if tc.mode == "ambiguous-parent" && q.Get("alt") == "" {
+					switch r.URL.Path {
+					case "/drive/v3/files/scope":
+						return driveReply(200, `{"id":"scope","mimeType":"application/vnd.google-apps.folder","trashed":false,"capabilities":{"canListChildren":true}}`)
+					case "/drive/v3/files/other":
+						return driveReply(200, `{"id":"other","name":"dir","parents":["scope"],"mimeType":"application/vnd.google-apps.folder","trashed":false,"capabilities":{"canListChildren":true}}`)
+					case "/drive/v3/files/chosen":
+						return driveReply(200, `{"id":"chosen","name":"same.txt","size":"3","parents":["other"],"mimeType":"text/plain","trashed":false,"capabilities":{"canDownload":true}}`)
+					}
 				}
 				if r.URL.Path == "/drive/v3/files" {
 					switch q.Get("q") {

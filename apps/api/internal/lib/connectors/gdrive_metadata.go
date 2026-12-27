@@ -21,8 +21,8 @@ type MetadataPage struct {
 }
 type MetadataItem struct {
 	Object
-	Name, Prefix, Owner string
-	Folder, Unlinked    bool
+	Name, Prefix, Owner, ParentID string
+	Folder, Unlinked              bool
 }
 type MetadataLister interface {
 	Metadata(context.Context, string, string, string) (MetadataPage, error)
@@ -210,7 +210,11 @@ func metadataPrefix(f driveFile, root string, parent func(string) (driveFile, er
 }
 
 func (f driveFile) metadataItem(prefix string, linked bool) MetadataItem {
-	return MetadataItem{
+	var parent string
+	if len(f.Parents) == 1 {
+		parent = f.Parents[0]
+	}
+	return MetadataItem{ParentID: parent,
 		Object: Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
 		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked,
 	}

@@ -1,0 +1,229 @@
+import { SimpleDialog } from '@cloudrive/shared/block'
+import { useAppForm } from '@cloudrive/shared/hooks'
+import { Button, BusyLabel, Input } from '@cloudrive/shared/ui'
+import { useInfiniteQuery, useQueryClient, useMutation } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+
+import { changeQuery701, childrenQuery701 } from '@/lib/api/queries/files701'
+
+import { titles, type Directory, type State, type Request701 } from './files701'
+
+export default function Confirmation({
+  files,
+  request,
+  clearSelection,
+}: {
+  files: State
+  request: Request701
+  clearSelection?: () => void
+}) {
+  const { action, entries, target } = request
+  const { ws } = files
+  const first = entries[0]
+  const [folder, setFolder] = useState<Directory>(target ?? { id: '', prefix: '' })
+  const [progress, setProgress] = useState(0)
+  const [failures, setFailures] = useState<string[]>()
+  const running = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const destination = ['move', 'copy', 'shortcut'].includes(action)
+  const pick = destination && !target
+  const listing = useInfiniteQuery({
+    ...childrenQuery701(ws, first.account_id, folder.id, folder.prefix),
+    enabled: pick,
+  })
+  const client = useQueryClient()
+  const mutation = useMutation(changeQuery701(ws))
+  const busy = progress > 0 && !failures
+  const title = request.empty ? 'Empty Trash' : titles[action]
+  const form = useAppForm({
+    defaultValues: { name: first.name },
+    onSubmit: async ({ value }) => {
+      if (running.current) return
+      running.current = true
+      const errors: string[] = []
+      for (const [index, item] of entries.entries()) {
+        if (!mounted.current) break
+        setProgress(index + 1)
+        try {
+          await mutation.mutateAsync({
+            account: item.account_id,
+            body: {
+              action,
+              id: item.id,
+              key: (item.prefix ?? '') + item.name,
+              parent_id: item.parent_id,
+              name: action === 'rename' ? value.name : undefined,
+              folder_id: destination ? folder.id : undefined,
+              destination: destination ? folder.prefix.replace(/\/$/, '') : undefined,
+              confirm: ['move', 'delete', 'trash'].includes(action) ? item.id : undefined,
+            },
+          })
+        } catch (error) {
+          const reason =
+            isAxiosError(error) && typeof error.response?.data?.message === 'string'
+              ? error.response.data.message
+              : 'Result unknown. Check Drive before trying again.'
+          errors.push(item.name + ' · ' + item.id + ' — ' + reason)
+        }
+      }
+      for (const key of [
+        ['drive', ws],
+        ['s3/recent-files', ws],
+        ['storage/accounts/quota', first.account_id],
+      ])
+        void client.invalidateQueries({ queryKey: key })
+      if (!mounted.current) return
+      if (target) files.clear()
+      clearSelection?.()
+      if (errors.length) setFailures(errors)
+      else {
+        toast.success(title + ' completed (' + entries.length + ')')
+        files.close()
+      }
+    },
+  })
+  return (
+    <SimpleDialog
+      open
+      onOpenChange={(v) => {
+        if (!v && !busy) files.close()
+      }}
+      title={title}
+      description={
+        action === 'delete'
+          ? 'This permanently deletes the listed items and owned folder contents. This cannot be undone.'
+          : action === 'trash'
+            ? 'Move these items and folder contents to Trash?'
+            : action === 'move'
+              ? 'Moving items can change inherited access. Review the destination.'
+              : 'Review the selected items.'
+      }
+    >
+      <form
+        className="space-y-3 text-sm max-h-[65dvh] overflow-y-auto"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void form.handleSubmit()
+        }}
+      >
+        <p className="break-all font-medium">
+          {first.account_name} · {entries.length} selected
+        </p>
+        <ul className="max-h-32 overflow-y-auto break-all">
+          {entries.map((item) => (
+            <li key={item.id}>
+              {item.prefix}
+              {item.name}
+              {item.shortcut ? ' (shortcut only)' : ''}{' '}
+              <span className="text-xs text-muted-foreground">· {item.id}</span>
+            </li>
+          ))}
+        </ul>
+        {failures ? (
+          <div role="alert">
+            <p>
+              {entries.length - failures.length} completed, {failures.length} failed or unconfirmed.
+            </p>
+            {failures.map((error, i) => (
+              <p className="break-all" key={i}>
+                {error}
+              </p>
+            ))}
+          </div>
+        ) : (
+          <>
+            {action === 'rename' && (
+              <form.Field name="name">
+                {(field) => (
+                  <Input
+                    aria-label="New name"
+                    disabled={busy}
+                    required
+                    pattern="[^/]+"
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                  />
+                )}
+              </form.Field>
+            )}
+            {destination && (
+              <p className="break-all">
+                Destination · /{folder.prefix} {folder.id && '· ' + folder.id}
+              </p>
+            )}
+            {pick && (
+              <div className="max-h-44 overflow-auto rounded-md border p-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy || !folder.id}
+                  onClick={() => setFolder({ id: '', prefix: '' })}
+                >
+                  Account root
+                </Button>
+                {listing.isLoading && <BusyLabel>Loading folders…</BusyLabel>}
+                {listing.data?.pages.some((page) => page.metadata.partial) && (
+                  <p role="alert">Some folders could not be verified.</p>
+                )}
+                {listing.isError && <p role="alert">Cannot verify destination.</p>}
+                {listing.data?.pages
+                  .flatMap((page) => page.data)
+                  .filter((e) => e.type === 'folder' && !e.shortcut)
+                  .map((e) => (
+                    <Button
+                      type="button"
+                      className="flex w-full justify-start"
+                      variant="ghost"
+                      key={e.id}
+                      disabled={busy || entries.some((item) => item.id === e.id)}
+                      onClick={() => setFolder({ id: e.id, prefix: folder.prefix + e.name + '/' })}
+                    >
+                      <span className="truncate">{e.name}</span>
+                      <span className="text-xs text-muted-foreground truncate">{e.id}</span>
+                    </Button>
+                  ))}
+                {listing.hasNextPage && (
+                  <Button
+                    type="button"
+                    disabled={listing.isFetching || busy}
+                    onClick={() => void listing.fetchNextPage()}
+                  >
+                    {listing.isFetching ? <BusyLabel>Loading…</BusyLabel> : 'More'}
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" disabled={busy} onClick={files.close}>
+            {failures ? 'Close' : 'Cancel'}
+          </Button>
+          {!failures && (
+            <Button
+              type="submit"
+              variant={action === 'delete' || action === 'trash' ? 'destructive' : 'primary'}
+              disabled={busy || (pick && !listing.isSuccess)}
+            >
+              {busy ? (
+                <BusyLabel>
+                  Processing {progress} / {entries.length}
+                </BusyLabel>
+              ) : (
+                title
+              )}
+            </Button>
+          )}
+        </div>
+      </form>
+    </SimpleDialog>
+  )
+}

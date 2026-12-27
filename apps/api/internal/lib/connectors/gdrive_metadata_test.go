@@ -51,10 +51,14 @@ func TestGoogleStar(t *testing.T) {
 	writes := 0
 	ctx, c := metadataTest("restricted", func(r *http.Request) (*http.Response, error) {
 		if r.Method == "GET" {
-			if r.URL.Query().Get("q") != "name = 'item' and 'restricted' in parents and trashed = false" {
-				t.Fatal(r.URL)
+			switch r.URL.Path {
+			case "/drive/v3/files/restricted":
+				return driveReply(200, `{"id":"restricted","trashed":false,"mimeType":"application/vnd.google-apps.folder","capabilities":{"canListChildren":true}}`)
+			case "/drive/v3/files/new":
+				return driveReply(200, `{"id":"new","name":"item","mimeType":"text/plain","parents":["restricted"],"trashed":false}`)
+			default:
+				return driveReply(404, "")
 			}
-			return driveReply(200, `{"files":[{"id":"new"}]}`)
 		}
 		body, _ := io.ReadAll(r.Body)
 		if r.Method != "PATCH" || r.URL.Path != "/drive/v3/files/new" || string(body) != `{"starred":false}` {

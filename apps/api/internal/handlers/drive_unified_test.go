@@ -51,7 +51,7 @@ func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		return reply(`{"id":"changed","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
 	}
 	if r.URL.Path == "/drive/v3/files/custom" {
-		return reply(`{"id":"custom","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
+		return reply(`{"id":"custom","capabilities":{"canListChildren":true},"mimeType":"application/vnd.google-apps.folder","trashed":false}`)
 	}
 	if r.URL.Path == "/drive/v3/files/shortcut" {
 		return reply(`{"id":"shortcut","name":"Alias","parents":["custom"],"mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetId":"target"},"trashed":false}`)
@@ -62,7 +62,7 @@ func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if q.Get("q") == "'target' in parents and trashed = false" {
 		return reply(`{"files":[{"id":"child","parents":["target"],"name":"child","mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetMimeType":"application/vnd.google-apps.folder"}}]}`)
 	}
-	const trashed = `{"id":"deleted","name":"file","mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetId":"target"},"trashed":true,"parents":["custom"]}`
+	const trashed = `{"id":"deleted","capabilities":{"canUntrash":true},"name":"file","mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetId":"target"},"trashed":true,"parents":["custom"]}`
 	if r.URL.Path == "/drive/v3/files/deleted" {
 		if r.Method == "PATCH" {
 			return reply("{}")
@@ -150,6 +150,25 @@ func TestUnifiedDrive(t *testing.T) {
 	})
 	api.Get("/:wsId", h.Drive)
 	api.Get("/:wsId/search", h.DriveSearch)
+	api.Get("/:wsId/:accountId/files/children", h.Files701)
+	api.Post("/:wsId/:accountId/files/change", h.Files701)
+	checkFiles701 := func(account, action string, want int) {
+		t.Helper()
+		endpoint := "/" + ws.String() + "/" + account + "/files/"
+		req := httptest.NewRequest("GET", endpoint+"children?id=deleted&prefix=file", nil)
+		if action != "" {
+			req = httptest.NewRequest("POST", endpoint+"change", strings.NewReader(fmt.Sprintf(`{"action":%q,"key":"file","id":"deleted","confirm":"deleted"}`, action)))
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, err := api.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("files701 %s got %v want %v", action, res.StatusCode, want)
+		}
+	}
 	api.Get("/:wsId/:accountId/download", h.DriveAction("download"))
 	api.Patch("/:wsId/:accountId/restore", h.DriveAction("restore"))
 	api.Put("/:wsId/:accountId/upload", h.DriveAction("upload"))
@@ -225,6 +244,9 @@ func TestUnifiedDrive(t *testing.T) {
 		t.Fatal(got)
 	}
 	call("GET", "?view=trash&account="+foreign, 404)
+	checkFiles701(google, "", 404)
+	checkFiles701(google, "restore", 403)
+	checkFiles701(google, "delete", 403)
 	call("PATCH", "/"+google+"/restore?key=file&id=deleted", 403)
 	call("PUT", "/"+a+"/upload?key=same&replace=true", 403)
 	exec("UPDATE organization_members SET role='admin'")
@@ -232,6 +254,11 @@ func TestUnifiedDrive(t *testing.T) {
 	call("PATCH", "/"+google+"/restore?key=x", 400)
 	call("PATCH", "/"+foreign+"/restore?key=file&id=deleted", 404)
 	call("PATCH", "/"+google+"/restore?key=file&id=target", 404)
+	checkFiles701(google, "delete", 403)
+	checkFiles701(google, "restore", 200)
+	checkFiles701(foreign, "restore", 404)
+	checkFiles701(off, "restore", 404)
+	checkFiles701(a, "restore", 404)
 	call("PATCH", "/"+google+"/restore?key=file&id=deleted", 204)
 	call("PUT", "/"+foreign+"/upload?key=same", 404)
 	call("PUT", "/"+off+"/upload?key=same", 404)

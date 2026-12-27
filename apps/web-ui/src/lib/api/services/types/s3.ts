@@ -49,6 +49,7 @@ export type S3RecentFile = {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 export type DriveEntry = {
+  parent_id?: string
   shortcut?: boolean
   read_only?: boolean
   owner?: string

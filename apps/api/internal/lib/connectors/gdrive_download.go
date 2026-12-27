@@ -2,6 +2,8 @@ package connectors
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,9 +11,9 @@ import (
 
 var ErrAmbiguousPath = fmt.Errorf("ambiguous drive path: %w", ErrCollision)
 
-// Only a download with a stable ID can disambiguate the leaf. Resolve all
-// ancestors normally and ask Google for live children of that exact parent.
-// Never fetch an arbitrary caller-supplied ID or cache a selection by name.
+// Resolve unambiguous names normally. For duplicate ancestors, check the
+// complete parent chain by ID before fetching media. Never cache an ID
+// selected from a set of same-name matches.
 func (c *gdriveConnector) resolveDownload(ctx context.Context, client *http.Client, key, id string) (driveFile, bool, error) {
 	if id == "" {
 		return c.resolve(ctx, client, key)
@@ -19,6 +21,20 @@ func (c *gdriveConnector) resolveDownload(ctx context.Context, client *http.Clie
 	parent := c.rootFolder
 	if dir := pathDir(key); dir != "" {
 		f, ok, err := c.resolve(ctx, client, dir)
+		if errors.Is(err, ErrAmbiguousPath) {
+			settings, _ := json.Marshal(map[string]string{"root_folder_id": c.rootFolder})
+			s, err := c.files701(ctx, settings)
+			if err != nil {
+				return driveFile{}, false, err
+			}
+			source, actual, _, err := s.path(id, false)
+			if err != nil || actual != key || source.MimeType == folderMime {
+				return driveFile{}, false, err
+			}
+			var file driveFile
+			err = c.readMetadata(ctx, client, id, url.Values{"fields": {"id,name,size,mimeType,modifiedTime,parents,trashed,capabilities(canDownload)"}}, &file)
+			return file, err == nil && !file.Trashed && file.Name == source.Name && len(file.Parents) == 1 && file.Parents[0] == source.Parents[0], err
+		}
 		if err != nil || !ok || f.MimeType != folderMime || f.ID == "" {
 			return driveFile{}, false, err
 		}

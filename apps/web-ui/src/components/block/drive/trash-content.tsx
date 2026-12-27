@@ -1,7 +1,8 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { LoadingRows, BusyLabel, Button } from '@cloudrive/shared/ui'
+import { Checkbox, LoadingRows, BusyLabel, Button } from '@cloudrive/shared/ui'
 import { IconFile, IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { accountName } from '@/components/layout/account-name'
@@ -11,6 +12,7 @@ import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import { useDriveActions } from './drive-actions'
+import { Files701Panel, useFiles701 } from './files701'
 import { GoogleAccountPage } from './google-account-page'
 import { useGoogleAccounts } from './google-accounts'
 import { trashRestore } from './trash-restore'
@@ -22,14 +24,62 @@ function TrashItems({
   account: string
   actions: ReturnType<typeof useDriveActions>
 }) {
+  const files = useFiles701(actions.wsId, '')
   const listing = useInfiniteQuery(queries.drive.metadata(actions.wsId, account, 'trash'))
   const items = listing.data?.pages.flatMap((page) => page.data) ?? []
   const writable = actions.targets.some((target) => target.id === account)
-  const partial = listing.data?.pages.some((page) => page.metadata.partial)
+  const [checked, setChecked] = useState(new Set<string>())
+  const selected = items.filter((e) => checked.has(e.id) && trashRestore(e, account, writable))
+  const owner = 'role' in actions && actions.role === 'owner'
+  const partial =
+    listing.data?.pages.some((page) => page.metadata.partial) ||
+    (!listing.hasNextPage && !!listing.data?.pages.at(-1)?.metadata.next_token) ||
+    new Set(items.map((e) => e.id)).size !== items.length
   const row =
-    'flex flex-wrap items-center gap-3 px-3 py-2 text-sm @2xl:grid @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_7rem_6rem]'
+    'flex flex-wrap items-center gap-3 px-3 py-2 text-sm @2xl:grid @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_6rem_7rem_12rem]'
   return (
     <div className="space-y-3">
+      <Files701Panel files={files} clearSelection={() => setChecked(new Set())} />
+      {writable && !!items.length && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setChecked(new Set(items.map((e) => e.id)))}>
+            Select loaded
+          </Button>
+          {selected.length > 0 && (
+            <>
+              <Button variant="ghost" onClick={() => setChecked(new Set())}>
+                Clear selection
+              </Button>
+              <Button variant="outline" onClick={() => files.ask('restore', selected)}>
+                Restore ({selected.length})
+              </Button>
+              {owner && (
+                <Button variant="destructive" onClick={() => files.ask('delete', selected)}>
+                  Delete permanently ({selected.length})
+                </Button>
+              )}
+            </>
+          )}
+          {owner && (
+            <Button
+              variant="destructive"
+              disabled={
+                !!partial ||
+                listing.hasNextPage ||
+                listing.isFetching ||
+                !listing.isSuccess ||
+                items.some((e) => !trashRestore(e, account, writable))
+              }
+              onClick={() => files.ask('delete', items, undefined, true)}
+            >
+              Empty Trash
+            </Button>
+          )}
+          {owner && listing.hasNextPage && (
+            <p>Load all pages before emptying this account’s Trash.</p>
+          )}
+        </div>
+      )}
       {listing.isLoading && <LoadingRows label="Loading items…" count={3} />}
       {listing.isError && (
         <p role="alert">
@@ -60,13 +110,26 @@ function TrashItems({
               return (
                 <li key={entryKey(item)} className={row}>
                   <div className="flex min-w-0 flex-1 @max-[22rem]:basis-full items-center gap-2">
+                    {restore && (
+                      <Checkbox
+                        aria-label={'Select ' + item.name}
+                        checked={checked.has(item.id)}
+                        onCheckedChange={() => {
+                          const next = new Set(checked)
+                          if (!next.delete(item.id)) next.add(item.id)
+                          setChecked(next)
+                        }}
+                      />
+                    )}
                     <Icon className="size-5 shrink-0" />
                     <div className="min-w-0">
                       <p
                         className="text-base font-medium wrap-anywhere @2xl:truncate @2xl:text-sm"
                         title={item.name}
                       >
+                        {item.prefix}
                         {item.name}
+                        {item.shortcut ? ' (shortcut)' : ''}
                       </p>
                       <p className="break-all text-xs text-muted-foreground @2xl:hidden">
                         <AccountIdentity
@@ -94,14 +157,26 @@ function TrashItems({
                     {modified}
                   </time>
                   {restore && (
-                    <Button
-                      variant="outline"
-                      disabled={actions.busy}
-                      aria-label={`Restore ${item.name}`}
-                      onClick={() => actions.run(restore)}
-                    >
-                      Restore
-                    </Button>
+                    <div className="flex gap-1 flex-wrap">
+                      <Button
+                        variant="outline"
+                        disabled={actions.busy}
+                        aria-label={`Restore ${item.name}`}
+                        onClick={() => files.ask('restore', [item])}
+                      >
+                        Restore
+                      </Button>
+                      {owner && (
+                        <Button
+                          variant="ghost"
+                          className="text-destructive"
+                          aria-label={'Delete permanently ' + item.name}
+                          onClick={() => files.ask('delete', [item])}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </li>
               )
