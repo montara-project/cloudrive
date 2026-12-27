@@ -14,12 +14,13 @@ mock.module('@/lib/api/queries', () => ({
   queries: {
     organizations: { members: { list: () => 'members' } },
     drive: { star: () => ({}), list: (id) => id, execute: () => ({}) },
-    storageAccounts: { list: () => 'accounts' },
+    storageAccounts: { list: () => 'accounts', quota: () => 'quota' },
     providers: { list: () => 'providers' },
   },
 }))
 mock.module('@tanstack/react-query', () => ({
   useMutation: () => ({}),
+  useInfiniteQuery: () => (listing.data ? { data: { pages: [listing.data] } } : listing),
   useQuery: (key) =>
     key === 'members'
       ? { data: { data: [{ user_id: 'me', role }] } }
@@ -73,9 +74,9 @@ test('offers root actions only for connected supported accounts', () => {
   expect(html).toContain('Upload')
   expect(html).toContain('Create folder')
   expect(html).toContain('Actions for note.txt')
-  expect(html).not.toContain('Destination account')
+  expect(html).toContain('Choose destination')
   accounts.push({ ...accounts[0], id: 'two', display_name: 'Second' })
-  expect(render()).toMatch(/<button[^>]*role="combobox"[^>]*aria-label="Destination account"/)
+  expect(render()).toMatch(/<button[^>]*>Choose destination<\/button>/)
   accounts.pop()
   role = 'member'
   expect(render()).toContain('Actions for note.txt')
