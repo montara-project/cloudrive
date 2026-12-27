@@ -385,9 +385,8 @@ func (c *gdriveConnector) DeleteObject(ctx context.Context, key string) error {
 }
 
 // ListObjects lists files directly under the key prefix using Drive's parent
-// query. Only the immediate children of the prefix's folder are returned;
-// delimiter semantics ("directories") do not map cleanly onto Drive, so the
-// gateway callers should pass an empty delimiter for this backend.
+// query. With "/" as delimiter, immediate subfolders are common prefixes.
+// Keep the original flat listing for callers without a delimiter.
 func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
 	client, err := c.client(ctx)
 	if err != nil {
@@ -396,7 +395,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 
 	folderID := c.rootFolder
 	if prefix != "" {
-		file, ok, err := c.lookup(ctx, client, strings.TrimSuffix(prefix, "/"), c.rootFolder)
+		file, ok, err := c.resolve(ctx, client, strings.TrimSuffix(prefix, "/"))
 		if err != nil {
 			return ListPage{}, err
 		}
@@ -449,11 +448,11 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 		}
 		c.remember(key, f)
 
-		obj := Object{Key: key, ETag: f.ID, LastModified: f.ModTime}
-		if f.MimeType != "application/vnd.google-apps.folder" {
-			obj.Size = f.Size
+		if delimiter == "/" && f.MimeType == "application/vnd.google-apps.folder" {
+			page.CommonPrefixes = append(page.CommonPrefixes, key+"/")
+			continue
 		}
-		page.Objects = append(page.Objects, obj)
+		page.Objects = append(page.Objects, Object{Key: key, Size: f.Size, ETag: f.ID, LastModified: f.ModTime})
 	}
 
 	return page, nil

@@ -295,7 +295,7 @@ func (h *handler) listObjects(c fiber.Ctx, credential *models.S3Credential, buck
 		result.KeyCount++
 	}
 	for _, p := range page.CommonPrefixes {
-		result.CommonPrefixes = append(result.CommonPrefixes, prefixX{Prefix: p})
+		result.CommonPrefixes = append(result.CommonPrefixes, prefixX{Prefix: unscopeKey(scope, p)})
 		result.KeyCount++
 	}
 
