@@ -8,8 +8,10 @@ import (
 	"cloudrive/api/internal/middlewares"
 	"context"
 	"fmt"
+	"github.com/valyala/fasthttp"
 	"os"
 	"os/signal"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -57,6 +59,17 @@ func serve(app *app.Application) error {
 		// anything else → a logged, generic 500.
 		ErrorHandler: middlewares.ErrorHandler(app.Logger),
 	})
+
+	// Avoid waiting for fasthttp's 8 KiB pre-read under the header deadline
+	// on slow uploads. The handler enforces the full size and idle limits.
+	uploadPath := regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/drive/[^/]+/upload/?$`)
+	server.Server().HeaderReceived = func(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		path, _, _ := strings.Cut(string(h.RequestURI()), "?")
+		if h.IsPut() && uploadPath.MatchString(path) {
+			return fasthttp.RequestConfig{MaxRequestBodySize: 1}
+		}
+		return fasthttp.RequestConfig{}
+	}
 
 	// IP blocking sits before the logger so it reads the final status (see
 	// middlewares.IPBlock). Only password sign-in counts on the API: magic

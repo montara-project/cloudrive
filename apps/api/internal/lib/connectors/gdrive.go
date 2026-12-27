@@ -46,9 +46,10 @@ type gdriveConnector struct {
 	rootFolder string // Drive folder id acting as the bucket root
 	tokenSrc   oauth2.TokenSource
 
-	edit  sync.Mutex
-	mu    sync.Mutex
-	paths map[string]driveFile // key → resolved file/folder
+	edit    sync.Mutex
+	uploads map[string]bool // guarded by edit
+	mu      sync.Mutex
+	paths   map[string]driveFile // key → resolved file/folder
 }
 
 type driveFile struct {

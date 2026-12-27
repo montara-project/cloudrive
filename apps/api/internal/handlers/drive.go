@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -84,22 +85,37 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 			c.RequestCtx().SetConnectionClose()
 			return c.Status(413).JSON(fiber.Map{"message": "Upload requires a known size of at most 64 MiB"})
 		}
-		// Keep the default short read deadline on ordinary API requests.
-		if conn := c.RequestCtx().Conn(); conn != nil {
-			_ = conn.SetReadDeadline(time.Now().Add(3 * time.Minute))
-		}
 		op.Body = c.Request().BodyStream()
 		if op.Body == nil {
 			op.Body = bytes.NewReader(c.Request().Body())
 		}
-		op.Body = io.LimitReader(op.Body, op.Size)
+
 		op.ContentType = mime.TypeByExtension(path.Ext(op.Key))
 		if op.ContentType == "" {
 			op.ContentType = "application/octet-stream"
 		}
 	}
-	body, obj, err := editor.Drive(c.Context(), op)
+	ctx := c.Context()
+	var stream *driveStream
+	if action == "upload" || action == "download" {
+		conn := c.RequestCtx().Conn()
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		stream = &driveStream{idle: time.Minute, cancel: cancel, deadline: conn.SetWriteDeadline}
+		stream.timer = time.AfterFunc(stream.idle, cancel)
+		if action == "upload" {
+			stream.deadline = conn.SetReadDeadline
+			stream.Reader = op.Body
+			stream.refresh()
+			op.Body = io.LimitReader(stream, op.Size)
+			defer stream.Close()
+		}
+	}
+	body, obj, err := editor.Drive(ctx, op)
 	if err != nil {
+		if action == "download" {
+			stream.Close()
+		}
 		return driveError(err)
 	}
 	if action != "download" {
@@ -108,7 +124,8 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	c.Set("Cache-Control", "private, no-store")
 	c.Set("Content-Type", "application/octet-stream")
 	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(obj.Key)}))
-	return c.SendStream(body, int(obj.Size))
+	stream.Reader, stream.body = body, body
+	return c.SendStream(stream, int(obj.Size))
 }
 
 func driveError(err error) error {
@@ -126,4 +143,37 @@ func driveError(err error) error {
 	default:
 		return apperr.New(apperr.KindBadGateway, "Storage provider could not complete the operation")
 	}
+}
+
+// fasthttp sets its response deadline after the handler returns. Refresh it
+// as the stream is consumed, and cancel provider I/O if progress stops.
+type driveStream struct {
+	io.Reader
+	body     io.Closer
+	deadline func(time.Time) error
+	idle     time.Duration
+	timer    *time.Timer
+	cancel   context.CancelFunc
+}
+
+func (s *driveStream) refresh() {
+	_ = s.deadline(time.Now().Add(s.idle))
+	s.timer.Reset(s.idle)
+}
+
+func (s *driveStream) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	if n > 0 {
+		s.refresh()
+	}
+	return n, err
+}
+
+func (s *driveStream) Close() error {
+	s.timer.Stop()
+	s.cancel()
+	if s.body != nil {
+		return s.body.Close()
+	}
+	return nil
 }

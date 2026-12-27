@@ -1,12 +1,18 @@
 package handlers
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
+	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"cloudrive/api/internal/app"
 	"cloudrive/api/internal/lib"
@@ -131,5 +137,84 @@ func TestDriveMemberForbidden(t *testing.T) {
 				t.Fatal(res.StatusCode)
 			}
 		})
+	}
+}
+
+type slowEditor struct{}
+
+func (slowEditor) Drive(_ context.Context, op connectors.DriveOperation) (io.ReadCloser, connectors.Object, error) {
+	if op.Action == "upload" {
+		n, err := io.Copy(io.Discard, op.Body)
+		if err == nil && n != op.Size {
+			err = io.ErrUnexpectedEOF
+		}
+		return nil, connectors.Object{}, err
+	}
+	return io.NopCloser(strings.NewReader(strings.Repeat("x", 1<<20))), connectors.Object{Key: op.Key, Size: 1 << 20}, nil
+}
+
+func TestDriveIdleDeadlines(t *testing.T) {
+	for _, action := range []string{"upload", "download"} {
+		for _, stall := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stall=%t", action, stall), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					api := fiber.New(fiber.Config{StreamRequestBody: true, ReadTimeout: 20 * time.Second, WriteTimeout: 3 * time.Minute})
+					api.All("/", func(c fiber.Ctx) error { return executeDrive(c, slowEditor{}, action) })
+					api.Handler()
+					api.Server().NoDefaultDate = true
+					server, client := net.Pipe()
+					defer client.Close()
+					done := make(chan struct{})
+					go func() { defer close(done); _ = api.Server().ServeConn(server) }()
+					start := time.Now()
+					if action == "upload" {
+						fmt.Fprint(client, "PUT /?key=x HTTP/1.1\r\nHost: test\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n")
+						for i := 0; i < 32; i++ {
+							if _, err := io.WriteString(client, strings.Repeat("x", 32768)); err != nil {
+								t.Fatal(err)
+							}
+							if stall {
+								break
+							}
+							time.Sleep(10 * time.Second)
+						}
+					} else {
+						fmt.Fprint(client, "GET /?key=x HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n")
+					}
+					if stall {
+						time.Sleep(70 * time.Second)
+						synctest.Wait()
+						if action == "download" {
+							select {
+							case <-done:
+								return
+							default:
+								t.Fatal("stalled download still open")
+							}
+						}
+					}
+					resp, err := http.ReadResponse(bufio.NewReader(client), nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer resp.Body.Close()
+					if action == "upload" {
+						if (resp.StatusCode == 204) == stall {
+							t.Fatal(resp.StatusCode)
+						}
+					} else {
+						for i := 0; i < 32; i++ {
+							if _, err := io.CopyN(io.Discard, resp.Body, 32768); err != nil {
+								t.Fatal(err)
+							}
+							time.Sleep(10 * time.Second)
+						}
+					}
+					if !stall && time.Since(start) <= 3*time.Minute {
+						t.Fatal("transfer too short")
+					}
+				})
+			})
+		}
 	}
 }

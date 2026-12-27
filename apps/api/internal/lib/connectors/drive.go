@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -38,8 +39,7 @@ type DriveEditor interface {
 func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadCloser, Object, error) {
 	// Serialize name checks and writes per account. Resolve from the configured
 	// root afresh, since external edits can invalidate any cached ancestor.
-	c.edit.Lock()
-	defer c.edit.Unlock()
+
 	fresh := &gdriveConnector{rootFolder: c.rootFolder, tokenSrc: c.tokenSrc, paths: map[string]driveFile{}}
 	if op.Action == "download" {
 		client, err := fresh.client(ctx)
@@ -63,6 +63,32 @@ func (c *gdriveConnector) Drive(ctx context.Context, op DriveOperation) (io.Read
 			}
 		}
 		return fresh.download(ctx, client, op.Key, f, "?alt=media")
+	}
+	// Reserve upload names while bytes are in flight. Other mutations
+	// remain serialized and cannot move an ancestor or claim the same name.
+	c.edit.Lock()
+	target := op.Key
+	switch op.Action {
+	case "rename":
+		target = path.Join(pathDir(op.Key), op.Destination)
+	case "move":
+		target = path.Join(op.Destination, baseName(op.Key))
+	}
+	for key := range c.uploads {
+		if key == op.Key || key == target || strings.HasPrefix(key, op.Key+"/") {
+			c.edit.Unlock()
+			return nil, Object{}, ErrCollision
+		}
+	}
+	if op.Action == "upload" {
+		if c.uploads == nil {
+			c.uploads = make(map[string]bool)
+		}
+		c.uploads[op.Key] = true
+		c.edit.Unlock()
+		defer func() { c.edit.Lock(); delete(c.uploads, op.Key); c.edit.Unlock() }()
+	} else {
+		defer c.edit.Unlock()
 	}
 	err := fresh.change(ctx, op)
 	if err == nil {

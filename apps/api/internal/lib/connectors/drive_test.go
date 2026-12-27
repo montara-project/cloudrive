@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/oauth2"
 )
@@ -214,5 +215,63 @@ func TestDriveS3(t *testing.T) {
 				t.Fatal(string(b))
 			}
 		}
+	}
+}
+
+func TestUploadReservation(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	transport := driveHTTP(func(r *http.Request) (*http.Response, error) {
+		if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/upload/") {
+			close(started)
+			<-release
+			return driveReply(200, `{"id":"new"}`)
+		}
+		if r.URL.Query().Get("alt") == "media" {
+			return driveReply(200, "abc")
+		}
+		if strings.Contains(r.URL.Query().Get("q"), "name = 'file'") {
+			return driveReply(200, `{"files":[{"id":"file"}]}`)
+		}
+		if r.Method == "POST" {
+			return driveReply(200, `{"id":"dir"}`)
+		}
+		return driveReply(200, `{"files":[]}`)
+	})
+	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})
+	c := &gdriveConnector{rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test"})}
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := c.Drive(ctx, DriveOperation{Action: "upload", Key: "busy", Body: strings.NewReader("abc"), Size: 3})
+		done <- err
+	}()
+	<-started
+	check := make(chan error, 1)
+	go func() {
+		body, _, err := c.Drive(ctx, DriveOperation{Action: "download", Key: "file"})
+		if err == nil {
+			body.Close()
+			_, _, err = c.Drive(ctx, DriveOperation{Action: "folder", Key: "other"})
+		}
+		if err == nil {
+			_, _, err = c.Drive(ctx, DriveOperation{Action: "rename", Key: "file", Destination: "busy"})
+			if !errors.Is(err, ErrCollision) {
+				err = fmt.Errorf("expected collision, got %v", err)
+			} else {
+				err = nil
+			}
+		}
+		check <- err
+	}()
+	select {
+	case err := <-check:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("unrelated actions blocked")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
