@@ -88,3 +88,38 @@ test('refresh once per batch after the last upload even if it fails', async () =
   await Promise.resolve()
   expect(count).toBe(1)
 })
+
+test('same name in two accounts retains its destination on conflict, retry and skip', async () => {
+  let jobs
+  const queue = new UploadQueue((next) => {
+    jobs = next
+  })
+  const files = [new File(['x'], 'same.txt')]
+  const sent = []
+  const send = async ({ account, key, keepBoth, replace }) => {
+    sent.push([account, key, keepBoth, replace])
+    if (sent.length < 3)
+      throw {
+        isAxiosError: true,
+        response: { status: 409, data: { canReplace: account === 'a' ? true : 'true' } },
+      }
+    if (sent.length === 3) throw Error('offline')
+  }
+  const first = { ...target }
+  const a = queue.add(files, first, 'docs/', send)
+  first.id = 'b'
+  await queue.add(files, first, 'other/', send)
+  await a
+  expect(jobs.map((j) => j.canReplace)).toEqual([true, false])
+  await queue.resume(jobs[1].controller, send, 'replace')
+  queue.skip(jobs[1].controller)
+  await queue.resume(jobs[0].controller, send, 'replace')
+  await queue.resume(jobs[0].controller, send)
+  expect(sent).toEqual([
+    ['a', 'docs/same.txt', false, false],
+    ['b', 'other/same.txt', false, false],
+    ['a', 'docs/same.txt', false, true],
+    ['a', 'docs/same.txt', false, false],
+  ])
+  expect(jobs.map((j) => j.state)).toEqual(['accepted', 'skipped'])
+})

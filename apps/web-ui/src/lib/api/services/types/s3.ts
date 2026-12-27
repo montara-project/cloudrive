@@ -103,6 +103,7 @@ export type DriveAction = {
       action: 'upload'
       file: File
       keepBoth?: boolean
+      replace?: boolean
       onSaved?: (key: string) => void
       signal?: AbortSignal
       onProgress?: (loaded: number) => void

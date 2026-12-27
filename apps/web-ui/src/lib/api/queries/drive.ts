@@ -4,27 +4,67 @@ import type { DriveAction, MetadataView, StarRequest, DriveEntry } from '../serv
 
 import { services } from '../services'
 
-export const DRIVE_LIST_QUERY_KEY = (wsId: string, prefix?: string, account?: string) => {
-  return ['drive', wsId, prefix ?? '', account ?? '']
-}
+export const DRIVE_LIST_QUERY_KEY = (
+  wsId: string,
+  prefix = '',
+  account = '',
+  accounts = '',
+  providers = ''
+) => ['drive', wsId, 'list', prefix, account, accounts, providers]
 
-// driveEntries lists one level of the workspace's provider drives. The
-// provider fan-out is the server's concern — this query just caches the
-// merged listing per prefix for the My Drive browser.
-const list = (wsId: string, prefix?: string, account?: string) =>
-  queryOptions({
-    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account),
-    queryFn: async () => {
-      const res = await services.s3.drive.list(wsId, { prefix, account, limit: 200 })
-      return res.data
+const list = (wsId: string, prefix = '', account = '', accounts = '', providers = '') =>
+  infiniteQueryOptions({
+    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account, accounts, providers),
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) =>
+      (
+        await services.s3.drive.list(wsId, {
+          prefix,
+          account,
+          accounts,
+          providers,
+          offset: pageParam,
+          limit: 200,
+        })
+      ).data,
+    getNextPageParam: ({ metadata }, _, offset) => {
+      const next = (metadata.offset ?? offset) + Number(metadata.limit ?? 200)
+      return next > offset && next < (metadata.total ?? 0) ? next : undefined
     },
     enabled: !!wsId,
-    staleTime: 60 * 1000,
+    staleTime: 60_000,
+    retry: false,
+  })
+
+const search = (wsId: string, term: string, account = '', accounts = '', providers = '') =>
+  infiniteQueryOptions({
+    queryKey: ['drive', wsId, 'search', term, account, accounts, providers],
+    initialPageParam: '',
+    queryFn: async ({ pageParam, signal }) =>
+      (
+        await services.s3.drive.search(
+          wsId,
+          {
+            term,
+            account: account || undefined,
+            accounts: accounts || undefined,
+            providers: providers || undefined,
+            cursor: pageParam,
+          },
+          signal
+        )
+      ).data,
+    getNextPageParam: ({ metadata }, _, __, tokens) => {
+      const next = metadata.next_cursor
+      return typeof next === 'string' && next && !tokens.includes(next) ? next : undefined
+    },
+    enabled: !!wsId && [...term].length >= 2 && [...term].length <= 200,
     retry: false,
   })
 
 export const driveQueries = {
   list,
+  search,
   star: (wsId: string) =>
     mutationOptions({
       mutationFn: (request: StarRequest) => services.s3.drive.star(wsId, request),
