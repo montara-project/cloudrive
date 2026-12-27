@@ -30,6 +30,15 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 )
 
+// Only enable on an origin reachable exclusively through the Cloudflare
+// tunnel and trusted local reverse proxy. Traefik can replace XFF.
+func clientIPHeader() string {
+	if os.Getenv("CLOUDRIVE_CLOUDFLARE_PROXY") == "true" {
+		return "CF-Connecting-IP"
+	}
+	return "X-Forwarded-For"
+}
+
 func serve(app *app.Application) error {
 	trustedProxies := app.Config.App.TrustedProxies
 
@@ -44,12 +53,8 @@ func serve(app *app.Application) error {
 		// without one it treats every connection as a direct client, so the
 		// real remote IP is used. Configure proxy addresses via TRUSTED_PROXIES.
 		//
-		// EnableIPValidation makes c.IP() walk X-Forwarded-For from the right
-		// and return the first hop that is not a trusted proxy, instead of the
-		// raw "client, proxy" header. That single IP is what the logger and
-		// the rate limiter see, and a client-forged leftmost entry is ignored.
-		// Behind Cloudflare, its ranges must be in TRUSTED_PROXIES too.
-		ProxyHeader:        "X-Forwarded-For",
+		// Resolve the configured header only for trusted proxy peers.
+		ProxyHeader:        clientIPHeader(),
 		EnableIPValidation: true,
 		TrustProxy:         len(trustedProxies) > 0,
 		TrustProxyConfig: fiber.TrustProxyConfig{

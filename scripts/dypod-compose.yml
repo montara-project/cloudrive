@@ -29,6 +29,7 @@ services:
     env_file: .env
     environment:
       ENV: production
+      CLOUDRIVE_CLOUDFLARE_PROXY: "true"
       DEBUG: "false"
       PORT: "8080"
       MACHINE_ID: "1"

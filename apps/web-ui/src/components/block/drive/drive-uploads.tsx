@@ -41,8 +41,14 @@ export function DriveUploads({
   const input = useRef<HTMLInputElement>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [queue] = useState(() => new UploadQueue(setJobs))
+  const execute = queries.drive.execute(wsId, syncStars)
   const { mutateAsync } = useMutation({
-    ...queries.drive.execute(wsId, syncStars),
+    ...execute,
+    onSuccess: (...args) => {
+      queue.afterBatch(args[1].account, async () => {
+        await execute.onSuccess?.(...args)
+      })
+    },
     gcTime: 0,
     retry: false,
     networkMode: 'always',

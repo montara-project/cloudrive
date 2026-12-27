@@ -71,3 +71,20 @@ test('409 requires explicit keep both and shows server-selected name', async () 
   expect(jobs[0].key).toBe('folder/a (2).txt')
   expect(jobs[0].state).toBe('accepted')
 })
+test('refresh once per batch after the last upload even if it fails', async () => {
+  const q = new UploadQueue(() => {})
+  let count = 0
+  await q.add(
+    ['a', 'b', 'c'].map((n) => new File([], n)),
+    target,
+    '',
+    async (r) => {
+      if (r.key === 'c') throw Error()
+      q.afterBatch(target.id, () => {
+        count++
+      })
+    }
+  )
+  await Promise.resolve()
+  expect(count).toBe(1)
+})
