@@ -108,6 +108,9 @@ function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
         })
       } catch {
         patch(i, { error: 'Could not confirm transfer status. Check both locations.' })
+        for (let j = i + 1; j < rows.length; j++)
+          patch(j, { error: 'Not started. Previous transfer status unknown.' })
+        break
       }
     }
     busy.current = false

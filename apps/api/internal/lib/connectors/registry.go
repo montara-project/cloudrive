@@ -82,8 +82,9 @@ type AccountInput struct {
 // entry ties one cached connector to the accountsVersion generation it was
 // built from; a mismatch on lookup rebuilds the connector.
 type entry struct {
-	version int64
-	conn    Connector
+	transferIdentity TransferIdentity
+	version          int64
+	conn             Connector
 }
 
 // Registry builds and caches connectors for connected storage accounts. One
@@ -201,7 +202,7 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 	if r.cache == nil {
 		r.cache = map[uuid.UUID]entry{}
 	}
-	r.cache[account.ID] = entry{version: version, conn: conn}
+	r.cache[account.ID] = entry{version: version, conn: conn, transferIdentity: transferIdentity(account, protocol, slug, creds)}
 	return conn, nil
 }
 

@@ -114,7 +114,14 @@ func transfer702Start(owner transfer702Owner, src, dst connectors.DriveEditor, r
 	r.Progress = j.progress
 	go func() {
 		defer cancel()
-		err := connectors.Transfer(ctx, src, dst, r)
+		err := func() (err error) {
+			defer func() {
+				if recover() != nil {
+					err = apperr.ErrInternal
+				}
+			}()
+			return connectors.Transfer(ctx, src, dst, r)
+		}()
 		if err != nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -128,6 +135,34 @@ func transfer702Start(owner transfer702Owner, src, dst connectors.DriveEditor, r
 		})
 	}()
 	return initial, nil
+}
+
+type transfer702Identity struct {
+	workspace uuid.UUID
+	email     string
+	config    connectors.TransferIdentity
+}
+
+func (h *s3GatewayHandler) transfer702Account(ctx context.Context, ws, id uuid.UUID) (connectors.DriveEditor, transfer702Identity, error) {
+	var identity transfer702Identity
+	accounts, err := h.app.Repositories.StorageAccount.DriveAccounts(ctx, ws, &id)
+	if err != nil {
+		return nil, identity, err
+	}
+	if len(accounts) != 1 {
+		return nil, identity, apperr.ErrNotFound
+	}
+	a := accounts[0]
+	identity.workspace = ws
+	if a.AccountEmail != nil {
+		identity.email = *a.AccountEmail
+	}
+	editor, config, err := ConnectorRegistry(h.app).TransferEditor(ctx, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, a.Provider.Protocol, a.Provider.Slug)
+	if err != nil {
+		return nil, identity, apperr.New(apperr.KindBadGateway, "Storage account unavailable")
+	}
+	identity.config = config
+	return editor, identity, nil
 }
 
 func (h *s3GatewayHandler) Transfer702(action string) fiber.Handler {
@@ -174,11 +209,11 @@ func (h *s3GatewayHandler) Transfer702(action string) fiber.Handler {
 		if len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &in) != nil || !in.valid(account) {
 			return driveError(connectors.ErrInvalidPath)
 		}
-		src, err := h.driveEditor(ctx, ws, account)
+		src, sourceIdentity, err := h.transfer702Account(ctx, ws, account)
 		if err != nil {
 			return err
 		}
-		dst, err := h.driveEditor(ctx, ws, in.Target)
+		dst, targetIdentity, err := h.transfer702Account(ctx, ws, in.Target)
 		if err != nil {
 			return err
 		}
@@ -193,12 +228,12 @@ func (h *s3GatewayHandler) Transfer702(action string) fiber.Handler {
 			if e := authorize(ctx); e != nil {
 				return e
 			}
-			a, e := h.driveEditor(ctx, ws, account)
-			if e != nil || a != src {
+			_, a, e := h.transfer702Account(ctx, ws, account)
+			if e != nil || a != sourceIdentity {
 				return apperr.ErrForbidden
 			}
-			b, e := h.driveEditor(ctx, ws, in.Target)
-			if e != nil || b != dst {
+			_, b, e := h.transfer702Account(ctx, ws, in.Target)
+			if e != nil || b != targetIdentity {
 				return apperr.ErrForbidden
 			}
 			return nil

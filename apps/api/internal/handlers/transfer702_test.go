@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,6 +70,12 @@ func TestTransfer702Isolation(t *testing.T) {
 }
 
 func TestTransfer702HTTP(t *testing.T) {
+	for _, mode := range []string{"unrelated", "revoke", "root", "settings", "workspace"} {
+		t.Run(mode, func(t *testing.T) { testTransfer702HTTP(t, mode) })
+	}
+}
+
+func testTransfer702HTTP(t *testing.T, mode string) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +107,11 @@ func TestTransfer702HTTP(t *testing.T) {
 	if err = os.WriteFile(root+"/"+src.String()+"/file", []byte("abc"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	var changed atomic.Bool
 	application := &app.Application{DB: db, Connectors: &connectors.Registry{Credentials: func(_ context.Context, id uuid.UUID) ([]byte, error) {
+		if changed.Load() && mode == "root" && id == dst {
+			return []byte(`{"subfolder":"other"}`), nil
+		}
 		return []byte(fmt.Sprintf(`{"subfolder":"%s"}`, id)), nil
 	}}}
 	application.Repositories = repositories.New(application.Config.App, db, nil)
@@ -147,10 +158,45 @@ func TestTransfer702HTTP(t *testing.T) {
 	exec("UPDATE storage_accounts SET status='active',workspace_id=? WHERE id=?", uuid.New(), dst)
 	call("POST", "start", move, 404)
 	exec("UPDATE storage_accounts SET workspace_id=? WHERE id=?", ws, dst)
+	if err = os.Mkdir(root+"/other", 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Rebuild both editors once the verified copy is visible. Simulate
+	// account changes or a demotion before the next removal authorization.
+	application.Connectors.Version = func() int64 {
+		if _, e := os.Stat(root + "/" + dst.String() + "/file"); e == nil && changed.CompareAndSwap(false, true) {
+			application.AccountsChanged()
+			var e error
+			switch mode {
+			case "revoke":
+				_, e = db.Exec("UPDATE organization_members SET role='admin'")
+			case "settings":
+				_, e = db.Exec("UPDATE storage_accounts SET settings='{} ' WHERE id=?", src)
+			case "workspace":
+				_, e = db.Exec("UPDATE storage_accounts SET workspace_id=? WHERE id=?", uuid.New(), src)
+			}
+			if e != nil {
+				t.Error(e)
+			}
+		}
+		return application.AccountsVersion()
+	}
 	status := call("POST", "start", move, 200)
 	for i := 0; i < 100 && status.State == "running"; i++ {
 		time.Sleep(10 * time.Millisecond)
 		status = call("GET", "status?job="+status.Job.String(), "", 200)
+	}
+	if !changed.Load() {
+		t.Fatal("no registry change")
+	}
+	if mode != "unrelated" {
+		if status.State != "failed" {
+			t.Fatalf("expected denial, got %+v", status)
+		}
+		if data, e := os.ReadFile(root + "/" + src.String() + "/file"); e != nil || string(data) != "abc" {
+			t.Fatal("source lost", e)
+		}
+		return
 	}
 	if status.State != "done" {
 		t.Fatalf("status %+v", status)

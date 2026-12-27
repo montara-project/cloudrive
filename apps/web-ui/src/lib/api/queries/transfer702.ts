@@ -1,4 +1,5 @@
 import { mutationOptions } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 
 import type { TransferInput, TransferStatus } from '../dtos/transfer702'
 
@@ -20,6 +21,7 @@ export const transfer702 = (ws: string) =>
       let status = (await service.start(row.input)).data.data
       row.update(status)
       let cancelled = false
+      let failures = 0
       while (status.state === 'running') {
         if (row.signal.aborted && !cancelled) {
           status = (await service.cancel(status.job)).data.data
@@ -31,11 +33,22 @@ export const transfer702 = (ws: string) =>
               row.signal.removeEventListener('abort', wake)
               resolve()
             }
-            const timer = setTimeout(wake, 650)
+            const timer = setTimeout(wake, 650 * 2 ** failures)
             if (!cancelled) row.signal.addEventListener('abort', wake, { once: true })
           })
           if (row.signal.aborted && !cancelled) continue
-          status = (await service.status(status.job)).data.data
+          try {
+            status = (await service.status(status.job, cancelled ? undefined : row.signal)).data
+              .data
+            failures = 0
+          } catch (error) {
+            if (row.signal.aborted && !cancelled) continue
+            const code = isAxiosError(error) ? error.response?.status : undefined
+            if (failures >= 3 || (code && code < 500 && code !== 408 && code !== 429)) throw error
+            failures++
+            row.update({ ...status, message: 'Reconnecting to transfer…' })
+            continue
+          }
         }
         row.update(status)
       }

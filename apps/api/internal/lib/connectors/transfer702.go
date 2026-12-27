@@ -34,8 +34,9 @@ type TransferRequest struct {
 }
 type transferNode struct {
 	Object
-	dir  bool
-	file fs.FileInfo
+	dir        bool
+	file       fs.FileInfo
+	smbCreated time.Time
 }
 type transferPlan struct {
 	TransferRequest
@@ -44,31 +45,32 @@ type transferPlan struct {
 }
 
 // Refuse reparse points in a share path, including configured root segments.
-func (d *smbConnector) transferPath(ctx context.Context, key string, dir bool) error {
+func (d *smbConnector) transferPath(ctx context.Context, key string, dir bool) (fs.FileInfo, error) {
 	k, err := d.fullKey(key)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	m, err := d.dial(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer m.close()
 	parts := strings.Split(k, `\`)
+	var info fs.FileInfo
 	for i := range parts {
-		info, e := m.share.Lstat(strings.Join(parts[:i+1], `\`))
-		if e != nil {
-			return ErrMissing
+		info, err = m.share.Lstat(strings.Join(parts[:i+1], `\`))
+		if err != nil {
+			return nil, ErrMissing
 		}
 		if i < len(parts)-1 || dir {
 			if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-				return ErrDenied
+				return nil, ErrDenied
 			}
 		} else if !info.Mode().IsRegular() {
-			return ErrDenied
+			return nil, ErrDenied
 		}
 	}
-	return nil
+	return info, nil
 }
 
 func transferStat(ctx context.Context, c transferDrive, key, id string, dir, move bool) (transferNode, error) {
@@ -106,8 +108,13 @@ func transferStat(ctx context.Context, c transferDrive, key, id string, dir, mov
 			n.Object = localObject(key, n.file)
 		}
 	case *smbConnector:
-		if err = d.transferPath(ctx, key, dir); err == nil && !dir {
-			n.Object, err = d.StatObject(ctx, key)
+		info, e := d.transferPath(ctx, key, dir)
+		if e != nil {
+			return n, e
+		}
+		n.smbCreated = smbCreated702(info)
+		if !dir {
+			n.Object = localObject(key, info)
 		}
 	case *s3Connector:
 		if dir {
@@ -204,7 +211,7 @@ func (p *transferPlan) scan(ctx context.Context, c transferDrive, key, id string
 }
 
 func (n transferNode) same(other transferNode) bool {
-	return n.dir == other.dir && n.ID == other.ID && n.Key == other.Key && n.ETag == other.ETag && n.Size == other.Size && n.LastModified.Equal(other.LastModified) && (n.file == nil || other.file != nil && os.SameFile(n.file, other.file))
+	return n.smbCreated.Equal(other.smbCreated) && n.dir == other.dir && n.ID == other.ID && n.Key == other.Key && n.ETag == other.ETag && n.Size == other.Size && n.LastModified.Equal(other.LastModified) && (n.file == nil || other.file != nil && os.SameFile(n.file, other.file))
 }
 
 type transferReader struct {
@@ -225,11 +232,11 @@ func (r *transferReader) Read(b []byte) (int, error) {
 }
 
 func (n transferNode) open(ctx context.Context, c transferDrive) (io.ReadCloser, error) {
+	fresh, err := transferStat(ctx, c, n.Key, n.ID, false, false)
+	if err != nil || !n.same(fresh) {
+		return nil, ErrTransferChanged
+	}
 	if g, ok := c.(*gdriveConnector); ok {
-		fresh, err := transferStat(ctx, c, n.Key, n.ID, false, false)
-		if err != nil || !n.same(fresh) {
-			return nil, ErrTransferChanged
-		}
 		client, err := g.client(ctx)
 		if err != nil {
 			return nil, err
@@ -262,7 +269,7 @@ func (n transferNode) verify(ctx context.Context, c transferDrive, sum []byte, p
 	return nil
 }
 
-func (n transferNode) copy(ctx context.Context, src, dst transferDrive, key string, progress func(int64)) ([]byte, error) {
+func (n transferNode) copy(ctx context.Context, src, dst transferDrive, key string, authorize func(context.Context) error, progress func(int64)) ([]byte, error) {
 	if g, ok := dst.(*gdriveConnector); ok {
 		if err := g.transferParent(ctx, key); err != nil {
 			return nil, err
@@ -270,13 +277,13 @@ func (n transferNode) copy(ctx context.Context, src, dst transferDrive, key stri
 	}
 	if d, ok := dst.(*smbConnector); ok {
 		if parent := pathDir(key); parent != "" {
-			if e := d.transferPath(ctx, parent, true); e != nil {
+			if _, e := d.transferPath(ctx, parent, true); e != nil {
 				return nil, e
 			}
 		} else if d.rootPrefix != "" {
 			root := *d
 			root.rootPrefix = ""
-			if e := root.transferPath(ctx, d.rootPrefix, true); e != nil {
+			if _, e := root.transferPath(ctx, d.rootPrefix, true); e != nil {
 				return nil, e
 			}
 		}
@@ -318,7 +325,20 @@ func (n transferNode) copy(ctx context.Context, src, dst transferDrive, key stri
 	defer body.Close()
 	h := sha256.New()
 	r := &transferReader{ctx: ctx, r: io.TeeReader(io.LimitReader(body, n.Size), h), progress: progress}
-	_, _, err = dst.Drive(ctx, DriveOperation{Action: "upload", Key: key, ContentType: n.ContentType, Size: n.Size, Body: r})
+	if smb, ok := dst.(*smbConnector); ok {
+		err = smb.transferUpload(ctx, key, r, n.Size, func() error {
+			if err := authorize(ctx); err != nil {
+				return ErrDenied
+			}
+			fresh, e := transferStat(ctx, src, n.Key, n.ID, false, false)
+			if e != nil || !n.same(fresh) {
+				return ErrTransferChanged
+			}
+			return ctx.Err()
+		})
+	} else {
+		_, _, err = dst.Drive(ctx, DriveOperation{Action: "upload", Key: key, ContentType: n.ContentType, Size: n.Size, Body: r})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -327,6 +347,10 @@ func (n transferNode) copy(ctx context.Context, src, dst transferDrive, key stri
 	}
 	var extra [1]byte
 	if count, e := body.Read(extra[:]); count != 0 || e != io.EOF {
+		return nil, ErrTransferChanged
+	}
+	fresh, err := transferStat(ctx, src, n.Key, n.ID, false, false)
+	if err != nil || !n.same(fresh) {
 		return nil, ErrTransferChanged
 	}
 	target, err := transferStat(ctx, dst, key, "", false, false)
@@ -414,7 +438,7 @@ func (n transferNode) remove(ctx context.Context, src transferDrive) error {
 		}
 		defer m.close()
 		info, err := m.share.Lstat(key)
-		if err != nil || info.IsDir() != n.dir || !n.dir && (!info.Mode().IsRegular() || !info.ModTime().Equal(n.LastModified) || etagFor(info) != n.ETag) {
+		if err != nil || n.smbCreated.IsZero() || !n.smbCreated.Equal(smbCreated702(info)) || info.IsDir() != n.dir || !n.dir && (!info.Mode().IsRegular() || !info.ModTime().Equal(n.LastModified) || etagFor(info) != n.ETag) {
 			return ErrTransferChanged
 		}
 		return m.share.Remove(key)
@@ -469,7 +493,7 @@ func Transfer(ctx context.Context, source, target DriveEditor, r TransferRequest
 		}
 	}
 	sums := map[string][]byte{}
-	totals := int64(2)
+	totals := int64(3)
 	if r.Move {
 		totals = 4
 	}
@@ -480,14 +504,11 @@ func Transfer(ctx context.Context, source, target DriveEditor, r TransferRequest
 		progress := func(v int64) { r.Progress(n.Key, v, totals*n.Size, i+1, len(p.nodes)) }
 		progress(0)
 		key := base + strings.TrimPrefix(n.Key, r.Key)
-		sum, err := n.copy(ctx, src, dst, key, progress)
+		sum, err := n.copy(ctx, src, dst, key, r.Authorize, progress)
 		if err != nil {
 			return err
 		}
 		sums[n.Key] = sum
-	}
-	if !r.Move {
-		return nil
 	}
 	// Re-read each source and compare identities and checksums. No source
 	// changes until the entire tree has passed verification.
@@ -495,12 +516,18 @@ func Transfer(ctx context.Context, source, target DriveEditor, r TransferRequest
 		if n.dir {
 			continue
 		}
-		if err := n.verify(ctx, src, sums[n.Key], func(v int64) { r.Progress(n.Key, n.Size*2+v, n.Size*4, i+1, len(p.nodes)) }); err != nil {
+		if err := r.Authorize(ctx); err != nil {
+			return ErrDenied
+		}
+		if err := n.verify(ctx, src, sums[n.Key], func(v int64) { r.Progress(n.Key, n.Size*2+v, n.Size*totals, i+1, len(p.nodes)) }); err != nil {
 			return err
 		}
 	}
 	if err := r.Authorize(ctx); err != nil {
 		return ErrDenied
+	}
+	if !r.Move {
+		return ctx.Err()
 	}
 	// Detect a destination removed or changed while another file was copying.
 	verifyTarget := func(i int) error {

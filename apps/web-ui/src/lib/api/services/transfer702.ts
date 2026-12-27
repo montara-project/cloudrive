@@ -14,10 +14,13 @@ const api = new ClientFetchApi({
 export function transferService(ws: string, account: string) {
   const base = `/v1/workspaces/${encodeURIComponent(ws)}/drive/${encodeURIComponent(account)}/transfer/`
   type Result = { data: TransferStatus }
+  // Disable the shared 401 interceptor's automatic POST replay.
+  const once = { _authRetried: true, timeout: 300000 }
   return {
-    start: (input: TransferInput) => api.post<Result>(base + 'start', input),
-    status: (job: string) => api.get<Result>(base + 'status', { params: { job }, timeout: 15000 }),
+    start: (input: TransferInput) => api.post<Result>(base + 'start', input, once),
+    status: (job: string, signal?: AbortSignal) =>
+      api.get<Result>(base + 'status', { params: { job }, signal, timeout: 15000 }),
     cancel: (job: string) =>
-      api.post<Result>(base + 'cancel', null, { params: { job }, timeout: 15000 }),
+      api.post<Result>(base + 'cancel', null, { ...once, params: { job }, timeout: 15000 }),
   }
 }
