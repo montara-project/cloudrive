@@ -51,9 +51,3 @@ export type UpdateStorageAccountDto = z.infer<typeof UpdateStorageAccountSchema>
 export type RotateStorageAccountCredentialsDto = z.infer<
   typeof RotateStorageAccountCredentialsSchema
 >
-
-export function normalizePCloudCredentials(credentials: Record<string, unknown>) {
-  return typeof credentials.email === 'string'
-    ? { ...credentials, email: credentials.email.trim() }
-    : credentials
-}

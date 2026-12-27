@@ -1,10 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import {
-  ConnectStorageAccountSchema,
-  normalizePCloudCredentials,
-  UpdateStorageAccountSchema,
-} from './schema'
+import { ConnectStorageAccountSchema, UpdateStorageAccountSchema } from './schema'
 
 const edit = { display_name: 'Archive', status: 'active' }
 
@@ -32,7 +28,7 @@ test('invalid JSON and non-objects cannot be submitted', () => {
   }
 })
 
-test('pCloud preserves literal markers and special characters in secrets on create and edit', () => {
+test('JSON preserves literal markers and special characters in secrets on create and edit', () => {
   const password = '  REPLACE_+&=%#?é漢🦊"\\ : /  '
   const credentials = JSON.stringify({ email: '  User+qa@example.invalid  ', password })
   const settings = JSON.stringify({ root_prefix: 'REPLACE_docs' })
@@ -47,12 +43,8 @@ test('pCloud preserves literal markers and special characters in secrets on crea
       external_account_id: 'qa',
     }),
   ]) {
-    expect(normalizePCloudCredentials(parsed.credentials)).toEqual({
-      email: 'User+qa@example.invalid',
-      password,
-    })
+    expect(parsed.credentials.password).toBe(password)
   }
-  expect(normalizePCloudCredentials({ auth: password })).toEqual({ auth: password })
   for (const key of ['endpoint', 'bucket', 'host', 'share']) {
     expect(
       UpdateStorageAccountSchema.safeParse({

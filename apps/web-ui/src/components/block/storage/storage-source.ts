@@ -59,7 +59,7 @@ export function template(protocol?: string, brand = 'other') {
       }),
       settings: json({ root_prefix: '' }),
     }
-  return { credentials: '', settings: protocol === 'pcloud' ? json({ root_prefix: '' }) : '' }
+  return { credentials: '', settings: '' }
 }
 export function changeBrand(
   current: { credentials?: string; settings?: string },

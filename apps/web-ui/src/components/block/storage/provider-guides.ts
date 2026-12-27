@@ -51,37 +51,6 @@ const guides = new Map<string, Guide>([
     },
   ],
   [
-    'mega',
-    {
-      consoleLink: ['MEGA account', 'https://mega.nz/fm/account'],
-      steps: [
-        'Beta. This connector has not been tested with a real account. Try a test account first.',
-        'Sign in to MEGA and confirm the email address for the account you want to connect.',
-        'Choose a display name, then enter the MEGA email and password. The email identifies the account in this workspace. Credentials are stored encrypted.',
-        'Connect and open My Drive to verify access. Workspace members can read files in your Cloud Drive. Owners and admins can edit them and move them to the MEGA rubbish bin.',
-        'To rotate credentials, supply a JSON object with email and password fields. Uploads are limited to 64 MiB per file.',
-      ],
-      troubleshooting:
-        'Check the email and password in MEGA. Two-factor authentication (2FA) requires a code this form cannot send. Session limits or expired sessions can also block access. Review active sessions in MEGA and retry.',
-    },
-  ],
-  [
-    'pcloud',
-    {
-      consoleLink: ['pCloud account settings', 'https://my.pcloud.com/#page=settings'],
-      steps: [
-        'Beta. This connector has not been tested with a real account. Try a test account first.',
-        'Check the data region in your pCloud account settings. Choose Europe (eapi.pcloud.com) or United States (api.pcloud.com).',
-        'Enter a display name and a unique external account ID such as personal-eu.',
-        'Use a pCloud API auth token if you already have one. Otherwise select email and password. Cloudrive encrypts these credentials.',
-        "Signed up with Google? Use Forgot password on pCloud with the same email to set a separate password. Never enter your Google password here.",
-        'To restrict browsing, set root_prefix in Settings to an existing folder path relative to your account. Leave Settings empty for the entire account.',
-      ],
-      troubleshooting:
-        'Wait 60 seconds after a failed attempt. Check the region and rotate expired credentials. Two-factor sign-in may require an API auth token. Check folder spelling and omit leading and trailing slashes.',
-    },
-  ],
-  [
     'smb',
     {
       steps: [

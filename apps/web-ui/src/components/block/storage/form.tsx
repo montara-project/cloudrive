@@ -13,7 +13,6 @@ import type { Models } from '@/lib/api/models'
 
 import {
   ConnectStorageAccountSchema,
-  normalizePCloudCredentials,
   UpdateStorageAccountSchema,
 } from '@/lib/api/dtos/storage-account/schema'
 import { queries } from '@/lib/api/queries'
@@ -22,12 +21,7 @@ import { providerGuide } from './provider-guides'
 import { ProviderSetup } from './provider-setup'
 import { brandFor, sourceLabel, template, changeBrand, confirmSource } from './storage-source'
 
-type ConnectFormValues = z.input<typeof ConnectStorageAccountSchema> & {
-  pcHost: string
-  pcMode: string
-  pcEmail: string
-  pcSecret: string
-}
+type ConnectFormValues = z.input<typeof ConnectStorageAccountSchema>
 
 type ConnectStorageAccountFormProps = {
   wsId: string
@@ -52,10 +46,6 @@ export function ConnectStorageAccountForm({
   const defaultValues: ConnectFormValues = {
     workspace_id: wsId,
     provider_id: '',
-    pcHost: 'eapi.pcloud.com',
-    pcMode: 'auth',
-    pcEmail: '',
-    pcSecret: '',
     display_name: '',
     account_email: '',
     external_account_id: '',
@@ -94,31 +84,8 @@ export function ConnectStorageAccountForm({
             account_email: '',
             settings: '',
           }
-        } else if (provider.slug === 'pcloud') {
-          const { pcHost: host, pcMode, pcSecret, pcEmail } = value
-          value = {
-            ...value,
-            credentials: JSON.stringify(
-              pcMode === 'auth'
-                ? { host, auth: pcSecret }
-                : normalizePCloudCredentials({ host, email: pcEmail, password: pcSecret })
-            ),
-          }
         }
-        const dto = ConnectStorageAccountSchema.parse(
-          provider.slug === 'mega'
-            ? {
-                ...value,
-                external_account_id: value.account_email?.trim().toLowerCase(),
-                account_email: value.account_email?.trim(),
-                credentials: JSON.stringify({
-                  email: value.account_email?.trim(),
-                  password: value.credentials,
-                }),
-                settings: '',
-              }
-            : value
-        )
+        const dto = ConnectStorageAccountSchema.parse(value)
         if (
           !(await confirmSource((confirm_duplicate) =>
             mutation.mutateAsync({
@@ -154,13 +121,6 @@ export function ConnectStorageAccountForm({
   // Credential shapes differ per provider, so the placeholders show the
   // selected provider's real shape instead of the S3 one.
   const isLocal = selectedProvider?.protocol === 'local'
-  const isMega = selectedProvider?.slug === 'mega'
-  const isPCloud = selectedProvider?.slug === 'pcloud'
-  const pcLogin = useSelector(form.store, (state) => state.values.pcMode === 'login')
-  const pcReady = useSelector(
-    form.store,
-    (state) => !!state.values.pcSecret && (!pcLogin || !!state.values.pcEmail.trim())
-  )
   const isSMBProvider = selectedProvider?.slug === 'smb'
   const credentialsPlaceholder = isSMBProvider
     ? '{"host": "192.168.1.10", "share": "media", "username": "user", "password": "…"}'
@@ -186,11 +146,7 @@ export function ConnectStorageAccountForm({
         isOAuthProvider ? `Continue with ${selectedProvider?.name ?? 'provider'}` : 'Connect'
       }
       loading={mutation.isPending || authorize.isPending}
-      disabled={
-        !selectedProvider ||
-        (isPCloud && !pcReady) ||
-        (isOAuthProvider && !selectedProvider.oauth?.configured)
-      }
+      disabled={!selectedProvider || (isOAuthProvider && !selectedProvider.oauth?.configured)}
       size="xl"
     >
       <form.AppField
@@ -200,17 +156,13 @@ export function ConnectStorageAccountForm({
             label="Provider"
             placeholder="Select provider"
             options={available.map((p) => ({
-              label: ['mega', 'pcloud'].includes(p.slug) ? p.name + ' (Beta)' : p.name,
+              label: p.name,
               value: p.id,
             }))}
             loading={providers.isLoading}
             onSelect={(id) => {
               form.resetField('external_account_id')
-              form.resetField('pcSecret')
               form.resetField('account_email')
-              form.resetField('pcEmail')
-              form.resetField('pcMode')
-              form.resetField('pcHost')
               setBrand('other')
               const initial = template(available.find((p) => p.id === id)?.protocol)
               form.setFieldValue('credentials', initial.credentials)
@@ -243,141 +195,55 @@ export function ConnectStorageAccountForm({
               <field.TextField
                 label="Display name"
                 placeholder={
-                  isLocal
-                    ? 'Team files'
-                    : isMega
-                      ? 'My MEGA drive'
-                      : isPCloud
-                        ? 'My pCloud'
-                        : isSMBProvider
-                          ? 'Media share'
-                          : 'Production bucket'
+                  isLocal ? 'Team files' : isSMBProvider ? 'Media share' : 'Production bucket'
                 }
                 asterisk
               />
             )}
           />
 
-          {isMega ? (
+          <form.AppField
+            name="external_account_id"
+            children={(field) => (
+              <field.TextField
+                label={isLocal ? 'Relative subfolder' : 'External account ID'}
+                placeholder={isLocal ? 'teams/design' : isSMBProvider ? 'nas-media' : 'my-bucket'}
+                asterisk
+              />
+            )}
+          />
+
+          {!isLocal && (
             <>
               <form.AppField
                 name="account_email"
                 children={(field) => (
-                  <field.TextField label="MEGA email" type="email" required asterisk />
+                  <field.TextField label="Account email" placeholder="Optional" />
                 )}
               />
+
               <form.AppField
                 name="credentials"
                 children={(field) => (
-                  <field.PasswordField label="MEGA password" required asterisk />
-                )}
-              />
-            </>
-          ) : (
-            <>
-              <form.AppField
-                name="external_account_id"
-                children={(field) => (
-                  <field.TextField
-                    label={isLocal ? 'Relative subfolder' : 'External account ID'}
-                    placeholder={
-                      isLocal
-                        ? 'teams/design'
-                        : isPCloud
-                          ? 'personal-eu'
-                          : isSMBProvider
-                            ? 'nas-media'
-                            : 'my-bucket'
-                    }
+                  <field.TextareaField
+                    label="Credentials (JSON)"
+                    placeholder={credentialsPlaceholder}
+                    note="Stored encrypted. Replace all REPLACE_ values and fill in the required keys."
+                    rows={7}
                     asterisk
                   />
                 )}
               />
-
-              {!isLocal && (
-                <>
-                  {isPCloud ? (
-                    <>
-                      <form.AppField
-                        name="pcHost"
-                        children={(field) => (
-                          <field.SelectField
-                            label="Data region"
-                            options={[
-                              { label: 'Europe', value: 'eapi.pcloud.com' },
-                              { label: 'United States', value: 'api.pcloud.com' },
-                            ]}
-                            asterisk
-                          />
-                        )}
-                      />
-                      <form.AppField
-                        name="pcMode"
-                        children={(field) => (
-                          <field.SelectField
-                            label="Authentication"
-                            options={[
-                              { label: 'API auth token', value: 'auth' },
-                              { label: 'Email and password', value: 'login' },
-                            ]}
-                            onSelect={() => form.resetField('pcSecret')}
-                            asterisk
-                          />
-                        )}
-                      />
-                      {pcLogin && (
-                        <form.AppField
-                          name="pcEmail"
-                          children={(field) => <field.TextField label="pCloud email" asterisk />}
-                        />
-                      )}
-                      <form.AppField
-                        name="pcSecret"
-                        children={(field) => (
-                          <field.PasswordField
-                            label={pcLogin ? 'pCloud password' : 'API auth token'}
-                            asterisk
-                          />
-                        )}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <form.AppField
-                        name="account_email"
-                        children={(field) => (
-                          <field.TextField label="Account email" placeholder="Optional" />
-                        )}
-                      />
-
-                      <form.AppField
-                        name="credentials"
-                        children={(field) => (
-                          <field.TextareaField
-                            label="Credentials (JSON)"
-                            placeholder={credentialsPlaceholder}
-                            note="Stored encrypted. Replace all REPLACE_ values and fill in the required keys."
-                            rows={7}
-                            asterisk
-                          />
-                        )}
-                      />
-                    </>
-                  )}
-                  <form.AppField
-                    name="settings"
-                    children={(field) => (
-                      <field.TextareaField
-                        label="Settings (JSON, optional)"
-                        placeholder={
-                          isPCloud ? '{"root_prefix": "Documents"}' : settingsPlaceholder
-                        }
-                        rows={3}
-                      />
-                    )}
+              <form.AppField
+                name="settings"
+                children={(field) => (
+                  <field.TextareaField
+                    label="Settings (JSON, optional)"
+                    placeholder={settingsPlaceholder}
+                    rows={3}
                   />
-                </>
-              )}
+                )}
+              />
             </>
           )}
         </>
@@ -437,10 +303,7 @@ export function EditStorageAccountForm({
             !oauth && credentials
               ? rotate.mutateAsync({
                   ...edit,
-                  credentials:
-                    provider.protocol === 'pcloud'
-                      ? normalizePCloudCredentials(credentials)
-                      : credentials,
+                  credentials,
                   confirm_duplicate,
                 })
               : update.mutateAsync({ ...edit, confirm_duplicate })
@@ -546,8 +409,6 @@ export function EditStorageAccountForm({
 
 const credentialExamples: Record<string, string> = {
   local: '{"subfolder":"team-documents"}',
-  mega: '{"email":"user@example.org","password":"…"}',
-  pcloud: '{"host":"eapi.pcloud.com","email":"user@example.org","password":"…"}',
   smb: '{"host":"server","share":"media","username":"user","password":"…"}',
   s3_compatible:
     '{"endpoint":"s3.example.org","access_key_id":"…","secret_access_key":"…","bucket":"my-bucket"}',

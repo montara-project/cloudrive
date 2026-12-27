@@ -3,7 +3,6 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
 	"cloudrive/api/internal/app"
 	"cloudrive/api/internal/config"
@@ -83,7 +82,6 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	req.Credentials = normalizeStorageCredentials(provider.Protocol, req.Credentials)
 	if err = h.validateLocal(c.Context(), userID, provider, req.Credentials); err != nil {
 		return err
 	}
@@ -110,12 +108,11 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 			return err
 		}
 	}
-	finish, err := h.probe(c.Context(), account, provider, req.Credentials)
+	err = validateStorageConfig(account, provider, req.Credentials)
 	if err != nil {
 		return err
 	}
 	err = h.repo().Create(c.Context(), account, req.Credentials)
-	finish(err == nil)
 	if err != nil {
 		return err
 	}
@@ -174,11 +171,6 @@ func (h *storageAccountHandler) List(c fiber.Ctx) error {
 
 	if err = h.repo().DescribeS3(c.Context(), accounts); err != nil {
 		return err
-	}
-	for i := range accounts {
-		if accounts[i].Status == "active" && h.app.Connectors != nil && h.app.Connectors.NeedsAttention(accounts[i].ID) {
-			accounts[i].Status = "expired"
-		}
 	}
 	return dtos.List(c, accounts, dtos.ListMeta(int(total), q.Offset, q.Limit))
 }
@@ -268,9 +260,8 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 	if len(req.Settings) > 0 {
 		account.Settings = req.Settings
 	}
-	replacement = normalizeStorageCredentials(p.Protocol, replacement)
 	raw := replacement
-	if raw == nil && (p.Protocol == "local" || p.Protocol == "s3_compatible" || len(req.Settings) > 0 && (p.Protocol == "smb" || p.Protocol == "mega" || p.Protocol == "pcloud")) {
+	if raw == nil && (p.Protocol == "local" || p.Protocol == "s3_compatible" || len(req.Settings) > 0 && p.Protocol == "smb") {
 		raw, err = h.repo().Credentials(ctx, account.ID)
 		if err != nil {
 			return err
@@ -284,9 +275,8 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 			return err
 		}
 	}
-	finish := func(bool) {}
 	if replacement != nil || len(req.Settings) > 0 {
-		finish, err = h.probe(ctx, account, p, raw)
+		err = validateStorageConfig(account, p, raw)
 		if err != nil {
 			return err
 		}
@@ -296,7 +286,6 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 	} else {
 		err = h.repo().Update(ctx, account)
 	}
-	finish(err == nil)
 	if err != nil {
 		return err
 	}
@@ -364,24 +353,14 @@ func (h *storageAccountHandler) validateLocal(ctx context.Context, userID uuid.U
 	return nil
 }
 
-func (h *storageAccountHandler) probe(ctx context.Context, a models.StorageAccount, p models.Provider, raw []byte) (func(bool), error) {
+func validateStorageConfig(a models.StorageAccount, p models.Provider, raw []byte) error {
 	if !connectors.ValidSettings(p.Protocol, a.Settings) {
-		return nil, apperr.New(apperr.KindBadRequest, "Invalid settings. Use a JSON object with non-secret options and a valid root folder.")
+		return apperr.New(apperr.KindBadRequest, "Invalid settings. Use a JSON object with non-secret options and a valid root folder.")
 	}
 	if raw != nil && !connectors.ValidStaticConfig(p.Protocol, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, raw) {
-		return nil, apperr.New(apperr.KindBadRequest, "Check the complete credentials and settings for this provider.")
+		return apperr.New(apperr.KindBadRequest, "Check the complete credentials and settings for this provider.")
 	}
-	if p.Protocol != "mega" && p.Protocol != "pcloud" {
-		return func(bool) {}, nil
-	}
-	finish, err := h.app.Connectors.Probe(ctx, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, p.Protocol, raw)
-	if err != nil {
-		if p.Protocol == "pcloud" {
-			return nil, apperr.New(apperr.KindBadRequest, "%s", connectors.PCloudConnectMessage(err))
-		}
-		return nil, apperr.New(apperr.KindBadRequest, "%s account needs attention. Check credentials, region and folder settings. Wait a minute before retrying.", p.Name)
-	}
-	return finish, nil
+	return nil
 }
 
 func (h *storageAccountHandler) checkDuplicate(c fiber.Ctx, a models.StorageAccount, p models.Provider, raw []byte) error {
@@ -399,19 +378,4 @@ func (h *storageAccountHandler) checkDuplicate(c fiber.Ctx, a models.StorageAcco
 		return apperr.New(apperr.KindConflict, "Duplicate source: %q already points to this storage in your organization. Continue anyway?", name)
 	}
 	return nil
-}
-
-// Normalize before probing and sealing. Leave passwords and tokens untouched.
-func normalizeStorageCredentials(protocol string, raw json.RawMessage) json.RawMessage {
-	if protocol != "pcloud" || len(raw) == 0 {
-		return raw
-	}
-	var fields map[string]json.RawMessage
-	var email string
-	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(fields["email"], &email) != nil || email == strings.TrimSpace(email) {
-		return raw
-	}
-	fields["email"], _ = json.Marshal(strings.TrimSpace(email))
-	normalized, _ := json.Marshal(fields)
-	return normalized
 }

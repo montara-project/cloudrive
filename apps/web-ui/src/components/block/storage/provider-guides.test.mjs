@@ -7,8 +7,6 @@ for (const [slug, field] of Object.entries({
   onedrive: 'ONEDRIVE_CLIENT_ID',
   dropbox: 'DROPBOX_CLIENT_ID',
   s3_compatible: 'secret_access_key',
-  mega: 'email and password',
-  pcloud: 'auth',
   smb: 'share',
 })) {
   test(`selects setup instructions for ${slug}`, () => {
@@ -65,14 +63,6 @@ test('Google guide notes the testing lifetime', () => {
   expect(providerGuide('google_drive').steps.join(' ')).toContain('7 days')
 })
 
-for (const slug of ['mega', 'pcloud']) {
-  test(slug + ' warns before using a real account', () => {
-    expect(providerGuide(slug).steps[0]).toMatch(/Beta.*not been tested.*test account/)
-  })
-}
-
-test('pCloud explains social login and cooldown', () => {
-  const guide = providerGuide('pcloud')
-  expect(guide.steps.join(' ')).toMatch(/Google.*Forgot password.*Never enter your Google password/)
-  expect(guide.troubleshooting).toContain('60 seconds')
+test('retired providers have no setup guides', () => {
+  for (const slug of ['mega', 'pcloud']) expect(providerGuide(slug)).toBeUndefined()
 })

@@ -363,27 +363,6 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		}
 		return dtos.OK(c, h.usage.Get(account.ID.String()+account.UpdatedAt.UTC().Format(time.RFC3339Nano), conn))
 	}
-	if slug == "mega" || slug == "pcloud" {
-		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, slug, slug)
-		reporter, ok := conn.(interface {
-			Quota(context.Context) (int64, int64, error)
-		})
-		if err != nil || !ok {
-			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
-		}
-		used, total, err := reporter.Quota(c.Context())
-		if slug == "pcloud" && err != nil {
-			return apperr.New(apperr.KindBadRequest, "%s", connectors.PCloudConnectMessage(err))
-		}
-		if err == connectors.ErrDenied {
-			return apperr.New(apperr.KindBadRequest, "Account needs attention. Check or rotate credentials.")
-		}
-		if err != nil {
-			return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
-		}
-		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used})
-	}
-
 	if slug == "local" {
 		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID}, "local", slug)
 		if err != nil {
@@ -447,7 +426,7 @@ func (h *storageAccountOAuthHandler) authorizeProviderAccount(c fiber.Ctx, accou
 	if err != nil {
 		return models.StorageAccount{}, "", err
 	}
-	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "s3_compatible" || provider.Slug == "mega" || provider.Slug == "pcloud" || provider.Slug == "local") {
+	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "s3_compatible" || provider.Slug == "local") {
 		if account.Status != "active" || account.DeletedAt != nil || !provider.IsActive || provider.DeletedAt != nil {
 			return models.StorageAccount{}, "", apperr.ErrNotFound
 		}

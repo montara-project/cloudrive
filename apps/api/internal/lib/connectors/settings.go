@@ -11,7 +11,7 @@ func ValidSettings(protocol string, raw json.RawMessage) bool {
 		return true
 	}
 	var obj map[string]any
-	if json.Unmarshal(raw, &obj) != nil || obj == nil || !ValidRootSetting(protocol, raw) {
+	if json.Unmarshal(raw, &obj) != nil || obj == nil {
 		return false
 	}
 	for k, v := range obj {

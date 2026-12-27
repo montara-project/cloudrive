@@ -25,7 +25,6 @@ test('brand defaults and old endpoint detection', () => {
     })
   ).toContain('Backblaze B2')
   expect(JSON.parse(template('smb').credentials).port).toBe('445')
-  expect(JSON.parse(template('pcloud').settings).root_prefix).toBe('')
 })
 test('brand changes preserve edits per field', () => {
   const old = template('s3_compatible')

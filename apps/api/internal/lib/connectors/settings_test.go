@@ -29,9 +29,4 @@ func TestSettingsRefresh(t *testing.T) {
 	if get().client.EndpointURL().Host != "new.example.org" {
 		t.Fatal("stale credentials")
 	}
-	for _, p := range []string{"mega", "pcloud"} {
-		if ValidSettings(p, []byte(`{"root_prefix":"../"}`)) {
-			t.Fatal("unsafe root")
-		}
-	}
 }
