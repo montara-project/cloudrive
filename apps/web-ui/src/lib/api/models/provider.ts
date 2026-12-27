@@ -5,6 +5,7 @@ export interface Provider {
   slug: string
   name: string
   protocol: string
+  connect_restricted?: boolean
   auth_type: string
   oauth?: { configured: boolean; redirect_uri: string }
   capabilities?: Record<string, unknown>

@@ -18,6 +18,17 @@ for (const [slug, field] of Object.entries({
 }
 
 test('unsupported providers do not inherit S3 setup', () => {
-  expect(providerGuide('local')).toBeUndefined()
-  expect(providerGuide('mega')).toBeUndefined()
+  expect(providerGuide('unknown')).toBeUndefined()
+})
+
+test('Local explains setup, access restrictions and permanent deletion', () => {
+  const steps = providerGuide('local').steps.join(' ')
+  for (const term of [
+    'LOCAL_STORAGE_ROOT',
+    'disables Local',
+    'super user',
+    'relative subfolder',
+    'permanent',
+  ])
+    expect(steps).toContain(term)
 })

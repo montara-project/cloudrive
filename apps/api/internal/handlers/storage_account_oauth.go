@@ -339,6 +339,23 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
+	if slug == "local" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID}, "local", slug)
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Local storage unavailable")
+		}
+		quota, ok := conn.(interface {
+			Quota() (uint64, uint64, string, error)
+		})
+		if !ok {
+			return driveError(connectors.ErrNotSupported)
+		}
+		total, used, group, err := quota.Quota()
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Local quota unavailable")
+		}
+		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used, "quota_group": group})
+	}
 	// The manager refreshes just-in-time, so the profile call always runs on
 	// a token that is fresh or impossible to refresh (no configured flow).
 	flow := ConnectorRegistry(h.app).Flow(slug)
@@ -364,7 +381,7 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 }
 
 // authorizeOAuthAccount loads the account and enforces membership; manage
-// restricts to owner/admin. Only OAuth provider accounts are eligible.
+// restricts to owner/admin. Local accounts are eligible only for quota.
 // Returns the provider slug so no shared handler field carries per-request
 // state (the handler is a singleton).
 func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountID, userID uuid.UUID, manage bool) (models.StorageAccount, string, error) {
@@ -384,6 +401,9 @@ func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountI
 	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(c.Context(), accountID)
 	if err != nil {
 		return models.StorageAccount{}, "", err
+	}
+	if !manage && provider.Protocol == "local" && provider.IsActive && provider.DeletedAt == nil && account.Status == "active" {
+		return account, "local", nil
 	}
 	if provider.Protocol != "oauth2_cloud" {
 		return models.StorageAccount{}, "", apperr.New(apperr.KindBadRequest, "account is not an OAuth provider account")

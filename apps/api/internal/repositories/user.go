@@ -205,3 +205,10 @@ func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.execContext(ctx, `DELETE FROM users WHERE id = $1`, id)
 	return err
 }
+
+// IsSuperUser checks the server-managed role without loading profile fields.
+func (r *UserRepository) IsSuperUser(ctx context.Context, id uuid.UUID) (bool, error) {
+	var allowed bool
+	err := r.queryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = $2)`, id, models.UserRoleSuperUser).Scan(&allowed)
+	return allowed, err
+}

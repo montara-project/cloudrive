@@ -47,7 +47,7 @@ export function useDriveActions(wsId: string, prefix = '') {
     const provider = providers.data?.data.find((p) => p.id === account.provider_id)
     if (!provider?.is_active || account.status !== 'active') return []
     const kind = provider.slug === 'google_drive' ? 'google' : provider.protocol
-    if (!['google', 's3_compatible', 'smb'].includes(kind)) return []
+    if (!['google', 's3_compatible', 'smb', 'local'].includes(kind)) return []
     return [{ id: account.id, name: account.account_email || account.display_name, kind }]
   })
   const targets = role === 'owner' || role === 'admin' ? readable : []
@@ -150,7 +150,8 @@ export function DriveMenu({
   const target = actions.readable.find((t) => t.id === entry.account_id)
   const [preview, setPreview] = useState(false)
   const google = target?.kind === 'google'
-  if (!target || ((!editable || !google) && entry.type === 'folder') || !validName(entry.name))
+  const canMove = google || target?.kind === 'local'
+  if (!target || ((!editable || !canMove) && entry.type === 'folder') || !validName(entry.name))
     return null
   const localKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const active = google ? entry.starred : actions.local.ids.includes(localKey)
@@ -230,8 +231,8 @@ export function DriveMenu({
               >
                 {active ? 'Unstar' : 'Star'}
               </DropdownMenuItem>
-              {google && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
-              {google && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
+              {canMove && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
+              {canMove && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
               <DropdownMenuItem onSelect={remove} className="text-destructive">
                 {google ? 'Move to Trash' : 'Delete permanently'}
               </DropdownMenuItem>

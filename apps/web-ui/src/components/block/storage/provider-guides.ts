@@ -74,6 +74,19 @@ const guides = new Map<string, Guide>([
         'Use the share name alone without slashes. For timeouts, check that the API server can reach the SMB port.',
     },
   ],
+  [
+    'local',
+    {
+      steps: [
+        'Mount a dedicated volume on the API server. Set LOCAL_STORAGE_ROOT to its absolute path and restart the API. Leaving it empty disables Local.',
+        'Create a separate writable subfolder for this workspace. Avoid overlapping account folders and symbolic links.',
+        'As a server super user who also owns or administers the organization, enter a display name and the relative subfolder, for example teams/design.',
+        'Uploads are limited to 64 MiB. Deletion is permanent. Only empty folders can be removed. Quota covers the entire filesystem.',
+      ],
+      troubleshooting:
+        'Confirm that the subfolder exists and the API can read and write it. To change folders, rotate credentials using {"subfolder":"teams/design"}.',
+    },
+  ],
 ])
 
 export function providerGuide(slug: string) {

@@ -1,10 +1,15 @@
 package handlers
 
 import (
+	"context"
+	"encoding/json"
+
 	"cloudrive/api/internal/app"
+	"cloudrive/api/internal/config"
 	"cloudrive/api/internal/dtos"
 	"cloudrive/api/internal/lib"
 	"cloudrive/api/internal/lib/apperr"
+	"cloudrive/api/internal/lib/connectors"
 	"cloudrive/api/internal/models"
 	"cloudrive/api/internal/repositories"
 
@@ -66,23 +71,25 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 		return err
 	}
 
-	var providerID uuid.UUID
+	var provider models.Provider
 	if req.ProviderID != uuid.Nil {
-		providerID = req.ProviderID
+		provider, err = h.app.Repositories.Provider.Get(c.Context(), req.ProviderID)
 	} else if req.ProviderSlug != "" {
-		provider, err := h.app.Repositories.Provider.GetBySlug(c.Context(), req.ProviderSlug)
-		if err != nil {
-			return err
-		}
-		providerID = provider.ID
+		provider, err = h.app.Repositories.Provider.GetBySlug(c.Context(), req.ProviderSlug)
 	} else {
 		return apperr.New(apperr.KindBadRequest, "provider_id or provider_slug is required")
+	}
+	if err != nil {
+		return err
+	}
+	if err = h.validateLocal(c.Context(), userID, provider, req.Credentials); err != nil {
+		return err
 	}
 
 	account := models.StorageAccount{
 		OrganizationID:    workspace.OrganizationID,
 		WorkspaceID:       workspace.ID,
-		ProviderID:        providerID,
+		ProviderID:        provider.ID,
 		OwnerUserID:       userID,
 		DisplayName:       req.DisplayName,
 		ExternalAccountID: req.ExternalAccountID,
@@ -233,7 +240,8 @@ func (h *storageAccountHandler) Rotate(c fiber.Ctx) error {
 		return err
 	}
 
-	if _, err := h.authorize(c, accountID, userID, true); err != nil {
+	account, err := h.authorize(c, accountID, userID, true)
+	if err != nil {
 		return err
 	}
 
@@ -242,6 +250,13 @@ func (h *storageAccountHandler) Rotate(c fiber.Ctx) error {
 		return err
 	}
 
+	provider, err := h.app.Repositories.Provider.Get(c.Context(), account.ProviderID)
+	if err != nil {
+		return err
+	}
+	if err = h.validateLocal(c.Context(), userID, provider, req.Credentials); err != nil {
+		return err
+	}
 	if err := h.repo().UpdateCredentials(c.Context(), accountID, req.Credentials); err != nil {
 		return err
 	}
@@ -273,4 +288,30 @@ func (h *storageAccountHandler) Disconnect(c fiber.Ctx) error {
 	h.app.AccountsChanged()
 
 	return dtos.Message(c, fiber.StatusOK, "Storage account disconnected")
+}
+
+// Both callers already require organization owner/admin. Only a server
+// super user may assign or change the filesystem directory in the vault.
+func (h *storageAccountHandler) validateLocal(ctx context.Context, userID uuid.UUID, provider models.Provider, raw json.RawMessage) error {
+	if provider.Protocol != "local" {
+		return nil
+	}
+	if !provider.IsActive || config.LocalStorageRoot() == "" {
+		return apperr.ErrForbidden
+	}
+	super, err := h.app.Repositories.User.IsSuperUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !super {
+		return apperr.ErrForbidden
+	}
+	var creds connectors.Credentials
+	if json.Unmarshal(raw, &creds) != nil {
+		return apperr.New(apperr.KindBadRequest, "Invalid Local credentials")
+	}
+	if _, err := connectors.NewLocalConnector(creds); err != nil {
+		return apperr.New(apperr.KindBadRequest, "Choose an existing relative subfolder without symbolic links")
+	}
+	return nil
 }

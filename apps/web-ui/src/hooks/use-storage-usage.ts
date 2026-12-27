@@ -6,6 +6,7 @@ import type { Models } from '@/lib/api/models'
 import { queries } from '@/lib/api/queries'
 
 export type AccountUsage = {
+  group?: string
   used: number
   total: number
 }
@@ -13,7 +14,7 @@ export type AccountUsage = {
 /**
  * useStorageUsage aggregates provider-reported quota for the workspace's
  * connected accounts. Quotas come from the per-account quota endpoint, which
- * only OAuth (oauth2_cloud) providers implement — S3-style accounts are
+ * OAuth and Local providers implement — S3-style accounts are
  * skipped, and failed provider calls are excluded instead of failing the
  * aggregate. React Query's 5-minute staleTime keeps the fan-out cheap.
  */
@@ -28,14 +29,18 @@ export function useStorageUsage(wsId?: string) {
     [accountsQuery.data]
   )
 
-  const oauthProviderIds = useMemo(() => {
+  const quotaProviderIds = useMemo(() => {
     const providers = providersQuery.data?.data ?? []
-    return new Set(providers.filter((p) => p.protocol === 'oauth2_cloud').map((p) => p.id))
+    return new Set(
+      providers
+        .filter((p) => p.protocol === 'oauth2_cloud' || p.protocol === 'local')
+        .map((p) => p.id)
+    )
   }, [providersQuery.data])
 
   const quotaAccounts = useMemo(
-    () => accounts.filter((a) => a.status === 'active' && oauthProviderIds.has(a.provider_id)),
-    [accounts, oauthProviderIds]
+    () => accounts.filter((a) => a.status === 'active' && quotaProviderIds.has(a.provider_id)),
+    [accounts, quotaProviderIds]
   )
 
   const quotaQueries = useQueries({
@@ -50,7 +55,11 @@ export function useStorageUsage(wsId?: string) {
     quotaQueries.forEach((query, index) => {
       const data = query.data
       if (!data || typeof data.total_bytes !== 'number' || data.total_bytes <= 0) return
-      map.set(quotaAccounts[index].id, { used: data.used_bytes, total: data.total_bytes })
+      map.set(quotaAccounts[index].id, {
+        group: data.quota_group,
+        used: data.used_bytes,
+        total: data.total_bytes,
+      })
     })
 
     // Dev-only preview: `?mockQuota` fills reportable accounts with fake
@@ -77,7 +86,12 @@ export function useStorageUsage(wsId?: string) {
   const totals = useMemo(() => {
     let used = 0
     let total = 0
+    const counted = new Set<string>()
     usage.forEach((value) => {
+      if (value.group) {
+        if (counted.has(value.group)) return
+        counted.add(value.group)
+      }
       used += value.used
       total += value.total
     })

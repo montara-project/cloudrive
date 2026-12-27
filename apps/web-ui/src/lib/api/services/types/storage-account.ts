@@ -29,6 +29,7 @@ export type AuthorizeStorageOAuthResponse = {
 
 // StorageAccountQuota is the body of GET /v1/storage/accounts/:id/quota.
 export type StorageAccountQuota = {
+  quota_group?: string
   total_bytes: number
   used_bytes: number
 }

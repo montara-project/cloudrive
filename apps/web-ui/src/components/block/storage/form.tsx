@@ -36,7 +36,9 @@ export function ConnectStorageAccountForm({
   const mutation = useMutation(queries.storageAccounts.connect())
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
 
-  const available = (providers.data?.data ?? []).filter((p) => p.is_active && providerGuide(p.slug))
+  const available = (providers.data?.data ?? []).filter(
+    (p) => p.is_active && !p.connect_restricted && providerGuide(p.slug)
+  )
 
   const defaultValues: ConnectFormValues = {
     workspace_id: wsId,
@@ -72,7 +74,16 @@ export function ConnectStorageAccountForm({
           return
         }
 
-        const dto = ConnectStorageAccountSchema.parse(value)
+        const dto = ConnectStorageAccountSchema.parse(
+          provider.protocol === 'local'
+            ? {
+                ...value,
+                credentials: JSON.stringify({ subfolder: value.external_account_id }),
+                account_email: '',
+                settings: '',
+              }
+            : value
+        )
         await mutation.mutateAsync({
           workspace_id: dto.workspace_id,
           provider_id: dto.provider_id,
@@ -97,6 +108,7 @@ export function ConnectStorageAccountForm({
 
   // Credential shapes differ per provider, so the placeholders show the
   // selected provider's real shape instead of the S3 one.
+  const isLocal = selectedProvider?.protocol === 'local'
   const isSMBProvider = selectedProvider?.slug === 'smb'
   const credentialsPlaceholder = isSMBProvider
     ? '{"host": "192.168.1.10", "share": "media", "username": "user", "password": "…"}'
@@ -146,7 +158,9 @@ export function ConnectStorageAccountForm({
             children={(field) => (
               <field.TextField
                 label="Display name"
-                placeholder={isSMBProvider ? 'Media share' : 'Production bucket'}
+                placeholder={
+                  isLocal ? 'Team files' : isSMBProvider ? 'Media share' : 'Production bucket'
+                }
                 asterisk
               />
             )}
@@ -156,41 +170,47 @@ export function ConnectStorageAccountForm({
             name="external_account_id"
             children={(field) => (
               <field.TextField
-                label="External account ID"
-                placeholder={isSMBProvider ? 'nas-media' : 'my-bucket'}
+                label={isLocal ? 'Relative subfolder' : 'External account ID'}
+                placeholder={isLocal ? 'teams/design' : isSMBProvider ? 'nas-media' : 'my-bucket'}
                 asterisk
               />
             )}
           />
 
-          <form.AppField
-            name="account_email"
-            children={(field) => <field.TextField label="Account email" placeholder="Optional" />}
-          />
-
-          <form.AppField
-            name="credentials"
-            children={(field) => (
-              <field.TextareaField
-                label="Credentials (JSON)"
-                placeholder={credentialsPlaceholder}
-                note="Stored encrypted. Shape depends on the provider's auth type."
-                rows={4}
-                asterisk
+          {!isLocal && (
+            <>
+              <form.AppField
+                name="account_email"
+                children={(field) => (
+                  <field.TextField label="Account email" placeholder="Optional" />
+                )}
               />
-            )}
-          />
 
-          <form.AppField
-            name="settings"
-            children={(field) => (
-              <field.TextareaField
-                label="Settings (JSON, optional)"
-                placeholder={settingsPlaceholder}
-                rows={3}
+              <form.AppField
+                name="credentials"
+                children={(field) => (
+                  <field.TextareaField
+                    label="Credentials (JSON)"
+                    placeholder={credentialsPlaceholder}
+                    note="Stored encrypted. Shape depends on the provider's auth type."
+                    rows={4}
+                    asterisk
+                  />
+                )}
               />
-            )}
-          />
+
+              <form.AppField
+                name="settings"
+                children={(field) => (
+                  <field.TextareaField
+                    label="Settings (JSON, optional)"
+                    placeholder={settingsPlaceholder}
+                    rows={3}
+                  />
+                )}
+              />
+            </>
+          )}
         </>
       )}
     </SimpleAlertScrollableDialogForm>
