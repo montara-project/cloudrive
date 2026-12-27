@@ -1,26 +1,40 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
-import type { DriveAction } from '@/lib/api/services/types/s3'
+import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
-// ── Starred files, stored per workspace ────────────────────────────────────
-//
-// The API has no favorites endpoint yet, so a star is a local bookmark: the
-// file's account ID and full path is kept in localStorage against the workspace that saw
-// it. That keeps the view honest — it only ever lists objects it can still
-// verify against a live listing — and it survives reloads without pretending
-// to be shared across devices.
-
+// Stars stay in this browser per workspace. The sidebar uses these bookmarks
+// directly, while the Starred page verifies them against live parent listings.
 const storageKey = (wsId: string) => `cloudrive.starred.${wsId}`
 
-/** Keep the original root-level IDs and qualify nested files by their parent. */
-export function starredId(accountId: string, name: string, prefix = '') {
+// Folder IDs end in / so a prefix can coexist with a file of the same name.
+export function starredId(
+  accountId: string,
+  name: string,
+  prefix = '',
+  type: DriveEntry['type'] = 'file'
+) {
   const path = prefix.replace(/^\//, '')
-  return `${accountId}/${path && !path.endsWith('/') ? path + '/' : path}${name}`
+  return `${accountId}/${path && !path.endsWith('/') ? path + '/' : path}${name}${type === 'folder' ? '/' : ''}`
+}
+
+export function sidebarFolders(ids: string[]) {
+  const items = []
+  for (const id of ids) {
+    if (!id.endsWith('/')) continue
+    const start = id.indexOf('/')
+    const prefix = id.slice(start + 1)
+    const name = prefix.slice(0, -1).split('/').pop()
+    if (start < 1 || !name) continue
+    if (items.length === 7) return { items, hasMore: true }
+    items.push({ id, name, account: id.slice(0, start), prefix })
+  }
+  return { items, hasMore: false }
 }
 
 export function starredFolders(ids: string[]) {
   const folders = new Map<string, { account: string; prefix: string }>()
-  for (const id of ids) {
+  for (const entry of ids) {
+    const id = entry.replace(/\/$/, '')
     const start = id.indexOf('/')
     const end = id.lastIndexOf('/')
     if (start < 1 || end === id.length - 1) continue
@@ -79,28 +93,25 @@ function subscribe(wsId: string, onChange: () => void) {
   }
 }
 
-/**
- * useStarred reads and writes this browser's bookmarks for one workspace.
- * Returns the ids plus a `toggle` that persists and notifies every reader.
- */
-export function useStarred(wsId: string | undefined) {
-  const id = wsId ?? ''
-  const ids = useSyncExternalStore(
-    (onChange) => subscribe(id, onChange),
-    () => getSnapshot(id),
-    () => EMPTY
-  )
-
-  const toggle = (entryId: string) => {
-    if (!wsId) return
-    const next = ids.includes(entryId)
-      ? ids.filter((entry) => entry !== entryId)
-      : [...ids, entryId]
-
-    save(id, next)
+export function workspaceStars(wsId: string) {
+  return {
+    subscribe: (onChange: () => void) => subscribe(wsId, onChange),
+    getSnapshot: () => (wsId ? getSnapshot(wsId) : EMPTY),
+    toggle(entryId: string) {
+      if (!wsId) return
+      const ids = getSnapshot(wsId)
+      const next = ids.includes(entryId)
+        ? ids.filter((entry) => entry !== entryId)
+        : [...ids, entryId]
+      save(wsId, next)
+    },
   }
+}
 
-  return { ids, toggle }
+export function useStarred(wsId: string | undefined) {
+  const store = useMemo(() => workspaceStars(wsId ?? ''), [wsId])
+  const ids = useSyncExternalStore(store.subscribe, store.getSnapshot, () => EMPTY)
+  return { ids, toggle: store.toggle }
 }
 
 function save(id: string, next: string[]) {

@@ -66,6 +66,13 @@ export function useDriveActions(wsId: string, prefix = '') {
 }
 type Actions = ReturnType<typeof useDriveActions>
 
+export function createDriveFolder({ run, prefix }: Actions, target: Actions['targets'][number]) {
+  const name = window.prompt(`New folder in ${target.name} /${prefix}`)
+  if (name === null) return
+  if (!validName(name)) return toast.error('Enter a folder name without path separators.')
+  run({ account: target.id, action: 'folder', key: prefix + name })
+}
+
 export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; filter?: string }) {
   const { targets, run, prefix, busy } = actions
   const input = useRef<HTMLInputElement>(null)
@@ -73,12 +80,6 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
   const options = targets.filter((t) => filter === 'all' || t.id === filter)
   const target = options.find((t) => t.id === chosen) ?? options[0]
   if (!target) return null
-  const create = () => {
-    const name = window.prompt(`New folder in ${target.name} /${prefix}`)
-    if (name === null) return
-    if (!validName(name)) return toast.error('Enter a folder name without path separators.')
-    run({ account: target.id, action: 'folder', key: prefix + name })
-  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       {options.length > 1 ? (
@@ -123,7 +124,11 @@ export function DriveToolbar({ actions, filter = 'all' }: { actions: Actions; fi
         Upload File
       </Button>
       {target.kind !== 's3_compatible' && (
-        <Button variant="outline" disabled={busy} onClick={create}>
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() => createDriveFolder(actions, target)}
+        >
           <IconFolderPlus />
           Create folder
         </Button>

@@ -1,4 +1,9 @@
+import { hrefToLocation } from '@cloudrive/shared/lib'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   useSidebar,
   SidebarGroup,
   SidebarGroupAction,
@@ -8,43 +13,71 @@ import {
   SidebarMenuItem,
   SidebarMenuSkeleton,
 } from '@cloudrive/shared/ui'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@cloudrive/shared/ui'
 import { IconFolderFilled, IconPlus } from '@tabler/icons-react'
-import { useState } from 'react'
+import { Link, useLocation } from '@tanstack/react-router'
+import { useQueryState } from 'nuqs'
 
-import { AddWorkspaceForm } from '@/components/block/workspaces/form'
+import { createDriveFolder, useDriveActions } from '@/components/block/drive/drive-actions'
+import { sidebarFolders, useStarred } from '@/components/block/drive/starred-store'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-/**
- * FOLDERS — the active organization's workspaces rendered as folder entries.
- * Clicking one scopes the whole app to it via the shared `ws` param, replacing
- * the old workspace dropdown in the sidebar header. The group action creates a
- * workspace in the active organization.
- */
+function NewFolder({
+  wsId,
+  account,
+  prefix,
+}: {
+  wsId: string
+  account: string | null
+  prefix: string
+}) {
+  const actions = useDriveActions(wsId, prefix)
+  const targets = actions.targets.filter(
+    (t) => t.kind !== 's3_compatible' && (!account || account === 'all' || account === t.id)
+  )
+  if (!targets.length) return null
+  const button = (
+    <SidebarGroupAction
+      disabled={actions.busy}
+      title="New folder"
+      onClick={targets.length === 1 ? () => createDriveFolder(actions, targets[0]) : undefined}
+      className="max-md:top-1.5 max-md:size-11 max-md:after:hidden size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
+    >
+      <IconPlus className="size-3.5" />
+      <span className="sr-only">New folder</span>
+    </SidebarGroupAction>
+  )
+  if (targets.length === 1) return button
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-w-64">
+        {targets.map((target) => (
+          <DropdownMenuItem key={target.id} onSelect={() => createDriveFolder(actions, target)}>
+            <span className="truncate">{target.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export default function NavFolders() {
-  const { workspaces, workspace, isLoading, selectWorkspace, orgId } = useWorkspaceContext()
+  const { orgId, wsId, isLoading } = useWorkspaceContext()
   const { setOpenMobile } = useSidebar()
-  const [openAdd, setOpenAdd] = useState(false)
+  const { ids } = useStarred(wsId)
+  const { items, hasMore } = sidebarFolders(ids)
+  const inDrive = useLocation().pathname.replace(/\/$/, '') === '/drive'
+  const [account] = useQueryState('account')
+  const [prefix] = useQueryState('prefix')
+  const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
+  const currentPrefix = path ? path + '/' : ''
 
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
       <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
         Folders
       </SidebarGroupLabel>
-      {orgId && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <SidebarGroupAction
-              onClick={() => setOpenAdd(true)}
-              className="max-md:top-1.5 max-md:size-11 max-md:after:hidden size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
-            >
-              <IconPlus className="size-3.5" />
-              <span className="sr-only">New workspace</span>
-            </SidebarGroupAction>
-          </TooltipTrigger>
-          <TooltipContent side="right">New workspace</TooltipContent>
-        </Tooltip>
-      )}
+      {wsId && <NewFolder wsId={wsId} account={inDrive ? account : null} prefix={currentPrefix} />}
       <SidebarMenu className="gap-0.5">
         {isLoading ? (
           Array.from({ length: 3 }, (_, index) => (
@@ -52,50 +85,51 @@ export default function NavFolders() {
               <SidebarMenuSkeleton className="h-9" />
             </SidebarMenuItem>
           ))
-        ) : workspaces.length === 0 ? (
-          <li className="px-2 py-1 text-xs text-muted-foreground">
-            No folders yet — create one with the + button.
-          </li>
+        ) : items.length === 0 ? (
+          <li className="px-2 py-1 text-xs text-muted-foreground">Star a folder to pin it here</li>
         ) : (
-          workspaces.map((item) => {
-            const active = item.id === workspace?.id
+          items.map((item) => {
+            const active = account === item.account && currentPrefix === item.prefix
+            const search = new URLSearchParams({
+              org: orgId,
+              ws: wsId,
+              account: item.account,
+              prefix: item.prefix,
+            })
             return (
               <SidebarMenuItem key={item.id}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <SidebarMenuButton
-                      isActive={active}
-                      tooltip={item.name}
-                      aria-current={active || undefined}
-                      onClick={() => {
-                        selectWorkspace(item.id)
-                        setOpenMobile(false)
-                      }}
-                      className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
-                    >
-                      <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 text-amber-500" />
-                      <span className="truncate">{item.name}</span>
-                    </SidebarMenuButton>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{item.name}</TooltipContent>
-                </Tooltip>
+                <SidebarMenuButton
+                  asChild
+                  isActive={active}
+                  className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
+                >
+                  <Link
+                    {...hrefToLocation(`/drive?${search}`)}
+                    title={item.prefix}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 text-amber-500" />
+                    <span className="truncate">{item.name}</span>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
             )
           })
         )}
+        {hasMore && (
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild className="text-xs text-muted-foreground">
+              <Link
+                {...hrefToLocation(`/starred?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
+                onClick={() => setOpenMobile(false)}
+              >
+                View all
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        )}
       </SidebarMenu>
-
-      {orgId && (
-        <AddWorkspaceForm
-          orgId={orgId}
-          open={openAdd}
-          onOpenChange={setOpenAdd}
-          onCreated={(ws) => {
-            selectWorkspace(ws.id)
-            setOpenAdd(false)
-          }}
-        />
-      )}
     </SidebarGroup>
   )
 }

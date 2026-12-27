@@ -1,6 +1,7 @@
 import { ProviderIcon } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import { hrefToLocation } from '@cloudrive/shared/lib'
+import { IconFolder } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -12,6 +13,7 @@ import { DriveRowsSkeleton } from './drive-views'
 export type DriveFileRow = {
   /** Stable key — callers build it from whatever makes the row unique. */
   id: string
+  type?: 'file' | 'folder'
   /** Path or file name; the basename is what the row displays. */
   name: string
   size: number
@@ -76,7 +78,11 @@ export default function DriveFileList({
             className="flex items-center gap-3 border-b border-border/60 px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <FileIcon fileName={file.name} contentType={file.content_type} />
+              {file.type === 'folder' ? (
+                <IconFolder className="size-5 shrink-0" />
+              ) : (
+                <FileIcon fileName={file.name} contentType={file.content_type} />
+              )}
               <div className="min-w-0">
                 <p className="truncate font-medium">{basename(file.name)}</p>
                 {/* Only worth a second line when the path adds information the
@@ -93,11 +99,13 @@ export default function DriveFileList({
             </div>
 
             <span className="w-36 truncate text-muted-foreground">
-              {formatDistanceToNow(new Date(file.last_modified), { addSuffix: true })}
+              {file.type === 'folder'
+                ? '—'
+                : formatDistanceToNow(new Date(file.last_modified), { addSuffix: true })}
             </span>
 
             <span className="w-20 text-right text-muted-foreground tabular-nums">
-              {formatBytes(file.size)}
+              {file.type === 'folder' ? '—' : formatBytes(file.size)}
             </span>
           </Link>
         ))}

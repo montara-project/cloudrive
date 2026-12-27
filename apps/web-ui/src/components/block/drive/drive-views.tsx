@@ -28,6 +28,7 @@ export function DriveRowsSkeleton({ count = 6 }: { count?: number }) {
 }
 
 function handleFolderKeyDown(event: React.KeyboardEvent, onOpen: () => void) {
+  if (event.target !== event.currentTarget) return
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     onOpen()
@@ -87,7 +88,7 @@ export function DriveListView({
 
       {entries.map((entry, index) => {
         const isFolder = entry.type === 'folder'
-        const starKey = starredId(entry.account_id, entry.name, actions.prefix)
+        const starKey = starredId(entry.account_id, entry.name, actions.prefix, entry.type)
         return (
           <div
             key={`${entry.account_id}/${entry.name}/${index}`}
@@ -124,13 +125,11 @@ export function DriveListView({
 
             <DriveMenu entry={entry} actions={actions} />
             <span className="w-8">
-              {!isFolder && (
-                <StarToggle
-                  active={starredSet.has(starKey)}
-                  label={entry.name}
-                  onToggle={() => onToggleStar(starKey)}
-                />
-              )}
+              <StarToggle
+                active={starredSet.has(starKey)}
+                label={entry.name}
+                onToggle={() => onToggleStar(starKey)}
+              />
             </span>
           </div>
         )
@@ -150,7 +149,7 @@ export function DriveGridView({
     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
       {entries.map((entry, index) => {
         const isFolder = entry.type === 'folder'
-        const starKey = starredId(entry.account_id, entry.name, actions.prefix)
+        const starKey = starredId(entry.account_id, entry.name, actions.prefix, entry.type)
         return (
           <div
             key={`${entry.account_id}/${entry.name}/${index}`}
@@ -170,15 +169,14 @@ export function DriveGridView({
             <span className="absolute top-2 right-10">
               <DriveMenu entry={entry} actions={actions} />
             </span>
-            {!isFolder && (
-              <span className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                <StarToggle
-                  active={starredSet.has(starKey)}
-                  label={entry.name}
-                  onToggle={() => onToggleStar(starKey)}
-                />
-              </span>
-            )}
+
+            <span className="absolute top-2 right-2 md:opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-aria-pressed:opacity-100">
+              <StarToggle
+                active={starredSet.has(starKey)}
+                label={entry.name}
+                onToggle={() => onToggleStar(starKey)}
+              />
+            </span>
             <EntryIcon entry={entry} />
             <p className="mt-2.5 truncate text-sm font-medium">{entry.name}</p>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">

@@ -28,8 +28,8 @@ export default function StarredContent() {
   const files: DriveFileRow[] = listings.flatMap((listing, index) => {
     const { prefix } = folders[index]
     return (listing.data ?? []).flatMap((entry) => {
-      const id = starredId(entry.account_id, entry.name, prefix)
-      if (entry.type !== 'file' || !starred.has(id)) return []
+      const id = starredId(entry.account_id, entry.name, prefix, entry.type)
+      if (!starred.has(id)) return []
       return [{ ...entry, id, name: prefix + entry.name, source_name: entry.account_name }]
     })
   })
@@ -37,7 +37,7 @@ export default function StarredContent() {
   const header = (
     <PageHeader
       title="Starred"
-      description="Files you starred in this workspace, kept on this device."
+      description="Files and folders you starred in this workspace, kept on this device."
     />
   )
 
@@ -52,7 +52,7 @@ export default function StarredContent() {
             </EmptyMedia>
             <EmptyTitle>No workspace selected</EmptyTitle>
             <EmptyDescription>
-              Pick a workspace in the sidebar to see its starred files.
+              Pick a workspace in the sidebar to see its starred items.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -75,11 +75,14 @@ export default function StarredContent() {
           isLoading={listings.some((listing) => listing.isLoading)}
           emptyMessage={
             ids.length
-              ? 'No starred files available.'
-              : 'Star a file in My Drive to keep it here for quick access.'
+              ? 'No starred items available.'
+              : 'Star a file or folder in My Drive to keep it here for quick access.'
           }
           hrefFor={(file) => {
-            const prefix = file.name.slice(0, file.name.lastIndexOf('/') + 1)
+            const prefix =
+              file.type === 'folder'
+                ? file.name + '/'
+                : file.name.slice(0, file.name.lastIndexOf('/') + 1)
             const account = file.id.slice(0, file.id.indexOf('/'))
             return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, prefix, account })}`
           }}

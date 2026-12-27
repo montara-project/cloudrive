@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test'
 
-import { starredId, starredFolders, updatedStars } from './starred-store'
+import {
+  sidebarFolders,
+  workspaceStars,
+  syncStars,
+  starredId,
+  starredFolders,
+  updatedStars,
+} from './starred-store'
 
 test('same file ID in My Drive and Starred, including nested folders', () => {
   const id = starredId('acct', 'x.txt', '/A/B')
@@ -44,4 +51,59 @@ test('trash removes descendants while deleting an S3 object leaves its prefix', 
   const base = { account: 'a', key: 'docs' }
   expect(updatedStars(ids, { ...base, action: 'trash' })).toEqual(['a/docs2/x'])
   expect(updatedStars(ids, { ...base, action: 'delete' })).toEqual(['a/docs/x', 'a/docs2/x'])
+})
+
+test('folder shortcuts preserve account and path without confusing a same-name file', () => {
+  const folder = starredId('one', 'Final #1', '/A & B', 'folder')
+  const file = starredId('one', 'Final #1', '/A & B')
+  const ids = [file, folder, 'two/Final #1/']
+  expect(sidebarFolders(ids).items).toEqual([
+    { id: 'one/A & B/Final #1/', name: 'Final #1', account: 'one', prefix: 'A & B/Final #1/' },
+    { id: 'two/Final #1/', name: 'Final #1', account: 'two', prefix: 'Final #1/' },
+  ])
+  expect(starredFolders(ids)).toEqual([
+    { account: 'one', prefix: 'A & B/' },
+    { account: 'two', prefix: '' },
+  ])
+  expect(updatedStars(ids, { action: 'delete', account: 'one', key: 'A & B/Final #1' })).toEqual([
+    folder,
+    ids[2],
+  ])
+})
+
+test('View all appears only after seven folders, regardless of file count', () => {
+  const ids = ['a/file', ...Array.from({ length: 7 }, (_, i) => 'a/' + i + '/'), 'a/0/file']
+  const first = sidebarFolders(ids)
+  expect(first.items).toHaveLength(7)
+  expect(first.hasMore).toBe(false)
+  expect(sidebarFolders([...ids, 'a/8/'])).toEqual({ ...first, hasMore: true })
+})
+
+test('sidebar subscribers follow changes in their own workspace immediately', () => {
+  const original = globalThis.window
+  globalThis.window = Object.assign(new EventTarget(), {
+    localStorage: { getItem: () => null, setItem: () => {} },
+  })
+  const drive = workspaceStars('dev')
+  const sidebar = workspaceStars('dev')
+  const prod = workspaceStars('prod')
+  const updates = []
+  const unsubscribe = sidebar.subscribe(() =>
+    updates.push(sidebarFolders(sidebar.getSnapshot()).items.map((item) => item.prefix))
+  )
+  try {
+    prod.toggle('a/private/')
+    drive.toggle('a/docs/')
+    drive.toggle('a/docs/')
+    drive.toggle('a/docs/')
+    syncStars('dev', { action: 'rename', account: 'a', key: 'docs', destination: 'new' })
+    syncStars('dev', { action: 'move', account: 'a', key: 'new', destination: 'other' })
+    syncStars('dev', { action: 'trash', account: 'a', key: 'other/new' })
+    expect(updates).toEqual([['docs/'], [], ['docs/'], ['new/'], ['other/new/'], []])
+    expect(sidebarFolders(prod.getSnapshot()).items.map((item) => item.name)).toEqual(['private'])
+  } finally {
+    unsubscribe()
+    if (original === undefined) delete globalThis.window
+    else globalThis.window = original
+  }
 })
