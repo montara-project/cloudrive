@@ -1,7 +1,14 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@cloudrive/shared/ui'
 import { IconClock, IconFolderOpen } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -9,18 +16,21 @@ import { queries } from '@/lib/api/queries'
 
 import DriveFileList, { useDriveFileHref, type DriveFileRow } from './drive-file-list'
 
-/**
- * RecentContent lists the workspace's most recently modified gateway objects,
- * newest first. It reads the same aggregation the dashboard's "Recent files"
- * card does, at a larger page size — no dedicated recent index exists server
- * side, so this is the drive's recent view by another door.
- */
+const pageSize = 100
+
 export default function RecentContent() {
   const { wsId } = useWorkspaceContext()
+  return <RecentPage key={wsId} wsId={wsId} />
+}
+
+function RecentPage({ wsId }: { wsId: string }) {
+  const [offset, setOffset] = useState(0)
   const hrefFor = useDriveFileHref()
 
-  const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { limit: 100 }))
+  const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { offset, limit: pageSize }))
 
+  const total = filesQuery.data?.metadata.total ?? 0
+  const partial = Number(filesQuery.data?.metadata.failed_buckets) > 0
   const files = useMemo<DriveFileRow[]>(
     () =>
       (filesQuery.data?.data ?? []).map((file) => ({
@@ -38,7 +48,7 @@ export default function RecentContent() {
   const header = (
     <PageHeader
       title="Recent"
-      description="The latest files modified across this workspace."
+      description="Files modified in this workspace’s mapped S3 buckets."
       leading={
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <IconClock className="size-5.5" />
@@ -71,18 +81,44 @@ export default function RecentContent() {
       {header}
 
       <div className="rounded-2xl border bg-card">
+        {partial && (
+          <p role="alert" className="p-4 text-sm">
+            Some buckets could not be read. Results may be incomplete.
+          </p>
+        )}
         <DriveFileList
           files={files}
           isLoading={filesQuery.isLoading}
           sourceLabel="Bucket"
-          emptyMessage="No files yet. Objects uploaded through the workspace's gateway buckets show up here."
+          emptyMessage={
+            filesQuery.isError
+              ? 'Could not load recent files.'
+              : partial || offset
+                ? 'No files available on this page.'
+                : 'No files found in mapped buckets.'
+          }
           hrefFor={(file) => hrefFor(file.source_name)}
         />
       </div>
 
+      {(offset > 0 || total > pageSize) && (
+        <nav aria-label="Recent files" className="flex items-center justify-end gap-3 text-sm">
+          <Button variant="outline" disabled={!offset} onClick={() => setOffset(offset - pageSize)}>
+            Previous
+          </Button>
+          <span>Page {offset / pageSize + 1}</span>
+          <Button
+            variant="outline"
+            disabled={offset + pageSize >= total}
+            onClick={() => setOffset(offset + pageSize)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconFolderOpen className="size-3.5" />
-        Open a file&apos;s bucket to browse it in the S3 gateway.
+        Select a file to view its bucket mapping in Settings.
       </p>
     </div>
   )

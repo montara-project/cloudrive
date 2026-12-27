@@ -40,8 +40,8 @@ const recentFiles = (wsId: string, params?: PaginateDto) =>
     queryKey: RECENT_S3_FILES_QUERY_KEY(wsId, params),
     queryFn: async () => {
       const res = await services.s3.buckets.recentFiles(wsId, {
-        offset: 0,
-        limit: params?.limit ?? 8,
+        offset: params?.offset ?? 0,
+        limit: Math.min(params?.limit ?? 8, 100),
       })
       return res.data
     },
