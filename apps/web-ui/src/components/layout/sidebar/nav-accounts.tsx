@@ -3,7 +3,7 @@ import { SidebarGroup, SidebarMenuSkeleton } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight, Search } from 'lucide-react'
 import { useQueryState } from 'nuqs'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -30,9 +30,11 @@ function readOptions(key: string): Options {
 
 function save(key: string, value: unknown) {
   try {
-    if (key) localStorage.setItem(key, JSON.stringify(value))
+    if (!key) return false
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
   } catch {
-    // Keep in-memory preferences when browser storage is unavailable.
+    return false
   }
 }
 
@@ -48,6 +50,17 @@ function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws
   const { loading, failed, links } = useAccountLinks(ws)
   const [options, setOptions] = useState(() => readOptions(storageKey))
   const [pins, setPins] = useState(() => readPreferences(storageKey).pinned)
+  const localOnly = useRef(false)
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === storageKey || event.key === null) {
+        localOnly.current = false
+        setPins(readPreferences(storageKey).pinned)
+      }
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [storageKey])
   const [query, setQuery] = useState('')
   const [account] = useQueryState('account')
   const [prefix] = useQueryState('prefix')
@@ -56,16 +69,18 @@ function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws
   const selected = drive ? account || '' : ''
   const { open, closed, sort } = options
   const pinned = new Set(pins)
-  const groups = groupedAccounts(desktopAccounts(links), query, sort, pinned)
+  const groups = groupedAccounts(desktopAccounts(links, sort), query, pinned)
   function update(changes: Partial<Options>) {
     const next = { ...options, ...changes }
     setOptions(next)
     if (storageKey) save(storageKey + '.desktop', next)
   }
   function togglePin(id: string) {
-    const next = pinned.has(id) ? pins.filter((p) => p !== id) : [id, ...pins]
+    const latest = readPreferences(storageKey)
+    const current = localOnly.current ? pins : latest.pinned
+    const next = current.includes(id) ? current.filter((p) => p !== id) : [id, ...current]
     setPins(next)
-    save(storageKey, { ...readPreferences(storageKey), pinned: next })
+    localOnly.current = !save(storageKey, { ...latest, pinned: next })
   }
   return (
     <SidebarGroup className="border-t px-2 py-2">

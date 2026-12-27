@@ -9,7 +9,7 @@ type Links = ReturnType<typeof useAccountLinks>['links']
 export type AccountSort = 'email' | 'name'
 const { compare } = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
-export function desktopAccounts(links: Links) {
+export function desktopAccounts(links: Links, sort: AccountSort) {
   const rows = links.map((a) => {
     const brand =
       a.source || a.settings?.brand
@@ -24,9 +24,11 @@ export function desktopAccounts(links: Links) {
       a.slug ||
       a.provider_id
     const email = a.account_email?.trim()
+    const display_name = alias(a, provider)
     const identity = [
       provider,
       a.display_name,
+      display_name,
       email,
       a.source && sourceLabel(a.source, brand),
       a.external_account_id,
@@ -38,7 +40,8 @@ export function desktopAccounts(links: Links) {
       provider,
       slug: a.slug,
       s3: !!brand || a.slug?.startsWith('s3'),
-      display_name: alias(a, provider),
+      display_name: (sort === 'email' && email) || display_name,
+      alias: display_name,
       email,
       title,
       search: [title, a.providerName, a.slug].join(' ').toLowerCase(),
@@ -56,12 +59,7 @@ export function desktopAccounts(links: Links) {
 
 export type DesktopAccount = ReturnType<typeof desktopAccounts>[number]
 
-export function groupedAccounts(
-  rows: DesktopAccount[],
-  query: string,
-  sort: AccountSort,
-  pinned: Set<string>
-) {
+export function groupedAccounts(rows: DesktopAccount[], query: string, pinned: Set<string>) {
   const groups = new Map<string, DesktopAccount[]>()
   const term = query.trim().toLowerCase()
   for (const row of rows) {
@@ -70,13 +68,12 @@ export function groupedAccounts(
     if (group) group.push(row)
     else groups.set(row.provider, [row])
   }
-  const value = (a: DesktopAccount) => (sort === 'email' && a.email) || a.display_name
   for (const group of groups.values()) {
     group.sort(
       (a, b) =>
         Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
-        compare(value(a), value(b)) ||
         compare(a.display_name, b.display_name) ||
+        compare(a.alias, b.alias) ||
         compare(a.email || '', b.email || '') ||
         compare(a.id, b.id)
     )
