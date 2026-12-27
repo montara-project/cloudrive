@@ -109,6 +109,14 @@ export type CategoryPage = {
     partial?: boolean
     failed_accounts?: FailedAccount[]
     indexing?: boolean
+    indexing_accounts?: {
+      account_id: string
+      account_name: string
+      provider_slug: string
+      queued: boolean
+      files: number
+      more: boolean
+    }[]
     indexed_accounts?: number
     total_accounts?: number
   }

@@ -62,10 +62,11 @@ func TestCategoryPostgres(t *testing.T) {
 	type result struct {
 		Data     []categoryEntry
 		Metadata struct {
-			Next                         string         `json:"next_cursor"`
-			Total                        int            `json:"total_accounts"`
-			Indexed                      int            `json:"indexed_accounts"`
-			Failures                     []driveFailure `json:"failed_accounts"`
+			Next                         string             `json:"next_cursor"`
+			Total                        int                `json:"total_accounts"`
+			Indexed                      int                `json:"indexed_accounts"`
+			Failures                     []driveFailure     `json:"failed_accounts"`
+			Pending                      []categoryProgress `json:"indexing_accounts"`
 			Indexing, Partial, Retryable bool
 		}
 	}
@@ -84,7 +85,7 @@ func TestCategoryPostgres(t *testing.T) {
 		must(json.Unmarshal(raw, &out))
 		return out
 	}
-	if m := get("gallery", 200).Metadata; m.Total != 200 || !m.Indexing || m.Partial || m.Indexed != 0 || m.Retryable {
+	if m := get("gallery", 200).Metadata; m.Total != 200 || len(m.Pending) != 200 || !m.Pending[0].Queued || !m.Indexing || m.Partial || m.Indexed != 0 || m.Retryable {
 		t.Fatal(m)
 	}
 	ctx := t.Context()
@@ -126,7 +127,7 @@ func TestCategoryPostgres(t *testing.T) {
 			start := time.Now()
 			out := get(kind, 200)
 			times = append(times, time.Since(start))
-			if out.Metadata.Indexed != 200 || out.Metadata.Indexing || out.Metadata.Partial {
+			if out.Metadata.Indexed != 200 || len(out.Metadata.Pending) != 0 || out.Metadata.Indexing || out.Metadata.Partial {
 				t.Fatal(out.Metadata)
 			}
 			if kind == "gallery&q=no-match" && len(out.Data) != 0 || kind != "gallery&q=no-match" && len(out.Data) != 100 {

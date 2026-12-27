@@ -102,6 +102,7 @@ export default function CategoriesContent() {
   const expired = query.isFetchNextPageError && responseStatus === 400
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
+  const pending = progress?.indexing_accounts ?? []
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
     ''
@@ -254,12 +255,41 @@ export default function CategoriesContent() {
             </div>
           )}
           {progress?.indexing && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Syncing files…{' '}
-              {progress.indexed_accounts != null &&
-                progress.total_accounts != null &&
-                `${progress.indexed_accounts} of ${progress.total_accounts} accounts indexed.`}
-            </p>
+            <section className="rounded-xl border bg-muted/30 p-3 text-sm">
+              <p role="status" className="font-medium">
+                Syncing files…{' '}
+                {progress.indexed_accounts != null &&
+                  progress.total_accounts != null &&
+                  `${progress.indexed_accounts} of ${progress.total_accounts} accounts indexed.`}
+              </p>
+              {!!pending.length && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-primary underline-offset-4 hover:underline">
+                    View indexing status ({pending.length})
+                  </summary>
+                  <ul className="mt-2 max-h-56 divide-y overflow-y-auto">
+                    {pending.map((a) => (
+                      <li
+                        key={a.account_id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2"
+                      >
+                        <AccountIdentity
+                          name={names.get(a.account_id) ?? a.account_name}
+                          slug={a.provider_slug}
+                          brand={actions.byAccount.get(a.account_id)?.brand}
+                          wrap
+                        />
+                        <span className="text-muted-foreground tabular-nums">
+                          {a.queued
+                            ? 'Queued'
+                            : `Indexing · ${a.files.toLocaleString()}${a.more ? '+' : ''} ${a.files === 1 ? 'file' : 'files'} indexed`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </section>
           )}
           {partial && (
             <p role="alert" className="rounded-lg border p-3 text-sm wrap-anywhere">

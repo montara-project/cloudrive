@@ -13,6 +13,15 @@ import (
 	"github.com/google/uuid"
 )
 
+type categoryProgress struct {
+	AccountID    string `json:"account_id"`
+	AccountName  string `json:"account_name"`
+	ProviderSlug string `json:"provider_slug"`
+	Queued       bool   `json:"queued"`
+	Files        int    `json:"files"`
+	More         bool   `json:"more"`
+}
+
 func categoryFilter(raw string) []string {
 	if raw == "" {
 		return nil
@@ -36,7 +45,10 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `SELECT src.id,src.display_name,src.account_email,src.slug,src.category_epoch,
- COALESCE(s.indexed,false),COALESCE(s.partial,false),COALESCE(s.failure,'')
+ COALESCE(s.indexed,false),COALESCE(s.partial,false),COALESCE(s.failure,''),s.account_id IS NULL,
+ CASE WHEN NOT s.indexed AND s.failure='' THEN
+   (SELECT count(*) FROM (SELECT 1 FROM category_files f WHERE f.account_id=src.id LIMIT 1001) sample)
+ ELSE 0 END
  FROM (SELECT a.id,a.display_name,a.account_email,p.slug,a.category_epoch `+categorySources+`
  AND w.id=$1 AND EXISTS(SELECT FROM organization_members m WHERE m.organization_id=w.organization_id AND m.user_id=$2)
  AND ($3::text[] IS NULL OR a.id::text=ANY($3))
@@ -53,20 +65,22 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	byID := map[uuid.UUID]accountWithProvider{}
 	failed := []driveFailure{}
 	indexed := 0
-	indexing := false
+	pending := []categoryProgress{}
 	partial := false
 	for rows.Next() {
 		var a accountWithProvider
 		var epoch uuid.UUID
 		var ready, incomplete bool
 		var reason string
-		if err := rows.Scan(&a.ID, &a.DisplayName, &a.AccountEmail, &a.Provider.Slug, &epoch, &ready, &incomplete, &reason); err != nil {
+		var queued bool
+		var files int
+		if err := rows.Scan(&a.ID, &a.DisplayName, &a.AccountEmail, &a.Provider.Slug, &epoch, &ready, &incomplete, &reason, &queued, &files); err != nil {
 			return err
 		}
 		if ready {
 			indexed++
 		} else if reason == "" {
-			indexing = true
+			pending = append(pending, categoryProgress{AccountID: a.ID.String(), AccountName: accountLabel(a.StorageAccount), ProviderSlug: a.Provider.Slug, Queued: queued, Files: min(files, 1000), More: files > 1000})
 		}
 		partial = partial || incomplete || reason != ""
 		if reason != "" {
@@ -133,5 +147,5 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 
 	c.Set("Cache-Control", "private, no-store")
 	return dtos.List(c, data, dtos.Metadata{"next_cursor": next, "partial": partial, "retryable": false, "failed_accounts": failed,
-		"indexing": indexing, "indexed_accounts": indexed, "total_accounts": len(accounts)})
+		"indexing": len(pending) > 0, "indexing_accounts": pending, "indexed_accounts": indexed, "total_accounts": len(accounts)})
 }
