@@ -9,20 +9,14 @@ import {
   IconCloud,
 } from '@tabler/icons-react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import type { useDriveFilters } from './drive-filters'
 
-export function DriveNavigation({
-  filters,
-  name,
-  segments,
-}: {
-  filters: ReturnType<typeof useDriveFilters>
-  name: string
-  segments: string[]
-}) {
-  const [{ account, q }, set] = filters
+const HistoryContext = createContext({ back: false, forward: false })
+
+// Keep the bounds mounted when All Files switches to a Google read path.
+export function DriveHistory({ children }: { children: ReactNode }) {
   const index = useRouterState({ select: (s) => s.location.state.__TSR_index })
   const [first] = useState(index)
   const [last, setLast] = useState(index)
@@ -34,6 +28,31 @@ export function DriveNavigation({
       }),
     [router]
   )
+  return (
+    <HistoryContext.Provider value={{ back: index > first, forward: index < last }}>
+      {children}
+    </HistoryContext.Provider>
+  )
+}
+
+export function DriveNavigation({
+  filters,
+  name,
+  browse,
+  segments,
+}: {
+  filters: ReturnType<typeof useDriveFilters>
+  browse?: {
+    root: string
+    depth: number
+    navigate: (depth: number) => void
+    disableSearch: boolean
+  }
+  name: string
+  segments: string[]
+}) {
+  const [{ account, q }, set] = filters
+  const { back, forward } = useContext(HistoryContext)
   const [expanded, expand] = useState(false)
   const search = useRef<HTMLInputElement>(null)
   const path = useRef<HTMLElement>(null)
@@ -57,13 +76,18 @@ export function DriveNavigation({
       <div className={expanded ? 'hidden sm:flex' : 'flex'}>
         {(
           [
-            ['Back', IconArrowLeft, index <= first, () => history.back()],
-            ['Forward', IconArrowRight, index >= last, () => history.forward()],
+            ['Back', IconArrowLeft, !back, () => history.back()],
+            ['Forward', IconArrowRight, !forward, () => history.forward()],
             [
               'Up',
               IconArrowUp,
-              !account && !q,
-              () => (q ? void set({ q: null }) : navigate(segments.length - 1)),
+              !browse && !account && !q,
+              () =>
+                browse
+                  ? browse.navigate(browse.depth - 1)
+                  : q
+                    ? void set({ q: null })
+                    : navigate(segments.length - 1),
             ],
           ] as const
         ).map(([label, Icon, disabled, action]) => (
@@ -89,7 +113,10 @@ export function DriveNavigation({
           (expanded ? 'hidden' : 'flex')
         }
       >
-        {['All Files', ...(account ? [name, ...segments] : [])].map((label, i, all) => (
+        {(browse
+          ? [browse.root, ...segments]
+          : ['All Files', ...(account ? [name, ...segments] : [])]
+        ).map((label, i, all) => (
           <span key={i} className="flex items-center">
             {i > 0 && <IconChevronRight className="size-3.5 text-muted-foreground" />}
             <button
@@ -97,7 +124,7 @@ export function DriveNavigation({
               title={label}
               aria-current={i === all.length - 1 ? 'page' : undefined}
               className="flex h-8 cursor-pointer items-center gap-2 rounded px-2 text-muted-foreground hover:bg-muted aria-[current]:font-semibold aria-[current]:text-foreground"
-              onClick={() => navigate(i - 1)}
+              onClick={() => (browse ? browse.navigate(i) : navigate(i - 1))}
             >
               {!i && <IconCloud className="size-4.5 text-primary" />}
               <span className="max-w-[36vw] truncate">{label}</span>
@@ -110,6 +137,7 @@ export function DriveNavigation({
           variant="ghost"
           size="icon"
           className="sm:hidden"
+          disabled={browse?.disableSearch}
           aria-label="Show search"
           onClick={() => {
             expand(true)
@@ -130,8 +158,11 @@ export function DriveNavigation({
           ref={search}
           type="search"
           className="h-[34px] rounded-lg pl-9"
-          aria-label="Search files"
-          placeholder={account ? 'Search ' + name : 'Search all files'}
+          disabled={browse?.disableSearch}
+          aria-label={browse ? 'Search loaded items in this folder' : 'Search files'}
+          placeholder={
+            browse ? 'Search loaded items' : account ? 'Search ' + name : 'Search all files'
+          }
           value={q}
           onChange={(e) => void set({ q: e.target.value })}
           onKeyDown={(e) => {

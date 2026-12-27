@@ -13,6 +13,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { DriveMenu, useDriveActions } from './drive-actions'
 import { DriveRowsSkeleton } from './drive-views'
 import { readHref } from './google-read-link'
+import { ShortcutIcon } from './shortcut-icon'
 
 export type DriveFileRow = {
   /** Stable key — callers build it from whatever makes the row unique. */
@@ -101,15 +102,17 @@ export default function DriveFileList({
               className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
-                {file.type === 'folder' ? (
-                  <IconFolder className="size-5 shrink-0" />
-                ) : (
-                  <FileIcon fileName={file.name} contentType={file.content_type} />
-                )}
+                <ShortcutIcon shortcut={file.entry?.shortcut}>
+                  {file.type === 'folder' ? (
+                    <IconFolder className="size-5 shrink-0" />
+                  ) : (
+                    <FileIcon fileName={file.name} contentType={file.content_type} />
+                  )}
+                </ShortcutIcon>
                 <div className="min-w-0">
                   <p className="truncate font-medium">
                     {basename(file.name)}
-                    {file.entry?.shortcut ? ' ↗ Shortcut' : file.unlinked && ' (outside My Drive)'}
+                    {!file.entry?.shortcut && file.unlinked && ' (outside My Drive)'}
                   </p>
                   <p className="truncate text-xs text-muted-foreground md:hidden">
                     {file.source_name}

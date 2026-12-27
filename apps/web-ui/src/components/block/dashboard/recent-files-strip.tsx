@@ -9,6 +9,7 @@ import { entryKey } from '@/lib/api/services/types/s3'
 
 import { DriveMenu, DriveToolbar, useDriveActions } from '../drive/drive-actions'
 import { GoogleReadLink } from '../drive/google-read-link'
+import { ShortcutIcon } from '../drive/shortcut-icon'
 import FileIcon from './file-icon'
 
 export default function RecentFilesStrip() {
@@ -42,11 +43,13 @@ export default function RecentFilesStrip() {
               key={entryKey(file)}
               className="flex min-w-0 items-center gap-3 rounded-xl border bg-background p-3"
             >
-              {file.type === 'folder' ? (
-                <IconFolder />
-              ) : (
-                <FileIcon fileName={file.name} contentType={file.content_type} />
-              )}
+              <ShortcutIcon shortcut={file.shortcut}>
+                {file.type === 'folder' ? (
+                  <IconFolder />
+                ) : (
+                  <FileIcon fileName={file.name} contentType={file.content_type} />
+                )}
+              </ShortcutIcon>
               <div className="min-w-0 flex-1">
                 {file.read_only ? (
                   <GoogleReadLink entry={file} />

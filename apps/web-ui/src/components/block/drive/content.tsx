@@ -1,9 +1,8 @@
-import { cn, toastAxiosError } from '@cloudrive/shared/lib'
+import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
-import { IconFolder, IconLayoutGrid, IconList, IconX } from '@tabler/icons-react'
+import { IconFolder, IconX } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { subDays } from 'date-fns'
 import { useEffect, useState } from 'react'
 
 import type { DriveEntry, FailedAccount } from '@/lib/api/services/types/s3'
@@ -12,13 +11,13 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
-import { fileCategory } from '../dashboard/file-category'
 import { DriveMenu, DriveToolbar, useDriveActions } from './drive-actions'
 import { DriveQuota } from './drive-destination'
-import { sortEntries, type SortOrder, type SortField } from './drive-display'
+import { matchingEntries } from './drive-display'
 import { DriveFilters, useDriveFilters, writeAccount } from './drive-filters'
 import { groupEntries } from './drive-group'
 import { DriveNavigation } from './drive-navigation'
+import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 
 export default function DriveContent() {
@@ -31,29 +30,7 @@ export default function DriveContent() {
   const term = q.trim()
   const searching = !!term
   const actions = useDriveActions(wsId, searching ? '' : prefix)
-  const [view, changeView] = useState(() =>
-    typeof window !== 'undefined' && window.localStorage.getItem('drive:view') === 'grid'
-      ? 'grid'
-      : 'list'
-  )
-  function setView(value: string) {
-    changeView(value)
-    localStorage.setItem('drive:view', value)
-  }
-  const [sort, setSort] = useState<SortOrder>({ field: 'modified', direction: 'desc' })
-  function changeSort(field: SortField) {
-    setSort({
-      field,
-      direction:
-        sort.field === field
-          ? sort.direction === 'desc'
-            ? 'asc'
-            : 'desc'
-          : field === 'name'
-            ? 'asc'
-            : 'desc',
-    })
-  }
+  const { view, setView, sort, changeSort } = useDriveDisplay()
   const context = JSON.stringify([wsId, account, prefix, accounts, providers, q, time, type])
   const [selection, setSelection] = useState({ context, id: '' })
   const selected = selection.context === context ? selection.id : ''
@@ -110,15 +87,7 @@ export default function DriveContent() {
     actions.names.get(id) ??
     entries.find((e) => e.account_id === id)?.account_name ??
     'Account · ' + id.slice(-6)
-  const cutoff = subDays(new Date(), time === 'today' ? 1 : time === '7d' ? 7 : 30)
-  const matching = entries.filter((e) => {
-    if (e.type === 'folder') return type === 'all' || type === 'folders'
-    return (
-      (time === 'all' || new Date(e.last_modified) > cutoff) &&
-      (type === 'all' || fileCategory(e.name, e.content_type) === type)
-    )
-  })
-  const filtered = sortEntries(matching, sort)
+  const filtered = matchingEntries(entries, type, time, sort)
   const current = filtered.find((entry) => entryKey(entry, actions.prefix) === selected)
   const openFolder = (path: string, id: string) =>
     void set(
@@ -208,27 +177,7 @@ export default function DriveContent() {
               sort={sort}
               changeSort={changeSort}
             />
-            <div className="ml-1 flex rounded-lg bg-muted p-0.5">
-              {(
-                [
-                  ['list', IconList, 'List view'],
-                  ['grid', IconLayoutGrid, 'Grid view'],
-                ] as const
-              ).map(([value, Icon, label]) => (
-                <Button
-                  key={value}
-                  variant="ghost"
-                  size="icon"
-                  className={cn('size-7', view === value && 'bg-background text-primary shadow-sm')}
-                  aria-label={label}
-                  aria-pressed={view === value}
-                  title={label}
-                  onClick={() => setView(value)}
-                >
-                  <Icon />
-                </Button>
-              ))}
-            </div>
+            <DriveViewToggle view={view} setView={setView} />
           </div>
         </div>
         <div

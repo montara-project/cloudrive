@@ -14,6 +14,7 @@ import { queries } from '@/lib/api/queries'
 
 import { useGoogleAccounts } from './google-accounts'
 import { GoogleReadLink } from './google-read-link'
+import { ShortcutIcon } from './shortcut-icon'
 
 function SharedItems({ wsId, account }: { wsId: string; account: string }) {
   const listing = useInfiniteQuery(queries.drive.metadata(wsId, account, 'shared'))
@@ -31,11 +32,13 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
       <ul className="divide-y rounded-xl bg-card">
         {items.map((item) => (
           <li className="flex items-center gap-3 p-3 text-sm" key={item.id}>
-            {item.type === 'folder' ? (
-              <IconFolder className="size-5 shrink-0" />
-            ) : (
-              <IconFile className="size-5 shrink-0" />
-            )}
+            <ShortcutIcon shortcut={item.shortcut}>
+              {item.type === 'folder' ? (
+                <IconFolder className="size-5 shrink-0" />
+              ) : (
+                <IconFile className="size-5 shrink-0" />
+              )}
+            </ShortcutIcon>
             <div className="min-w-0 flex-1">
               <GoogleReadLink entry={item} shared />
               <p className="truncate text-xs text-muted-foreground">

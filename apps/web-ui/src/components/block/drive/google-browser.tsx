@@ -1,31 +1,42 @@
 import { hrefToLocation } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { IconFile, IconFolder } from '@tabler/icons-react'
+import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
-import { useEffect, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { useDriveActions } from './drive-actions'
+import { matchingEntries, visibleFilePaths } from './drive-display'
+import { DriveFilters, useDriveFilters } from './drive-filters'
+import { groupEntries } from './drive-group'
+import { DriveHistory, DriveNavigation } from './drive-navigation'
 import { DrivePreview } from './drive-preview'
-import { GoogleReadLink, readHref } from './google-read-link'
+import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
+import { DriveEntries, DriveRowsSkeleton } from './drive-views'
+import { readHref } from './google-read-link'
 
 export function GoogleBrowser({ children }: { children: ReactNode }) {
   const [trail] = useQueryState('googlePath')
   const [account] = useQueryState('account')
   const [origin] = useQueryState('fromShared')
-  return trail ? (
-    <ReadFolder
-      key={account + ':' + trail}
-      trail={trail}
-      account={account ?? ''}
-      shared={origin === '1'}
-    />
-  ) : (
-    children
+  const { wsId } = useWorkspaceContext()
+  return (
+    <DriveHistory key={wsId}>
+      {trail ? (
+        <ReadFolder
+          key={JSON.stringify([account, origin])}
+          trail={trail}
+          account={account ?? ''}
+          shared={origin === '1'}
+        />
+      ) : (
+        children
+      )}
+    </DriveHistory>
   )
 }
 
@@ -40,7 +51,13 @@ function ReadFolder({
 }) {
   const { orgId, wsId } = useWorkspaceContext()
   const navigate = useNavigate()
-  const { run, names } = useDriveActions(wsId)
+  const actions = useDriveActions(wsId)
+  const { run, names } = actions
+  const filters = useDriveFilters()
+  const [{ q, type, time, group }, set] = filters
+  const { sort, changeSort, view, setView } = useDriveDisplay()
+  const [selection, select] = useState({ trail, key: '' })
+  const [siblings, setSiblings] = useState<string[]>([])
   useEffect(() => {
     const prevent = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
@@ -61,97 +78,172 @@ function ReadFolder({
   const meta = pages[0]?.metadata
   const crumbs = Array.isArray(meta?.breadcrumbs) ? (meta.breadcrumbs as string[]) : []
   const ids = trail.split('.')
-  const location = (depth: number) =>
-    hrefToLocation(readHref(orgId, wsId, account, ids.slice(0, depth).join('.'), shared))
-  const parent = location(ids.length - 1)
+  const location = (path: string) => hrefToLocation(readHref(orgId, wsId, account, path, shared))
+  async function openPath(path: string) {
+    // Let nuqs finish any queued filter edits on the current history entry first.
+    await set({})
+    await navigate(location(path))
+  }
+  const parent = location(ids.slice(0, -1).join('.'))
   const target = meta?.file ? pages[0]?.data[0] : undefined
-  const file = target
-    ? { ...target, account_name: names.get(account) ?? target.account_name }
-    : undefined
   const entries = pages.flatMap((page) => page.data)
-  const failed = query.isError || !account || !wsId
+  const failed = query.isError || !account || !wsId || (meta?.file && !target)
+  const label =
+    names.get(account) ?? (!failed ? entries[0]?.account_name : undefined) ?? 'Google Drive'
+  const file = target ? { ...target, account_name: label } : undefined
+  const term = q.trim().toLocaleLowerCase()
+  const filtered = matchingEntries(
+    entries.filter((e) => e.name.toLocaleLowerCase().includes(term)),
+    type,
+    time,
+    sort
+  )
+  const groups = groupEntries(filtered, group)
+  // Only retain the visible paths. A shortcut's resolved ID may differ from its path ID.
+  const index = siblings.indexOf(trail)
+  const navigation =
+    index < 0
+      ? undefined
+      : {
+          index,
+          total: siblings.length,
+          move(by: -1 | 1) {
+            const next = siblings[index + by]
+            if (next) void navigate({ ...location(next), replace: true })
+          },
+        }
   return (
-    <section className="min-w-0 space-y-2">
-      <nav
-        aria-label="Google Drive path"
-        className="flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5 text-sm"
-      >
-        <Link {...parent} className="underline">
-          ← Back
-        </Link>
-        <Link {...location(0)} className="hover:underline">
-          {shared ? 'Shared with me' : 'All Files'}
-        </Link>
-        {!failed &&
-          crumbs.map((name, i) => (
-            <span key={i} className="flex min-w-0 gap-2">
-              /
-              <Link
-                {...location(i + 1)}
-                className="truncate hover:underline aria-[current]:font-semibold"
-                aria-current={i === crumbs.length - 1 ? 'page' : undefined}
-              >
-                {name}
-              </Link>
-            </span>
-          ))}
-      </nav>
-      <div className="flex items-center justify-between">
-        <h1 className="truncate text-sm text-muted-foreground">
-          Read only · {names.get(account) ?? 'Google Drive'}
-        </h1>
-        <Button
-          variant="outline"
-          disabled={query.isFetching || !wsId || !account}
-          onClick={() => query.refetch()}
-        >
-          Refresh
-        </Button>
-      </div>
-
-      {failed ? (
-        <p role="alert">
-          Cannot open this item. It may have moved, access may have changed, or the shortcut is
-          invalid.
-        </p>
-      ) : query.isLoading ? (
-        <p role="status">Loading…</p>
-      ) : file ? (
-        <DrivePreview
-          key={file.id}
-          wsId={wsId}
-          entry={file}
-          entries={[file]}
-          prefix=""
-          readPath={trail}
-          close={() => void navigate({ ...parent, replace: true })}
-          run={run}
+    <section className="relative min-h-0 min-w-0 flex-1">
+      <div className="absolute inset-0 flex flex-col text-sm">
+        <DriveNavigation
+          key={trail}
+          filters={filters}
+          name={label}
+          segments={failed ? [] : crumbs}
+          browse={{
+            depth: ids.length,
+            root: shared ? 'Shared with me' : 'All Files',
+            disableSearch: !!failed || !!target,
+            navigate: (depth) => void openPath(ids.slice(0, depth).join('.')),
+          }}
         />
-      ) : (
-        <>
-          {pages.some((p) => p.metadata.partial) && (
-            <p role="alert">Google returned incomplete results.</p>
-          )}
-          {!entries.length && !query.hasNextPage && <p>This folder is empty.</p>}
-          <ul className="divide-y border-y">
-            {entries.map((entry) => (
-              <li key={entry.id} className="flex items-center gap-3 px-3 h-10 text-sm">
-                {entry.type === 'folder' ? (
-                  <IconFolder className="size-5 shrink-0 text-primary" />
-                ) : (
-                  <IconFile className="size-5 shrink-0" />
-                )}
-                <GoogleReadLink entry={entry} parent={trail} shared={shared} />
-              </li>
-            ))}
-          </ul>
-          {query.hasNextPage && (
-            <Button disabled={query.isFetching} onClick={() => query.fetchNextPage()}>
-              Load more
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t py-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+            <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+              <IconLock className="size-3.5" aria-hidden />
+              Read only
+            </span>
+            <span className="truncate text-xs text-muted-foreground" title={label}>
+              {label}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              title="Refresh"
+              aria-label="Refresh"
+              disabled={query.isFetching || !wsId || !account}
+              onClick={() => void query.refetch()}
+            >
+              <IconRefresh />
             </Button>
+          </div>
+          {!failed && !target && (
+            <div className="flex items-center">
+              <DriveFilters
+                filters={filters}
+                readable={actions.readable}
+                sort={sort}
+                changeSort={changeSort}
+              />
+              <DriveViewToggle view={view} setView={setView} />
+            </div>
           )}
-        </>
-      )}
+        </div>
+        <div
+          key={JSON.stringify([trail, q, type, time])}
+          className="@container min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
+        >
+          {failed ? (
+            <p role="alert">
+              Cannot open this item. It may have moved, access may have changed, or the shortcut is
+              invalid.
+            </p>
+          ) : query.isLoading ? (
+            <DriveRowsSkeleton />
+          ) : file ? (
+            <DrivePreview
+              key={trail}
+              wsId={wsId}
+              entry={file}
+              entries={[file]}
+              prefix=""
+              readPath={trail}
+              close={() => void navigate({ ...parent, replace: true })}
+              run={run}
+              {...{ navigation }}
+            />
+          ) : (
+            <>
+              {term && (
+                <p className="pb-2 text-muted-foreground">
+                  Searching loaded items in this folder.{' '}
+                  <button className="underline" onClick={() => void set({ q: null })}>
+                    Clear search
+                  </button>
+                </p>
+              )}
+              {pages.some((p) => p.metadata.partial) && (
+                <p role="alert">Google returned incomplete results.</p>
+              )}
+              {!filtered.length ? (
+                <p className="py-12 text-center text-muted-foreground">
+                  {entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
+                    ? 'No matching entries on loaded pages.'
+                    : 'This folder is empty.'}
+                </p>
+              ) : (
+                <DriveEntries
+                  actions={actions}
+                  entries={filtered}
+                  groups={groups}
+                  grid={view === 'grid'}
+                  showAccount={false}
+                  selected={selection.trail === trail ? selection.key : ''}
+                  select={(key) => select({ trail, key })}
+                  sort={sort}
+                  changeSort={changeSort}
+                  openReadEntry={(entry) => {
+                    if (!entry.id) return
+                    setSiblings(entry.type === 'folder' ? [] : visibleFilePaths(groups, trail))
+                    void openPath(trail + '.' + entry.id)
+                  }}
+                />
+              )}
+            </>
+          )}
+        </div>
+        {!failed && !target && pages.length > 0 && (
+          <div
+            role="status"
+            className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
+          >
+            {filtered.length} of {entries.length} loaded items
+            {query.hasNextPage && (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={query.isFetching}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  Load more
+                </Button>
+                <span>Search, filters, grouping and sorting apply to loaded items.</span>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   )
 }

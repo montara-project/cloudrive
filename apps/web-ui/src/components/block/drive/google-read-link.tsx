@@ -23,7 +23,6 @@ export function GoogleReadLink({
       onClick={(event) => event.stopPropagation()}
     >
       {entry.name}
-      {entry.shortcut && <span className="ml-2 text-xs text-muted-foreground">↗ Shortcut</span>}
     </Link>
   )
 }

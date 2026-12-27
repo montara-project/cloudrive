@@ -18,6 +18,7 @@ import type { groupEntries } from './drive-group'
 
 import { DriveMenu, type useDriveActions } from './drive-actions'
 import { readHref } from './google-read-link'
+import { ShortcutIcon } from './shortcut-icon'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
 
@@ -40,18 +41,22 @@ type DriveEntriesViewProps = {
   actions: ReturnType<typeof useDriveActions>
   groups: ReturnType<typeof groupEntries>
   entries: DriveEntry[]
-  starredSet: ReadonlySet<string>
-  onOpenFolder: (name: string, account: string) => void
-  starBusy: boolean
-  onToggleStar: (entry: DriveEntry, prefix: string, id: string) => void
-
   grid: boolean
   showAccount: boolean
   selected: string
   select: (id: string) => void
   sort: SortOrder
   changeSort: (field: SortField) => void
-}
+} & (
+  | { openReadEntry: (entry: DriveEntry) => void }
+  | {
+      openReadEntry?: never
+      starredSet: ReadonlySet<string>
+      onOpenFolder: (name: string, account: string) => void
+      starBusy: boolean
+      onToggleStar: (entry: DriveEntry, prefix: string, id: string) => void
+    }
+)
 
 function Entry({
   active,
@@ -64,18 +69,7 @@ function Entry({
   entry: DriveEntry
   options: DriveEntriesViewProps
 }) {
-  const {
-    actions,
-    entries,
-    starredSet,
-    onOpenFolder,
-    onToggleStar,
-    starBusy,
-    grid,
-    showAccount,
-    selected,
-    select,
-  } = options
+  const { actions, entries, grid, showAccount, selected, select } = options
   const { orgId, wsId } = useWorkspaceContext()
   const navigate = useNavigate()
   const prefix = entry.prefix ?? actions.prefix
@@ -86,24 +80,32 @@ function Entry({
   const starKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const google = entry.provider_slug === 'google_drive'
   const size = folder || entry.shortcut ? '—' : formatBytes(entry.size)
-  const date = folder ? '—' : format(new Date(entry.last_modified), 'd MMM yyyy')
-  const name = entry.unlinked
-    ? entry.name + ' (outside My Drive)'
-    : (entry.prefix ?? '') + entry.name
+  const date =
+    (folder && !options.openReadEntry) ||
+    !Number.isFinite(Date.parse(entry.last_modified)) ||
+    entry.last_modified.startsWith('0001-')
+      ? '—'
+      : format(new Date(entry.last_modified), 'd MMM yyyy')
+  const name = options.openReadEntry
+    ? entry.name
+    : entry.unlinked
+      ? entry.name + ' (outside My Drive)'
+      : (entry.prefix ?? '') + entry.name
   function open() {
+    if (options.openReadEntry) return options.openReadEntry(entry)
     if (entry.read_only) {
       if (entry.id)
         void navigate(hrefToLocation(readHref(orgId, wsId, entry.account_id, entry.id, false)))
       return
     }
     if (entry.unlinked) return
-    if (folder) onOpenFolder(prefix + entry.name, entry.account_id)
+    if (folder) options.onOpenFolder(prefix + entry.name, entry.account_id)
     else menu.current?.preview()
   }
   return (
     <div
       data-entry=""
-      data-read-only={entry.read_only || undefined}
+      data-read-only={!!options.openReadEntry || entry.read_only || undefined}
       tabIndex={active ? 0 : -1}
       onFocus={focus}
       role="row"
@@ -119,7 +121,12 @@ function Entry({
       }}
       onClick={(e) => {
         select(key)
-        if (touch.current || e.detail === 0) open()
+        if (
+          touch.current ||
+          e.detail === 0 ||
+          (options.openReadEntry && (e.target as HTMLElement).closest('[data-name]'))
+        )
+          open()
       }}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).closest('button')) open()
@@ -127,7 +134,7 @@ function Entry({
       onContextMenu={(e) => {
         if (!e.currentTarget.contains(e.target as Node)) return
         e.preventDefault()
-        if (entry.read_only || entry.unlinked) return
+        if (options.openReadEntry || entry.read_only || entry.unlinked) return
         select(key)
         menu.current?.show({ x: e.clientX, y: e.clientY })
       }}
@@ -138,7 +145,7 @@ function Entry({
         else if (e.key === 'Escape') select('')
         else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
           select(key)
-          if (!entry.read_only && !entry.unlinked) menu.current?.show()
+          if (!options.openReadEntry && !entry.read_only && !entry.unlinked) menu.current?.show()
         } else {
           if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key))
             return
@@ -170,21 +177,29 @@ function Entry({
           grid ? 'flex min-w-0 flex-col gap-2' : 'flex min-w-0 flex-1 items-center gap-2.5'
         }
       >
-        {folder ? (
-          <IconFolderFilled
-            className={cn('shrink-0 text-primary', grid ? 'size-9' : 'mx-0.5 size-5')}
-          />
-        ) : (
-          <FileIcon
-            fileName={entry.name}
-            contentType={entry.content_type}
-            className={grid ? 'size-9' : 'size-6 rounded-md [&_svg]:size-[18px]'}
-          />
-        )}
+        <ShortcutIcon shortcut={entry.shortcut}>
+          {folder ? (
+            <IconFolderFilled
+              className={cn('shrink-0 text-primary', grid ? 'size-9' : 'mx-0.5 size-5')}
+            />
+          ) : (
+            <FileIcon
+              fileName={entry.name}
+              contentType={entry.content_type}
+              className={grid ? 'size-9' : 'size-6 rounded-md [&_svg]:size-[18px]'}
+            />
+          )}
+        </ShortcutIcon>
         <div className="min-w-0">
-          <p title={name} className="truncate text-[13px] font-medium">
+          <p
+            data-name=""
+            title={name}
+            className={cn(
+              'truncate text-[13px] font-medium',
+              options.openReadEntry && 'cursor-pointer hover:underline'
+            )}
+          >
             {name}
-            {entry.shortcut && ' ↗ Shortcut'}
           </p>
           <div className={cn('text-xs text-muted-foreground', !grid && '@2xl:hidden')}>
             {showAccount && <p className="truncate">{entry.account_name}</p>}
@@ -223,44 +238,47 @@ function Entry({
           </span>
         </>
       )}
-      <div
-        className={cn(
-          'flex w-16 shrink-0 items-center justify-end',
-          grid && 'absolute top-2 right-2'
-        )}
-        role="gridcell"
-        tabIndex={-1}
-        onDoubleClick={(e) => e.stopPropagation()}
-      >
-        {!entry.read_only && !entry.unlinked && (
-          <>
-            <StarToggle
-              tabIndex={active ? 0 : -1}
-              disabled={
-                google && (starBusy || !actions.targets.some((t) => t.id === entry.account_id))
-              }
-              active={!!entry.starred || starredSet.has(starKey)}
-              label={
-                entry.name +
-                (google
-                  ? starredSet.has(starKey)
-                    ? ' on this device'
-                    : ' in the connected Google account'
-                  : '')
-              }
-              onToggle={() => onToggleStar(entry, prefix, starKey)}
-            />
-            <DriveMenu
-              tabIndex={active ? 0 : -1}
-              ref={menu}
-              openFolder={folder ? open : undefined}
-              entry={entry}
-              entries={entries}
-              actions={actions}
-            />
-          </>
-        )}
-      </div>
+      {!options.openReadEntry && (
+        <div
+          className={cn(
+            'flex w-16 shrink-0 items-center justify-end',
+            grid && 'absolute top-2 right-2'
+          )}
+          role="gridcell"
+          tabIndex={-1}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          {!entry.read_only && !entry.unlinked && (
+            <>
+              <StarToggle
+                tabIndex={active ? 0 : -1}
+                disabled={
+                  google &&
+                  (options.starBusy || !actions.targets.some((t) => t.id === entry.account_id))
+                }
+                active={!!entry.starred || options.starredSet.has(starKey)}
+                label={
+                  entry.name +
+                  (google
+                    ? options.starredSet.has(starKey)
+                      ? ' on this device'
+                      : ' in the connected Google account'
+                    : '')
+                }
+                onToggle={() => options.onToggleStar(entry, prefix, starKey)}
+              />
+              <DriveMenu
+                tabIndex={active ? 0 : -1}
+                ref={menu}
+                openFolder={folder ? open : undefined}
+                entry={entry}
+                entries={entries}
+                actions={actions}
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -316,7 +334,7 @@ export function DriveEntries(options: DriveEntriesViewProps) {
           )}
           {heading('size', 'Size', 'hidden w-20 justify-end @2xl:flex')}
           {heading('modified', 'Modified', 'hidden w-28 justify-end @2xl:flex')}
-          <span className="w-16" />
+          {!options.openReadEntry && <span className="w-16" />}
         </div>
       )}
       {groups.map((group) => (
