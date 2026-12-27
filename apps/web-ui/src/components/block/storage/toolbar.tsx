@@ -1,4 +1,5 @@
 import { providerBrandName } from '@cloudrive/shared/block'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cloudrive/shared/ui'
 import { IconSearch, IconRestore } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 
@@ -31,8 +32,10 @@ export default function Toolbar({
     const timer = setTimeout(() => change({ q: value }), 300)
     return () => clearTimeout(timer)
   }, [value, filters.q, change])
-  const select =
-    'min-w-0 rounded-lg border border-input bg-background px-2 py-2 text-base md:text-sm capitalize'
+  const trigger =
+    'h-auto min-h-10 w-auto min-w-0 max-w-full flex-auto rounded-lg py-2 capitalize [&>svg]:shrink-0 max-md:[&>span]:line-clamp-2'
+  const popup = 'max-w-[calc(100vw-16px)] capitalize [overflow-wrap:anywhere]'
+  const padding = { top: 16, bottom: 16, left: 8, right: 8 }
   return (
     <div className="flex flex-wrap gap-2">
       <label className="flex min-w-0 grow basis-full items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 focus-within:ring-1 focus-within:ring-primary md:basis-56">
@@ -47,37 +50,43 @@ export default function Toolbar({
           placeholder="Search accounts"
         />
       </label>
-      <select
-        aria-label="Provider"
-        className={select + ' flex-auto md:max-w-48'}
-        value={filters.provider}
-        onChange={(e) => change({ provider: e.target.value })}
+      <Select
+        value={filters.provider || 'all'}
+        onValueChange={(provider) => change({ provider: provider === 'all' ? '' : provider })}
       >
-        <option value="">All providers</option>
-        {providers.map((p) => (
-          <option key={p.id} value={p.id}>
-            {providerBrandName(p.slug, p.name)} (
-            {summary?.by_provider.find((b) => b.provider_id === p.id)?.count ?? 0})
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Status"
-        className={select + ' flex-auto md:max-w-36'}
-        value={filters.status ?? ''}
-        onChange={(e) => change({ status: e.target.value || null })}
+        <SelectTrigger aria-label="Provider" className={trigger + ' md:max-w-48'}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className={popup} collisionPadding={padding}>
+          <SelectItem value="all">All providers</SelectItem>
+          {providers.map((p) => (
+            <SelectItem key={p.id} value={p.id}>
+              {providerBrandName(p.slug, p.name)} (
+              {summary?.by_provider.find((b) => b.provider_id === p.id)?.count ?? 0})
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select
+        value={filters.status ?? 'all'}
+        onValueChange={(status) => change({ status: status === 'all' ? null : status })}
       >
-        <option value="">All statuses</option>
-        {statuses.map((s) => (
-          <option key={s} value={s}>
-            {s.replace('_', ' ')}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger aria-label="Status" className={trigger + ' md:max-w-36'}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className={popup} collisionPadding={padding}>
+          <SelectItem value="all">All statuses</SelectItem>
+          {statuses.map((s) => (
+            <SelectItem key={s} value={s}>
+              {s.replace('_', ' ')}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <button
         title="Reset filters"
         aria-label="Reset filters"
-        className="rounded-lg border px-3 hover:bg-muted"
+        className="min-h-10 rounded-lg border px-3 hover:bg-muted"
         onClick={() => {
           setValue('')
           reset()

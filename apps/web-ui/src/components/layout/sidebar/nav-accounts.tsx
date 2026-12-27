@@ -1,5 +1,13 @@
 import { cn } from '@cloudrive/shared/lib'
-import { SidebarGroup, SidebarMenuSkeleton } from '@cloudrive/shared/ui'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  SidebarGroup,
+  SidebarMenuSkeleton,
+} from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight, Search } from 'lucide-react'
 import { useQueryState } from 'nuqs'
@@ -128,15 +136,22 @@ function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws
             </label>
             <div className="flex min-h-8 flex-wrap items-center justify-between px-1 text-xs text-muted-foreground">
               <span>Provider A–Z</span>
-              <select
-                aria-label="Sort within provider"
-                className="cursor-pointer rounded bg-sidebar py-1 font-medium text-sidebar-foreground"
+              <Select
                 value={sort}
-                onChange={(e) => update({ sort: e.target.value === 'name' ? 'name' : 'email' })}
+                onValueChange={(value) => update({ sort: value === 'name' ? 'name' : 'email' })}
               >
-                <option value="email">Email A–Z</option>
-                <option value="name">Name A–Z</option>
-              </select>
+                <SelectTrigger
+                  aria-label="Sort within provider"
+                  size="xs"
+                  className="w-auto max-w-full font-medium md:text-xs"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="email">Email A–Z</SelectItem>
+                  <SelectItem value="name">Name A–Z</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             {!groups.length && (
               <p role="status" className="p-2 text-xs">
