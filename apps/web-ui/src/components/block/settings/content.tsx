@@ -48,6 +48,8 @@ export default function SettingContent() {
 
   return (
     <Tabs
+      // The dashboard container owns page width and padding. Reset only the panel wrappers.
+      className="min-w-0 [&>[role=tabpanel]>*]:max-w-none [&>[role=tabpanel]>*]:py-0"
       value={active}
       onValueChange={(value) =>
         setParams({ tab: value === DEFAULT_TAB ? null : value, view: null })
