@@ -1,5 +1,12 @@
 'use client'
 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui/select'
 import { useId, useRef, useState } from 'react'
 
 import { CheckIcon } from '@/components/landing/icons'
@@ -137,19 +144,21 @@ export function ContactForm() {
         >
           Topic
         </label>
-        <select
-          id={`${id}-topic`}
-          name="topic"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          className={`${inputClass} cursor-pointer appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23475569%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m6%209%206%206%206-6%22%2F%3E%3C%2Fsvg%3E')] bg-[position:right_1rem_center] bg-[size:1rem] bg-no-repeat pr-10`}
-        >
-          {topics.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
+        <Select name="topic" value={topic} onValueChange={setTopic}>
+          <SelectTrigger
+            id={`${id}-topic`}
+            className="h-auto rounded-xl border-border bg-card px-4 py-3 shadow-none"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="rounded-xl bg-card text-foreground" collisionPadding={8}>
+            {topics.map((t) => (
+              <SelectItem key={t} value={t} className="rounded-lg hover:bg-muted focus:bg-muted">
+                {t}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div>
