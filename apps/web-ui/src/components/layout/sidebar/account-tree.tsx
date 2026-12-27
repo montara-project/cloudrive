@@ -75,7 +75,7 @@ export default function AccountTree({
           {depth ? (
             <Icon className="size-4 shrink-0 fill-primary/15 text-primary" />
           ) : (
-            <AccountIdentity slug={slug} provider={provider} name={name} />
+            <AccountIdentity smallSuffix={!isMobile} slug={slug} provider={provider} name={name} />
           )}
           {depth > 0 && <span className="truncate">{name}</span>}
           {isMobile && !depth && current !== null && (

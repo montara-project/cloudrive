@@ -126,7 +126,7 @@ export default function ProviderGroup({
                   title={a.issue ? a.title + ' · Inactive · ' + a.issue : a.title}
                   className="flex h-8 min-w-0 flex-1 items-center gap-1 pl-6 text-sm"
                 >
-                  <AccountIdentity slug={a.slug} provider={a.provider} name={a.name} />
+                  <AccountIdentity smallSuffix slug={a.slug} provider={a.provider} name={a.name} />
                   {a.issue && (
                     <>
                       <TriangleAlert className="ml-auto size-3.5 shrink-0 text-amber-800 dark:text-amber-400" />

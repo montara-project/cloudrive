@@ -350,7 +350,7 @@ export function DriveEntries(options: DriveEntriesViewProps) {
         </div>
       )}
       {groups.map((group) => (
-        <section key={group.label} className="contents">
+        <section key={group.key ?? group.label} className="contents">
           {group.label && (
             <h2 className="col-span-full truncate border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
               {options.groupByAccount ? (

@@ -34,15 +34,25 @@ test('ungrouped includes the empty listing', () => {
     expect(groupEntries(entries, 'none')).toEqual([{ label: '', entries }])
 })
 test('group by account and provider preserves order', () => {
-  for (const [mode, a, b] of [
-    ['account', 'First', 'Second'],
-    ['provider', 'local', 'smb'],
-  ]) {
-    expect(groupEntries(rows, mode)).toEqual([
-      { label: a, entries: [...files, folder] },
-      { label: b, entries: [second] },
-    ])
-  }
+  expect(groupEntries(rows, 'account')).toEqual([
+    { label: 'First', entries: [...files, folder] },
+    { label: 'Second', entries: [second] },
+  ])
+  expect(groupEntries(rows, 'provider')).toEqual([
+    { key: 'local', label: 'Local', entries: [...files, folder] },
+    { key: 'smb', label: 'SMB / Network Share', entries: [second] },
+  ])
+})
+test('groups by raw slug even when provider titles match', () => {
+  const entries = ['s3', 'google_drive', 's3_compatible'].map((provider_slug) => ({
+    ...folder,
+    provider_slug,
+  }))
+  expect(groupEntries(entries, 'provider').map(({ key, label }) => [key, label])).toEqual([
+    ['s3', 'S3 Compatible'],
+    ['google_drive', 'Google Drive'],
+    ['s3_compatible', 'S3 Compatible'],
+  ])
 })
 test('group by file category and folder', () => {
   expect(groupEntries(rows, 'type')).toEqual([

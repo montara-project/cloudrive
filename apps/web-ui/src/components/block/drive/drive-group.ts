@@ -2,6 +2,8 @@ import { differenceInCalendarDays } from 'date-fns'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
+import { providerTitle } from '@/components/layout/account-name'
+
 import { fileCategory } from '../dashboard/file-category'
 
 export const labels = {
@@ -20,7 +22,11 @@ export const modes = ['none', 'account', 'provider', 'type', 'date'] as const
 export type GroupMode = (typeof modes)[number]
 const dates = ['Folders', 'Today', 'Last 7 days', 'Last 30 days', 'Older']
 
-export function groupEntries(entries: DriveEntry[], mode: GroupMode, now = new Date()) {
+export function groupEntries(
+  entries: DriveEntry[],
+  mode: GroupMode,
+  now = new Date()
+): { key?: string; label: string; entries: DriveEntry[] }[] {
   if (mode === 'none') return [{ label: '', entries }]
   const groups = new Map<string, DriveEntry[]>()
   function label(e: DriveEntry) {
@@ -40,6 +46,8 @@ export function groupEntries(entries: DriveEntry[], mode: GroupMode, now = new D
     mode === 'date' ? dates : mode === 'type' ? Object.values(labels) : [...groups.keys()]
   return order.flatMap((label) => {
     const items = groups.get(label)
+    if (items && mode === 'provider')
+      return [{ key: label, label: providerTitle(label) || label, entries: items }]
     return items ? [{ label, entries: items }] : []
   })
 }

@@ -22,8 +22,9 @@ export function AccountIdentity({
   name,
   wrap,
   reflow,
+  smallSuffix,
   ...provider
-}: Provider & { name: string; wrap?: boolean; reflow?: boolean }) {
+}: Provider & { name: string; wrap?: boolean; reflow?: boolean; smallSuffix?: boolean }) {
   const split = !wrap ? name.lastIndexOf(' · ') : -1
   return (
     <span title={name} className="inline-flex min-w-0 max-w-full items-center gap-1 align-middle">
@@ -42,7 +43,12 @@ export function AccountIdentity({
             {split < 0 ? name : name.slice(0, split)}
           </span>
           {split >= 0 && (
-            <span className="max-w-[65%] shrink-0 whitespace-normal wrap-anywhere">
+            <span
+              className={
+                'max-w-[65%] shrink-0 whitespace-normal wrap-anywhere' +
+                (smallSuffix ? ' text-xs' : '')
+              }
+            >
               {name.slice(split)}
             </span>
           )}

@@ -45,6 +45,7 @@ export function InsideRoom({
   onRemoveMember: (m: Models.WorkspaceMember) => void
 }) {
   const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 })).data?.data
+  const providerById = new Map(providers?.map((p) => [p.id, p]))
   const labels = accountLabels(accounts, providers)
   const updateRole = useMutation(queries.workspaces.members.update(room.workspace.id))
   return (
@@ -201,7 +202,10 @@ export function InsideRoom({
                 key={acct.id}
                 className="flex items-center gap-2.5 rounded-[10px] border border-border bg-white px-2.5 py-2 dark:bg-card"
               >
-                <AccountIcon {...providers?.find((p) => p.id === acct.provider_id)} />
+                <AccountIcon
+                  {...providerById.get(acct.provider_id)}
+                  provider={providerById.get(acct.provider_id)?.name}
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block wrap-anywhere text-sm font-bold">
                     {labels.get(acct.id)}

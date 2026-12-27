@@ -24,6 +24,7 @@ import {
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
+import { providerTitle } from '@/components/layout/account-name'
 
 import type { useDriveActions } from './drive-actions'
 import type { SortOrder, SortField } from './drive-display'
@@ -175,7 +176,9 @@ export function DriveFilters({
               />
               <Multi
                 label="providers"
-                options={new Map(readable.map((t) => [t.slug, t.slug]))}
+                options={
+                  new Map(readable.map((t) => [t.slug, t.provider || providerTitle(t.slug)]))
+                }
                 value={state.providers}
                 change={(providers) => void set({ providers })}
               />
