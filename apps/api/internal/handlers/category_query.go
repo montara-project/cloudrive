@@ -53,6 +53,7 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	byID := map[uuid.UUID]accountWithProvider{}
 	failed := []driveFailure{}
 	indexed := 0
+	indexing := false
 	partial := false
 	for rows.Next() {
 		var a accountWithProvider
@@ -64,8 +65,10 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 		}
 		if ready {
 			indexed++
+		} else if reason == "" {
+			indexing = true
 		}
-		partial = partial || incomplete
+		partial = partial || incomplete || reason != ""
 		if reason != "" {
 			failed = append(failed, driveFailure{a.ID.String(), accountLabel(a.StorageAccount), a.Provider.Slug, reason})
 		}
@@ -127,8 +130,8 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	indexing := indexed < len(accounts)
+
 	c.Set("Cache-Control", "private, no-store")
-	return dtos.List(c, data, dtos.Metadata{"next_cursor": next, "partial": partial || indexing, "retryable": false, "failed_accounts": failed,
+	return dtos.List(c, data, dtos.Metadata{"next_cursor": next, "partial": partial, "retryable": false, "failed_accounts": failed,
 		"indexing": indexing, "indexed_accounts": indexed, "total_accounts": len(accounts)})
 }

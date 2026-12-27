@@ -84,14 +84,14 @@ func TestCategoryPostgres(t *testing.T) {
 		must(json.Unmarshal(raw, &out))
 		return out
 	}
-	if m := get("gallery", 200).Metadata; m.Total != 200 || !m.Indexing || !m.Partial || m.Indexed != 0 || m.Retryable {
+	if m := get("gallery", 200).Metadata; m.Total != 200 || !m.Indexing || m.Partial || m.Indexed != 0 || m.Retryable {
 		t.Fatal(m)
 	}
 	ctx := t.Context()
 	store := newCategoryStore(db)
 	accounts, err := store.Accounts(ctx)
 	must(err)
-	accounts = slices.DeleteFunc(accounts, func(a accountWithProvider) bool { return a.WorkspaceID != ws })
+	accounts = slices.DeleteFunc(accounts, func(a categoryAccount) bool { return a.WorkspaceID != ws })
 	if len(accounts) != 200 {
 		t.Fatal(len(accounts))
 	}
@@ -106,7 +106,8 @@ func TestCategoryPostgres(t *testing.T) {
 		files = append(files, DriveEntry{ID: fmt.Sprint(i), Type: "file", Name: fmt.Sprintf("photo%d.jpg", i)})
 	}
 	var g, local accountWithProvider
-	for _, a := range accounts {
+	for _, src := range accounts {
+		a := src.accountWithProvider
 		if a.Provider.Slug == "google_drive" {
 			g = a
 		} else {
@@ -196,7 +197,7 @@ func TestCategoryPostgres(t *testing.T) {
 	}
 	must(store.Write(ctx, g, read(g), categoryBatch{Generation: uuid.New(), Complete: true, Files: files[:2]}))
 	must(store.Invalidate(ctx, g, read(g)))
-	if out := get(filter, 200); len(out.Data) != 0 || len(out.Metadata.Failures) != 1 || out.Metadata.Failures[0].Reason != "denied" {
+	if out := get(filter, 200); out.Metadata.Indexing || !out.Metadata.Partial || out.Metadata.Indexed != 0 || len(out.Data) != 0 || len(out.Metadata.Failures) != 1 || out.Metadata.Failures[0].Reason != "denied" {
 		t.Fatal(out)
 	}
 	must(store.Write(ctx, g, read(g), categoryBatch{Reset: true}))
@@ -204,6 +205,34 @@ func TestCategoryPostgres(t *testing.T) {
 		t.Fatal(st)
 	}
 
+	// Prefix exclusion purges only this subtree, including any page already
+	// published in this generation. A completed scan with gaps can still sweep.
+	gen = uuid.New()
+	keep := DriveEntry{Type: "file", Name: "ok.pdf", Prefix: "dir2/"}
+	hidden := DriveEntry{Type: "file", Name: "hidden.pdf", Prefix: "dir/child/"}
+	must(store.Write(ctx, local, read(local), categoryBatch{Generation: gen, Files: []DriveEntry{keep, hidden}}))
+	must(store.Write(ctx, local, read(local), categoryBatch{Generation: gen, DropPrefix: "dir/", Excluded: true}))
+	localFilter := "documents&accounts=" + local.ID.String()
+	if out := get(localFilter, 200); len(out.Data) != 2 {
+		t.Fatal("prefix purge", out)
+	}
+	must(store.Write(ctx, local, read(local), categoryBatch{Generation: gen, Complete: true, Excluded: true}))
+	if out := get(localFilter, 200); len(out.Data) != 1 || out.Data[0].Name != "ok.pdf" || out.Metadata.Indexing || out.Metadata.Indexed != 1 || !out.Metadata.Partial || len(out.Metadata.Failures) != 0 {
+		t.Fatal("completed with exclusions", out)
+	}
+
+	// An unchanged one-page refresh preserves the row version while removing stale keys.
+	must(store.Write(ctx, local, read(local), categoryBatch{Generation: gen, Files: []DriveEntry{hidden}}))
+	rowVersion := func() string {
+		var v string
+		must(db.QueryRow("SELECT xmin::text FROM category_files WHERE account_id=$1 AND object_key=$2", local.ID, categoryObjectKey("dir2/ok.pdf")).Scan(&v))
+		return v
+	}
+	before := rowVersion()
+	must(store.Write(ctx, local, read(local), categoryBatch{Generation: uuid.New(), Pages: 1, Complete: true, Files: []DriveEntry{keep}}))
+	if rowVersion() != before || len(get(localFilter, 200).Data) != 1 {
+		t.Fatal("one-page reconciliation")
+	}
 	// A retry racing the original publication must not advance twice.
 	old = read(local)
 	done := make(chan error, 2)

@@ -3,7 +3,10 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"hash/fnv"
+	"io/fs"
+	"strings"
 	"time"
 
 	"cloudrive/api/internal/lib/connectors"
@@ -16,6 +19,9 @@ type scanCheckpoint struct {
 	Watermark  string
 	Delta      bool
 	Incomplete bool
+	Excluded   bool
+	Pages      int
+	Rebuild    bool
 	Recent     []uint64
 	Ancestors  []byte
 	After      time.Time
@@ -127,16 +133,18 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 		p.Stack = nil
 		if len(page.ChangedFolders) > 0 {
 			// A newly reachable folder need not generate child events.
-			p.Incomplete = true
+			p.Rebuild = true
 		}
 		if page.Next == "" {
 			p.Recent = nil
-			if p.Delta && p.Incomplete {
+			if p.Incomplete || p.Rebuild {
+				incomplete := p.Incomplete
 				*p = scanCheckpoint{Ancestors: p.Ancestors}
-				b.Partial = true
+				b.Partial = incomplete
+
 			} else {
 				p.Delta = true
-				b.Complete = !p.Incomplete
+				b.Complete = true
 			}
 		} else if !p.Delta {
 			p.Stack = []scanDir{{Token: page.Next}}
@@ -152,8 +160,26 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 		dir := pos.pending[len(pos.pending)-1]
 		page := listCategoryPage(ctx, a, conn, dir)
 		if page.err != nil {
-			return b, page.err
+			if dir.prefix == "" || (failReason(page.err) != "denied" && !errors.Is(page.err, connectors.ErrMissing) && !errors.Is(page.err, fs.ErrNotExist)) {
+				return b, page.err
+			}
+			// Purge even earlier pages of this subtree immediately, without dropping siblings.
+			b.DropPrefix = dir.prefix
+			page = categoryPage{excluded: failReason(page.err) == "denied"}
 		}
+		p.Pages++
+		p.Excluded = p.Excluded || page.excluded
+		valid := page.dirs[:0]
+		for _, child := range page.dirs {
+			if !validDrivePath(strings.TrimSuffix(child, "/")) {
+				p.Excluded = true
+				continue
+			}
+			valid = append(valid, child)
+		}
+		page.dirs = valid
+		b.Excluded = p.Excluded
+		b.Pages = p.Pages
 		b.Files = page.files
 		if page.token != "" && p.repeated(dir.prefix, page.token) {
 			return b, connectors.ErrCategoryCursor

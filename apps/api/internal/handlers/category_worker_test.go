@@ -17,10 +17,10 @@ type scanTestStore struct {
 	state    categoryState
 	writes   []categoryBatch
 	denied   bool
-	accounts []accountWithProvider
+	accounts []categoryAccount
 }
 
-func (s *scanTestStore) Accounts(context.Context) ([]accountWithProvider, error) {
+func (s *scanTestStore) Accounts(context.Context) ([]categoryAccount, error) {
 	return s.accounts, nil
 }
 func (s *scanTestStore) Read(context.Context, accountWithProvider) (categoryState, error) {
@@ -108,7 +108,7 @@ func TestCategoryWorkerResume(t *testing.T) {
 }
 
 func TestCategoryWorkerPartial(t *testing.T) {
-	for _, bad := range []string{"../", "/" + strings.Repeat("a", 4) + "/", strings.Repeat("a", 129<<10) + "/"} {
+	for _, bad := range []string{"wrong/parent/", strings.Repeat("a", 129<<10) + "/"} {
 		p := scanProvider{list: func(_, token string) (connectors.ListPage, error) {
 			if token == "" {
 				return connectors.ListPage{CommonPrefixes: []string{bad}, IsTruncated: true, NextContinuationToken: "p"}, nil
@@ -132,7 +132,7 @@ func TestCategoryWorkerPartial(t *testing.T) {
 func TestCategoryWorkerGoogle(t *testing.T) {
 	a := accountWithProvider{}
 	a.Provider.Slug = "google_drive"
-	for _, event := range []string{"file", "folder deleted", "folder renamed", "expired", "quota", "denied", "incomplete"} {
+	for _, event := range []string{"file", "new folder", "folder deleted", "folder renamed", "expired", "quota", "denied", "incomplete"} {
 		t.Run(event, func(t *testing.T) {
 			s := &scanTestStore{}
 			p := scanProvider{google: func(token, mark string, delta bool) (connectors.GoogleCategoryPage, error) {
@@ -144,6 +144,8 @@ func TestCategoryWorkerGoogle(t *testing.T) {
 				}
 				page := connectors.GoogleCategoryPage{Watermark: "after"}
 				switch event {
+				case "new folder":
+					page.ChangedFolders = []string{"new"}
 				case "folder deleted":
 					page.Removed = []string{"parent"}
 				case "folder renamed":
@@ -168,6 +170,10 @@ func TestCategoryWorkerGoogle(t *testing.T) {
 			delay, err := p.scanner(s).step(t.Context(), a)
 			b := s.writes[len(s.writes)-1]
 			switch event {
+			case "new folder":
+				if b.Reset || b.Failure != "" || b.Complete || delay > 0 {
+					t.Fatal(b, err)
+				}
 			case "denied":
 				if !s.denied || len(s.writes) != 1 {
 					t.Fatal("denial ignored")
@@ -196,7 +202,7 @@ func TestCategoryWorkerGoogle(t *testing.T) {
 func TestCategoryWorkerFairCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	s := &scanTestStore{accounts: make([]accountWithProvider, 200)}
+	s := &scanTestStore{accounts: make([]categoryAccount, 200)}
 	for i := range s.accounts {
 		s.accounts[i].ID = uuid.New()
 	}
@@ -238,4 +244,81 @@ type readOnlyScanStore struct{ *scanTestStore }
 
 func (readOnlyScanStore) Write(context.Context, accountWithProvider, categoryState, categoryBatch) error {
 	return nil
+}
+
+func TestCategoryWorkerTerminalGaps(t *testing.T) {
+	for _, err := range []error{connectors.ErrDenied, connectors.ErrMissing} {
+		store := &scanTestStore{}
+		p := scanProvider{list: func(dir, token string) (connectors.ListPage, error) {
+			switch dir {
+			case "":
+				return connectors.ListPage{CommonPrefixes: []string{"bad/", "../", "bad\\name/", "good/"}, Objects: []connectors.Object{{Key: "bad//key"}, {Key: "ok.jpg"}}}, nil
+			case "bad/":
+				return connectors.ListPage{}, err
+			case "good/":
+				return connectors.ListPage{Objects: []connectors.Object{{Key: "good/x.jpg"}}}, nil
+			default:
+				t.Fatal(dir)
+				return connectors.ListPage{}, nil
+			}
+		}}
+		var delay time.Duration
+		for range 3 {
+			var e error
+			delay, e = p.scanner(store).step(t.Context(), accountWithProvider{})
+			if e != nil {
+				t.Fatal(e)
+			}
+		}
+		w := store.writes
+		if store.denied || len(w) != 3 || len(w[0].Files) != 1 || w[1].DropPrefix != "bad/" || !w[2].Complete || !w[2].Excluded || w[2].Failure != "" || len(w[2].Files) != 1 || delay < 4*time.Minute {
+			t.Fatal(w, delay)
+		}
+	}
+	store := &scanTestStore{}
+	root := scanProvider{list: func(string, string) (connectors.ListPage, error) { return connectors.ListPage{}, connectors.ErrDenied }}
+	if _, err := root.scanner(store).step(t.Context(), accountWithProvider{}); !errors.Is(err, connectors.ErrDenied) || !store.denied {
+		t.Fatal("root denial")
+	}
+}
+
+func TestCategoryWorkerPriority(t *testing.T) {
+	if categoryRescan(1) != 5*time.Minute || categoryRescan(100) <= categoryRescan(10) || categoryRescan(1000) != 6*time.Hour {
+		t.Fatal("rescan delay")
+	}
+	s := &scanTestStore{accounts: make([]categoryAccount, 300)}
+	indexed := map[uuid.UUID]bool{}
+	for i := range s.accounts {
+		a := &s.accounts[i]
+		a.ID = uuid.New()
+		a.indexed = i < 150
+		indexed[a.ID] = a.indexed
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	seen := make(chan uuid.UUID, 8)
+	scanner := categoryScanner{store: readOnlyScanStore{s}, logger: slog.New(slog.DiscardHandler), connect: func(ctx context.Context, a accountWithProvider) (connectors.Connector, error) {
+		seen <- a.ID
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	done := make(chan struct{})
+	go func() { defer close(done); scanner.run(ctx, 10*time.Millisecond) }()
+	refreshes := 0
+	deadline := time.After(time.Second)
+	for range 8 {
+		select {
+		case id := <-seen:
+			if indexed[id] {
+				refreshes++
+			}
+		case <-deadline:
+			t.Fatal("slots not filled")
+		}
+	}
+	cancel()
+	<-done
+	if refreshes != 2 {
+		t.Fatal("expected six initial scans and two refreshes", refreshes)
+	}
 }

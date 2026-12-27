@@ -21,8 +21,14 @@ import (
 // verbatim even on Complete. Read returns zero state for new account except Scope.
 // Partial true reports incomplete coverage, Complete must be false on incomplete full scan.
 // Invalidate deletes indexed rows and persists a denied marker. Both mutations require current state.
+type categoryAccount struct {
+	accountWithProvider
+	epoch   uuid.UUID
+	indexed bool
+}
+
 type categoryStore interface {
-	Accounts(context.Context) ([]accountWithProvider, error)
+	Accounts(context.Context) ([]categoryAccount, error)
 	Read(context.Context, accountWithProvider) (categoryState, error)
 	Write(context.Context, accountWithProvider, categoryState, categoryBatch) error
 	Invalidate(context.Context, accountWithProvider, categoryState) error
@@ -38,6 +44,11 @@ type categoryState struct {
 	UpdatedAt  time.Time
 }
 type categoryBatch struct {
+	// A terminal exclusion is safe to sweep. Partial instead blocks a full sweep.
+	Excluded   bool
+	DropPrefix string
+	Pages      int
+
 	Failure                  string
 	Reset                    bool
 	Generation               uuid.UUID
@@ -57,18 +68,18 @@ JOIN workspaces w ON w.id=a.workspace_id
 WHERE a.status='active' AND a.deleted_at IS NULL AND p.is_active
 AND p.deleted_at IS NULL AND w.deleted_at IS NULL`
 
-func (s postgresCategories) Accounts(ctx context.Context) ([]accountWithProvider, error) {
+func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.workspace_id,a.provider_id,a.external_account_id,a.display_name,a.account_email,
- COALESCE(a.settings,'{}'),p.slug,p.protocol `+categorySources+" ORDER BY a.id")
+ COALESCE(a.settings,'{}'),p.slug,p.protocol,a.category_epoch,EXISTS(SELECT FROM category_scans s WHERE s.account_id=a.id AND s.indexed) `+categorySources+" ORDER BY a.id")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var accounts []accountWithProvider
+	var accounts []categoryAccount
 	for rows.Next() {
-		var a accountWithProvider
+		var a categoryAccount
 		var settings []byte
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ProviderID, &a.ExternalAccountID, &a.DisplayName, &a.AccountEmail, &settings, &a.Provider.Slug, &a.Provider.Protocol); err != nil {
+		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ProviderID, &a.ExternalAccountID, &a.DisplayName, &a.AccountEmail, &settings, &a.Provider.Slug, &a.Provider.Protocol, &a.epoch, &a.indexed); err != nil {
 			return nil, err
 		}
 		a.Settings = settings
@@ -155,6 +166,12 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 	if (b.Generation == uuid.Nil && !b.Reset && !failureOnly) || (b.Complete && b.Partial && !b.Delta) {
 		return errors.New("invalid category generation or completion")
 	}
+	// A complete one-page listing already contains the entire live set.
+	// Reuse the generation so unchanged rows need no WAL-producing update.
+	single := b.Pages == 1 && b.Complete && !b.Delta
+	if single && st.Generation != uuid.Nil {
+		b.Generation = st.Generation
+	}
 	files := make(map[string]indexedFile, len(b.Files))
 	removed := make([]string, 0, len(b.Removed))
 	for _, id := range b.Removed {
@@ -186,13 +203,21 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 		_, err := tx.ExecContext(ctx, `INSERT INTO category_scans(account_id,revision,generation,checkpoint,indexed,partial,failure)
  VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision,
  generation=excluded.generation,checkpoint=excluded.checkpoint,indexed=excluded.indexed,
- partial=excluded.partial,failure=excluded.failure,updated_at=now()`, a.ID, st.Revision+1, b.Generation, b.Checkpoint, !b.Reset && (st.Indexed || b.Complete), b.Partial, b.Failure)
+ partial=excluded.partial,failure=excluded.failure,updated_at=now()`, a.ID, st.Revision+1, b.Generation, b.Checkpoint, !b.Reset && (st.Indexed || b.Complete), b.Partial || b.Excluded, b.Failure)
 		if err != nil {
 			return err
 		}
 		if b.Reset {
 			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1`, a.ID)
 			return err
+		}
+		if b.DropPrefix != "" {
+			if !strings.HasSuffix(b.DropPrefix, "/") || !validDrivePath(strings.TrimSuffix(b.DropPrefix, "/")) {
+				return errors.New("invalid category prefix")
+			}
+			if _, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
+				return err
+			}
 		}
 		if len(removed) > 0 {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND object_key=ANY($2::text[])`, a.ID, removed); err != nil {
@@ -209,7 +234,9 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 				return err
 			}
 		}
-		if b.Complete && !b.Delta {
+		if single {
+			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND NOT ($2::jsonb ? object_key)`, a.ID, payload)
+		} else if b.Complete && !b.Delta {
 			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND generation<>$2`, a.ID, b.Generation)
 		}
 		return err

@@ -22,11 +22,12 @@ type categoryEntry struct {
 }
 
 type categoryPage struct {
-	files   []DriveEntry
-	dirs    []string
-	token   string
-	partial bool
-	err     error
+	excluded bool
+	files    []DriveEntry
+	dirs     []string
+	token    string
+	partial  bool
+	err      error
 }
 
 // The limit covers outstanding calls even after a non-cancellable provider
@@ -91,8 +92,12 @@ func listCategoryPage(ctx context.Context, a accountWithProvider, conn connector
 		if name == "" {
 			continue
 		}
-		if !validDrivePath(obj.Key) || !strings.HasPrefix(obj.Key, dir.prefix) {
+		if !strings.HasPrefix(obj.Key, dir.prefix) {
 			p.partial = true
+			continue
+		}
+		if !validDrivePath(obj.Key) {
+			p.excluded = true
 			continue
 		}
 		p.files = append(p.files, DriveEntry{
@@ -209,7 +214,7 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 			pos.account++
 			continue
 		}
-		if pos.advance(dir, page) {
+		if pos.advance(dir, page) || page.excluded {
 			partial = true
 		}
 		for _, f := range page.files {

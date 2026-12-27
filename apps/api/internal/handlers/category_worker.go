@@ -54,6 +54,7 @@ func StartCategoryWorker(parent context.Context, a *app.Application) func() {
 
 type categoryJob struct {
 	busy     bool
+	epoch    uuid.UUID
 	failures int
 	due      time.Time
 }
@@ -66,11 +67,12 @@ type categoryResult struct {
 // The scheduler alone owns the queue. Grant one page per turn, never
 // overlapping an account, even if its SDK ignores cancellation.
 func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
-	const parallel = 4
+	const parallel = 8
 	results := make(chan categoryResult, parallel)
 	jobs := map[uuid.UUID]*categoryJob{}
-	var accounts []accountWithProvider
-	var next, active int
+	var queues [2][]accountWithProvider
+	var next [2]int
+	var active, turn int
 	var refresh time.Time
 	var workers sync.WaitGroup
 	defer workers.Wait()
@@ -102,7 +104,7 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 				cancel()
 				refresh = now.Add(10 * time.Second)
 				if err != nil {
-					accounts = nil
+					queues = [2][]accountWithProvider{}
 					s.logger.Warn("cannot enumerate category accounts")
 					continue
 				}
@@ -112,35 +114,64 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 						current[id] = job
 					}
 				}
+				queues = [2][]accountWithProvider{}
 				for _, a := range list {
+					lane := 0
+					if a.indexed {
+						lane = 1
+					}
+					queues[lane] = append(queues[lane], a.accountWithProvider)
 					job := jobs[a.ID]
-					if job == nil {
-						job = &categoryJob{}
+					if job == nil || (!job.busy && job.epoch != a.epoch) {
+						job = &categoryJob{epoch: a.epoch}
 					}
 					current[a.ID] = job
 				}
-				accounts, jobs = list, current
+				jobs = current
 			}
-			if active >= parallel {
-				continue
-			}
-			for range accounts {
-				a := accounts[next%len(accounts)]
-				next = (next + 1) % len(accounts)
-				job := jobs[a.ID]
-				if job.busy || now.Before(job.due) {
-					continue
+			// Prefer first scans 3:1, borrowing idle slots in either direction.
+			for active < parallel && ctx.Err() == nil {
+				lane := 0
+				if turn%4 == 3 {
+					lane = 1
 				}
+				a, ok := nextCategory(queues[lane], &next[lane], jobs, now)
+				if !ok {
+					lane = 1 - lane
+					a, ok = nextCategory(queues[lane], &next[lane], jobs, now)
+				}
+				if !ok {
+					break
+				}
+				turn++
+				job := jobs[a.ID]
 				job.busy = true
 				active++
 				workers.Go(func() {
 					delay, err := s.step(ctx, a)
 					results <- categoryResult{a.ID, delay, err}
 				})
-				break
 			}
 		}
 	}
+}
+
+func nextCategory(queue []accountWithProvider, next *int, jobs map[uuid.UUID]*categoryJob, now time.Time) (accountWithProvider, bool) {
+	for range queue {
+		a := queue[*next%len(queue)]
+		*next = (*next + 1) % len(queue)
+		job := jobs[a.ID]
+		if !job.busy && !now.Before(job.due) {
+			return a, true
+		}
+	}
+	return accountWithProvider{}, false
+}
+
+// Larger full scans rewrite more generation markers. Space them out by
+// page count, capped so quiet accounts still reconcile within six hours.
+func categoryRescan(pages int) time.Duration {
+	return 5*time.Minute + time.Duration(min(max(pages-10, 0), 710))*30*time.Second
 }
 
 func scanFailure(err error) string {
@@ -215,7 +246,7 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider) (time.
 		cp.Failures = 0
 		cp.After = time.Time{}
 		if b.Complete {
-			delay := 5 * time.Minute
+			delay := categoryRescan(b.Pages)
 			if cp.Delta {
 				delay = time.Minute
 				if !b.Delta {
