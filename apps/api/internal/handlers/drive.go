@@ -10,6 +10,7 @@ import (
 	"mime"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -204,7 +205,7 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	// open file, including types that do not support media previews.
 	if reader, ok := body.(io.ReaderAt); ok {
 		c.Set("Accept-Ranges", "bytes")
-		if value := c.Get("Range"); value != "" {
+		if value := c.Get("Range"); value != "" && c.Get("If-Range") == "" {
 			start, end, ok := connectors.MediaRange(value, obj.Size)
 			if !ok {
 				stream.Close()
@@ -228,6 +229,10 @@ func driveError(err error) error {
 		return apperr.ErrForbidden
 	case errors.Is(err, connectors.ErrMissing), errors.Is(err, fs.ErrNotExist):
 		return apperr.New(apperr.KindNotFound, "File or destination folder not found")
+	case errors.Is(err, connectors.ErrPCQuota):
+		return apperr.New(apperr.KindConflict, "pCloud quota exceeded")
+	case errors.Is(err, syscall.ENOTEMPTY):
+		return apperr.New(apperr.KindConflict, "Folder is not empty")
 	case errors.Is(err, connectors.ErrCollision), errors.Is(err, fs.ErrExist):
 		return apperr.New(apperr.KindConflict, "Name already exists or is ambiguous. Choose a unique name.")
 	case errors.Is(err, connectors.ErrInvalidPath):

@@ -182,7 +182,10 @@ export function ConnectStorageAccountForm({
           <field.SelectField
             label="Provider"
             placeholder="Select provider"
-            options={available.map((p) => ({ label: p.name, value: p.id }))}
+            options={available.map((p) => ({
+              label: ['mega', 'pcloud'].includes(p.slug) ? p.name + ' (Beta)' : p.name,
+              value: p.id,
+            }))}
             loading={providers.isLoading}
             onSelect={() => {
               form.resetField('external_account_id')

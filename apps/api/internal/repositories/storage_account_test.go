@@ -156,3 +156,46 @@ func TestStorageAccountVaultRoundtrip(t *testing.T) {
 		t.Errorf("GetWithProvider = %s/%s, want %s/harness_provider", acc.ID, provider.Slug, account.ID)
 	}
 }
+
+func TestLocalFolderReservations(t *testing.T) {
+	db, err := sql.Open("pgx", reposDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	truncateAccountTables(t, db)
+	user, org, ws, p := seedAccountFixtures(t, db)
+	if _, err = db.Exec("UPDATE providers SET protocol='local' WHERE id=$1", p); err != nil {
+		t.Fatal(err)
+	}
+	box, _ := secretbox.NewSecretBox(vaultKeySpec(t))
+	repo := New(config.ConfigApp{}, db, box)
+	create := func(folder string) (uuid.UUID, error) {
+		id := uuid.New()
+		return id, repo.StorageAccount.Create(t.Context(), models.StorageAccount{ID: id, OrganizationID: org, WorkspaceID: ws, ProviderID: p, OwnerUserID: user, DisplayName: "test", ExternalAccountID: id.String(), Status: "active"}, []byte(`{"subfolder":"`+folder+`"}`))
+	}
+	if _, err = create("teams/design"); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"teams", "teams/design", "teams/design/sub"} {
+		if _, err = create(folder); err == nil {
+			t.Fatal("overlap", folder)
+		}
+	}
+	sibling, err := create("teams/design2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.StorageAccount.UpdateCredentials(t.Context(), sibling, []byte(`{"subfolder":"teams"}`)) == nil {
+		t.Fatal("rotation overlapped")
+	}
+	if err := repo.StorageAccount.Delete(t.Context(), sibling); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := create("teams/design2/nested"); err != nil {
+		t.Fatal(err)
+	}
+	if repo.StorageAccount.Restore(t.Context(), sibling) == nil {
+		t.Fatal("restore overlapped")
+	}
+}

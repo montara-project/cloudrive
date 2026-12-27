@@ -37,11 +37,10 @@ services:
       MIGRATE_ON_BOOT: "true"
       SEED_ON_BOOT: "true"
       S3_STAGING_DIR: /app/tmp/s3-staging
-      # Optional Local storage. Enable together with both volume entries below.
-      # LOCAL_STORAGE_ROOT: /data/local
+      LOCAL_STORAGE_ROOT: /data/local
     volumes:
       - s3-staging:/app/tmp
-      # - local-storage:/data/local
+      - local-storage:/data/local
     ports:
       - 127.0.0.1:18091:8080
     depends_on:
@@ -66,5 +65,5 @@ volumes:
     name: cloudrive-db-data
   s3-staging:
     name: cloudrive-s3-staging
-  # local-storage:
-  #   name: cloudrive-local-storage
+  local-storage:
+    name: cloudrive-local-storage

@@ -94,6 +94,9 @@ func (r *StorageAccountRepository) Create(ctx context.Context, account models.St
 // upsertSecret seals the credentials and writes the vault row. Seal happens
 // here — the plaintext never leaves this repository unencrypted.
 func (r *StorageAccountRepository) upsertSecret(ctx context.Context, box *secretbox.SecretBox, accountID uuid.UUID, credentials []byte) error {
+	if err := r.reserveLocal(ctx, accountID, credentials, box); err != nil {
+		return err
+	}
 	encoded, err := box.Encrypt(credentials)
 	if err != nil {
 		return err
@@ -322,16 +325,26 @@ func (r *StorageAccountRepository) Delete(ctx context.Context, id uuid.UUID) err
 // Restore clears deleted_at on a soft-deleted account, returning ErrNotFound
 // when the row is absent or not trashed.
 func (r *StorageAccountRepository) Restore(ctx context.Context, id uuid.UUID) error {
-	res, err := r.execContext(ctx, `
-		UPDATE storage_accounts
-		SET deleted_at = NULL, updated_at = now()
-		WHERE id = $1 AND deleted_at IS NOT NULL`,
-		id,
-	)
+	db, err := r.pool()
 	if err != nil {
 		return err
 	}
-	return requireAffected(res, "storage account")
+	return lib.WithTransaction(ctx, db, func(tx *sql.Tx) error {
+		repo := StorageAccountRepository{BaseRepository: BaseRepository{cfg: r.cfg, DB: tx}, Box: r.Box}
+		res, err := repo.execContext(ctx, `
+		UPDATE storage_accounts
+		SET deleted_at = NULL, updated_at = now()
+		WHERE id = $1 AND deleted_at IS NOT NULL`,
+			id,
+		)
+		if err != nil {
+			return err
+		}
+		if err := requireAffected(res, "storage account"); err != nil {
+			return err
+		}
+		return repo.reserveLocal(ctx, id, nil, r.Box)
+	})
 }
 
 // ForceDelete permanently removes the row, whether or not it is trashed.

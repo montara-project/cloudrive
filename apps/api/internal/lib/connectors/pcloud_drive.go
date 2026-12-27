@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 var _ DriveEditor = (*pcloudConnector)(nil)
@@ -52,7 +53,7 @@ func (c *pcloudConnector) download(ctx context.Context, op DriveOperation) (io.R
 	if op.Range != "" {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	}
-	resp, err := c.client.Do(req)
+	resp, err := c.fetch(req, time.Minute)
 	if err != nil {
 		return nil, Object{}, errors.New("pCloud download failed")
 	}
@@ -109,6 +110,7 @@ func (c *pcloudConnector) upload(ctx context.Context, parent int64, op DriveOper
 	data := buf.Bytes()
 	body := io.MultiReader(bytes.NewReader(data[:split]), &pcUploadReader{io.LimitedReader{R: op.Body, N: op.Size}}, bytes.NewReader(data[split:]))
 	out, err := c.post(ctx, "uploadfile", w.FormDataContentType(), body, int64(len(data))+op.Size)
+	c.rejected(token, out, err)
 	if err != nil {
 		return Object{}, err
 	}

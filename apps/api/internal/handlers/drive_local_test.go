@@ -32,11 +32,15 @@ func TestLocalHTTP(t *testing.T) {
 		contentRange, body string
 	}{
 		{"", "bytes=2-4", 206, "bytes 2-4/6", "cde"},
+		{"&stale=true", "bytes=1-2", 200, "", "abcdef"},
 		{"", "bytes=6-", 416, "bytes */6", ""},
 		{"&preview=true", "", 200, "", "abcdef"},
 	} {
 		req := httptest.NewRequest("GET", "/?key=text.txt"+tc.suffix, nil)
 		req.Header.Set("Range", tc.header)
+		if tc.suffix == "&stale=true" {
+			req.Header.Set("If-Range", `"old"`)
+		}
 		res, err := app.Test(req)
 		if err != nil {
 			t.Fatal(err)

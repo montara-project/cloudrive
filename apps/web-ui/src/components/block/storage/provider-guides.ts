@@ -55,6 +55,7 @@ const guides = new Map<string, Guide>([
     {
       consoleLink: ['MEGA account', 'https://mega.nz/fm/account'],
       steps: [
+        'Beta. This connector has not been tested with a real account. Try a test account first.',
         'Sign in to MEGA and confirm the email address for the account you want to connect.',
         'Choose a display name, then enter the MEGA email and password. The email identifies the account in this workspace. Credentials are stored encrypted.',
         'Connect and open My Drive to verify access. Workspace members can read files in your Cloud Drive. Owners and admins can edit them and move them to the MEGA rubbish bin.',
@@ -69,6 +70,7 @@ const guides = new Map<string, Guide>([
     {
       consoleLink: ['pCloud account settings', 'https://my.pcloud.com/#page=settings'],
       steps: [
+        'Beta. This connector has not been tested with a real account. Try a test account first.',
         'Check the data region in your pCloud account settings. Choose Europe (eapi.pcloud.com) or United States (api.pcloud.com).',
         'Enter a display name and a unique external account ID such as personal-eu.',
         'Use a pCloud API auth token if you already have one. Otherwise select email and password. Cloudrive encrypts these credentials.',

@@ -64,3 +64,9 @@ test('defaults to generic S3 and never substitutes a different brand', () => {
 test('Google guide notes the testing lifetime', () => {
   expect(providerGuide('google_drive').steps.join(' ')).toContain('7 days')
 })
+
+for (const slug of ['mega', 'pcloud']) {
+  test(slug + ' warns before using a real account', () => {
+    expect(providerGuide(slug).steps[0]).toMatch(/Beta.*not been tested.*test account/)
+  })
+}

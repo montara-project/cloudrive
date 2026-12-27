@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"cloudrive/api/internal/lib/provideroauth"
 	"cloudrive/api/internal/oauth"
@@ -82,8 +83,9 @@ type AccountInput struct {
 // entry ties one cached connector to the accountsVersion generation it was
 // built from; a mismatch on lookup rebuilds the connector.
 type entry struct {
-	version int64
-	conn    Connector
+	identity [32]byte
+	version  int64
+	conn     Connector
 }
 
 // Registry builds and caches connectors for connected storage accounts. One
@@ -119,8 +121,9 @@ type Registry struct {
 	// unit tests, where connectors refresh in memory only.
 	Tokens *oauth.Manager
 
-	mu    sync.RWMutex
-	cache map[uuid.UUID]entry
+	mu       sync.RWMutex
+	cache    map[uuid.UUID]entry
+	attempts map[[32]byte]time.Time
 }
 
 // For returns a cached connector for the account, building it from freshly
@@ -160,14 +163,21 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 		return nil, err
 	}
 
+	var key [32]byte
+	if protocol == "mega" || protocol == "pcloud" {
+		key = identity(protocol, account, creds)
+		if prev, ok := r.cache[account.ID]; ok && prev.identity == key {
+			prev.version = version
+			r.cache[account.ID] = prev
+			return prev.conn, nil
+		}
+	}
 	var conn Connector
 	switch protocol {
 	case "s3_compatible":
 		conn, err = newS3Connector(account, creds)
-	case "mega":
-		conn, err = newMegaConnector(account, creds, func() bool { return r.Version == nil || r.Version() == version })
-	case "pcloud":
-		conn, err = newPCloudConnector(account, creds)
+	case "mega", "pcloud":
+		conn, err = betaConnector(protocol, account, creds)
 	case "local":
 		conn, err = NewLocalConnector(creds)
 	case "smb":
@@ -193,7 +203,8 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 	if r.cache == nil {
 		r.cache = map[uuid.UUID]entry{}
 	}
-	r.cache[account.ID] = entry{version: version, conn: conn}
+	retire(r.cache[account.ID].conn)
+	r.cache[account.ID] = entry{version: version, conn: conn, identity: key}
 	return conn, nil
 }
 

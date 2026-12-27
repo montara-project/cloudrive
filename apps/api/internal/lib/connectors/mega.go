@@ -21,6 +21,8 @@ import (
 // Registry owns one connector per account. Serialize login, name checks and
 // mutations. Download streams retain their own SDK download after setup.
 type megaConnector struct {
+	loginState
+	closed  *atomic.Bool
 	mu      sync.Mutex
 	root    string
 	login   func(*atomic.Bool) (*mega.Mega, error)
@@ -73,11 +75,12 @@ func newMegaConnector(a AccountInput, creds Credentials, current func() bool) (*
 		m := mega.New().SetLogger(nil).SetDebugger(nil)
 		m.SetAPIUrl(mega.API_URL)
 		m.SetHTTPS(true)
-		m.SetRetries(2)
+		m.SetRetries(0)
 		m.SetClient(&http.Client{Timeout: 45 * time.Second, Transport: megaTransport{current, retired}})
 		if err := m.Login(email, password); err != nil {
 			return nil, ErrDenied
 		}
+		m.SetRetries(2)
 		return m, nil
 	}}, nil
 }
@@ -86,12 +89,17 @@ func (c *megaConnector) session(ctx context.Context) (*mega.Mega, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if c.blocked() {
+		return nil, ErrDenied
+	}
 	if c.client == nil {
 		c.retired = new(atomic.Bool)
 		m, err := c.login(c.retired)
 		if err != nil {
+			c.failed()
 			return nil, err
 		}
+		c.until.Store(0)
 		c.client = m
 	}
 	return c.client, ctx.Err()

@@ -165,6 +165,7 @@ export default function AccountCard({ account, provider, usage, color, wsId }: A
           Disconnect
         </button>
         <StatusBadge value={account.status} />
+        {account.status === 'expired' && <span>Account needs attention. Check credentials.</span>}
       </div>
 
       <SimpleAlertDialog

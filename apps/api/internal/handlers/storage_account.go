@@ -103,7 +103,13 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 		return err
 	}
 
-	if err := h.repo().Create(c.Context(), account, req.Credentials); err != nil {
+	finish, err := h.probe(c.Context(), account, provider, req.Credentials)
+	if err != nil {
+		return err
+	}
+	err = h.repo().Create(c.Context(), account, req.Credentials)
+	finish(err == nil)
+	if err != nil {
 		return err
 	}
 	h.app.AccountsChanged()
@@ -159,6 +165,11 @@ func (h *storageAccountHandler) List(c fiber.Ctx) error {
 		return err
 	}
 
+	for i := range accounts {
+		if accounts[i].Status == "active" && h.app.Connectors != nil && h.app.Connectors.NeedsAttention(accounts[i].ID) {
+			accounts[i].Status = "expired"
+		}
+	}
 	return dtos.List(c, accounts, dtos.ListMeta(int(total), q.Offset, q.Limit))
 }
 
@@ -209,6 +220,13 @@ func (h *storageAccountHandler) Update(c fiber.Ctx) error {
 		account.DisplayName = req.DisplayName
 	}
 	if len(req.Settings) > 0 {
+		p, err := h.app.Repositories.Provider.Get(c.Context(), account.ProviderID)
+		if err != nil {
+			return err
+		}
+		if !connectors.ValidRootSetting(p.Protocol, req.Settings) {
+			return apperr.New(apperr.KindBadRequest, "Invalid relative root folder")
+		}
 		account.Settings = req.Settings
 	}
 	if req.Status != "" {
@@ -257,7 +275,13 @@ func (h *storageAccountHandler) Rotate(c fiber.Ctx) error {
 	if err = h.validateLocal(c.Context(), userID, provider, req.Credentials); err != nil {
 		return err
 	}
-	if err := h.repo().UpdateCredentials(c.Context(), accountID, req.Credentials); err != nil {
+	finish, err := h.probe(c.Context(), account, provider, req.Credentials)
+	if err != nil {
+		return err
+	}
+	err = h.repo().UpdateCredentials(c.Context(), accountID, req.Credentials)
+	finish(err == nil)
+	if err != nil {
 		return err
 	}
 	h.app.AccountsChanged()
@@ -286,7 +310,9 @@ func (h *storageAccountHandler) Disconnect(c fiber.Ctx) error {
 		return err
 	}
 	h.app.AccountsChanged()
-
+	if h.app.Connectors != nil {
+		h.app.Connectors.Forget(accountID)
+	}
 	return dtos.Message(c, fiber.StatusOK, "Storage account disconnected")
 }
 
@@ -314,4 +340,15 @@ func (h *storageAccountHandler) validateLocal(ctx context.Context, userID uuid.U
 		return apperr.New(apperr.KindBadRequest, "Choose an existing relative subfolder without symbolic links")
 	}
 	return nil
+}
+
+func (h *storageAccountHandler) probe(ctx context.Context, a models.StorageAccount, p models.Provider, raw []byte) (func(bool), error) {
+	if p.Protocol != "mega" && p.Protocol != "pcloud" {
+		return func(bool) {}, nil
+	}
+	finish, err := h.app.Connectors.Probe(ctx, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, p.Protocol, raw)
+	if err != nil {
+		return nil, apperr.New(apperr.KindBadRequest, "%s account needs attention. Check credentials, region and folder settings. Wait a minute before retrying.", p.Name)
+	}
+	return finish, nil
 }

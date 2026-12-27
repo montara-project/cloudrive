@@ -17,6 +17,7 @@ import (
 )
 
 type pcloudConnector struct {
+	loginState
 	host, root, email, password string
 	client                      *http.Client
 	login, edit                 sync.Mutex
@@ -35,6 +36,7 @@ func newPCloudConnector(account AccountInput, creds Credentials) (*pcloudConnect
 		auth: creds.string("auth"), email: creds.string("email"), password: creds.string("password"),
 		client: &http.Client{
 			Timeout:       5 * time.Minute,
+			Transport:     pcTransportWithTimeout(),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
@@ -74,6 +76,7 @@ type pcResponse struct {
 	UsedQuota, Quota *int64
 }
 
+var ErrPCQuota = errors.New("pCloud quota exceeded")
 var errPCResponse = errors.New("invalid pCloud response")
 
 // Keep passwords and auth tokens out of URLs. Never forward provider error text
@@ -94,7 +97,14 @@ func (c *pcloudConnector) post(ctx context.Context, method, contentType string, 
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return out, ErrDenied
 	}
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&out) != nil || out.Result == nil {
+	if resp.ContentLength > pcMaxResponse {
+		return out, ErrNotSupported
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, pcMaxResponse+1))
+	if len(data) > pcMaxResponse {
+		return out, ErrNotSupported
+	}
+	if err != nil || resp.StatusCode != 200 || json.Unmarshal(data, &out) != nil || out.Result == nil {
 		return out, errPCResponse
 	}
 	switch *out.Result {
@@ -104,6 +114,8 @@ func (c *pcloudConnector) post(ctx context.Context, method, contentType string, 
 		return out, ErrDenied
 	case 2002, 2005, 2009, 2095:
 		return out, ErrMissing
+	case 2008:
+		return out, ErrPCQuota
 	case 2004:
 		return out, ErrCollision
 	case 2001, 2010, 2043:
@@ -121,15 +133,20 @@ func (c *pcloudConnector) form(ctx context.Context, method string, v url.Values)
 func (c *pcloudConnector) token(ctx context.Context) (string, error) {
 	c.login.Lock()
 	defer c.login.Unlock()
+	if c.blocked() {
+		return "", ErrDenied
+	}
 	if c.auth == "" {
 		// pCloud uses userinfo with getauth for password login.
 		out, err := c.form(ctx, "userinfo", url.Values{"username": {c.email}, "password": {c.password}, "getauth": {"1"}})
-		if err != nil {
-			return "", err
-		}
-		if out.Auth == "" {
+		if err != nil || out.Auth == "" {
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			c.failed()
 			return "", ErrDenied
 		}
+		c.until.Store(0)
 		c.auth = out.Auth
 	}
 	return c.auth, nil
@@ -142,14 +159,20 @@ func (c *pcloudConnector) call(ctx context.Context, method string, v url.Values)
 	}
 	v.Set("auth", token)
 	out, err := c.form(ctx, method, v)
-	if err == ErrDenied && c.password != "" && out.Result != nil && (*out.Result == 1000 || *out.Result == 2000 || *out.Result == 2094) {
+	c.rejected(token, out, err)
+	return out, err
+}
+func (c *pcloudConnector) rejected(token string, out pcResponse, err error) {
+	if err == ErrDenied && (out.Result == nil || *out.Result == 1000 || *out.Result == 2000 || *out.Result == 2094) {
 		c.login.Lock()
 		if c.auth == token {
-			c.auth = ""
+			c.failed()
+			if c.password != "" {
+				c.auth = ""
+			}
 		}
 		c.login.Unlock()
 	}
-	return out, err
 }
 
 func (c *pcloudConnector) Quota(ctx context.Context) (used, total int64, err error) {
@@ -291,7 +314,7 @@ func (c *pcloudConnector) ListObjects(ctx context.Context, prefix, delimiter, to
 	collect = func(base string, entries []pcEntry) error {
 		for _, e := range entries {
 			if !e.valid() {
-				return errPCResponse
+				continue
 			}
 			key := base + e.Name
 			if e.IsFolder {
