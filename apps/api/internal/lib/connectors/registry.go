@@ -134,16 +134,28 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 		version = r.Version()
 	}
 
+	// A database root restriction must take effect even if the account version
+	// has not propagated to this process yet.
+	matches := func(e entry) bool {
+		if e.version != version {
+			return false
+		}
+		if g, google := e.conn.(*gdriveConnector); google {
+			root, err := googleRoot(account.Settings)
+			return err == nil && root == g.rootFolder && slug == "google_drive"
+		}
+		return slug != "google_drive"
+	}
 	r.mu.RLock()
 	e, ok := r.cache[account.ID]
 	r.mu.RUnlock()
-	if ok && e.version == version {
+	if ok && matches(e) {
 		return e.conn, nil
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if e, ok := r.cache[account.ID]; ok && e.version == version {
+	if e, ok := r.cache[account.ID]; ok && matches(e) {
 		return e.conn, nil
 	}
 

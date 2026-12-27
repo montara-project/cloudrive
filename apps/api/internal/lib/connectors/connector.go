@@ -18,6 +18,7 @@ var ErrNotSupported = errors.New("operation not supported by this provider")
 
 // Object is the metadata the gateway needs to render S3 responses.
 type Object struct {
+	ShortcutMime string `json:"-"`
 	Starred      bool
 	ID           string `json:"id"`
 	Key          string

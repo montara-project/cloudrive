@@ -4,6 +4,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@c
 import { Tabs, TabsList, TabsTrigger, TabsContent, Button, Skeleton } from '@cloudrive/shared/ui'
 import { IconUsers, IconFolder, IconFile } from '@tabler/icons-react'
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query'
+import { useQueryState } from 'nuqs'
 import { useMemo } from 'react'
 
 import PageHeader from '@/components/layout/page-header'
@@ -12,6 +13,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { useGoogleAccounts } from './google-accounts'
+import { GoogleReadLink } from './google-read-link'
 
 function SharedItems({ wsId, account }: { wsId: string; account: string }) {
   const listing = useInfiniteQuery(queries.drive.metadata(wsId, account, 'shared'))
@@ -35,7 +37,7 @@ function SharedItems({ wsId, account }: { wsId: string; account: string }) {
               <IconFile className="size-5 shrink-0" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{item.name}</p>
+              <GoogleReadLink entry={item} shared />
               <p className="truncate text-xs text-muted-foreground">
                 {item.owner || 'Unknown owner'}
               </p>
@@ -73,7 +75,7 @@ function SharedWithMe({ wsId }: { wsId: string }) {
         const root = a.settings?.root_folder_id
         return (
           <section key={a.id} className="space-y-2">
-            <h2 className="font-medium">{a.account_email || a.display_name}</h2>
+            <h2 className="font-medium">{google.names.get(a.id)!}</h2>
             {root && root !== 'root' ? (
               <p className="text-sm text-muted-foreground">
                 Unavailable for accounts restricted to a folder.
@@ -95,6 +97,7 @@ const ROLE_LABELS: Record<string, string> = {
 }
 
 export default function SharedContent() {
+  const [tab, setTab] = useQueryState('tab')
   const { wsId, workspace } = useWorkspaceContext()
   const { data: session } = useSession()
 
@@ -135,7 +138,10 @@ export default function SharedContent() {
     <div className="flex flex-col gap-5">
       {header}
 
-      <Tabs defaultValue="members">
+      <Tabs
+        value={tab === 'shared' ? 'shared' : 'members'}
+        onValueChange={(value) => void setTab(value === 'shared' ? 'shared' : null)}
+      >
         <TabsList className="mb-4">
           <TabsTrigger value="members">Workspace members</TabsTrigger>
           <TabsTrigger value="shared">Shared with me</TabsTrigger>

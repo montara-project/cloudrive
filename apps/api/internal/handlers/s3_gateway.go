@@ -334,6 +334,9 @@ func randomToken(n int) string {
 
 // RecentFile uses a bucket-relative or Google account-relative key.
 type RecentFile struct {
+	Type             string    `json:"type,omitempty"`
+	ReadOnly         bool      `json:"read_only,omitempty"`
+	Shortcut         bool      `json:"shortcut,omitempty"`
 	Starred          bool      `json:"starred,omitempty"`
 	ID               string    `json:"id,omitempty"`
 	AccountName      string    `json:"account_name,omitempty"`

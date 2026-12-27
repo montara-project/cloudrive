@@ -44,6 +44,21 @@ func (searchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(data))}, nil
 	}
 	q := r.URL.Query()
+	if r.URL.Path == "/drive/v3/files/changed" {
+		return reply(`{"id":"changed","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
+	}
+	if r.URL.Path == "/drive/v3/files/custom" {
+		return reply(`{"id":"custom","mimeType":"application/vnd.google-apps.folder","trashed":false}`)
+	}
+	if r.URL.Path == "/drive/v3/files/shortcut" {
+		return reply(`{"id":"shortcut","name":"Alias","parents":["custom"],"mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetId":"target"},"trashed":false}`)
+	}
+	if r.URL.Path == "/drive/v3/files/target" {
+		return reply(`{"id":"target","parents":["custom"],"mimeType":"application/vnd.google-apps.folder","trashed":false}`)
+	}
+	if q.Get("q") == "'target' in parents and trashed = false" {
+		return reply(`{"files":[{"id":"child","parents":["target"],"name":"child","mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetMimeType":"application/vnd.google-apps.folder"}}]}`)
+	}
 	const trashed = `{"id":"deleted","name":"file","trashed":true,"parents":["custom"]}`
 	if r.URL.Path == "/drive/v3/files/deleted" {
 		if r.Method == "PATCH" {
@@ -171,6 +186,19 @@ func TestUnifiedDrive(t *testing.T) {
 	call("GET", "/search?term="+strings.Repeat("x", 201), 400)
 	call("GET", "/search?term=ab&cursor=bad", 400)
 	google := add(ws, "b")
+	browse := "?view=browse&term=shortcut&account="
+	if got := call("GET", browse+google, 200); len(got.Data) != 1 || !got.Data[0].ReadOnly || !got.Data[0].Shortcut || got.Data[0].Type != "folder" {
+		t.Fatal(got)
+	}
+	exec(`UPDATE storage_accounts SET settings='{"root_folder_id":"changed"}' WHERE id=?`, google)
+	call("GET", browse+google, 403)
+	exec(`UPDATE storage_accounts SET settings='{"root_folder_id":"custom"}' WHERE id=?`, google)
+	for _, account := range []string{foreign, off, a} {
+		call("GET", browse+account, 404)
+	}
+	exec("UPDATE organization_members SET user_id='outsider'")
+	call("GET", browse+google, 403)
+	exec("UPDATE organization_members SET user_id=?", uid)
 	search := call("GET", "/search?term=%20Report%20", 200)
 	if len(search.Data) != 2 || search.Data[0].Prefix != "docs/" || search.Data[0].Name != "rEPort.txt" || len(search.Metadata.Failed) != 1 || !search.Metadata.Partial {
 		t.Fatal(search)
@@ -192,6 +220,7 @@ func TestUnifiedDrive(t *testing.T) {
 	call("PATCH", "/"+google+"/restore?key=x&id=x", 403)
 	call("PUT", "/"+a+"/upload?key=same&replace=true", 403)
 	exec("UPDATE organization_members SET role='admin'")
+	call("PATCH", "/"+google+"/restore?key=x&id=deleted&read_path=shortcut", 403)
 	call("PATCH", "/"+google+"/restore?key=x", 400)
 	call("PATCH", "/"+foreign+"/restore?key=file&id=deleted", 404)
 	call("PATCH", "/"+google+"/restore?key=file&id=deleted", 204)

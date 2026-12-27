@@ -102,6 +102,7 @@ export function DriveDestinationPicker({
         (e) =>
           e.account_id === account &&
           e.type === 'folder' &&
+          !e.read_only &&
           !e.unlinked &&
           parent + e.name + '/' === prefix
       ),
@@ -120,6 +121,7 @@ export function DriveDestinationPicker({
         (e) =>
           e.account_id === account &&
           e.type === 'folder' &&
+          !e.read_only &&
           !e.unlinked &&
           !/[\\/]/.test(e.name) &&
           e.name !== '.' &&
@@ -269,6 +271,15 @@ export function DriveDestination({
     function drag(e: DragEvent) {
       if (!e.dataTransfer?.types.includes('Files')) return
       e.preventDefault()
+      // A drop on an alias or a sidebar link must never write to the open folder.
+      if (
+        e.target instanceof Element &&
+        (!e.target.closest('#app-main') ||
+          e.target.closest('[data-read-only], [role=dialog], dialog'))
+      ) {
+        e.dataTransfer.dropEffect = 'none'
+        return
+      }
       if (e.type === 'drop') add(Array.from(e.dataTransfer.files))
     }
     window.addEventListener('dragover', drag)

@@ -18,7 +18,8 @@ export function mediaStream(
   key: string,
   id: string,
   range: string | null,
-  signal: AbortSignal
+  signal: AbortSignal,
+  readPath?: string
 ) {
   return api.get<ReadableStream<Uint8Array>>(endpoint(ws, account), {
     adapter: 'fetch',
@@ -26,7 +27,7 @@ export function mediaStream(
     signal,
     timeout: 0,
     headers: range ? { Range: range } : {},
-    params: { key, id, preview: true, stream: true },
+    params: { key, id, read_path: readPath, preview: true, stream: true },
     validateStatus: (status) => [200, 206, 416].includes(status),
   })
 }
@@ -38,12 +39,13 @@ export async function previewFile(
   signal: AbortSignal,
   id: string,
   limit: number,
-  thumbnail: boolean
+  thumbnail: boolean,
+  readPath?: string
 ) {
   const message = `Preview limit is ${limit} MiB. Download the file instead.`
   try {
     const { data } = await api.get<Blob>(endpoint(ws, account), {
-      params: { key, id, preview: true, thumbnail },
+      params: { key, id, read_path: readPath, preview: true, thumbnail },
       signal,
       responseType: 'blob',
     })

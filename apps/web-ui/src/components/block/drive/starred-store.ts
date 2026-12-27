@@ -20,7 +20,7 @@ export function pinnedIds(entries: DriveEntry[], local: string[]) {
   return [
     ...new Set([
       ...entries
-        .filter((e) => e.type === 'folder' && !e.unlinked)
+        .filter((e) => e.type === 'folder' && !e.unlinked && !e.read_only)
         .map((e) => starredId(e.account_id, e.name, e.prefix, e.type)),
       ...local,
     ]),

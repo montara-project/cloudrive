@@ -2,6 +2,7 @@ import { cn } from '@cloudrive/shared/lib'
 import { IconStar, IconStarFilled } from '@tabler/icons-react'
 
 type StarToggleProps = {
+  tabIndex?: number
   disabled?: boolean
   active: boolean
   onToggle: () => void
@@ -13,9 +14,16 @@ type StarToggleProps = {
  * link still navigates the rest of the time, and it is a real button so the
  * keyboard can reach it.
  */
-export default function StarToggle({ active, onToggle, label, disabled }: StarToggleProps) {
+export default function StarToggle({
+  tabIndex,
+  active,
+  onToggle,
+  label,
+  disabled,
+}: StarToggleProps) {
   return (
     <button
+      tabIndex={tabIndex}
       type="button"
       disabled={disabled}
       aria-pressed={active}

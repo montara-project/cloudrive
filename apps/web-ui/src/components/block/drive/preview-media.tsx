@@ -12,6 +12,7 @@ export default function Media({
   account,
   fileKey,
   id,
+  readPath,
   fail,
 }: {
   kind: 'audio' | 'video'
@@ -19,6 +20,7 @@ export default function Media({
   account: string
   fileKey: string
   id: string
+  readPath?: string
   fail: () => void
 }) {
   const [src, setSrc] = useState('')
@@ -64,7 +66,15 @@ export default function Media({
           const allowed = () => mediaAllowed(grant, event.data.url, current(), Date.now())
           try {
             if (!allowed()) throw Error()
-            const response = await mediaStream(ws, account, fileKey, id, event.data.range, signal)
+            const response = await mediaStream(
+              ws,
+              account,
+              fileKey,
+              id,
+              event.data.range,
+              signal,
+              readPath
+            )
             if (!allowed() || signal.aborted) {
               await response.data.cancel()
               throw Error()
@@ -99,7 +109,7 @@ export default function Media({
       if (!signal.aborted) fail()
     })
     return () => controller.abort()
-  }, [kind, ws, account, fileKey, id, fail])
+  }, [kind, ws, account, fileKey, id, readPath, fail])
   const Player = kind
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">

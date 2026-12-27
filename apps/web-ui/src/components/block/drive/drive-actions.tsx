@@ -98,10 +98,12 @@ export function createDriveFolder({ run, prefix }: Actions, target: Actions['tar
 
 export function DriveToolbar({
   actions,
+  queueHost,
   filter = '',
   context = '',
 }: {
   actions: Actions
+  queueHost?: HTMLDivElement | null
   filter?: string
   context?: string
 }) {
@@ -110,6 +112,7 @@ export function DriveToolbar({
     <DriveUploads
       key={actions.wsId}
       wsId={actions.wsId}
+      queueHost={queueHost}
       targets={actions.targets}
       account={filter}
       prefix={actions.prefix}
@@ -122,6 +125,7 @@ export function DriveToolbar({
 
 export type MenuHandle = { preview: () => void; show: (point?: { x: number; y: number }) => void }
 export function DriveMenu({
+  tabIndex,
   ref,
   toolbar,
   openFolder,
@@ -129,6 +133,7 @@ export function DriveMenu({
   actions,
   entries,
 }: {
+  tabIndex?: number
   ref?: Ref<MenuHandle>
   toolbar?: boolean
   openFolder?: () => void
@@ -157,6 +162,7 @@ export function DriveMenu({
     },
   }))
   if (
+    entry.read_only ||
     !target ||
     (!openFolder && (!editable || !canOrganize) && entry.type === 'folder') ||
     !validName(entry.name)
@@ -224,6 +230,7 @@ export function DriveMenu({
           <Button
             variant="ghost"
             size={toolbar ? 'sm' : 'icon'}
+            tabIndex={tabIndex}
             className={toolbar ? 'hidden sm:inline-flex' : 'size-8'}
             style={
               point
@@ -287,6 +294,7 @@ export function DriveMenu({
             entry={entry}
             entries={entries.filter(
               (e) =>
+                !e.read_only &&
                 !e.unlinked &&
                 e.type === 'file' &&
                 validName(e.name) &&

@@ -49,10 +49,11 @@ function RecentPage({ wsId }: { wsId: string }) {
               prefix: file.key.slice(0, file.key.lastIndexOf('/') + 1),
               account_id: file.storage_account_id,
               account_name: file.account_name || file.storage_account_id,
-              type: 'file' as const,
+              type: file.type ?? 'file',
             }
           : undefined,
         account: file.id ? file.storage_account_id : undefined,
+        type: file.type,
         unlinked: file.unlinked,
         name: file.key,
         size: file.size,

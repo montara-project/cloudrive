@@ -88,3 +88,26 @@ test('offers root actions only for connected supported accounts', () => {
   expect(render()).not.toMatch(/Upload|Create folder|Actions for/)
   accounts = []
 })
+
+test('folder shortcuts are read-only links without a byte size', () => {
+  quota = { hasUsage: false }
+  listing = {
+    data: {
+      data: [
+        {
+          id: 'source',
+          account_id: 'one',
+          type: 'folder',
+          name: 'Linked folder',
+          read_only: true,
+          shortcut: true,
+          size: 0,
+        },
+      ],
+    },
+  }
+  const html = render()
+  expect(html).toContain('Linked folder')
+  expect(html).toContain('Shortcut')
+  expect(html).not.toMatch(/0 B|Actions for Linked folder/)
+})

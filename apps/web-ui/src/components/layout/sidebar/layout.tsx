@@ -47,7 +47,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
       }
     >
       <AppSidebar onSearch={() => setSearchOpen(true)} />
-      <GlobalSearch drive={drive} open={searchOpen} setOpen={setSearchOpen} />
+      <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
       {/* min-w-0: the inset is a flex item of the shell row — without it,
           wide fixed-width children (scrollable strips, data grids) block the
           shrink and push the whole row past the viewport.

@@ -12,6 +12,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import { DriveMenu, useDriveActions } from './drive-actions'
 import { DriveRowsSkeleton } from './drive-views'
+import { readHref } from './google-read-link'
 
 export type DriveFileRow = {
   /** Stable key — callers build it from whatever makes the row unique. */
@@ -59,7 +60,7 @@ export default function DriveFileList({
   sourceLabel = 'Location',
   hrefFor,
 }: DriveFileListProps) {
-  const { wsId } = useWorkspaceContext()
+  const { orgId, wsId } = useWorkspaceContext()
   const actions = useDriveActions(wsId)
   if (isLoading) {
     return <DriveRowsSkeleton />
@@ -69,22 +70,34 @@ export default function DriveFileList({
     return <p className="py-12 text-center text-sm text-muted-foreground">{emptyMessage}</p>
   }
 
+  files = files.map((f) => {
+    const label = actions.names.get(f.entry?.account_id ?? f.account ?? '') ?? f.source_name
+    return {
+      ...f,
+      source_name: label,
+      entry: f.entry ? { ...f.entry, account_name: label } : undefined,
+    }
+  })
   const entries = files.flatMap((f) => (f.entry ? [f.entry] : []))
   return (
     <div className="overflow-x-auto">
-      <div className="min-w-[40rem] text-sm">
+      <div className="min-w-0 text-sm">
         <div className="flex items-center gap-3 border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground">
           <span className="flex-1">Name</span>
-          <span className="hidden w-56 md:block">{sourceLabel}</span>
-          <span className="w-36">Last modified</span>
-          <span className="w-20 text-right">Size</span>
+          <span className="hidden w-[24%] md:block">{sourceLabel}</span>
+          <span className="hidden md:block w-36">Last modified</span>
+          <span className="w-16 md:w-20 text-right">Size</span>
         </div>
 
         {files.map((file) => (
           <div key={file.id} className="flex items-center border-b last:border-b-0">
             <Link
-              disabled={file.unlinked}
-              {...hrefToLocation(hrefFor(file))}
+              disabled={file.unlinked && !file.entry?.read_only}
+              {...hrefToLocation(
+                file.entry?.read_only
+                  ? readHref(orgId, wsId, file.entry.account_id, file.entry.id, false)
+                  : hrefFor(file)
+              )}
               className="flex min-w-0 flex-1 items-center gap-3 px-5 py-3 transition-colors last:border-b-0 hover:bg-muted/40"
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -96,7 +109,10 @@ export default function DriveFileList({
                 <div className="min-w-0">
                   <p className="truncate font-medium">
                     {basename(file.name)}
-                    {file.unlinked && ' (outside My Drive)'}
+                    {file.entry?.shortcut ? ' ↗ Shortcut' : file.unlinked && ' (outside My Drive)'}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground md:hidden">
+                    {file.source_name}
                   </p>
                   {/* Only worth a second line when the path adds information the
                     basename does not already show. */}
@@ -106,19 +122,19 @@ export default function DriveFileList({
                 </div>
               </div>
 
-              <div className="hidden w-56 items-center gap-2 md:flex">
+              <div className="hidden w-[24%] items-center gap-2 md:flex">
                 <ProviderIcon slug={file.provider_slug} className="size-6 rounded-md" />
                 <span className="truncate text-muted-foreground">{file.source_name}</span>
               </div>
 
-              <span className="w-36 truncate text-muted-foreground">
+              <span className="hidden md:block w-36 truncate text-muted-foreground">
                 {file.type === 'folder'
                   ? '—'
                   : formatDistanceToNow(new Date(file.last_modified), { addSuffix: true })}
               </span>
 
-              <span className="w-20 text-right text-muted-foreground tabular-nums">
-                {file.type === 'folder' ? '—' : formatBytes(file.size)}
+              <span className="w-16 md:w-20 text-right text-muted-foreground tabular-nums">
+                {file.type === 'folder' || file.entry?.shortcut ? '—' : formatBytes(file.size)}
               </span>
             </Link>
             {file.entry && !file.unlinked && (

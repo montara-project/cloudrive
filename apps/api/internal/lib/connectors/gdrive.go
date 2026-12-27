@@ -53,6 +53,11 @@ type gdriveConnector struct {
 }
 
 type driveFile struct {
+	ShortcutDetails  struct{ TargetID, TargetMimeType, TargetResourceKey string }
+	SharedWithMeTime string
+	ResourceKey      string
+	Capabilities     struct{ CanDownload, CanListChildren *bool }
+
 	Owners []struct {
 		DisplayName string `json:"displayName"`
 	} `json:"owners"`
@@ -75,17 +80,9 @@ func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credenti
 		return nil, fmt.Errorf("google_drive account %s cannot be used: server OAuth client is not configured", account.ID)
 	}
 
-	rootFolder := "root"
-	if len(account.Settings) > 0 {
-		var settings struct {
-			RootFolderID string `json:"root_folder_id"`
-		}
-		if err := json.Unmarshal(account.Settings, &settings); err != nil {
-			return nil, ErrInvalidPath
-		}
-		if settings.RootFolderID != "" {
-			rootFolder = settings.RootFolderID
-		}
+	rootFolder, err := googleRoot(account.Settings)
+	if err != nil {
+		return nil, err
 	}
 
 	conf := &oauth2.Config{
@@ -452,7 +449,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
-	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,starred)&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
+	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,starred,shortcutDetails(targetMimeType))&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
 	if continuationToken != "" {
 		endpoint += "&pageToken=" + url.QueryEscape(continuationToken)
 	}
@@ -495,7 +492,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 			page.CommonPrefixes = append(page.CommonPrefixes, key+"/")
 			continue
 		}
-		page.Objects = append(page.Objects, Object{Starred: f.Starred, ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
+		page.Objects = append(page.Objects, Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, Starred: f.Starred, ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
 	}
 
 	return page, nil

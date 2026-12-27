@@ -120,3 +120,11 @@ test('Google folders and legacy pins coexist without changing local bookmarks', 
   ).toEqual(['google/a/b/', 'google/a/c/', 'other/x/'])
   expect(local).toEqual(['google/a/b/', 'other/x/'])
 })
+test('read-only shortcuts never become writable pinned prefixes', () => {
+  expect(
+    pinnedIds(
+      [{ account_id: 'g', type: 'folder', name: 'Alias', read_only: true, shortcut: true }],
+      []
+    )
+  ).toEqual([])
+})

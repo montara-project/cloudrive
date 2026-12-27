@@ -30,6 +30,9 @@ export type S3BucketResources = {
 // S3RecentFile is one object aggregated across the workspace's gateway
 // buckets, keyed relative to the bucket's root prefix.
 export type S3RecentFile = {
+  type?: 'file' | 'folder'
+  read_only?: boolean
+  shortcut?: boolean
   starred?: boolean
   id?: string
   account_name?: string
@@ -46,6 +49,8 @@ export type S3RecentFile = {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 export type DriveEntry = {
+  shortcut?: boolean
+  read_only?: boolean
   owner?: string
   starred?: boolean
   id: string
@@ -73,7 +78,7 @@ export const entryKey = (e: DriveEntry, prefix = '') =>
 
 type Scope = { account?: string; accounts?: string; providers?: string }
 
-export type MetadataView = 'trash' | 'shared' | 'search' | 'starred' | 'starred-folders'
+export type MetadataView = 'browse' | 'trash' | 'shared' | 'search' | 'starred' | 'starred-folders'
 export type StarRequest = { account: string; id: string; key: string; starred: boolean }
 export type DriveResources = {
   star: (wsId: string, request: StarRequest) => Promise<void>
@@ -109,7 +114,7 @@ export type DriveAction = {
       onProgress?: (loaded: number) => void
     }
   | { action: 'move' | 'rename'; destination: string }
-  | { action: 'download'; filename: string }
+  | { action: 'download'; filename: string; readPath?: string }
   | { action: 'restore'; id: string }
   | { action: 'folder' | 'trash' | 'delete' }
 )

@@ -3,6 +3,7 @@ import { Button } from '@cloudrive/shared/ui'
 import { IconChevronDown, IconChevronUp, IconCloudUpload } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { queries } from '@/lib/api/queries'
 
@@ -33,7 +34,7 @@ function status(job: Job) {
   }
 }
 
-export function DriveUploads(props: DestinationProps) {
+export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElement | null }) {
   const { wsId } = props
   const [jobs, setJobs] = useState<Job[]>([])
   const [queue] = useState(() => new UploadQueue(setJobs))
@@ -71,6 +72,92 @@ export function DriveUploads(props: DestinationProps) {
       cancel()
     }
   }, [queue])
+  const panel = (
+    <section
+      aria-label="Upload queue"
+      className={
+        (props.context ? '' : 'fixed right-3 bottom-3 z-30 ') +
+        'w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-lg'
+      }
+    >
+      <div className="flex flex-wrap items-center gap-1 px-2 py-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="flex-1 justify-start"
+          aria-expanded={!collapsed}
+          onClick={() => collapse(collapsed ? undefined : issues)}
+        >
+          <IconCloudUpload className="text-primary" /> {complete ? 'Uploads finished' : 'Uploads'} ·{' '}
+          {jobs.length}{' '}
+          {issues > 0 && <span className="text-destructive">({issues} unresolved)</span>}
+          {collapsed ? <IconChevronUp /> : <IconChevronDown />}
+        </Button>
+        {jobs.some((j) => !pending(j)) && (
+          <Button size="sm" variant="ghost" onClick={() => queue.clear()}>
+            Clear finished
+          </Button>
+        )}
+      </div>
+      <div hidden={collapsed} className="max-h-[22dvh] overflow-auto px-3">
+        {jobs.some(pending) && (
+          <p className="pb-2 text-xs text-muted-foreground">Stay on this page until finished</p>
+        )}
+        {jobs.map((job, index) => (
+          <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
+            <div className="min-w-32 flex-1">
+              <p className="break-all" title={job.key}>
+                {job.target.name} / {job.key}
+              </p>
+              <p role="status" className="break-words text-xs text-muted-foreground">
+                {formatBytes(job.file.size)} · {status(job)}
+              </p>
+              {job.state === 'sending' && (
+                <progress aria-label={job.file.name} max={job.file.size || 1} value={job.sent} />
+              )}
+            </div>
+            {(job.state === 'failed' || job.state === 'canceled') && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void queue.resume(job.controller, mutateAsync)}
+              >
+                Retry
+              </Button>
+            )}
+            {job.state === 'conflict' && (
+              <>
+                {job.canReplace && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => void queue.resume(job.controller, mutateAsync, 'replace')}
+                  >
+                    Replace
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" onClick={() => queue.skip(job.controller)}>
+                  Skip
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void queue.keepBoth(job.controller, mutateAsync)}
+                >
+                  Keep Both
+                </Button>
+              </>
+            )}
+            {pending(job) && (
+              <Button size="sm" variant="outline" onClick={() => queue.cancel(job.controller)}>
+                Cancel
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  )
   return (
     <div
       className={
@@ -87,93 +174,7 @@ export function DriveUploads(props: DestinationProps) {
           void queue.add(files, target, prefix, mutateAsync)
         }}
       />
-      {jobs.length > 0 && (
-        <section
-          aria-label="Upload queue"
-          className="fixed right-3 bottom-3 z-30 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border bg-popover text-sm text-popover-foreground shadow-lg"
-        >
-          <div className="flex flex-wrap items-center gap-1 px-2 py-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-1 justify-start"
-              aria-expanded={!collapsed}
-              onClick={() => collapse(collapsed ? undefined : issues)}
-            >
-              <IconCloudUpload className="text-primary" />{' '}
-              {complete ? 'Uploads finished' : 'Uploads'} · {jobs.length}{' '}
-              {issues > 0 && <span className="text-destructive">({issues} unresolved)</span>}
-              {collapsed ? <IconChevronUp /> : <IconChevronDown />}
-            </Button>
-            {jobs.some((j) => !pending(j)) && (
-              <Button size="sm" variant="ghost" onClick={() => queue.clear()}>
-                Clear finished
-              </Button>
-            )}
-          </div>
-          <div hidden={collapsed} className="max-h-[45dvh] overflow-auto px-3">
-            {jobs.some(pending) && (
-              <p className="pb-2 text-xs text-muted-foreground">Stay on this page until finished</p>
-            )}
-            {jobs.map((job, index) => (
-              <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
-                <div className="min-w-32 flex-1">
-                  <p className="break-all" title={job.key}>
-                    {job.target.name} / {job.key}
-                  </p>
-                  <p role="status" className="break-words text-xs text-muted-foreground">
-                    {formatBytes(job.file.size)} · {status(job)}
-                  </p>
-                  {job.state === 'sending' && (
-                    <progress
-                      aria-label={job.file.name}
-                      max={job.file.size || 1}
-                      value={job.sent}
-                    />
-                  )}
-                </div>
-                {(job.state === 'failed' || job.state === 'canceled') && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void queue.resume(job.controller, mutateAsync)}
-                  >
-                    Retry
-                  </Button>
-                )}
-                {job.state === 'conflict' && (
-                  <>
-                    {job.canReplace && (
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => void queue.resume(job.controller, mutateAsync, 'replace')}
-                      >
-                        Replace
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" onClick={() => queue.skip(job.controller)}>
-                      Skip
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void queue.keepBoth(job.controller, mutateAsync)}
-                    >
-                      Keep Both
-                    </Button>
-                  </>
-                )}
-                {pending(job) && (
-                  <Button size="sm" variant="outline" onClick={() => queue.cancel(job.controller)}>
-                    Cancel
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {jobs.length > 0 && (props.queueHost ? createPortal(panel, props.queueHost) : panel)}
     </div>
   )
 }

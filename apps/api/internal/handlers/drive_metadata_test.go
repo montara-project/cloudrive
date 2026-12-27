@@ -36,7 +36,7 @@ func (recentGoogleStub) Metadata(ctx context.Context, view, term, token string) 
 	if view != "recent" || term != "" || token != "" {
 		return connectors.MetadataPage{}, connectors.ErrDenied
 	}
-	return connectors.MetadataPage{Items: []connectors.MetadataItem{{Object: connectors.Object{ID: "id", Starred: true, Key: "dir/file", LastModified: time.Unix(99, 0)}}}, Next: "next"}, nil
+	return connectors.MetadataPage{Items: []connectors.MetadataItem{{Object: connectors.Object{ID: "id", Starred: true, Key: "dir/file", ContentType: "application/vnd.google-apps.shortcut", ShortcutMime: "application/vnd.google-apps.folder", LastModified: time.Unix(99, 0)}}}, Next: "next"}, nil
 }
 
 func TestRecentGooglePartial(t *testing.T) {
@@ -44,6 +44,9 @@ func TestRecentGooglePartial(t *testing.T) {
 	listing, err := googleRecent(t.Context(), models.StorageAccount{DisplayName: "source"}, recentGoogleStub{}, q)
 	if err != nil || listing.partial != 1 || listing.total != 1 {
 		t.Fatal(listing, err)
+	}
+	if item := listing.files[0]; !item.Shortcut || !item.ReadOnly || item.Type != "folder" {
+		t.Fatal("recent alias must be a read-only folder", item)
 	}
 	listing.files = append(listing.files, RecentFile{Bucket: "s3", LastModified: time.Unix(100, 0)})
 	listing.keepNewest(q)
@@ -109,5 +112,21 @@ func TestRecentLookaheadComplete(t *testing.T) {
 	status, _ := apperr.From(driveError(connectors.ErrGoogleQuota))
 	if status != 429 {
 		t.Fatal(status)
+	}
+}
+
+func TestGoogleShortcutClassification(t *testing.T) {
+	obj := connectors.Object{ID: "alias", Key: "Team's folder", ContentType: "application/vnd.google-apps.shortcut", ShortcutMime: "application/vnd.google-apps.folder"}
+	account := models.StorageAccount{}
+	page := connectors.ListPage{Objects: []connectors.Object{obj}}
+	root := drivePageEntries(page, account, models.Provider{Slug: "google_drive"}, "")
+	search := metadataEntries(connectors.MetadataPage{Items: []connectors.MetadataItem{{Object: obj, Name: obj.Key}}}, account)
+	for _, items := range [][]DriveEntry{root, search} {
+		if len(items) != 1 || items[0].ID != "alias" || items[0].Name != obj.Key || items[0].Type != "folder" || !items[0].Shortcut || !items[0].ReadOnly {
+			t.Fatal(items)
+		}
+	}
+	if other := drivePageEntries(page, account, models.Provider{Slug: "other"}, ""); other[0].ReadOnly || other[0].Type != "file" {
+		t.Fatal(other)
 	}
 }

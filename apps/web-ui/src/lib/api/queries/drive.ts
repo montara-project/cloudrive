@@ -90,7 +90,7 @@ export const driveQueries = {
             { account, view: 'starred-folders', term: '', token },
             signal
           )
-          folders.push(...page.data.filter((entry) => !entry.unlinked))
+          folders.push(...page.data.filter((entry) => !entry.read_only && !entry.unlinked))
           partial ||= !!page.metadata.partial
           token = String(page.metadata.next_token ?? '')
         } while (token && folders.length < 8 && seen.size < 5)

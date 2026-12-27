@@ -61,16 +61,18 @@ function TrashItems({
                         {item.name}
                       </p>
                       <p className="break-all text-xs text-muted-foreground md:hidden">
-                        {item.account_name} · {size} · {modified}
+                        {actions.names.get(account) ?? item.account_name} · {size} · {modified}
                       </p>
                     </div>
                   </div>
-                  <span className="truncate max-md:hidden">{item.account_name}</span>
+                  <span className="truncate max-md:hidden">
+                    {actions.names.get(account) ?? item.account_name}
+                  </span>
                   <span className="max-md:hidden">{size}</span>
                   <time className="max-md:hidden" dateTime={item.last_modified}>
                     {modified}
                   </time>
-                  {writable && item.id && item.account_id === account && (
+                  {writable && !item.read_only && item.id && item.account_id === account && (
                     <Button
                       variant="outline"
                       disabled={actions.busy}
@@ -127,9 +129,7 @@ export default function TrashContent() {
       ) : (
         google.accounts.map((account) => (
           <section key={account.id} className="space-y-2">
-            <h2 className="font-medium wrap-anywhere">
-              {account.account_email || account.display_name}
-            </h2>
+            <h2 className="font-medium wrap-anywhere">{actions.names.get(account.id)}</h2>
             <TrashItems account={account.id} actions={actions} />
           </section>
         ))

@@ -124,7 +124,7 @@ export default function StarredContent() {
       {google.failed && <p role="alert">Could not load Google accounts.</p>}
       {google.loading && <p>Loading accounts…</p>}
       {google.accounts.map((a) => (
-        <GoogleStars key={a.id} account={a.id} label={a.account_email || a.display_name} />
+        <GoogleStars key={a.id} account={a.id} label={google.names.get(a.id)!} />
       ))}
       <h2 className="font-medium">On this device</h2>
       <div className="rounded-2xl border bg-card">

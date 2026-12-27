@@ -94,13 +94,16 @@ export default function NavAccounts() {
                     />
                   )
                 const active = !inactive && inDrive && account === link.id
-                const name = inDrive ? link.label : link.display_name || link.account_email
+                const name = link.label
                 return (
                   <SidebarMenuItem key={link.id}>
                     <SidebarMenuButton
                       asChild
                       isActive={active}
-                      className={cn('h-9 gap-3 rounded-lg', inactive && 'opacity-60')}
+                      className={cn(
+                        inDrive ? 'h-8 gap-2 pl-6 text-[13px]' : 'h-9 gap-3 rounded-lg',
+                        inactive && 'opacity-60'
+                      )}
                     >
                       <Link
                         to={location.to}
@@ -109,7 +112,12 @@ export default function NavAccounts() {
                         title={link.account_email || name}
                         aria-current={active ? 'page' : undefined}
                       >
-                        <ProviderIcon slug={link.slug} className="size-5 shrink-0 rounded-md" />
+                        <ProviderIcon
+                          slug={link.slug}
+                          className={
+                            inDrive ? 'size-4 shrink-0 rounded' : 'size-5 shrink-0 rounded-md'
+                          }
+                        />
                         <span className="truncate">{name}</span>
                         {inactive && <span className="ml-auto text-xs">Inactive</span>}
                       </Link>

@@ -1,5 +1,6 @@
 import { ProviderIcon } from '@cloudrive/shared/block'
 import { cn, hrefToLocation } from '@cloudrive/shared/lib'
+import { useSidebar } from '@cloudrive/shared/ui'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Folder, FolderOpen } from 'lucide-react'
@@ -22,6 +23,7 @@ export default function AccountTree({
   ...branch
 }: Branch & { name: string; slug?: string }) {
   const { org, ws, account, current, prefix, depth } = branch
+  const { setOpenMobile } = useSidebar()
   const active = current === prefix
   const ancestor = !active && current?.startsWith(prefix)
   const [override, setOverride] = useState<{ location: string | null; open: boolean }>()
@@ -38,8 +40,7 @@ export default function AccountTree({
         className={cn(
           'flex items-center rounded-md text-[13px] hover:bg-sidebar-accent',
           ancestor && 'font-medium',
-          active &&
-            'bg-primary/10 font-semibold text-blue-700 hover:bg-primary/15 dark:text-blue-300'
+          active && 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
         )}
       >
         <button
@@ -53,6 +54,7 @@ export default function AccountTree({
         </button>
         <Link
           {...hrefToLocation('/drive?' + search)}
+          onClick={() => setOpenMobile(false)}
           title={prefix || name}
           aria-current={active ? 'page' : undefined}
           className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded pr-1"
@@ -90,6 +92,7 @@ function ChildrenList(branch: Branch) {
       if (
         entry.account_id === account &&
         entry.type === 'folder' &&
+        !entry.read_only &&
         !entry.unlinked &&
         entry.name &&
         !/[\\/]/.test(entry.name) &&

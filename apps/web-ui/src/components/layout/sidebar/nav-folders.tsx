@@ -12,6 +12,7 @@ import {
 import { IconFolderFilled, IconPlus } from '@tabler/icons-react'
 import { useQueries } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
+import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
 import { createDriveFolder, useDriveActions } from '@/components/block/drive/drive-actions'
@@ -80,6 +81,7 @@ export default function NavFolders() {
   const pathname = useLocation().pathname.replace(/\/$/, '')
   const inDrive = pathname === '/drive'
   const [filters] = useDriveFilters()
+  const [googlePath] = useQueryState('googlePath')
   const { account, prefix } = filters
   const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
   const currentPrefix = path ? path + '/' : ''
@@ -91,7 +93,7 @@ export default function NavFolders() {
       <SidebarGroupLabel className="h-11 md:h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
         {inDrive ? 'Pinned folders' : 'Folders'}
       </SidebarGroupLabel>
-      {wsId && pathname !== '/trash' && (
+      {wsId && !googlePath && pathname !== '/trash' && (
         <NewFolder
           key={JSON.stringify([wsId, pathname, filters])}
           wsId={wsId}

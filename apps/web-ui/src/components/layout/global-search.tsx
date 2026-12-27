@@ -42,11 +42,9 @@ export function SearchButton({ onClick }: { onClick: () => void }) {
 
 // Keep keyboard navigation mounted even when the sidebar is collapsed or the mobile sheet is closed.
 export default function GlobalSearch({
-  drive = false,
   open,
   setOpen,
 }: {
-  drive?: boolean
   open: boolean
   setOpen: (value: boolean) => void
 }) {
@@ -124,11 +122,11 @@ export default function GlobalSearch({
             {accounts.map((account) => (
               <CommandItem
                 key={account.id}
-                value={`${drive ? account.label : account.display_name} ${account.account_email ?? ''} ${account.id}`}
+                value={`${account.label} ${account.account_email ?? ''} ${account.id}`}
                 onSelect={() => go(account.href)}
               >
                 <IconCloud />
-                <span className="truncate">{drive ? account.label : account.display_name}</span>
+                <span className="truncate">{account.label}</span>
                 {account.account_email && (
                   <span className="truncate text-xs text-muted-foreground">
                     {account.account_email}

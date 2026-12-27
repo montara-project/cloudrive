@@ -23,6 +23,7 @@ import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 
 export default function DriveContent() {
   const { wsId } = useWorkspaceContext()
+  const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null)
   const filters = useDriveFilters()
   const [{ account, prefix: raw, accounts, providers, q, group, type, time }, set] = filters
   const segments = account ? raw.split('/').filter(Boolean) : []
@@ -166,10 +167,11 @@ export default function DriveContent() {
             <DriveToolbar
               key={wsId}
               actions={actions}
+              queueHost={queueHost}
               filter={writeAccount(filters[0])}
               context={context}
             />
-            {current && !current.unlinked && (
+            {current && !current.read_only && !current.unlinked && (
               <>
                 <DriveMenu
                   toolbar
@@ -307,6 +309,7 @@ export default function DriveContent() {
             )}
           </div>
         </div>
+        <div ref={setQueueHost} className="flex max-h-[35%] shrink-0 justify-end overflow-y-auto" />
         {pages.length > 0 && (
           <div
             className="flex max-h-24 flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"

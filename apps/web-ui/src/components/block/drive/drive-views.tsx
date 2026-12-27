@@ -1,13 +1,15 @@
 import { ProviderIcon } from '@cloudrive/shared/block'
-import { cn, formatBytes } from '@cloudrive/shared/lib'
+import { cn, formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
 import { Skeleton } from '@cloudrive/shared/ui'
 import { IconArrowDown, IconArrowUp, IconFolderFilled } from '@tabler/icons-react'
+import { useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
 import FileIcon from '@/components/block/dashboard/file-icon'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import type { MenuHandle } from './drive-actions'
@@ -15,6 +17,7 @@ import type { SortOrder, SortField } from './drive-display'
 import type { groupEntries } from './drive-group'
 
 import { DriveMenu, type useDriveActions } from './drive-actions'
+import { readHref } from './google-read-link'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
 
@@ -50,7 +53,17 @@ type DriveEntriesViewProps = {
   changeSort: (field: SortField) => void
 }
 
-function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesViewProps }) {
+function Entry({
+  active,
+  focus,
+  entry,
+  options,
+}: {
+  active: boolean
+  focus: () => void
+  entry: DriveEntry
+  options: DriveEntriesViewProps
+}) {
   const {
     actions,
     entries,
@@ -63,6 +76,8 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
     selected,
     select,
   } = options
+  const { orgId, wsId } = useWorkspaceContext()
+  const navigate = useNavigate()
   const prefix = entry.prefix ?? actions.prefix
   const key = entryKey(entry, prefix)
   const folder = entry.type === 'folder'
@@ -70,12 +85,17 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
   const touch = useRef(false)
   const starKey = starredId(entry.account_id, entry.name, prefix, entry.type)
   const google = entry.provider_slug === 'google_drive'
-  const size = folder ? '—' : formatBytes(entry.size)
+  const size = folder || entry.shortcut ? '—' : formatBytes(entry.size)
   const date = folder ? '—' : format(new Date(entry.last_modified), 'd MMM yyyy')
   const name = entry.unlinked
     ? entry.name + ' (outside My Drive)'
     : (entry.prefix ?? '') + entry.name
   function open() {
+    if (entry.read_only) {
+      if (entry.id)
+        void navigate(hrefToLocation(readHref(orgId, wsId, entry.account_id, entry.id, false)))
+      return
+    }
     if (entry.unlinked) return
     if (folder) onOpenFolder(prefix + entry.name, entry.account_id)
     else menu.current?.preview()
@@ -83,15 +103,16 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
   return (
     <div
       data-entry=""
-      tabIndex={0}
-      role="button"
-      aria-label={name}
-      aria-pressed={selected === key}
+      data-read-only={entry.read_only || undefined}
+      tabIndex={active ? 0 : -1}
+      onFocus={focus}
+      role="row"
+      aria-selected={selected === key}
       className={cn(
-        'group cursor-default select-none outline-offset-[-2px] hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary aria-pressed:bg-primary/10 aria-pressed:ring-1 aria-pressed:ring-primary/30 aria-pressed:ring-inset',
+        'group cursor-default select-none outline-offset-[-2px] hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary aria-selected:bg-primary/10 aria-selected:ring-1 aria-selected:ring-primary/30 aria-selected:ring-inset',
         grid
           ? 'relative rounded-lg border p-3'
-          : 'flex h-14 items-center gap-3 border-b border-border/60 px-2 @2xl:h-10 @2xl:px-3'
+          : 'flex h-16 items-center gap-3 border-b border-border/60 px-2 @2xl:h-10 @2xl:px-3'
       )}
       onPointerDown={(e) => {
         touch.current = e.pointerType !== 'mouse'
@@ -104,8 +125,9 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
         if (!(e.target as HTMLElement).closest('button')) open()
       }}
       onContextMenu={(e) => {
-        if (entry.unlinked || !e.currentTarget.contains(e.target as Node)) return
+        if (!e.currentTarget.contains(e.target as Node)) return
         e.preventDefault()
+        if (entry.read_only || entry.unlinked) return
         select(key)
         menu.current?.show({ x: e.clientX, y: e.clientY })
       }}
@@ -116,7 +138,7 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
         else if (e.key === 'Escape') select('')
         else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
           select(key)
-          menu.current?.show()
+          if (!entry.read_only && !entry.unlinked) menu.current?.show()
         } else {
           if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key))
             return
@@ -143,6 +165,7 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
       }}
     >
       <div
+        role="gridcell"
         className={
           grid ? 'flex min-w-0 flex-col gap-2' : 'flex min-w-0 flex-1 items-center gap-2.5'
         }
@@ -161,27 +184,41 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
         <div className="min-w-0">
           <p title={name} className="truncate text-[13px] font-medium">
             {name}
+            {entry.shortcut && ' ↗ Shortcut'}
           </p>
-          <p className={cn('truncate text-xs text-muted-foreground', !grid && '@2xl:hidden')}>
-            {showAccount && entry.account_name + ' · '}
-            {folder ? 'Folder' : size + ' · ' + date}
-          </p>
+          <div className={cn('text-xs text-muted-foreground', !grid && '@2xl:hidden')}>
+            {showAccount && <p className="truncate">{entry.account_name}</p>}
+            {!folder && (
+              <p className="text-[11px]">
+                {size} · {date}
+              </p>
+            )}
+          </div>
         </div>
       </div>
       {!grid && (
         <>
           {showAccount && (
-            <div className="hidden w-[23%] items-center gap-2 text-xs text-muted-foreground @2xl:flex">
+            <div
+              role="gridcell"
+              className="hidden w-[23%] items-center gap-2 text-xs text-muted-foreground @2xl:flex"
+            >
               <ProviderIcon slug={entry.provider_slug} className="size-5 shrink-0 rounded" />
               <span className="truncate" title={entry.account_name}>
                 {entry.account_name}
               </span>
             </div>
           )}
-          <span className="hidden w-20 text-right text-xs text-muted-foreground tabular-nums @2xl:block">
+          <span
+            role="gridcell"
+            className="hidden w-20 text-right text-xs text-muted-foreground tabular-nums @2xl:block"
+          >
             {size}
           </span>
-          <span className="hidden w-28 text-right text-xs text-muted-foreground tabular-nums @2xl:block">
+          <span
+            role="gridcell"
+            className="hidden w-28 text-right text-xs text-muted-foreground tabular-nums @2xl:block"
+          >
             {date}
           </span>
         </>
@@ -191,11 +228,14 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
           'flex w-16 shrink-0 items-center justify-end',
           grid && 'absolute top-2 right-2'
         )}
+        role="gridcell"
+        tabIndex={-1}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        {!entry.unlinked && (
+        {!entry.read_only && !entry.unlinked && (
           <>
             <StarToggle
+              tabIndex={active ? 0 : -1}
               disabled={
                 google && (starBusy || !actions.targets.some((t) => t.id === entry.account_id))
               }
@@ -211,6 +251,7 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
               onToggle={() => onToggleStar(entry, prefix, starKey)}
             />
             <DriveMenu
+              tabIndex={active ? 0 : -1}
               ref={menu}
               openFolder={folder ? open : undefined}
               entry={entry}
@@ -226,10 +267,22 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
 
 export function DriveEntries(options: DriveEntriesViewProps) {
   const { groups, grid, showAccount, actions, sort, changeSort } = options
+  const [focused, setFocus] = useState('')
+  const first = groups[0]?.entries[0]
+  const current = options.entries.some((e) => entryKey(e, actions.prefix) === focused)
+    ? focused
+    : first
+      ? entryKey(first, actions.prefix)
+      : ''
   function heading(field: SortField, label: string, classes: string) {
     return (
       <button
         className={cn('cursor-pointer items-center gap-1 hover:text-primary', classes)}
+        aria-label={
+          sort.field === field
+            ? label + ', sorted ' + (sort.direction === 'asc' ? 'ascending' : 'descending')
+            : label
+        }
         onClick={() => changeSort(field)}
       >
         {label}
@@ -244,6 +297,8 @@ export function DriveEntries(options: DriveEntriesViewProps) {
   }
   return (
     <div
+      role="grid"
+      aria-label="Files"
       data-entries=""
       className={
         grid
@@ -254,7 +309,11 @@ export function DriveEntries(options: DriveEntriesViewProps) {
       {!grid && (
         <div className="sticky top-0 z-10 flex h-9 items-center gap-3 border-y bg-muted px-3 text-xs font-medium text-muted-foreground">
           {heading('name', 'Name', 'flex flex-1')}
-          {showAccount && <span className="hidden w-[23%] @2xl:block">Storage account</span>}
+          {showAccount && (
+            <span role="gridcell" className="hidden w-[23%] @2xl:block">
+              Storage account
+            </span>
+          )}
           {heading('size', 'Size', 'hidden w-20 justify-end @2xl:flex')}
           {heading('modified', 'Modified', 'hidden w-28 justify-end @2xl:flex')}
           <span className="w-16" />
@@ -268,7 +327,13 @@ export function DriveEntries(options: DriveEntriesViewProps) {
             </h2>
           )}
           {group.entries.map((entry) => (
-            <Entry key={entryKey(entry, actions.prefix)} entry={entry} options={options} />
+            <Entry
+              active={current === entryKey(entry, actions.prefix)}
+              focus={() => setFocus(entryKey(entry, actions.prefix))}
+              key={entryKey(entry, actions.prefix)}
+              entry={entry}
+              options={options}
+            />
           ))}
         </section>
       ))}

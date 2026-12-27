@@ -164,7 +164,10 @@ export function DriveFilters({
           )}
           {(['type', 'time'] as const).map((key) => (
             <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
-              <SelectTrigger aria-label={key} className="w-full">
+              <SelectTrigger
+                aria-label={key === 'type' ? 'File type' : 'Modified'}
+                className="w-full"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
