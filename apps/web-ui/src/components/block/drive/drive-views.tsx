@@ -3,6 +3,7 @@ import { cn, formatBytes } from '@cloudrive/shared/lib'
 import { Skeleton } from '@cloudrive/shared/ui'
 import { IconArrowDown, IconArrowUp, IconFolder } from '@tabler/icons-react'
 import { format } from 'date-fns'
+import { useQueryState } from 'nuqs'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
@@ -51,6 +52,11 @@ type DriveEntriesViewProps = {
   onToggleStar: (id: string) => void
 }
 
+function useFileStarId() {
+  const [prefix] = useQueryState('prefix')
+  return (entry: DriveEntry) => starredId(entry.account_id, entry.name, prefix ?? '')
+}
+
 export function DriveListView({
   entries,
   starredSet,
@@ -62,6 +68,7 @@ export function DriveListView({
   sortDir: 'desc' | 'asc'
   onToggleSortDir: () => void
 }) {
+  const fileStarId = useFileStarId()
   return (
     <div className="text-sm">
       <div className="flex items-center gap-3 border-b bg-muted/40 px-5 py-2.5 text-xs font-medium text-muted-foreground">
@@ -84,7 +91,7 @@ export function DriveListView({
 
       {entries.map((entry) => {
         const isFolder = entry.type === 'folder'
-        const starKey = starredId(entry.account_id, entry.name)
+        const starKey = fileStarId(entry)
         return (
           <div
             key={`${entry.account_id}/${entry.name}`}
@@ -139,11 +146,12 @@ export function DriveGridView({
   onOpenFolder,
   onToggleStar,
 }: DriveEntriesViewProps) {
+  const fileStarId = useFileStarId()
   return (
     <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
       {entries.map((entry) => {
         const isFolder = entry.type === 'folder'
-        const starKey = starredId(entry.account_id, entry.name)
+        const starKey = fileStarId(entry)
         return (
           <div
             key={`${entry.account_id}/${entry.name}`}

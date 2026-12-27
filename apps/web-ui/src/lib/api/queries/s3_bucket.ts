@@ -5,6 +5,8 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
 import { getQueryClient } from '@/lib/providers/query-client'
 
+import type { DriveEntry } from '../services/types/s3'
+
 import { services } from '../services'
 
 export const LIST_S3_BUCKET_QUERY_KEY = (wsId: string, params?: PaginateDto) => {
@@ -50,6 +52,27 @@ const recentFiles = (wsId: string, params?: PaginateDto) =>
     retry: false,
   })
 
+// Local bookmarks can refer to accounts without a gateway bucket.
+const starredFolder = (wsId: string, account: string, prefix: string) =>
+  queryOptions({
+    queryKey: ['drive', wsId, prefix, 'starred', account],
+    queryFn: async () => {
+      const entries: DriveEntry[] = []
+      for (;;) {
+        const { data: page } = await services.s3.drive.list(wsId, {
+          account,
+          prefix,
+          offset: entries.length,
+          limit: 100,
+        })
+        entries.push(...page.data)
+        if (!page.data.length || entries.length >= (page.metadata.total ?? 0)) return entries
+      }
+    },
+    enabled: !!wsId,
+    retry: false,
+  })
+
 const create = (wsId: string) =>
   mutationOptions({
     mutationFn: async (reqBody: {
@@ -81,6 +104,7 @@ const del = (wsId: string) =>
 export const s3BucketQueries = {
   list,
   recentFiles,
+  starredFolder,
   create,
   delete: del,
 } as const

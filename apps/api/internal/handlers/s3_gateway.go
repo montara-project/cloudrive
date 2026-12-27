@@ -477,16 +477,7 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 	}
 
 	var result recentListing
-	token := ""
-	seen := map[string]bool{"": true}
-	for {
-		if err := ctx.Err(); err != nil {
-			return recentListing{}, err
-		}
-		page, err := conn.ListObjects(ctx, scope, delimiter, token, 1000)
-		if err != nil {
-			return recentListing{}, err
-		}
+	err := walkObjectPages(ctx, conn, scope, delimiter, 1000, func(page connectors.ListPage) {
 		for _, object := range page.Objects {
 			key, ok := strings.CutPrefix(object.Key, scope)
 			if !ok || key == "" || strings.HasSuffix(key, "/") {
@@ -500,12 +491,28 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 			})
 		}
 		result.keepNewest(q)
+	})
+	return result, err
+}
+
+func walkObjectPages(ctx context.Context, conn connectors.Connector, prefix, delimiter string, limit int, visit func(connectors.ListPage)) error {
+	token := ""
+	seen := map[string]bool{"": true}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		page, err := conn.ListObjects(ctx, prefix, delimiter, token, limit)
+		if err != nil {
+			return err
+		}
+		visit(page)
 		if !page.IsTruncated {
-			return result, nil
+			return nil
 		}
 		token = page.NextContinuationToken
 		if seen[token] {
-			return recentListing{}, errors.New("invalid continuation token from provider")
+			return errors.New("invalid continuation token from provider")
 		}
 		seen[token] = true
 	}
@@ -591,10 +598,12 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	defer cancel()
 
 	var (
-		mu      sync.Mutex
-		wg      sync.WaitGroup
-		entries = make([]DriveEntry, 0, len(accounts))
+		mu        sync.Mutex
+		wg        sync.WaitGroup
+		entries   = make([]DriveEntry, 0, len(accounts))
+		scopedErr error
 	)
+	scoped := c.Query("account") != ""
 	for _, account := range accounts {
 		if account.Status != "active" {
 			continue
@@ -602,9 +611,12 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 		wg.Add(1)
 		go func(account models.StorageAccount) {
 			defer wg.Done()
-			list, err := h.driveEntriesForAccount(ctx, account, prefix, driveListCap)
+			list, err := h.driveEntriesForAccount(ctx, account, prefix, driveListCap, scoped)
 			if err != nil {
-				return // degraded: skip this account's contribution
+				if scoped {
+					scopedErr = err
+				}
+				return
 			}
 			mu.Lock()
 			entries = append(entries, list...)
@@ -613,28 +625,39 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	}
 	wg.Wait()
 
+	if scopedErr != nil {
+		return scopedErr
+	}
+
 	// Folders first (alphabetical), then newest files — the file-manager order.
 	sort.Slice(entries, func(i, j int) bool {
 		fi, fj := entries[i].Type == "folder", entries[j].Type == "folder"
 		if fi != fj {
 			return fi
 		}
-		if fi && fj {
+		if fi && fj && strings.ToLower(entries[i].Name) != strings.ToLower(entries[j].Name) {
 			return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
+		}
+		if entries[i].LastModified.Equal(entries[j].LastModified) {
+			if entries[i].AccountID != entries[j].AccountID {
+				return entries[i].AccountID < entries[j].AccountID
+			}
+			return entries[i].Name < entries[j].Name
 		}
 		return entries[i].LastModified.After(entries[j].LastModified)
 	})
 	total := len(entries)
+	entries = entries[min(total, max(q.Offset, 0)):]
 	if len(entries) > limit {
 		entries = entries[:limit]
 	}
 
-	return dtos.List(c, entries, dtos.ListMeta(total, q.Offset, q.Limit))
+	return dtos.List(c, entries, dtos.ListMeta(total, q.Offset, limit))
 }
 
 // driveEntriesForAccount lists one level of the account's drive at prefix.
 func (h *s3GatewayHandler) driveEntriesForAccount(
-	ctx context.Context, account models.StorageAccount, prefix string, limit int,
+	ctx context.Context, account models.StorageAccount, prefix string, limit int, scoped bool,
 ) ([]DriveEntry, error) {
 	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, account.ID)
 	if err != nil {
@@ -650,7 +673,16 @@ func (h *s3GatewayHandler) driveEntriesForAccount(
 		return nil, err
 	}
 
-	page, err := conn.ListObjects(ctx, prefix, "/", "", limit)
+	var page connectors.ListPage
+	if scoped {
+		// A bookmarked file may have moved to a later provider page.
+		err = walkObjectPages(ctx, conn, prefix, "/", limit, func(next connectors.ListPage) {
+			page.Objects = append(page.Objects, next.Objects...)
+			page.CommonPrefixes = append(page.CommonPrefixes, next.CommonPrefixes...)
+		})
+	} else {
+		page, err = conn.ListObjects(ctx, prefix, "/", "", limit)
+	}
 	if err != nil {
 		return nil, err
 	}
