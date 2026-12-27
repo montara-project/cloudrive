@@ -12,7 +12,7 @@ import {
   SelectContent,
   SelectItem,
 } from '@cloudrive/shared/ui'
-import { IconFolder, IconFolderPlus, IconUpload } from '@tabler/icons-react'
+import { IconCloud, IconFolder, IconFolderPlus, IconUpload } from '@tabler/icons-react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
@@ -31,7 +31,7 @@ export type DestinationProps = Location & {
 }
 type Props = DestinationProps & { send: (files: File[], target: Target, prefix: string) => void }
 
-function Quota({ account }: { account: string }) {
+export function DriveQuota({ account }: { account: string }) {
   const { data } = useQuery({
     ...queries.storageAccounts.quota(account),
     retry: false,
@@ -139,7 +139,9 @@ export function DriveDestinationPicker({
           <DialogTitle>Choose destination</DialogTitle>
           <DialogDescription>
             {files.length
-              ? files.length + ' files · ' + formatBytes(files.reduce((n, f) => n + f.size, 0))
+              ? files.length +
+                (files.length === 1 ? ' file · ' : ' files · ') +
+                formatBytes(files.reduce((n, f) => n + f.size, 0))
               : 'Choose a writable account and folder.'}
           </DialogDescription>
         </DialogHeader>
@@ -153,8 +155,9 @@ export function DriveDestinationPicker({
           <SelectContent className="max-w-[85vw]">
             {targets.map((t) => (
               <SelectItem key={t.id} value={t.id}>
-                <span className="block max-w-[65vw] truncate">
-                  {t.name} · {t.slug}
+                <span className="flex max-w-[65vw] items-center gap-2">
+                  <IconCloud className="size-4 shrink-0 text-primary" />
+                  <span className="truncate">{t.name}</span>
                 </span>
               </SelectItem>
             ))}
@@ -162,7 +165,7 @@ export function DriveDestinationPicker({
         </Select>
         {target && (
           <>
-            <Quota account={account} />
+            <DriveQuota account={account} />
             <nav aria-label="Destination path" className="flex flex-wrap gap-1 break-all text-sm">
               <button className="underline" onClick={() => select({ account, prefix: '' })}>
                 {target.name}
@@ -304,7 +307,7 @@ export function DriveDestination({
               <span className="max-w-full break-all text-sm">
                 {target.name} /{path}
               </span>
-              <Quota account={target.id} />
+              <DriveQuota account={target.id} />
             </>
           )}
         </>
@@ -338,6 +341,9 @@ export function DriveDestination({
       >
         <IconUpload className="size-4" /> Upload
       </Button>
+      {!context && (
+        <span className="text-xs text-muted-foreground">Drop files on Upload · 64 MiB each</span>
+      )}
       {pending && (
         <DriveDestinationPicker
           wsId={wsId}

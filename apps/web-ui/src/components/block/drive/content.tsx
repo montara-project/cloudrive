@@ -14,6 +14,7 @@ import { entryKey } from '@/lib/api/services/types/s3'
 
 import { fileCategory } from '../dashboard/file-category'
 import { DriveMenu, DriveToolbar, useDriveActions } from './drive-actions'
+import { DriveQuota } from './drive-destination'
 import { sortEntries, type SortOrder, type SortField } from './drive-display'
 import { DriveFilters, useDriveFilters, writeAccount } from './drive-filters'
 import { groupEntries } from './drive-group'
@@ -319,6 +320,9 @@ export default function DriveContent() {
             {filtered.length}{' '}
             {!searching ? ' of ' + (pages[0].metadata.total ?? entries.length) : ' results'}
             {!searching && ' items'}
+            {writeAccount(filters[0]) && actions.targets.some((t) => t.id === account) && (
+              <DriveQuota account={account} />
+            )}
             {query.hasNextPage && (
               <>
                 <Button
@@ -332,6 +336,9 @@ export default function DriveContent() {
                   Filters, grouping and sorting apply to loaded items.
                 </span>
               </>
+            )}
+            {actions.targets.length > 0 && (
+              <span className="ml-auto hidden md:inline">Drop files to upload · 64 MiB each</span>
             )}
           </div>
         )}

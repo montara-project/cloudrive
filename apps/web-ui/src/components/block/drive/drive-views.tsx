@@ -124,7 +124,9 @@ function Entry({ entry, options }: { entry: DriveEntry; options: DriveEntriesVie
             e.currentTarget.closest('[data-entries]')!.querySelectorAll<HTMLElement>('[data-entry]')
           )
           const cols = grid
-            ? Math.max(1, rows.filter((r) => r.offsetTop === rows[0].offsetTop).length)
+            ? getComputedStyle(
+                e.currentTarget.closest('[data-entries]')!
+              ).gridTemplateColumns.split(' ').length
             : 1
           const index = rows.indexOf(e.currentTarget)
           const next: Record<string, number> = {

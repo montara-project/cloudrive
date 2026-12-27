@@ -13,12 +13,12 @@ import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
+import { accountLabels } from '@/components/layout/account-labels'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { rememberDestination } from './drive-destination'
-import { accountLabels } from './drive-display'
 import { DriveUploads } from './drive-uploads'
 import { useStarred, starredId, syncStars } from './starred-store'
 
