@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ConnectStorageAccountForm } from '@/components/block/storage/form'
 import StorageOverview from '@/components/block/storage/overview'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { STORAGE_QUOTA_QUERY_KEY } from '@/lib/api/queries/storage_account'
 
 import ProviderContent from '../providers/content'
 
@@ -18,13 +19,22 @@ export default function StorageSettingsPanel() {
   const [openAdd, setOpenAdd] = useState(false)
   const queryClient = useQueryClient()
 
-  const isSyncing = useIsFetching({ queryKey: ['storage/accounts'] }) > 0
+  const accountsKey = ['storage/accounts', wsId]
+  const fetchingAccounts = useIsFetching({ queryKey: accountsKey })
+  const fetchingQuota = useIsFetching({ queryKey: STORAGE_QUOTA_QUERY_KEY })
+  const isSyncing = fetchingAccounts + fetchingQuota > 0
 
   const handleSync = async () => {
-    // The accounts prefix covers both the account list and every
-    // `storage/accounts/quota` query, so quotas refetch from the providers.
-    await queryClient.invalidateQueries({ queryKey: ['storage/accounts'] })
-    toast.success('Accounts synced')
+    try {
+      await Promise.all(
+        [accountsKey, STORAGE_QUOTA_QUERY_KEY].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }, { throwOnError: true })
+        )
+      )
+      toast.success('Storage refreshed')
+    } catch {
+      toast.error('Could not refresh all accounts and quotas')
+    }
   }
 
   return (

@@ -129,9 +129,11 @@ const refreshOAuth = (wsId: string) =>
     },
   })
 
+export const STORAGE_QUOTA_QUERY_KEY = ['storage/accounts/quota'] as const
+
 const quota = (accountId: string) =>
   queryOptions({
-    queryKey: ['storage/accounts/quota', accountId],
+    queryKey: [...STORAGE_QUOTA_QUERY_KEY, accountId],
     queryFn: async () => {
       const res = await services.storageAccount.quota(accountId)
       return res.data.data
