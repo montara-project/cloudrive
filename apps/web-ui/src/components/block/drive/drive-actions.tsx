@@ -85,7 +85,18 @@ export function useDriveActions(wsId: string, prefix = '') {
         )
       },
     })
-  return { names, wsId, star, local, readable, targets, run, prefix, busy: mutation.isPending }
+  return {
+    accounts: accounts.data?.data ?? [],
+    names,
+    wsId,
+    star,
+    local,
+    readable,
+    targets,
+    run,
+    prefix,
+    busy: mutation.isPending,
+  }
 }
 type Actions = ReturnType<typeof useDriveActions>
 

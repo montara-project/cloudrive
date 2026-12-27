@@ -1,5 +1,14 @@
+import { ProviderIcon } from '@cloudrive/shared/block'
 import { hrefToLocation } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@cloudrive/shared/ui'
 import { IconLock, IconRefresh } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -17,7 +26,43 @@ import { DriveHistory, DriveNavigation } from './drive-navigation'
 import { DrivePreview } from './drive-preview'
 import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
+import { googleAccountLabel } from './google-account-label'
 import { readHref } from './google-read-link'
+
+function GoogleAccountBadge({ short, suffix, full }: ReturnType<typeof googleAccountLabel>) {
+  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip open={!open && hovered} onOpenChange={setHovered}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger
+            aria-label={full}
+            className="flex h-7 min-w-0 max-w-56 items-center gap-1.5 rounded-md bg-emerald-500/10 px-2 text-xs font-medium text-emerald-900 hover:bg-emerald-500/15 focus-visible:ring-2 focus-visible:ring-ring dark:text-emerald-200"
+          >
+            <ProviderIcon slug="google_drive" className="size-4 bg-transparent [&_svg]:size-4" />
+            <span className="truncate">{short}</span>
+            {suffix && <span className="shrink-0">{suffix}</span>}
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent
+          sideOffset={6}
+          collisionPadding={8}
+          className="max-w-[min(22rem,90vw)] wrap-anywhere"
+        >
+          {full}
+        </TooltipContent>
+      </Tooltip>
+      <PopoverContent
+        aria-label="Google Drive account"
+        collisionPadding={8}
+        className="w-fit max-w-[min(22rem,90vw)] p-3 text-sm wrap-anywhere"
+      >
+        {full}
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export function GoogleBrowser({ children }: { children: ReactNode }) {
   const [trail] = useQueryState('googlePath')
@@ -133,17 +178,15 @@ function ReadFolder({
         />
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t py-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
-            <span className="flex shrink-0 items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+            <span className="flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-muted px-2 text-xs font-medium">
               <IconLock className="size-3.5" aria-hidden />
               Read only
             </span>
-            <span className="truncate text-xs text-muted-foreground" title={label}>
-              {label}
-            </span>
+            <GoogleAccountBadge {...googleAccountLabel(actions.accounts, account, label)} />
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-7 shrink-0"
               title="Refresh"
               aria-label="Refresh"
               disabled={query.isFetching || !wsId || !account}
