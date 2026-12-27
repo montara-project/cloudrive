@@ -12,13 +12,23 @@ import {
   SelectContent,
   SelectItem,
 } from '@cloudrive/shared/ui'
-import { IconCloud, IconFolder, IconFolderPlus, IconUpload } from '@tabler/icons-react'
+import {
+  IconArrowUp,
+  IconChevronRight,
+  IconCloud,
+  IconFolderOpen,
+  IconFolder,
+  IconFolderPlus,
+  IconUpload,
+} from '@tabler/icons-react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
 import { queries } from '@/lib/api/queries'
 
 import type { Destination } from './upload-queue'
+
+import { isDestinationFolder } from './destination-folder'
 
 type Target = Destination & { kind: string; slug: string }
 type Location = { account: string; prefix: string }
@@ -98,14 +108,7 @@ export function DriveDestinationPicker({
     enabled: fromSuggestion,
     refetchOnMount: 'always',
     select: (entries) =>
-      entries.some(
-        (e) =>
-          e.account_id === account &&
-          e.type === 'folder' &&
-          !e.read_only &&
-          !e.unlinked &&
-          parent + e.name + '/' === prefix
-      ),
+      entries.some((e) => isDestinationFolder(e, account) && parent + e.name + '/' === prefix),
   })
   const checking = fromSuggestion && check.isFetching
   const unavailable = fromSuggestion && !checking && (!check.isSuccess || !check.data)
@@ -116,19 +119,18 @@ export function DriveDestinationPicker({
   })
   const partial = listing.data?.pages.some((page) => page.metadata.partial)
   const folders =
-    listing.data?.pages.flatMap((p) =>
-      p.data.filter(
-        (e) =>
-          e.account_id === account &&
-          e.type === 'folder' &&
-          !e.read_only &&
-          !e.unlinked &&
-          !/[\\/]/.test(e.name) &&
-          e.name !== '.' &&
-          e.name !== '..'
-      )
+    listing.data?.pages.flatMap((page) =>
+      page.data.filter((entry) => isDestinationFolder(entry, account))
     ) ?? []
   const segments = prefix.split('/').filter(Boolean)
+  const loading = checking || listing.isFetching
+  const failed = unavailable || listing.isError || partial
+  const ready = !!target && !loading && !failed && listing.isSuccess
+  const pathRef = useRef<HTMLElement>(null)
+  function navigate(prefix: string) {
+    select({ account, prefix })
+    pathRef.current?.focus()
+  }
   return (
     <Dialog
       open
@@ -136,106 +138,176 @@ export function DriveDestinationPicker({
         if (!open) close()
       }}
     >
-      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-auto">
-        <DialogHeader>
+      <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1.5rem)] gap-4 overflow-hidden rounded-xl p-4 sm:p-6 [@media(max-height:450px)]:gap-2 [@media(max-height:450px)]:py-3">
+        <DialogHeader className="mb-0 shrink-0 pe-6 text-start">
           <DialogTitle>Choose destination</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="[@media(max-height:360px)]:sr-only">
             {files.length
               ? files.length +
                 (files.length === 1 ? ' file · ' : ' files · ') +
                 formatBytes(files.reduce((n, f) => n + f.size, 0))
-              : 'Choose a writable account and folder.'}
+              : 'Select an account, then open a folder or use the root.'}
           </DialogDescription>
         </DialogHeader>
-        <Select
-          value={target?.id ?? ''}
-          onValueChange={(account) => select({ account, prefix: '' })}
-        >
-          <SelectTrigger className="w-full min-w-0" aria-label="Destination account">
-            <SelectValue placeholder="Choose destination" />
-          </SelectTrigger>
-          <SelectContent className="max-w-[85vw]">
-            {targets.map((t) => (
-              <SelectItem key={t.id} value={t.id}>
-                <span className="flex max-w-[65vw] items-center gap-2">
-                  <IconCloud className="size-4 shrink-0 text-primary" />
-                  <span className="truncate">{t.name}</span>
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {target && (
-          <>
-            <DriveQuota account={account} />
-            <nav aria-label="Destination path" className="flex flex-wrap gap-1 break-all text-sm">
-              <button className="underline" onClick={() => select({ account, prefix: '' })}>
-                {target.name}
-              </button>{' '}
-              /
-              {segments.map((name, i) => (
-                <span key={i}>
-                  <button
-                    className="underline"
-                    onClick={() =>
-                      select({ account, prefix: segments.slice(0, i + 1).join('/') + '/' })
-                    }
+        <div className="flex shrink-0 flex-col gap-1.5">
+          <Select
+            value={target?.id ?? ''}
+            onValueChange={(account) => select({ account, prefix: '' })}
+          >
+            <SelectTrigger className="w-full min-w-0" aria-label="Destination account">
+              <SelectValue placeholder="Select an account" />
+            </SelectTrigger>
+            <SelectContent className="max-w-[85vw]">
+              {targets.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  <span
+                    title={t.name}
+                    className="flex min-w-0 max-w-[min(65vw,24rem)] items-center gap-2"
                   >
-                    {name}
-                  </button>{' '}
-                  /
-                </span>
+                    <IconCloud className="size-4 shrink-0 text-primary" />
+                    <span className="truncate">{t.name}</span>
+                  </span>
+                </SelectItem>
               ))}
-            </nav>
-            <div className="max-h-52 overflow-auto rounded-lg border p-2">
-              {listing.isError || partial || unavailable ? (
-                <p role="alert">Cannot open this folder. Choose another destination.</p>
-              ) : listing.isLoading || checking ? (
-                'Loading folders…'
-              ) : !folders.length ? (
-                'No folders on loaded pages.'
-              ) : (
-                folders.map((folder) => (
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-start"
-                    key={folder.id || folder.name}
-                    onClick={() => select({ account, prefix: prefix + folder.name + '/' })}
-                  >
-                    <IconFolder className="text-primary" />
-                    <span className="truncate">{folder.name}</span>
-                  </Button>
-                ))
-              )}
-              {listing.hasNextPage && (
+            </SelectContent>
+          </Select>
+          {target && <DriveQuota account={account} />}
+        </div>
+        {target && (
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border">
+            <nav
+              ref={pathRef}
+              tabIndex={-1}
+              aria-label="Destination path"
+              className="flex shrink-0 items-center gap-1 border-b bg-muted/50 px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              {prefix && (
                 <Button
-                  variant="outline"
-                  disabled={listing.isFetching}
-                  onClick={() => void listing.fetchNextPage()}
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Up one level"
+                  onClick={() => navigate(parent)}
                 >
-                  Load more
+                  <IconArrowUp />
                 </Button>
               )}
+              <button
+                className="flex h-8 shrink-0 items-center gap-2 rounded-md px-2 font-medium enabled:hover:bg-accent"
+                aria-current={!prefix ? 'location' : undefined}
+                disabled={!prefix}
+                onClick={() => navigate('')}
+              >
+                <IconFolderOpen className="size-4 text-primary" /> Root
+              </button>
+              {prefix && (
+                <>
+                  <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                  {segments.length > 1 && (
+                    <>
+                      {segments.length > 2 && <span aria-hidden="true">…</span>}
+                      <button
+                        className="max-w-[25%] truncate rounded px-1 py-1 hover:bg-accent"
+                        title={parent}
+                        onClick={() => navigate(parent)}
+                      >
+                        {segments.at(-2)}
+                      </button>
+                      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                    </>
+                  )}
+                  <span
+                    aria-current="location"
+                    title={prefix}
+                    className="min-w-0 flex-1 truncate font-medium"
+                  >
+                    {segments.at(-1)}
+                  </span>
+                </>
+              )}
+            </nav>
+            <div
+              key={JSON.stringify([account, prefix])}
+              className="max-h-64 min-h-0 overflow-y-auto overscroll-contain p-1 text-sm"
+              aria-busy={loading}
+            >
+              {loading && !listing.isFetchingNextPage ? (
+                <p role="status" className="py-5 text-center text-muted-foreground">
+                  Loading folders…
+                </p>
+              ) : failed ? (
+                <div role="alert" className="flex flex-wrap items-center justify-center gap-2 p-3">
+                  <span>Can’t open this location.</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void (unavailable ? check.refetch() : listing.refetch())}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {folders.length ? (
+                    folders.map((folder) => (
+                      <Button
+                        variant="ghost"
+                        className="w-full justify-start"
+                        key={folder.id || folder.name}
+                        title={folder.name}
+                        onClick={() => navigate(prefix + folder.name + '/')}
+                      >
+                        <IconFolder className="shrink-0 text-primary" />
+                        <span className="truncate">{folder.name}</span>
+                        <IconChevronRight className="ms-auto shrink-0 text-muted-foreground" />
+                      </Button>
+                    ))
+                  ) : (
+                    <div
+                      role="status"
+                      className="flex flex-col items-center gap-1 px-2 py-4 text-center"
+                    >
+                      <IconFolder className="mb-1 size-6 text-muted-foreground" />
+                      <p className="font-medium">
+                        {listing.hasNextPage
+                          ? 'No writable folders shown yet'
+                          : 'No writable subfolders'}
+                      </p>
+                      <p className="text-muted-foreground">
+                        You can select this location
+                        {listing.hasNextPage ? ' or load more items.' : '.'}
+                      </p>
+                    </div>
+                  )}
+                  {listing.hasNextPage && (
+                    <Button
+                      variant="ghost"
+                      className="w-full text-primary"
+                      disabled={loading}
+                      onClick={() => void listing.fetchNextPage()}
+                    >
+                      {loading ? 'Loading…' : 'Load more'}
+                    </Button>
+                  )}
+                </>
+              )}
             </div>
-          </>
+          </div>
         )}
-        <Button
-          disabled={
-            !target ||
-            checking ||
-            unavailable ||
-            !listing.isSuccess ||
-            listing.isFetching ||
-            partial
-          }
-          onClick={() => {
-            if (!target) return
-            rememberDestination(wsId, account, prefix)
-            confirm(target, prefix)
-          }}
-        >
-          {files.length ? 'Confirm and upload' : 'Confirm destination'}
-        </Button>
+        <div className="flex shrink-0 justify-end gap-2 border-t pt-4 max-[350px]:[&>button]:px-2 [@media(max-height:450px)]:pt-2">
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!ready}
+            onClick={() => {
+              if (!ready) return
+              rememberDestination(wsId, account, prefix)
+              confirm(target, prefix)
+            }}
+          >
+            {files.length ? 'Confirm and upload' : 'Confirm destination'}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   )
