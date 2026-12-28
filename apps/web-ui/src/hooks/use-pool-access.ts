@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { isDenied } from '@/components/block/pools/pool-parts'
 import { queries } from '@/lib/api/queries'
 
 import { useSession } from './use-session'
@@ -15,5 +16,7 @@ export function usePoolAccess() {
     enabled: !!orgId && !!userId,
   })
   const role = members.data?.data.find((m) => m.user_id === userId)?.role
-  return { userId, orgId, wsId, allowed: !!wsId && (role === 'owner' || role === 'admin') }
+  // A failed refetch keeps the old list, so a removed member would still look like an admin.
+  const allowed = !!wsId && !isDenied(members.error) && (role === 'owner' || role === 'admin')
+  return { userId, orgId, wsId, allowed }
 }

@@ -1,35 +1,13 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import { useState } from 'react'
 
-import { poolKey } from '@/lib/api/queries/pools'
-import { poolUploadApi } from '@/lib/api/services/pools'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import { reasonLabel } from './pool-model'
-import { canRetryJob, isPending, type PoolJob, PoolQueue } from './pool-queue'
-
-export function usePoolUploads(wsId: string) {
-  const client = useQueryClient()
-  const [jobs, setJobs] = useState<PoolJob[]>([])
-  const [queue] = useState(
-    () =>
-      new PoolQueue(
-        (poolId) => poolUploadApi(wsId, poolId),
-        setJobs,
-        (poolId) => void client.invalidateQueries({ queryKey: poolKey(wsId, poolId) })
-      )
-  )
-  const busy = jobs.some((job) => isPending(job) || job.state === 'interrupted')
-  useEffect(() => {
-    if (!busy) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [busy])
-  useEffect(() => () => queue.cancel(), [queue])
-  return { jobs, queue }
-}
+import { canRetryJob, isPending, type PoolJob, type PoolQueue } from './pool-queue'
+import { usePoolUploads } from './pool-upload-context'
 
 function progress(job: PoolJob) {
   if (!job.file.size) return job.state === 'completed' ? 100 : 0
@@ -66,29 +44,50 @@ function status(job: PoolJob) {
   }
 }
 
-export function PoolUploads({ jobs, queue }: { jobs: PoolJob[]; queue: PoolQueue }) {
-  if (!jobs.length) return null
-  const open = jobs.some((job) => isPending(job) || job.state === 'interrupted')
+/** App-wide queue. It takes its own row under the page, so it never covers page controls. */
+export function PoolUploads() {
+  const { wsId } = useWorkspaceContext()
+  const { jobs, queue } = usePoolUploads()
+  const [collapsed, setCollapsed] = useState(false)
+  if (!queue || !jobs.length) return null
+  const open = jobs.filter((job) => isPending(job) || job.state === 'interrupted').length
+  const failed = jobs.filter((job) => job.state === 'failed' || job.state === 'interrupted').length
   return (
-    <section aria-label="Uploads" className="rounded-2xl border bg-card p-4">
+    <section
+      aria-label="Uploads"
+      className="flex max-h-[35dvh] shrink-0 flex-col border-t bg-card px-4 py-2 text-sm"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Uploads</h2>
-        {jobs.some((job) => !isPending(job) && job.state !== 'interrupted') && (
-          <Button size="sm" variant="ghost" onClick={() => queue.clear()}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          Virtual Drive uploads · {open ? `${open} open` : 'finished'}
+          {failed > 0 && <span className="text-destructive">({failed} need attention)</span>}
+          {collapsed ? <IconChevronUp /> : <IconChevronDown />}
+        </Button>
+        {jobs.length > open && (
+          <Button size="sm" variant="ghost" onClick={() => queue.clear(wsId)}>
             Clear finished
           </Button>
         )}
       </div>
-      {open && (
-        <p className="text-xs text-muted-foreground">
-          Stay on Storage Pools until uploads finish. Leaving cancels them.
-        </p>
+      {!collapsed && (
+        <div className="min-h-0 overflow-y-auto px-3">
+          {open > 0 && (
+            <p className="text-xs text-muted-foreground">
+              You can use other pages. Closing this tab or signing out stops uploads.
+            </p>
+          )}
+          <ul className="divide-y">
+            {jobs.map((job) => (
+              <Row key={job.id} job={job} queue={queue} />
+            ))}
+          </ul>
+        </div>
       )}
-      <ul className="mt-2 max-h-80 divide-y overflow-y-auto">
-        {jobs.map((job) => (
-          <Row key={job.id} job={job} queue={queue} />
-        ))}
-      </ul>
     </section>
   )
 }

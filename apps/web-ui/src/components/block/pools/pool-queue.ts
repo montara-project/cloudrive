@@ -3,7 +3,7 @@ import type { PoolUploadApi } from '@/lib/api/services/pools'
 
 import { transfer, uploadError } from './pool-transfer'
 
-export type PoolTarget = { poolId: string; folder?: string; place: string }
+export type PoolTarget = { wsId: string; poolId: string; folder?: string; place: string }
 export type PoolJob = PoolTarget & {
   id: string
   file: File
@@ -24,19 +24,23 @@ export const canRetryJob = (job: PoolJob) =>
   job.state === 'canceled' ||
   (job.state === 'failed' && !['verification_failed', 'unconfirmed'].includes(job.reason ?? ''))
 
+/** Jobs a user may see: only this workspace's, and none once access is gone. */
+export const visibleJobs = (jobs: PoolJob[], wsId: string, allowed: boolean) =>
+  allowed ? jobs.filter((job) => job.wsId === wsId) : []
+
 /** One file at a time, each with the destination chosen when it was added. */
 export class PoolQueue {
   private jobs: PoolJob[] = []
   private tail = Promise.resolve()
-  private api: (poolId: string) => PoolUploadApi
+  private api: (target: PoolTarget) => PoolUploadApi
   private notify: (jobs: PoolJob[]) => void
-  private settled: (poolId: string) => void
+  private settled: (job: PoolJob) => void
   private wait?: Parameters<typeof transfer>[1]['wait']
 
   constructor(
-    api: (poolId: string) => PoolUploadApi,
+    api: (target: PoolTarget) => PoolUploadApi,
     notify: (jobs: PoolJob[]) => void,
-    settled: (poolId: string) => void,
+    settled: (job: PoolJob) => void,
     wait?: Parameters<typeof transfer>[1]['wait']
   ) {
     this.api = api
@@ -75,7 +79,7 @@ export class PoolQueue {
     this.update()
     const { signal } = job.controller
     try {
-      const upload = await transfer(this.api(job.poolId), {
+      const upload = await transfer(this.api(job), {
         file: job.file,
         key: job.key,
         upload: job.upload,
@@ -97,7 +101,7 @@ export class PoolQueue {
       job.state = job.upload ? 'interrupted' : signal.aborted ? 'canceled' : 'failed'
     }
     this.update()
-    if (!this.jobs.some((j) => j.poolId === job.poolId && isPending(j))) this.settled(job.poolId)
+    if (!this.jobs.some((j) => j.poolId === job.poolId && isPending(j))) this.settled(job)
   }
 
   resume(id: string) {
@@ -133,8 +137,10 @@ export class PoolQueue {
     this.update()
   }
 
-  clear() {
-    this.jobs = this.jobs.filter((job) => isPending(job) || job.state === 'interrupted')
+  clear(wsId: string) {
+    this.jobs = this.jobs.filter(
+      (job) => job.wsId !== wsId || isPending(job) || job.state === 'interrupted'
+    )
     this.update()
   }
 }

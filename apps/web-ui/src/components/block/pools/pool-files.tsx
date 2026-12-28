@@ -41,7 +41,7 @@ import type { PoolTarget } from './pool-queue'
 
 import FileIcon from '../dashboard/file-icon'
 import { PoolMoveDialog, PoolNewFolderDialog, PoolRenameDialog } from './pool-file-dialogs'
-import { poolDriveUrl, poolPreviewFormat } from './pool-model'
+import { poolDriveUrl, poolPreviewFormat, poolUploadTarget } from './pool-model'
 import { isDenied, Notice } from './pool-parts'
 import { PoolPreview } from './pool-preview'
 
@@ -149,11 +149,7 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
             const selected = [...(e.target.files ?? [])]
             e.target.value = ''
             if (selected.length)
-              upload(selected, {
-                poolId: pool.id,
-                folder: folder ?? undefined,
-                place: [pool.name, ...crumbs.slice(1).map((c) => c.name)].join(' / '),
-              })
+              upload(selected, poolUploadTarget(wsId, pool, currentFolderId, crumbs))
           }}
         />
       </div>

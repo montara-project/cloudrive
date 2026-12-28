@@ -18,6 +18,7 @@ import {
 import {
   IconArrowUp,
   IconChevronRight,
+  IconDatabase,
   IconFolderOpen,
   IconFolder,
   IconFolderPlus,
@@ -31,6 +32,7 @@ import { queries } from '@/lib/api/queries'
 
 import type { Destination } from './upload-queue'
 
+import { usePoolUploads } from '../pools/pool-upload-context'
 import { isDestinationFolder } from './destination-folder'
 
 type Target = Destination & { kind: string; slug: string; provider: string }
@@ -92,6 +94,7 @@ export function DriveDestinationPicker({
   initial,
   confirm,
   close,
+  toPool,
 }: {
   wsId: string
   targets: Target[]
@@ -99,6 +102,7 @@ export function DriveDestinationPicker({
   initial?: Location
   confirm: (target: Target, prefix: string) => void
   close: () => void
+  toPool?: () => void
 }) {
   const [suggested] = useState(() => initial ?? suggestion(wsId, targets))
   const [{ account, prefix }, select] = useState(suggested)
@@ -190,6 +194,11 @@ export function DriveDestinationPicker({
             </SelectContent>
           </Select>
           {target && <DriveQuota account={account} />}
+          {toPool && (
+            <Button variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={toPool}>
+              <IconDatabase /> Use a Virtual Drive instead
+            </Button>
+          )}
         </div>
         {target && (
           <div className="flex min-h-[max(130px,6rem)] flex-col overflow-y-auto @max-[18rem]:shrink-0 rounded-lg border">
@@ -347,6 +356,7 @@ export function DriveDestination({
   context,
 }: Props) {
   const input = useRef<HTMLInputElement>(null)
+  const { openUpload } = usePoolUploads()
   const [pending, setPending] = useState<'folder' | 'upload' | 'choose' | File[]>()
   const chosen = useRef<Location | null>(null)
   // The dashboard retains a visible destination. Virtual Drive views require
@@ -475,6 +485,14 @@ export function DriveDestination({
           targets={pending === 'folder' ? folderTargets : targets}
           files={typeof pending === 'string' ? [] : pending}
           close={() => setPending(undefined)}
+          toPool={
+            openUpload && pending !== 'folder'
+              ? () => {
+                  setPending(undefined)
+                  openUpload(Array.isArray(pending) ? pending : [])
+                }
+              : undefined
+          }
           confirm={(t, path) => {
             if (!context) setDashboard({ account: t.id, prefix: path })
             if (pending === 'folder') create(t, path)

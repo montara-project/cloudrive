@@ -173,6 +173,24 @@ export function sortPoolsByName<T extends Pick<Pool, 'name' | 'id'>>(pools: T[])
   )
 }
 
+/** Two pools can share a name, so the folder owner tells them apart. */
+export const poolOptionLabel = (pool: Pick<Pool, 'name' | 'folder_owner'>) =>
+  pool.folder_owner
+    ? `${pool.name} · ${pool.folder_owner.email || pool.folder_owner.name}`
+    : pool.name
+
+export const poolUploadTarget = (
+  wsId: string,
+  pool: Pick<Pool, 'id' | 'name' | 'folder_id'>,
+  folderId: string,
+  crumbs: { name: string }[]
+) => ({
+  wsId,
+  poolId: pool.id,
+  folder: folderId === pool.folder_id ? undefined : folderId,
+  place: [pool.name, ...crumbs.slice(1).map((crumb) => crumb.name)].join(' / '),
+})
+
 export function formatPoolAutoNotice(result: PoolAutoResult | undefined): string | null {
   if (!result) return null
   if (result.created > 0) {
