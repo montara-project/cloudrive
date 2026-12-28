@@ -24,8 +24,13 @@ type scanCheckpoint struct {
 	Rebuild    bool
 	Recent     []uint64
 	Ancestors  []byte
-	After      time.Time
+	After      time.Time `json:",omitzero"`
 	Failures   int
+	Folders    []byte     `json:",omitempty"`
+	Seen, Last scanDigest `json:",omitzero"`
+	Caught     bool       `json:",omitempty"`
+	Quiet      bool       `json:",omitempty"`
+	Verify     bool       `json:",omitempty"`
 }
 
 func (p *scanCheckpoint) decode(data []byte) error {
@@ -39,6 +44,9 @@ func (p *scanCheckpoint) decode(data []byte) error {
 		return err
 	}
 	if len(p.Ancestors) != 0 && len(p.Ancestors) != 8192 {
+		return connectors.ErrInvalidPath
+	}
+	if len(p.Folders)%folderSlot != 0 || len(p.Folders) > folderSlots*folderSlot {
 		return connectors.ErrInvalidPath
 	}
 	return nil
@@ -132,7 +140,7 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 			}
 			page, err = drives.CategoryDrive(ctx, st.DriveID, token, p.Watermark, p.Delta)
 		} else {
-			page, err = source.CategoryGoogle(connectors.WithCategoryDrives(ctx, st.Members), token, p.Watermark, p.Delta)
+			page, err = source.CategoryGoogle(connectors.WithCategoryFolders(connectors.WithCategoryDrives(ctx, st.Members), p.unchanged), token, p.Watermark, p.Delta)
 			b.DrivesChanged, b.RemovedDrives = page.DrivesChanged, page.RemovedDrives
 		}
 		if err != nil {
@@ -159,14 +167,12 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 				return b, nil
 			}
 		}
-		for _, id := range page.Ancestors {
-			p.ancestor(id, true)
-		}
+		p.record(page, b.Delta)
 		b.Files = metadataEntries(page.MetadataPage, a.StorageAccount)
 		b.Removed = page.Removed
 		p.Watermark = page.Watermark
 		p.Stack = nil
-		if len(page.ChangedFolders) > 0 {
+		if len(page.ChangedFolders) > 0 || page.Rescan {
 			// A newly reachable folder need not generate child events.
 			p.Rebuild = true
 		}
@@ -185,6 +191,12 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 			p.Stack = []scanDir{{Token: page.Next}}
 		}
 	} else {
+		if len(p.Stack) == 0 {
+			p.Verify = p.Quiet && st.Indexed && st.Generation != uuid.Nil
+			if p.Verify {
+				b.Generation = st.Generation
+			}
+		}
 		pos := categoryPosition{}
 		for _, d := range p.Stack {
 			pos.pending = append(pos.pending, categoryDir{d.Prefix, d.Token})
@@ -216,6 +228,7 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 		b.Excluded = p.Excluded
 		b.Pages = p.Pages
 		b.Files = page.files
+		p.Seen.add(page.files)
 		if page.token != "" && p.repeated(dir.prefix, page.token) {
 			return b, connectors.ErrCategoryCursor
 		}
@@ -231,7 +244,17 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 		if len(p.Stack) == 0 {
 			b.Complete = !p.Incomplete
 			b.Partial = p.Incomplete
-			*p = scanCheckpoint{}
+			next := scanCheckpoint{}
+			if b.Complete {
+				if p.Verify && p.Seen != p.Last {
+					// The same generation cannot tell which files are gone.
+					b.Complete = false
+				} else {
+					next.Last = p.Seen
+					next.Quiet = p.Seen == p.Last && p.Pages > 1
+				}
+			}
+			*p = next
 		}
 	}
 	b.Partial = b.Partial || p.Incomplete

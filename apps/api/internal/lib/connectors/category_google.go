@@ -23,6 +23,10 @@ type GoogleCategoryPage struct {
 	RemovedDrives                      []string
 	Watermark                          string
 	Removed, Ancestors, ChangedFolders []string
+	// Folders below the user's root that paths on this page depend on.
+	Folders map[string]CategoryFolder
+	// Rescan asks for a full listing without discarding the current index.
+	Rescan bool
 }
 
 type GoogleCategorySource interface {
@@ -106,17 +110,28 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 	var prior parentSnapshot
 	var root categoryFile
 	root.ID = driveID
-	if driveID == "" {
-		prior = takeParents(c.accountID)
+	openRoot := func() error {
 		root, err = folder(c.rootFolder)
 		if errors.Is(err, ErrMissing) {
-			return page, ErrDenied
+			return ErrDenied
 		}
 		if err != nil {
-			return page, err
+			return err
 		}
-		if root.ID == "" || root.Trashed || root.MimeType != folderMime || (c.rootFolder != "root" && root.ID != c.rootFolder) || (root.Capabilities.CanListChildren != nil && !*root.Capabilities.CanListChildren) {
-			return page, ErrDenied
+		if root.ID == "" || !root.listable() || (c.rootFolder != "root" && root.ID != c.rootFolder) {
+			return ErrDenied
+		}
+		return nil
+	}
+	// My Drive itself cannot be revoked separately from the account. Skip
+	// its lookup when the change window turns out to be empty.
+	lazy := delta && c.rootFolder == "root"
+	if driveID == "" {
+		prior = takeParents(c.accountID)
+		if !lazy {
+			if err := openRoot(); err != nil {
+				return page, err
+			}
 		}
 	}
 	files, err := page.fetchGoogle(read, root.ID, driveID, c.rootFolder == "root", token, watermark, delta)
@@ -127,6 +142,14 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 	if driveID != "" {
 		page.addDriveFiles(files, driveID, delta)
 		return page, nil
+	}
+	if lazy && len(files) > 0 {
+		if err := openRoot(); err != nil {
+			return GoogleCategoryPage{}, err
+		}
+		if files[root.ID].Trashed {
+			return GoogleCategoryPage{}, ErrDenied
+		}
 	}
 	members, _ := ctx.Value(categoryDrivesKey{}).(map[string]bool)
 	// Only one consumer can take the previous page. Failed pages,
@@ -180,6 +203,14 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 			v.err = ErrMissing
 		}
 		return v.file, v.err
+	}
+	if delta && len(files) > 0 {
+		if err := page.expandFolders(ctx, files, root.ID, func(id string) (driveFile, error) {
+			p, err := parent(id)
+			return p.driveFile, err
+		}, read); err != nil {
+			return GoogleCategoryPage{}, err
+		}
 	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 6)
@@ -271,6 +302,7 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 	if err := context.Cause(ctx); err != nil {
 		return GoogleCategoryPage{}, err
 	}
+	page.recordFolders(cache)
 	if !delta {
 		if len(page.Items) == 0 && page.Next != "" {
 			slog.Info("Drive category page advanced without eligible files", "listed", len(files), "unreachable", unreachable, "invalid", invalid, "shortcuts", shortcuts, "partial", page.Partial)
@@ -310,7 +342,6 @@ func (page *GoogleCategoryPage) fetchGoogle(read func(string, url.Values, any) e
 		watermark = start.StartPageToken
 	}
 	page.Watermark = watermark
-	const fields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred,driveId,ownedByMe,sharedWithMeTime"
 	params := url.Values{"pageSize": {"24"}, "includeItemsFromAllDrives": {"true"}}
 	if driveID != "" {
 		params.Set("pageSize", "100")
@@ -319,7 +350,7 @@ func (page *GoogleCategoryPage) fetchGoogle(read func(string, url.Values, any) e
 	if delta {
 		params.Set("pageToken", watermark)
 		params.Set("includeRemoved", "true")
-		params.Set("fields", "nextPageToken,newStartPageToken,changes(changeType,driveId,fileId,removed,file("+fields+"))")
+		params.Set("fields", "nextPageToken,newStartPageToken,changes(changeType,driveId,fileId,removed,file("+folderFields+"))")
 		var changes struct {
 			NextPageToken, NewStartPageToken string
 			Changes                          []struct {
@@ -374,6 +405,8 @@ func (page *GoogleCategoryPage) fetchGoogle(read func(string, url.Values, any) e
 			if ch.File.DriveID == "" {
 				ch.File.DriveID = ch.DriveID
 			}
+			prior := files[ch.FileID]
+			ch.File.restored = prior.Trashed || prior.restored
 			files[ch.FileID] = ch.File
 		}
 	} else {
@@ -395,7 +428,7 @@ func (page *GoogleCategoryPage) fetchGoogle(read func(string, url.Values, any) e
 			}
 			token = raw
 		}
-		params.Set("fields", "nextPageToken,incompleteSearch,files("+fields+")")
+		params.Set("fields", "nextPageToken,incompleteSearch,files("+categoryFields+")")
 		params.Set("q", "trashed = false and mimeType != "+driveQuote(folderMime))
 		if token != "" {
 			params.Set("pageToken", token)

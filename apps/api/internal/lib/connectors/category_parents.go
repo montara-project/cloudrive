@@ -21,6 +21,7 @@ type categoryFile struct {
 	OwnedByMe *bool
 	DriveID   string
 	Shared    *bool
+	restored  bool // Removed earlier in the same page of changes.
 }
 
 // Only the digest survives construction. A different vault payload or OAuth

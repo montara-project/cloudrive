@@ -384,7 +384,12 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 		}
 	}
 	if !b.Reset {
-		b.Checkpoint = cp.encode()
+		saved := cp
+		if state.Scheduled || !state.Due.IsZero() {
+			// The store keeps this deadline. Leave idle checkpoints identical.
+			saved.After = time.Time{}
+		}
+		b.Checkpoint = saved.encode()
 		b.After, b.Watermark = cp.After, cp.Watermark
 	}
 	if e := s.publish(ctx, a, state, b); e != nil {
