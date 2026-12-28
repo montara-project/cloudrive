@@ -275,7 +275,7 @@ func TestCategoryPoolAccess(t *testing.T) {
 func TestCategoryPoolBackfill(t *testing.T) {
 	f := setupPoolCategories(t)
 	f.scan(f.owner, f.editor, f.solo)
-	f.exec("UPDATE category_files SET ancestors='{}' WHERE account_id IN (SELECT id FROM storage_accounts WHERE workspace_id=$1)", f.ws)
+	f.exec("UPDATE category_access SET ancestors='{}' WHERE account_id IN (SELECT id FROM storage_accounts WHERE workspace_id=$1)", f.ws)
 	f.exec("UPDATE category_scans SET ancestry=false WHERE account_id IN (SELECT id FROM storage_accounts WHERE workspace_id=$1)", f.ws)
 	before := f.list(f.ws, "?category=pdf", 200).ids()
 	owner := f.source(f.owner)

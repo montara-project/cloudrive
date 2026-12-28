@@ -7,12 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
 	"cloudrive/api/internal/lib/connectors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // Accounts returns active accounts sorted by ID, all workspaces, WorkspaceID and Settings populated.
@@ -86,6 +88,11 @@ JOIN workspaces w ON w.id=a.workspace_id
 WHERE ` + activeCategoryAccount + ` AND w.deleted_at IS NULL`
 
 func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, error) {
+	// Unmapped objects are unreadable, so a failed cleanup can wait for the
+	// next poll and must not stop scanning.
+	if _, err := s.db.ExecContext(ctx, "SELECT collect_category_objects(10000)"); err != nil {
+		slog.Warn("category cleanup failed", "error", err)
+	}
 	rows, err := s.db.QueryContext(ctx, `WITH wakes AS (DELETE FROM category_watch_wakes RETURNING account_id,drive_id),
  wake_user AS (UPDATE category_scans s SET next_at=now() FROM wakes w
  WHERE EXISTS(SELECT FROM storage_accounts a WHERE a.id=w.account_id AND NOT a.category_paused) AND w.drive_id='' AND w.account_id=s.account_id AND s.failure='' AND s.indexed AND s.page_token<>''),
@@ -177,7 +184,7 @@ func (s postgresCategories) Invalidate(ctx context.Context, a accountWithProvide
 			if _, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET requested=false,checkpoint=NULL,page_token='',failure='denied',indexed=false,updated_at=now(),next_at=now()+interval '5 minutes' WHERE account_id=$1 AND drive_id=$2`, a.ID, st.DriveID); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND scan_drive=$2`, a.ID, st.DriveID)
+			_, err := tx.ExecContext(ctx, `DELETE FROM category_access WHERE account_id=$1 AND scan_drive=$2`, a.ID, st.DriveID)
 			return err
 		})
 	}
@@ -197,7 +204,51 @@ type indexedFile struct {
 	Ancestors []string
 }
 
-// Migration 17 maintains file_count on bulk INSERT and DELETE in this
+// Google rows are mappings to shared category_objects. Other providers use
+// account-local paths as identity and keep full rows.
+func categoryTable(a accountWithProvider) string {
+	if a.Provider.Slug == "google_drive" {
+		return "category_access"
+	}
+	return "category_local_files"
+}
+
+// Plan with the actual arguments. A cached generic plan cannot tell a huge
+// pool or account from an empty one and may read every mapping.
+const categoryPlan = pgx.QueryExecModeCacheDescribe
+
+const incomingObjects = `WITH incoming AS MATERIALIZED (
+ SELECT key,value->>'Kind' AS category,value->>'Search' AS search_name,common,category_private(value->'Entry') AS entry,
+ ARRAY(SELECT jsonb_array_elements_text(value->'Ancestors')) AS ancestors,
+ category_digest($2,key,value->>'Kind',value->>'Search',common) AS digest
+ FROM jsonb_each($3::jsonb) CROSS JOIN LATERAL category_common(value->'Entry') common)`
+
+// The caller holds the account lock, so an object this account already maps
+// cannot be collected. The conflict clause locks every other object until
+// commit without changing it. Digest order keeps concurrent accounts that
+// publish the same files from deadlocking.
+func upsertGoogleFiles(ctx context.Context, tx *sql.Tx, a accountWithProvider, generation uuid.UUID, drive string, payload []byte) error {
+	if _, err := tx.ExecContext(ctx, incomingObjects+`
+ INSERT INTO category_objects(workspace_id,object_key,category,search_name,entry,digest)
+ SELECT $2,key,category,search_name,common,digest FROM incoming i
+ WHERE NOT EXISTS(SELECT FROM category_objects o JOIN category_access x ON x.object_id=o.id AND x.account_id=$1 WHERE o.digest=i.digest)
+ ORDER BY digest ON CONFLICT(digest) DO UPDATE SET entry=excluded.entry WHERE false`, categoryPlan, a.ID, a.WorkspaceID, payload); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, incomingObjects+`
+ MERGE INTO category_access x USING (
+ SELECT i.*,o.id AS object_id,mine.object_id AS old_id FROM incoming i LEFT JOIN category_objects o ON o.digest=i.digest
+ LEFT JOIN (SELECT o.object_key,x.object_id FROM category_objects o JOIN category_access x ON x.object_id=o.id AND x.account_id=$1
+ WHERE o.workspace_id=$2 AND o.object_key=ANY(ARRAY(SELECT key FROM incoming))) mine ON mine.object_key=i.key
+ ) n ON x.account_id=$1 AND x.object_id=n.old_id
+ WHEN MATCHED AND (x.object_id,x.generation,x.scan_drive,x.ancestors,x.entry) IS DISTINCT FROM (n.object_id,$4::uuid,$5::text,n.ancestors,n.entry)
+ THEN UPDATE SET object_id=n.object_id,generation=$4,scan_drive=$5,ancestors=n.ancestors,entry=n.entry
+ WHEN NOT MATCHED THEN INSERT(object_id,account_id,generation,scan_drive,ancestors,entry)
+ VALUES(n.object_id,$1,$4,$5,n.ancestors,n.entry)`, categoryPlan, a.ID, a.WorkspaceID, payload, generation, drive)
+	return err
+}
+
+// Migrations 17 and 25 maintain file_count on bulk INSERT and DELETE in this
 // transaction. Upserts never move an existing file between accounts.
 func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st categoryState, b categoryBatch) error {
 	if st.Discovery {
@@ -245,6 +296,7 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 		f.AccountID, f.AccountName, f.ProviderSlug = "", "", ""
 		files[key] = indexedFile{fileCategory(f.Name, f.ContentType), strings.ToLower(f.Name), f, append([]string{}, f.ancestors...)}
 	}
+	google, table := a.Provider.Slug == "google_drive", categoryTable(a)
 	payload, err := json.Marshal(files)
 	if err != nil {
 		return err
@@ -258,10 +310,10 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 				if _, err := tx.ExecContext(ctx, "DELETE FROM category_drive_scans WHERE account_id=$1", a.ID); err != nil {
 					return err
 				}
-				_, err := tx.ExecContext(ctx, "DELETE FROM category_files WHERE account_id=$1", a.ID)
+				_, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE account_id=$1", a.ID)
 				return err
 			}
-			_, err := tx.ExecContext(ctx, "DELETE FROM category_files WHERE account_id=$1 AND scan_drive=$2", a.ID, st.DriveID)
+			_, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE account_id=$1 AND scan_drive=$2", a.ID, st.DriveID)
 			return err
 		}
 		var err error
@@ -269,29 +321,42 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 			if !strings.HasSuffix(b.DropPrefix, "/") || !validDrivePath(strings.TrimSuffix(b.DropPrefix, "/")) {
 				return errors.New("invalid category prefix")
 			}
-			if _, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND scan_drive='' AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
+			if _, err = tx.ExecContext(ctx, "DELETE FROM "+table+` WHERE account_id=$1 AND scan_drive='' AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
 				return err
 			}
 		}
 		if len(removed) > 0 {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND object_key=ANY($2::text[]) AND scan_drive=$3`, a.ID, removed, st.DriveID); err != nil {
+			query, args := `DELETE FROM category_local_files WHERE account_id=$1 AND object_key=ANY($2::text[]) AND scan_drive=$3`, []any{a.ID, removed, st.DriveID}
+			if google {
+				query = `DELETE FROM category_access WHERE account_id=$1 AND scan_drive=$3
+ AND object_id IN (SELECT id FROM category_objects WHERE workspace_id=$4 AND object_key=ANY($2::text[]))`
+				args = append(args, a.WorkspaceID)
+			}
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 				return err
 			}
 		}
-		if len(files) > 0 {
-			_, err = tx.ExecContext(ctx, `INSERT INTO category_files(account_id,object_key,generation,category,search_name,entry,scan_drive,ancestors)
+		if len(files) > 0 && google {
+			if err = upsertGoogleFiles(ctx, tx, a, b.Generation, st.DriveID, payload); err != nil {
+				return err
+			}
+		} else if len(files) > 0 {
+			_, err = tx.ExecContext(ctx, `INSERT INTO category_local_files(account_id,object_key,generation,category,search_name,entry,scan_drive,ancestors)
  SELECT $1,key,$2,value->>'Kind',value->>'Search',value->'Entry',$4,ARRAY(SELECT jsonb_array_elements_text(value->'Ancestors')) FROM jsonb_each($3::jsonb)
  ON CONFLICT(account_id,object_key) DO UPDATE SET generation=excluded.generation,category=excluded.category,
  search_name=excluded.search_name,entry=excluded.entry,scan_drive=excluded.scan_drive,ancestors=excluded.ancestors
- WHERE (category_files.generation,category_files.category,category_files.entry,category_files.ancestors) IS DISTINCT FROM (excluded.generation,excluded.category,excluded.entry,excluded.ancestors)`, a.ID, b.Generation, payload, st.DriveID)
+ WHERE (category_local_files.generation,category_local_files.category,category_local_files.entry,category_local_files.ancestors) IS DISTINCT FROM (excluded.generation,excluded.category,excluded.entry,excluded.ancestors)`, a.ID, b.Generation, payload, st.DriveID)
 			if err != nil {
 				return err
 			}
 		}
-		if single {
-			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND NOT ($2::jsonb ? object_key) AND scan_drive=$3`, a.ID, payload, st.DriveID)
+		if single && google {
+			_, err = tx.ExecContext(ctx, `DELETE FROM category_access x USING category_objects o
+ WHERE x.account_id=$1 AND x.scan_drive=$3 AND o.id=x.object_id AND NOT ($2::jsonb ? o.object_key)`, a.ID, payload, st.DriveID)
+		} else if single {
+			_, err = tx.ExecContext(ctx, `DELETE FROM category_local_files WHERE account_id=$1 AND NOT ($2::jsonb ? object_key) AND scan_drive=$3`, a.ID, payload, st.DriveID)
 		} else if b.Complete && !b.Delta {
-			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND generation<>$2 AND scan_drive=$3`, a.ID, b.Generation, st.DriveID)
+			_, err = tx.ExecContext(ctx, "DELETE FROM "+table+` WHERE account_id=$1 AND generation<>$2 AND scan_drive=$3`, a.ID, b.Generation, st.DriveID)
 		}
 		return err
 	})

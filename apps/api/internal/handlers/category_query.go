@@ -312,31 +312,33 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	// account is excluded. Non-Google keys remain account-local.
 	// Keep the original account/key index path for other providers. Bound
 	// each branch before merging and sort only narrow keys for Google.
-	args := []any{googleIDs, kinds, pos.lastAccount, pos.lastKey, q, filter.source, filter.drive, otherIDs}
+	args := []any{categoryPlan, googleIDs, kinds, pos.lastAccount, pos.lastKey, q, filter.source, filter.drive, otherIDs, owner.workspace}
 	inPool := ""
 	if pool.Valid {
 		args = append(args, snapshot.folder)
-		inPool = " AND ancestors @> ARRAY[$9::text]"
+		inPool = " AND x.ancestors @> ARRAY[$10::text]"
 	}
 	rows, err := tx.QueryContext(ctx, `WITH winners AS (
- (SELECT DISTINCT ON (object_key) account_id,object_key,'00000000-0000-0000-0000-000000000000'::uuid AS identity_account
- FROM category_files
- WHERE $3::uuid='00000000-0000-0000-0000-000000000000' AND account_id=ANY($1::uuid[])
- AND object_key>$4 AND ($2::text[] IS NULL OR category=ANY($2))
- AND ($5::text='' OR strpos(search_name,$5)>0)
- AND ($6::text='' OR COALESCE(entry->>'source','my_drive')=$6)
- AND ($7::text='' OR scan_drive=$7)`+inPool+`
- ORDER BY object_key,(scan_drive<>'') DESC,(COALESCE(entry->>'source','my_drive')='my_drive') DESC,account_id LIMIT 101)
+ (SELECT DISTINCT ON (o.object_key) x.account_id,o.object_key,'00000000-0000-0000-0000-000000000000'::uuid AS identity_account,o.id AS object_id
+ FROM category_objects o JOIN category_access x ON x.object_id=o.id
+ WHERE $3::uuid='00000000-0000-0000-0000-000000000000' AND o.workspace_id=$9 AND x.account_id=ANY($1::uuid[])
+ AND o.object_key>$4 AND ($2::text[] IS NULL OR o.category=ANY($2))
+ AND ($5::text='' OR strpos(o.search_name,$5)>0)
+ AND ($6::text='' OR COALESCE(x.entry->>'source','my_drive')=$6)
+ AND ($7::text='' OR x.scan_drive=$7)`+inPool+`
+ ORDER BY o.object_key,(x.scan_drive<>'') DESC,(COALESCE(x.entry->>'source','my_drive')='my_drive') DESC,x.account_id LIMIT 101)
  UNION ALL
- (SELECT account_id,object_key,account_id FROM category_files
+ (SELECT account_id,object_key,account_id,NULL FROM category_local_files
  WHERE account_id=ANY($8::uuid[]) AND category=ANY($2)
  AND (account_id,object_key)>($3,$4) AND ($5='' OR strpos(search_name,$5)>0)
  ORDER BY account_id,object_key LIMIT 101)
  )
- SELECT w.account_id,w.object_key,f.category,f.entry,w.identity_account,COALESCE(d.drive_name,'')
- FROM winners w JOIN category_files f USING(account_id,object_key)
- LEFT JOIN category_drive_scans d ON d.account_id=w.account_id AND d.drive_id=f.scan_drive AND f.scan_drive<>''
- WHERE f.scan_drive='' OR d.drive_id IS NOT NULL
+ SELECT w.account_id,w.object_key,COALESCE(o.category,f.category),COALESCE(o.entry||x.entry,f.entry),w.identity_account,COALESCE(d.drive_name,'')
+ FROM winners w LEFT JOIN category_objects o ON o.id=w.object_id
+ LEFT JOIN category_access x ON x.object_id=w.object_id AND x.account_id=w.account_id
+ LEFT JOIN category_local_files f ON w.object_id IS NULL AND f.account_id=w.account_id AND f.object_key=w.object_key
+ LEFT JOIN category_drive_scans d ON d.account_id=w.account_id AND d.drive_id=x.scan_drive AND x.scan_drive<>''
+ WHERE COALESCE(x.scan_drive,'')='' OR d.drive_id IS NOT NULL
  ORDER BY w.identity_account,w.object_key LIMIT 101`, args...)
 	if err != nil {
 		return err
