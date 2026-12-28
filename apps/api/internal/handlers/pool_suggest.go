@@ -126,14 +126,36 @@ func (st *poolDiscoverState) step(ctx context.Context, open func() (connectors.G
 }
 
 type poolSuggestionAgg struct {
-	id          string
-	name        string
-	owner       connectors.PoolIdentity
-	ownerPerm   string
-	ownerEmails map[string]bool
-	owners      map[string]bool
-	members     map[string]bool
-	conflict    bool
+	id             string
+	name           string
+	owner          connectors.PoolIdentity
+	ownerPerm      string
+	ownerEmails    map[string]bool
+	owners         map[string]bool
+	members        map[string]bool
+	ownerAccounts  []poolAccount
+	primaryMembers []poolAccount
+	extraMembers   []poolAccount
+	seenAccount    map[uuid.UUID]bool
+	conflict       bool
+}
+
+type poolSuggestionCandidate struct {
+	suggestion poolSuggestion
+	accounts   []poolAccount
+	partial    bool
+}
+
+type poolDiscoveryRun struct {
+	all             []poolAccount
+	candidates      []poolSuggestionCandidate
+	disabled        map[string]bool
+	partial         bool
+	truncated       bool
+	total           int
+	failed          int
+	partialAccounts int
+	issues          []poolSuggestionAccount
 }
 
 func normEmail(email *string) string {
@@ -144,6 +166,15 @@ func normEmail(email *string) string {
 }
 
 func aggregatePoolSuggestions(accounts []poolAccount, states []poolDiscoverState, existing map[string]bool) ([]poolSuggestion, bool) {
+	cands, partial := aggregatePoolCandidates(accounts, states, existing)
+	out := make([]poolSuggestion, len(cands))
+	for i, c := range cands {
+		out[i] = c.suggestion
+	}
+	return out, partial
+}
+
+func aggregatePoolCandidates(accounts []poolAccount, states []poolDiscoverState, existing map[string]bool) ([]poolSuggestionCandidate, bool) {
 	partial := false
 	emails := make([]string, len(accounts))
 	permByEmail := map[string]string{}
@@ -189,6 +220,7 @@ func aggregatePoolSuggestions(accounts []poolAccount, states []poolDiscoverState
 					ownerEmails: map[string]bool{},
 					owners:      map[string]bool{},
 					members:     map[string]bool{},
+					seenAccount: map[uuid.UUID]bool{},
 				}
 				agg[f.ID] = g
 			}
@@ -198,6 +230,10 @@ func aggregatePoolSuggestions(accounts []poolAccount, states []poolDiscoverState
 				continue
 			}
 			g.owners[f.Owner.PermissionID] = true
+			if !g.seenAccount[accounts[i].ID] {
+				g.seenAccount[accounts[i].ID] = true
+				g.ownerAccounts = append(g.ownerAccounts, accounts[i])
+			}
 			if e := strings.ToLower(strings.TrimSpace(f.Owner.Email)); e != "" {
 				g.ownerEmails[e] = true
 			}
@@ -245,7 +281,16 @@ func aggregatePoolSuggestions(accounts []poolAccount, states []poolDiscoverState
 			default:
 				key = "a:" + accounts[i].ID.String()
 			}
+			_, dupMember := g.members[key]
 			g.members[key] = true
+			if !g.seenAccount[accounts[i].ID] {
+				g.seenAccount[accounts[i].ID] = true
+				if dupMember {
+					g.extraMembers = append(g.extraMembers, accounts[i])
+				} else {
+					g.primaryMembers = append(g.primaryMembers, accounts[i])
+				}
+			}
 			if g.owner.Email == "" && f.Owner.Email != "" {
 				g.owner.Email = f.Owner.Email
 			}
@@ -255,60 +300,61 @@ func aggregatePoolSuggestions(accounts []poolAccount, states []poolDiscoverState
 		}
 	}
 
-	out := []poolSuggestion{}
+	out := []poolSuggestionCandidate{}
 	for _, g := range agg {
 		if g.conflict || len(g.owners) < 1 || len(g.members) < 1 {
 			continue
 		}
-		out = append(out, poolSuggestion{
-			FolderID:             g.id,
-			Name:                 g.name,
-			Owner:                personOf(g.owner),
-			OwnerAccountCount:    len(g.owners),
-			MemberAccountCount:   len(g.members),
-			EligibleAccountCount: len(g.owners) + len(g.members),
+		// Keep one observed owner and distinct collaborators before extra
+		// aliases so aliases cannot crowd out collaborators at poolMaxMembers.
+		observed := make([]poolAccount, 0, len(g.ownerAccounts)+len(g.primaryMembers)+len(g.extraMembers))
+		if len(g.ownerAccounts) > 0 {
+			observed = append(observed, g.ownerAccounts[0])
+		}
+		observed = append(observed, g.primaryMembers...)
+		observed = append(observed, g.extraMembers...)
+		if len(g.ownerAccounts) > 1 {
+			observed = append(observed, g.ownerAccounts[1:]...)
+		}
+		candPartial := false
+		if len(observed) > poolMaxMembers {
+			observed = observed[:poolMaxMembers]
+			candPartial = true
+		}
+		out = append(out, poolSuggestionCandidate{
+			suggestion: poolSuggestion{
+				FolderID:             g.id,
+				Name:                 g.name,
+				Owner:                personOf(g.owner),
+				OwnerAccountCount:    len(g.owners),
+				MemberAccountCount:   len(g.members),
+				EligibleAccountCount: len(g.owners) + len(g.members),
+			},
+			accounts: observed,
+			partial:  candPartial,
 		})
 	}
-	slices.SortFunc(out, func(a, b poolSuggestion) int {
+	slices.SortFunc(out, func(a, b poolSuggestionCandidate) int {
 		return cmp.Or(
-			cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
-			cmp.Compare(a.Name, b.Name),
-			cmp.Compare(a.FolderID, b.FolderID),
+			cmp.Compare(strings.ToLower(a.suggestion.Name), strings.ToLower(b.suggestion.Name)),
+			cmp.Compare(a.suggestion.Name, b.suggestion.Name),
+			cmp.Compare(a.suggestion.FolderID, b.suggestion.FolderID),
 		)
 	})
 	return out, partial
 }
 
-// Suggestions detects candidate shared My Drive folders across all eligible
-// Google accounts in this workspace using bounded parallelism and fair
-// round-robin page scheduling under a deadline. It returns one bounded
-// response for local pagination and never calls PoolInspect or PoolList.
-func (h *poolHandler) Suggestions(c fiber.Ctx) error {
-	ws, user, err := h.scope(c)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
-	defer cancel()
+func (h *poolHandler) discoverPoolCandidates(reqCtx, ctx context.Context, ws, user uuid.UUID, loadDisabled bool) (poolDiscoveryRun, error) {
 	all, err := h.accounts(ctx, ws)
 	if err != nil {
-		return err
+		return poolDiscoveryRun{}, err
 	}
 	// A pool needs one owner observation and a distinct writable collaborator.
 	if len(all) < 2 {
 		if err := h.tx(ctx, ws, user, func(tx *sql.Tx) error { return lockAccounts(ctx, tx, ws, all) }); err != nil {
-			return err
+			return poolDiscoveryRun{}, err
 		}
-		return dtos.List(c, []poolSuggestion{}, dtos.Metadata{
-			"total":            0,
-			"partial":          false,
-			"truncated":        false,
-			"scanned_accounts": 0,
-			"total_accounts":   len(all),
-			"failed_accounts":  0,
-			"partial_accounts": 0,
-			"accounts":         []poolSuggestionAccount{},
-		})
+		return poolDiscoveryRun{all: all, issues: []poolSuggestionAccount{}}, nil
 	}
 
 	states := make([]poolDiscoverState, len(all))
@@ -345,8 +391,8 @@ func (h *poolHandler) Suggestions(c fiber.Ctx) error {
 			})
 		})
 	}
-	if err := c.Context().Err(); err != nil {
-		return err
+	if err := reqCtx.Err(); err != nil {
+		return poolDiscoveryRun{}, err
 	}
 
 	partial, failed, partialAccounts := false, 0, 0
@@ -382,12 +428,13 @@ func (h *poolHandler) Suggestions(c fiber.Ctx) error {
 	if failed == len(all) {
 		// Never surface upstream Google denials (403/404) as local RBAC failures.
 		if errors.Is(firstErr, connectors.ErrGoogleQuota) {
-			return driveError(firstErr)
+			return poolDiscoveryRun{}, driveError(firstErr)
 		}
-		return apperr.New(apperr.KindBadGateway, "Connected Google Drive accounts could not be scanned right now")
+		return poolDiscoveryRun{}, apperr.New(apperr.KindBadGateway, "Connected Google Drive accounts could not be scanned right now")
 	}
 
 	existing := map[string]bool{}
+	var disabled map[string]bool
 	err = h.tx(ctx, ws, user, func(tx *sql.Tx) error {
 		if err := lockAccounts(ctx, tx, ws, all); err != nil {
 			return err
@@ -404,28 +451,79 @@ func (h *poolHandler) Suggestions(c fiber.Ctx) error {
 			}
 			existing[folderID] = true
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if loadDisabled {
+			disabled, err = loadDisabledFolders(ctx, tx, ws)
+			return err
+		}
+		return nil
 	})
 	if err != nil {
-		return err
+		return poolDiscoveryRun{}, err
 	}
 
-	suggestions, aggPartial := aggregatePoolSuggestions(all, states, existing)
-	total := len(suggestions)
+	candidates, aggPartial := aggregatePoolCandidates(all, states, existing)
+	total := len(candidates)
 	truncated := total > poolSuggestMaxResults
 	if truncated {
-		suggestions = suggestions[:poolSuggestMaxResults]
+		candidates = candidates[:poolSuggestMaxResults]
 	}
 	partial = partial || aggPartial || truncated
 
+	return poolDiscoveryRun{
+		all:             all,
+		candidates:      candidates,
+		disabled:        disabled,
+		partial:         partial,
+		truncated:       truncated,
+		total:           total,
+		failed:          failed,
+		partialAccounts: partialAccounts,
+		issues:          issues,
+	}, nil
+}
+
+// Suggestions detects candidate shared My Drive folders across all eligible
+// Google accounts in this workspace using bounded parallelism and fair
+// round-robin page scheduling under a deadline. It returns one bounded
+// response for local pagination and never calls PoolInspect or PoolList.
+func (h *poolHandler) Suggestions(c fiber.Ctx) error {
+	ws, user, err := h.scope(c)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
+	defer cancel()
+	run, err := h.discoverPoolCandidates(c.Context(), ctx, ws, user, false)
+	if err != nil {
+		return err
+	}
+	if len(run.all) < 2 {
+		return dtos.List(c, []poolSuggestion{}, dtos.Metadata{
+			"total":            0,
+			"partial":          false,
+			"truncated":        false,
+			"scanned_accounts": 0,
+			"total_accounts":   len(run.all),
+			"failed_accounts":  0,
+			"partial_accounts": 0,
+			"accounts":         []poolSuggestionAccount{},
+		})
+	}
+	suggestions := make([]poolSuggestion, len(run.candidates))
+	for i, cand := range run.candidates {
+		suggestions[i] = cand.suggestion
+	}
 	return dtos.List(c, suggestions, dtos.Metadata{
-		"total":            total,
-		"partial":          partial,
-		"truncated":        truncated,
-		"scanned_accounts": len(all),
-		"total_accounts":   len(all),
-		"failed_accounts":  failed,
-		"partial_accounts": partialAccounts,
-		"accounts":         issues,
+		"total":            run.total,
+		"partial":          run.partial,
+		"truncated":        run.truncated,
+		"scanned_accounts": len(run.all),
+		"total_accounts":   len(run.all),
+		"failed_accounts":  run.failed,
+		"partial_accounts": run.partialAccounts,
+		"accounts":         run.issues,
 	})
 }

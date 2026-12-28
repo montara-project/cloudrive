@@ -189,6 +189,9 @@ func (h *poolHandler) Create(c fiber.Ctx) error {
 	}
 	var pool poolView
 	err = h.tx(ctx, ws, user, func(tx *sql.Tx) error {
+		if err := lockPoolFolder(ctx, tx, ws, folder); err != nil {
+			return err
+		}
 		if err := lockAccounts(ctx, tx, ws, accounts); err != nil {
 			return err
 		}
@@ -200,6 +203,9 @@ func (h *poolHandler) Create(c fiber.Ctx) error {
 			return apperr.New(apperr.KindConflict, "This folder is already a storage pool in this workspace")
 		}
 		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM storage_pool_disabled WHERE workspace_id=$1 AND folder_id=$2`, ws, folder); err != nil {
 			return err
 		}
 		if err := recordPoolEvent(ctx, tx, poolEvent{Workspace: ws, Pool: id, Actor: user, Action: "created"}); err != nil {
@@ -384,6 +390,18 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
 	}
 	ctx := c.Context()
 	err = h.tx(ctx, ws, user, func(tx *sql.Tx) error {
+		// Lock folder before the pool row so Delete matches Create/Auto lock order
+		// and cannot deadlock on storage_pools' unique (workspace_id, folder_id) index.
+		var folderID string
+		if err := tx.QueryRowContext(ctx, `SELECT folder_id FROM storage_pools WHERE id=$1 AND workspace_id=$2`, id, ws).Scan(&folderID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return apperr.ErrNotFound
+			}
+			return err
+		}
+		if err := lockPoolFolder(ctx, tx, ws, folderID); err != nil {
+			return err
+		}
 		if err := lockPool(ctx, tx, ws, id); err != nil {
 			return err
 		}
@@ -406,6 +424,19 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
 		}
 		if uploading {
 			return apperr.New(apperr.KindConflict, "Finish or cancel the active uploads in this pool first")
+		}
+		var lockedFolderID, name string
+		if err := tx.QueryRowContext(ctx, `SELECT folder_id,name FROM storage_pools WHERE id=$1 AND workspace_id=$2`, id, ws).Scan(&lockedFolderID, &name); err != nil {
+			return err
+		}
+		if lockedFolderID != folderID {
+			return errPoolChanged
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO storage_pool_disabled(workspace_id,folder_id,name,disabled_by,disabled_at)
+ VALUES($1,$2,$3,$4,now())
+ ON CONFLICT (workspace_id,folder_id) DO UPDATE SET name=EXCLUDED.name,disabled_by=EXCLUDED.disabled_by,disabled_at=now()`,
+			ws, lockedFolderID, name, user); err != nil {
+			return err
 		}
 		if err := recordPoolEvent(ctx, tx, poolEvent{Workspace: ws, Pool: id, Actor: user, Action: "deleted"}); err != nil {
 			return err
