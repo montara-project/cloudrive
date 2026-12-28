@@ -94,16 +94,38 @@ export type FileCategory =
   | 'code'
   | 'other'
 
+export type CategorySource = 'my_drive' | 'shared_drive' | 'shared_with_me' | 'unlinked'
+export type SourceProgress = {
+  account_id: string
+  source: CategorySource
+  drive_id?: string
+  drive_name?: string
+  files: number
+  indexed: boolean
+  indexing: boolean
+  failure?: string
+  updated_at?: string
+}
+
 export type CategoryFilters = {
-  category: FileCategory | 'gallery' | 'documents'
+  source?: CategorySource
+  drive_id?: string
+  category?: FileCategory | 'gallery' | 'documents'
   accounts?: string
   providers?: string
   q?: string
 }
-export type CategoryEntry = DriveEntry & { prefix: string; category: FileCategory }
+export type CategoryEntry = DriveEntry & {
+  prefix: string
+  category: FileCategory
+  source?: CategorySource
+  drive_id?: string
+  drive_name?: string
+}
 export type CategoryPage = {
   data: CategoryEntry[]
   metadata: {
+    sources?: SourceProgress[]
     next_cursor?: string
     retryable?: boolean
     partial?: boolean
@@ -128,17 +150,17 @@ export type CategoryStatus = Required<
     'indexing' | 'indexing_accounts' | 'indexed_accounts' | 'total_accounts'
   >
 > &
-  Pick<CategoryPage['metadata'], 'failed_accounts' | 'partial'>
+  Pick<CategoryPage['metadata'], 'failed_accounts' | 'partial' | 'sources'>
 
 export type DriveResources = {
   categoryStream: (
     wsId: string,
-    params: Pick<CategoryFilters, 'accounts' | 'providers'>,
+    params: Omit<CategoryFilters, 'category' | 'q'>,
     signal: AbortSignal
   ) => Promise<AxiosResponse<ReadableStream<Uint8Array>>>
   categoryStatus: (
     wsId: string,
-    params: Pick<CategoryFilters, 'accounts' | 'providers'>,
+    params: Omit<CategoryFilters, 'category' | 'q'>,
     signal: AbortSignal
   ) => Promise<AxiosResponse<CategoryStatus>>
   categories: (

@@ -17,6 +17,7 @@ import { ChevronRight } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { categorySources, sourceLabels } from '@/lib/category-sources'
 
 type NavMainProps = {
   compact?: boolean
@@ -31,6 +32,9 @@ type NavMainProps = {
  */
 export default function NavMain({ title, items, compact }: NavMainProps) {
   const [account] = useQueryState('account')
+  const [source] = useQueryState('source')
+  const [accounts] = useQueryState('accounts')
+  const [providers] = useQueryState('providers')
   const pathname = useLocation().pathname
   const { orgId, wsId } = useWorkspaceContext()
 
@@ -38,9 +42,7 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
    * Keep the active organization/workspace in scoped links so navigating never
    * resets the context the header displays.
    */
-  const scopedHref = (url: string, scope?: NavScope) => {
-    const params = new URLSearchParams()
-
+  const scopedHref = (url: string, scope?: NavScope, params = new URLSearchParams()) => {
     if ((scope === 'organization' || scope === 'workspace') && orgId) params.set('org', orgId)
     if (scope === 'workspace' && wsId) params.set('ws', wsId)
 
@@ -53,7 +55,8 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
 
   const renderSidebarMenu = (item: NavMainItem) => {
     if (item.items.length === 0) {
-      const active = item.isActive || isActive(item.url)
+      const categories = item.url === '/categories'
+      const active = item.isActive || (isActive(item.url) && !(categories && source))
       return (
         <SidebarMenuItem key={item.title}>
           <SidebarMenuButton
@@ -74,6 +77,26 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
               <span className="max-md:whitespace-normal max-md:wrap-anywhere">{item.title}</span>
             </Link>
           </SidebarMenuButton>
+          {categories && (
+            <SidebarMenuSub>
+              {categorySources.map((key) => {
+                const selected = isActive(item.url) && source === key
+                const params = new URLSearchParams({ source: key })
+                if (isActive(item.url) && accounts) params.set('accounts', accounts)
+                if (isActive(item.url) && providers) params.set('providers', providers)
+                const url = scopedHref(item.url, item.scope, params)
+                return (
+                  <SidebarMenuSubItem key={key}>
+                    <SidebarMenuSubButton asChild isActive={selected}>
+                      <Link {...hrefToLocation(url)} aria-current={selected ? 'page' : undefined}>
+                        <span>{sourceLabels[key]}</span>
+                      </Link>
+                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                )
+              })}
+            </SidebarMenuSub>
+          )}
         </SidebarMenuItem>
       )
     }

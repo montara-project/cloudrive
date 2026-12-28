@@ -54,6 +54,18 @@ export function categoryRefresh(client: QueryClient, queryKey: QueryKey) {
   function update(status: CategoryStatus) {
     const query = state()
     if (!query?.data || query.status === 'error') return
+    // Losing a source invalidates every cursor, including long listings that
+    // normally skip automatic replay. Clear stale rows before reloading.
+    if (previous?.sources?.length) {
+      const key = (s: NonNullable<CategoryStatus['sources']>[number]) =>
+        JSON.stringify([s.account_id, s.source, s.drive_id])
+      const visible = new Set(status.sources?.filter((s) => s.failure !== 'denied').map(key))
+      if (previous.sources.some((s) => s.failure !== 'denied' && !visible.has(key(s)))) {
+        clearTimeout(timer)
+        void client.resetQueries({ queryKey, exact: true })
+        return
+      }
+    }
     latest = status
     const finished = status.indexed_accounts > (previous?.indexed_accounts ?? 0)
     const counts = new Map(previous?.indexing_accounts?.map((a) => [a.account_id, a.files]))

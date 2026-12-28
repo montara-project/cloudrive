@@ -10,7 +10,7 @@ import {
 } from '@tabler/icons-react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
-import { parseAsStringLiteral, useQueryState } from 'nuqs'
+import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useContext } from 'react'
 import { createPortal } from 'react-dom'
@@ -25,6 +25,14 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { useCategoryStatus } from '@/lib/api/queries/category-status'
 import { entryKey } from '@/lib/api/services/types/s3'
+import {
+  categorySources,
+  sourceLabels,
+  originLabel,
+  externalSource,
+  googleFileLink,
+  sharedDrives,
+} from '@/lib/category-sources'
 
 import FileIcon from '../dashboard/file-icon'
 import { CategoryLoading } from './category-loading'
@@ -52,7 +60,7 @@ const documents = {
   spreadsheet: 'Sheets',
   presentation: 'Slides',
 }
-type Category = CategoryFilters['category']
+type Category = NonNullable<CategoryFilters['category']>
 const options = [
   ...Object.keys(gallery),
   ...Object.keys(documents),
@@ -76,12 +84,20 @@ export default function CategoriesContent() {
   const { wsId, orgId } = useWorkspaceContext()
   const filters = useDriveFilters()
   const [{ accounts, providers, q }, set] = filters
-  const [category, choose] = useQueryState(
-    'category',
-    parseAsStringLiteral(options).withDefault('gallery').withOptions({ history: 'push' })
+  const [selection, navigate] = useQueryStates(
+    {
+      source: parseAsStringLiteral(categorySources),
+      drive_id: parseAsString,
+      category: parseAsStringLiteral(options),
+    },
+    { history: 'push' }
   )
-  const photos = Object.hasOwn(gallery, category)
-  const docs = Object.hasOwn(documents, category)
+  const source = selection.source ?? undefined
+  const drive_id = source === 'shared_drive' && selection.drive_id ? selection.drive_id : undefined
+  const category = selection.category ?? (source ? undefined : 'gallery')
+  const choose = (value: Category | null) => navigate({ category: value })
+  const photos = category && Object.hasOwn(gallery, category)
+  const docs = category && Object.hasOwn(documents, category)
   const section = photos ? 'gallery' : docs ? 'documents' : category
   const actions = useDriveActions(wsId)
   const term = q.trim()
@@ -94,6 +110,8 @@ export default function CategoriesContent() {
   const client = useQueryClient()
   const categoryFilters = {
     category,
+    source,
+    drive_id,
     accounts: accounts || undefined,
     providers: providers || undefined,
     q: term || undefined,
@@ -102,12 +120,15 @@ export default function CategoriesContent() {
   const query = useInfiniteQuery({
     ...optionsForFiles,
     enabled: !!wsId && !waiting,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   })
   const responseStatus = isAxiosError(query.error) ? query.error.response?.status : undefined
   const denied = responseStatus === 401 || responseStatus === 403
   const expired = query.isFetchNextPageError && responseStatus === 400
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
+  const drives = sharedDrives(progress?.sources)
   useCategoryStatus(wsId, categoryFilters, !!progress?.indexing && !query.isError)
   const slot = useContext(IndexingSlot)
   const entries = uniqueEntries701(
@@ -124,10 +145,11 @@ export default function CategoriesContent() {
     )
   )
   const partial = failures.size > 0 || pages.some((p) => p.metadata.partial)
-  const context = JSON.stringify([wsId, category, q, accounts, providers])
+  const context = JSON.stringify([wsId, category, source, drive_id, q, accounts, providers])
   const [preview, select] = useState<{ context: string; id: string }>()
   const canOpen = (file: CategoryEntry) =>
     actions.byAccount.has(file.account_id) &&
+    !externalSource(file) &&
     !file.unlinked &&
     !file.shortcut &&
     !file.read_only &&
@@ -139,6 +161,8 @@ export default function CategoriesContent() {
     preview?.context === context ? available.find((f) => entryKey(f) === preview.id) : undefined
   function item(file: CategoryEntry) {
     const enabled = canOpen(file)
+    const origin = externalSource(file)
+    const href = googleFileLink(file)
     const params = new URLSearchParams({
       org: orgId,
       ws: wsId,
@@ -186,7 +210,23 @@ export default function CategoriesContent() {
             wrap
           />
         </div>
-        {enabled ? (
+        {origin ? (
+          <div className="min-w-0 text-xs wrap-anywhere">
+            <p className="text-muted-foreground">
+              {originLabel({ ...file, source: origin })} · Read-only
+            </p>
+            {href && (
+              <a
+                className="inline-flex items-center gap-1 py-1 font-medium text-primary hover:underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={href}
+              >
+                Buka di Google Drive
+              </a>
+            )}
+          </div>
+        ) : enabled ? (
           <a
             href={'/drive?' + params}
             title={'Open folder ' + folder}
@@ -214,13 +254,63 @@ export default function CategoriesContent() {
     <div className="@container flex min-w-0 flex-col gap-4">
       <PageHeader
         title={<span className="@max-[17rem]:text-xl">Categories</span>}
-        description="Files across accounts, newest changes first."
+        description="Browse files by source and type across accounts."
       />
       {!wsId ? (
         <p>Select a workspace to browse files.</p>
       ) : (
         <>
+          <nav aria-label="File sources" className="flex flex-wrap gap-1">
+            <Button
+              size="sm"
+              variant={!source ? 'secondary' : 'ghost'}
+              aria-pressed={!source}
+              onClick={() => void navigate({ source: null, drive_id: null })}
+            >
+              All sources
+            </Button>
+            {categorySources.map((key) => (
+              <Button
+                key={key}
+                size="sm"
+                variant={source === key ? 'secondary' : 'ghost'}
+                aria-pressed={source === key}
+                onClick={() => void navigate({ source: key, drive_id: null, category: null })}
+              >
+                {sourceLabels[key]}
+              </Button>
+            ))}
+          </nav>
+          {source === 'shared_drive' && (
+            <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
+              Shared Drive
+              <select
+                className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm"
+                value={drive_id ?? ''}
+                onChange={(e) => void navigate({ drive_id: e.target.value || null })}
+              >
+                <option value="">All shared drives</option>
+                {drive_id && !drives.has(drive_id) && (
+                  <option value={drive_id}>{progress ? 'Drive unavailable' : 'Loading…'}</option>
+                )}
+                {[...drives].map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <nav aria-label="Categories" className="flex flex-wrap gap-1">
+            {source && (
+              <Button
+                variant={!category ? 'primary' : 'ghost'}
+                aria-pressed={!category}
+                onClick={() => void choose(null)}
+              >
+                All types
+              </Button>
+            )}
             {sections.map(([key, title, Icon]) => (
               <Button
                 key={key}

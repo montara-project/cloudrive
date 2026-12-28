@@ -6,9 +6,12 @@ import { createContext, useState } from 'react'
 import type { CategoryPage } from '@/lib/api/services/types/s3'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 import { services } from '@/lib/api/services'
+import { originLabel } from '@/lib/category-sources'
 
 import { AccountIdentity } from './account-identity'
+import { accountLabels } from './account-labels'
 import { accountName } from './account-name'
 
 export const IndexingSlot = createContext<HTMLDivElement | null>(null)
@@ -48,6 +51,13 @@ export function IndexingStatus({
       ? undefined
       : query.data
     : progress
+  const sources = meta?.sources ?? []
+  const accounts = useQuery({
+    ...queries.storageAccounts.all(workspace ?? ''),
+    enabled: !!workspace && open && sources.length > 0,
+  })
+  const names = accountLabels(accounts.data?.data ?? [])
+  const hasFailure = sources.some((s) => s.failure) || !!meta?.failed_accounts?.length
   const pending = meta?.indexing_accounts ?? []
   const failed = meta?.failed_accounts ?? []
   const title = 'Indexing status'
@@ -72,12 +82,12 @@ export function IndexingStatus({
                 : 'size-4.5'
             }
           />
-          {(pending.length > 0 || failed.length > 0) && (
+          {(pending.length > 0 || hasFailure) && (
             <span
               aria-hidden
               className="absolute top-0 right-0 rounded-full bg-primary px-1 text-xs font-medium text-primary-foreground"
             >
-              {failed.length ? '!' : pending.length}
+              {hasFailure ? '!' : pending.length}
             </span>
           )}
         </Button>
@@ -135,6 +145,41 @@ export function IndexingStatus({
             </li>
           ))}
         </ul>
+        {sources.length > 0 && (
+          <>
+            <h3 className="mt-4 font-medium">Google Drive sources</h3>
+            <ul className="divide-y">
+              {sources.map((s) => (
+                <li
+                  className="py-2 text-xs"
+                  key={JSON.stringify([s.account_id, s.source, s.drive_id])}
+                >
+                  <div className="font-medium">{originLabel(s)}</div>
+                  <div className="text-muted-foreground">
+                    {label?.(s.account_id) ?? names.get(s.account_id) ?? s.account_id}
+                  </div>
+                  <div className="mt-1 flex flex-wrap justify-between gap-x-2 tabular-nums">
+                    <span>
+                      {s.failure
+                        ? 'Sync failed · ' + s.failure
+                        : s.indexing
+                          ? 'Indexing'
+                          : s.indexed
+                            ? 'Indexed'
+                            : 'Queued'}{' '}
+                      · {s.files.toLocaleString()} {s.files === 1 ? 'file' : 'files'}
+                    </span>
+                    {s.updated_at && Number.isFinite(Date.parse(s.updated_at)) && (
+                      <time dateTime={s.updated_at}>
+                        Updated {clock.format(Date.parse(s.updated_at))}
+                      </time>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   )

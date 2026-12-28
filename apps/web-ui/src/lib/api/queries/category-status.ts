@@ -11,13 +11,20 @@ import { driveQueries } from './drive'
 
 export function useCategoryStatus(
   wsId: string,
-  { category, q, accounts, providers }: CategoryFilters,
+  { category, q, accounts, providers, source, drive_id }: CategoryFilters,
   enabled: boolean
 ) {
   const client = useQueryClient()
   useEffect(() => {
     if (!enabled) return
-    const { queryKey } = driveQueries.categories(wsId, { category, q, accounts, providers })
+    const { queryKey } = driveQueries.categories(wsId, {
+      category,
+      q,
+      accounts,
+      providers,
+      source,
+      drive_id,
+    })
     let stopped = false
     let request: AbortController
     let timer: ReturnType<typeof setTimeout>
@@ -45,13 +52,13 @@ export function useCategoryStatus(
       const start = Date.now()
       const poll = failures >= 3
       try {
-        const source = services.s3.drive
-        const params = { accounts, providers }
+        const drive = services.s3.drive
+        const params = { accounts, providers, source, drive_id }
         if (poll) {
-          const { data } = await source.categoryStatus(wsId, params, request.signal)
+          const { data } = await drive.categoryStatus(wsId, params, request.signal)
           if (typeof data.indexing === 'boolean') update(data)
         } else {
-          const response = await source.categoryStream(wsId, params, request.signal)
+          const response = await drive.categoryStream(wsId, params, request.signal)
           if (!String(response.headers['content-type']).includes('text/event-stream'))
             throw new Error('Stream unavailable')
           const result = await readCategoryStream(response.data, heartbeat, update)
@@ -77,5 +84,5 @@ export function useCategoryStatus(
       clearTimeout(timer)
       request.abort()
     }
-  }, [client, wsId, category, q, accounts, providers, enabled])
+  }, [client, wsId, category, q, accounts, providers, source, drive_id, enabled])
 }

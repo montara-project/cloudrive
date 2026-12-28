@@ -101,3 +101,19 @@ test('file counts refresh at most once per minute and timestamps alone do not re
     close()
   }
 })
+
+test('loss of a drive clears even long cursor chains immediately', async () => {
+  const { observer, calls, listing, close } = await fixture(4)
+  try {
+    listing.update({
+      ...status(0),
+      sources: [{ account_id: 'a', source: 'shared_drive', drive_id: 'd' }],
+    })
+    listing.update({ ...status(0), sources: [] })
+    expect(observer.getCurrentResult().data).toBeUndefined()
+    await Bun.sleep(20)
+    expect(calls).toEqual([0])
+  } finally {
+    close()
+  }
+})
