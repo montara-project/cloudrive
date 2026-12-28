@@ -14,10 +14,10 @@ import (
 )
 
 type suggestScript struct {
-	mu       sync.Mutex
-	pages    map[uuid.UUID]map[string]connectors.PoolPage
-	errs     map[uuid.UUID]map[string]error
-	hook     func(account uuid.UUID)
+	mu        sync.Mutex
+	pages     map[uuid.UUID]map[string]connectors.PoolPage
+	errs      map[uuid.UUID]map[string]error
+	hook      func(account uuid.UUID)
 	discovers atomic.Int64
 	inspects  atomic.Int64
 	lists     atomic.Int64

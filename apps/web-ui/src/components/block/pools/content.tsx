@@ -1,14 +1,5 @@
-import {
-  BusyLabel,
-  Button,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@cloudrive/shared/ui'
-import { IconDatabase, IconPlus } from '@tabler/icons-react'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
+import { IconPlus } from '@tabler/icons-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { parseAsString, useQueryStates } from 'nuqs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -82,7 +73,7 @@ function Pools({ wsId }: { wsId: string }) {
       <PageHeader
         title="Storage Pools"
         description="Use one shared Google Drive folder across several accounts."
-        actions={!pool && !!list.data?.length && !denied && add}
+        actions={!pool && list.isSuccess && !denied && add}
       />
       <PoolUploads jobs={jobs} queue={queue} />
       {pool ? (
@@ -123,19 +114,9 @@ function Pools({ wsId }: { wsId: string }) {
           ))}
         </ul>
       ) : (
-        <Empty className="rounded-2xl border border-dashed max-md:p-5">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconDatabase />
-            </EmptyMedia>
-            <EmptyTitle>No storage pools yet</EmptyTitle>
-            <EmptyDescription>
-              Share a Google Drive folder with your other connected accounts as Editor, then add it
-              here.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>{add}</EmptyContent>
-        </Empty>
+        <p className="text-sm text-muted-foreground">
+          No storage pools yet. Review a shared folder below or use New pool to enter a link.
+        </p>
       )}
       {!pool && list.isSuccess && !denied && userId && (
         suggestionsDenied ? (

@@ -105,6 +105,14 @@ export function PoolCreate({ wsId, initialCandidate, close, created }: Props) {
               <p className="text-xs text-muted-foreground wrap-anywhere">
                 Owned by {formatOwnerLabel(initialCandidate.owner)}
               </p>
+              <a
+                href={'https://drive.google.com/drive/folders/' + encodeURIComponent(initialCandidate.folder_id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-primary underline-offset-4 hover:underline"
+              >
+                Open in Google Drive
+              </a>
             </div>
             <Button type="button" variant="ghost" size="sm" onClick={switchToManual}>
               Use a different folder
