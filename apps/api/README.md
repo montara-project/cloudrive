@@ -139,6 +139,13 @@ case-insensitive, with MIME fallback for missing or unknown suffixes.
 | code | js jsx ts tsx json go py rb rs java html css scss sh yml yaml toml sql c cpp h php xml |
 | other | No recognized suffix or MIME type |
 
+Organization owners and admins can add `pool_id` to list only files below a
+storage pool's folder, through its member accounts. `category` is then
+optional. Their entries also carry `pools` (`id` and `name`). Other members
+get 403 for `pool_id` and never see `pools`. Matching uses Google folder IDs
+stored during indexing, so no request here contacts Google. Accounts indexed
+before this existed are listed again, and report `indexing` until complete.
+
 Pass `metadata.next_cursor` as `cursor` with unchanged filters until it is
 empty. A page can contain zero matches and still have a continuation.
 Accumulate `partial` and `failed_accounts` across pages. Listings follow

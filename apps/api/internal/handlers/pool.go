@@ -139,6 +139,9 @@ func insertPoolMember(ctx context.Context, tx *sql.Tx, ws, user, pool uuid.UUID,
 	} else if n == 0 {
 		return apperr.New(apperr.KindConflict, "%s is the same Google user as another member of this pool", accountLabel(c.account.StorageAccount))
 	}
+	if err := collectAncestry(ctx, tx, c.account.ID); err != nil {
+		return err
+	}
 	return recordPoolEvent(ctx, tx, poolEvent{Workspace: ws, Pool: pool, Account: c.account.ID, Actor: user, Action: "member_added"})
 }
 

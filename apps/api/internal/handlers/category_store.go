@@ -193,6 +193,8 @@ type indexedFile struct {
 	Kind   string
 	Search string
 	Entry  DriveEntry
+	// Never null, so the column keeps its NOT NULL default.
+	Ancestors []string
 }
 
 // Migration 17 maintains file_count on bulk INSERT and DELETE in this
@@ -241,7 +243,7 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 			continue
 		}
 		f.AccountID, f.AccountName, f.ProviderSlug = "", "", ""
-		files[key] = indexedFile{fileCategory(f.Name, f.ContentType), strings.ToLower(f.Name), f}
+		files[key] = indexedFile{fileCategory(f.Name, f.ContentType), strings.ToLower(f.Name), f, append([]string{}, f.ancestors...)}
 	}
 	payload, err := json.Marshal(files)
 	if err != nil {
@@ -277,11 +279,11 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 			}
 		}
 		if len(files) > 0 {
-			_, err = tx.ExecContext(ctx, `INSERT INTO category_files(account_id,object_key,generation,category,search_name,entry,scan_drive)
- SELECT $1,key,$2,value->>'Kind',value->>'Search',value->'Entry',$4 FROM jsonb_each($3::jsonb)
+			_, err = tx.ExecContext(ctx, `INSERT INTO category_files(account_id,object_key,generation,category,search_name,entry,scan_drive,ancestors)
+ SELECT $1,key,$2,value->>'Kind',value->>'Search',value->'Entry',$4,ARRAY(SELECT jsonb_array_elements_text(value->'Ancestors')) FROM jsonb_each($3::jsonb)
  ON CONFLICT(account_id,object_key) DO UPDATE SET generation=excluded.generation,category=excluded.category,
- search_name=excluded.search_name,entry=excluded.entry,scan_drive=excluded.scan_drive
- WHERE (category_files.generation,category_files.category,category_files.entry) IS DISTINCT FROM (excluded.generation,excluded.category,excluded.entry)`, a.ID, b.Generation, payload, st.DriveID)
+ search_name=excluded.search_name,entry=excluded.entry,scan_drive=excluded.scan_drive,ancestors=excluded.ancestors
+ WHERE (category_files.generation,category_files.category,category_files.entry,category_files.ancestors) IS DISTINCT FROM (excluded.generation,excluded.category,excluded.entry,excluded.ancestors)`, a.ID, b.Generation, payload, st.DriveID)
 			if err != nil {
 				return err
 			}
