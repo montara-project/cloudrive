@@ -119,13 +119,18 @@ func (c *gdriveConnector) driveError(resp *http.Response, op string) error {
 			Error struct{ Errors []struct{ Reason string } }
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&payload)
+		denied := ErrDenied
 		for _, e := range payload.Error.Errors {
 			switch e.Reason {
+			case "authError", "invalidCredentials", "insufficientPermissions":
+				if op == "category" {
+					denied = ErrGoogleAccountDenied
+				}
 			case "rateLimitExceeded", "userRateLimitExceeded", "storageQuotaExceeded", "dailyLimitExceeded", "quotaExceeded", "downloadQuotaExceeded":
 				return ErrGoogleQuota
 			}
 		}
-		return ErrDenied
+		return denied
 	case 401:
 		return ErrDenied
 	case 404:

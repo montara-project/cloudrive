@@ -194,7 +194,7 @@ func TestCategoryGoogleTerminalAndTransient(t *testing.T) {
 	const good = `{"id":"good","name":"ok","mimeType":"text/plain","parents":["actual"]}`
 	const slash = `{"id":"slash","name":"bad/name","mimeType":"text/plain","parents":["actual"]}`
 	const orphan = `{"id":"orphan","name":"child","mimeType":"text/plain","parents":["missing"]}`
-	for _, status := range []int{404, 429, 503} {
+	for _, status := range []int{403, 404, 429, 503} {
 		for _, delta := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/delta=%t", status, delta), func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
@@ -214,7 +214,7 @@ func TestCategoryGoogleTerminalAndTransient(t *testing.T) {
 					ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})
 					c := &gdriveConnector{rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fake"})}
 					page, err := c.CategoryGoogle(ctx, "", "start", delta)
-					if status != 404 {
+					if status != 404 && status != 403 {
 						if err == nil || page.Watermark != "" || len(page.Items) != 0 || status == 429 && !errors.Is(err, ErrGoogleQuota) {
 							t.Fatal(page, err)
 						}

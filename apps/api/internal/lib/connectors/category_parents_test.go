@@ -126,7 +126,7 @@ func TestCategoryGoogleSnapshot(t *testing.T) {
 				if roots != 2 {
 					t.Fatal("root not revalidated")
 				}
-				wantErr := map[string]error{"quota": ErrGoogleQuota, "timeout": context.DeadlineExceeded, "revoked": ErrDenied, "root": ErrDenied}[mode]
+				wantErr := map[string]error{"quota": ErrGoogleQuota, "timeout": context.DeadlineExceeded, "root": ErrDenied}[mode]
 				if wantErr != nil {
 					if !errors.Is(err, wantErr) || len(page.Items) != 0 || page.Next != "" {
 						t.Fatal(err, page)
@@ -139,7 +139,7 @@ func TestCategoryGoogleSnapshot(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if mode == "moved" || mode == "changed root" {
+				if mode == "moved" || mode == "changed root" || mode == "revoked" {
 					if len(page.Items) != 1 || page.Items[0].Source != "unlinked" || page.Items[0].Prefix != "" || reads == 0 {
 						t.Fatal(page, reads)
 					}
@@ -248,7 +248,7 @@ func TestCategoryGoogle300Accounts(t *testing.T) {
 					var err error
 					page, err = c.CategoryGoogle(ctx, page.Next, page.Watermark, false)
 					if dirty && round == 3 {
-						if !errors.Is(err, ErrDenied) || len(page.Items) != 0 {
+						if err != nil || len(page.Items) != 1 || page.Items[0].Source != "unlinked" || !page.Items[0].Unlinked || page.Items[0].Prefix != "" {
 							t.Errorf("revocation missed: %v", err)
 						}
 					} else if err != nil || len(page.Items) != 1 {
@@ -263,4 +263,67 @@ func TestCategoryGoogle300Accounts(t *testing.T) {
 		}
 		wg.Wait()
 	})
+}
+
+func TestCategoryGoogleParentAccess(t *testing.T) {
+	const denied = `{"error":{"code":403,"errors":[{"reason":"insufficientFilePermissions"}]}}`
+	const restricted = `{"id":"parent","name":"private","parents":["actual"],"mimeType":"application/vnd.google-apps.folder","capabilities":{"canListChildren":false}}`
+	const files = `{"files":[
+ {"id":"own","name":"own","mimeType":"text/plain","parents":["actual"]},
+ {"id":"shared","name":"shared","mimeType":"text/plain","ownedByMe":false,"parents":["parent"]},
+ {"id":"orphan","name":"orphan","mimeType":"text/plain","ownedByMe":true,"parents":["parent"]}
+ ]}`
+	for _, tc := range []struct {
+		name, root string
+		status     int
+		body       string
+		want       error
+	}{
+		{"parent", "root", 403, denied, nil},
+		{"capability", "root", 200, restricted, nil},
+		{"custom-parent", "actual", 403, denied, ErrDenied},
+		{"custom-capability", "actual", 200, restricted, ErrDenied},
+		{"unauthorized", "root", 401, "{}", ErrGoogleAccountDenied},
+		{"scope", "root", 403, `{"error":{"errors":[{"reason":"insufficientPermissions"}]}}`, ErrGoogleAccountDenied},
+		{"quota", "root", 403, `{"error":{"errors":[{"reason":"userRateLimitExceeded"}]}}`, ErrGoogleQuota},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				reads := 0
+				ctx, c := categoryClient(t, func(r *http.Request) (*http.Response, error) {
+					switch r.URL.Path {
+					case "/drive/v3/files/" + tc.root:
+						return driveReply(200, `{"id":"actual","mimeType":"application/vnd.google-apps.folder"}`)
+					case "/drive/v3/files":
+						return driveReply(200, files)
+					case "/drive/v3/files/parent":
+						reads++
+						return driveReply(tc.status, tc.body)
+					}
+					return nil, errors.New("unexpected request")
+				})
+				c.rootFolder = tc.root
+				page, err := c.CategoryGoogle(ctx, "", "mark", false)
+				if reads != 1 {
+					t.Fatalf("parent GETs %d", reads)
+				}
+				if tc.want != nil {
+					if !errors.Is(err, tc.want) || len(page.Items) != 0 || page.Watermark != "" {
+						t.Fatal(page, err)
+					}
+					return
+				}
+				if err != nil || len(page.Items) != 3 || page.Watermark != "mark" || page.Partial {
+					t.Fatal(page, err)
+				}
+				want := map[string]string{"own": "my_drive", "shared": "shared_with_me", "orphan": "unlinked"}
+				for _, item := range page.Items {
+					if item.Source != want[item.ID] || item.Prefix != "" || item.Unlinked != (item.ID != "own") || item.Key != item.Name {
+						t.Fatal(item)
+					}
+					delete(want, item.ID)
+				}
+			})
+		})
+	}
 }

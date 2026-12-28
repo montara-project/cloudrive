@@ -174,6 +174,11 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 		if allowed := v.file.Capabilities.CanListChildren; v.err == nil && allowed != nil && !*allowed {
 			v.err = ErrDenied
 		}
+		// Only a plain parent denial is equivalent to a missing parent.
+		// Account authorization errors wrap ErrDenied and must propagate.
+		if c.rootFolder == "root" && v.err == ErrDenied {
+			v.err = ErrMissing
+		}
 		return v.file, v.err
 	}
 	var wg sync.WaitGroup
