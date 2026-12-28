@@ -36,10 +36,6 @@ export default function StorageManager() {
   })
   return (
     <div className="@container flex min-w-0 flex-col gap-5 text-sm">
-      <PageHeader
-        title="Storage Manager"
-        description="See how full each account is, free up space and move files between accounts."
-      />
       {isLoading || (wsId && members.isPending) ? (
         <LoadingRows label="Loading Storage Manager…" count={3} />
       ) : !wsId ? (
@@ -64,36 +60,45 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
   )
   const [prefill, setPrefill] = useState<TransferPrefill>()
   return (
-    <Tabs value={tab} onValueChange={(value) => void setTab(value as Tab)} className="min-w-0">
-      <TabsList variant="line" size="sm" className="flex-wrap gap-y-0">
-        {names.map((name) => (
-          <TabsTrigger key={name} value={name} className="min-h-11 text-sm">
-            {tabs[name]}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      <TabsContent value="overview" className="mt-5">
-        <Overview wsId={wsId} />
-      </TabsContent>
-      <TabsContent value="cleanup" className="mt-5">
-        <Cleanup
-          wsId={wsId}
-          owner={owner}
-          transfer={(next) => {
-            setPrefill(next)
-            void setTab('transfers')
-          }}
+    <>
+      {' '}
+      {tab !== 'transfers' && (
+        <PageHeader
+          title="Storage Manager"
+          description="See how full each account is, free up space and move files between accounts."
         />
-      </TabsContent>
-      <TabsContent value="rebalance" className="mt-5">
-        <Rebalance wsId={wsId} owner={owner} showTransfers={() => void setTab('transfers')} />
-      </TabsContent>
-      <TabsContent value="transfers" className="mt-5">
-        <Transfers prefill={prefill} onPrefillUsed={() => setPrefill(undefined)} />
-      </TabsContent>
-      <TabsContent value="settings" className="mt-5">
-        <Settings wsId={wsId} />
-      </TabsContent>
-    </Tabs>
+      )}{' '}
+      <Tabs value={tab} onValueChange={(value) => void setTab(value as Tab)} className="min-w-0">
+        <TabsList variant="line" size="sm" className="flex-wrap gap-y-0">
+          {names.map((name) => (
+            <TabsTrigger key={name} value={name} className="min-h-11 text-sm">
+              {tabs[name]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="overview" className="mt-5">
+          <Overview wsId={wsId} />
+        </TabsContent>
+        <TabsContent value="cleanup" className="mt-5">
+          <Cleanup
+            wsId={wsId}
+            owner={owner}
+            transfer={(next) => {
+              setPrefill(next)
+              void setTab('transfers')
+            }}
+          />
+        </TabsContent>
+        <TabsContent value="rebalance" className="mt-5">
+          <Rebalance wsId={wsId} owner={owner} showTransfers={() => void setTab('transfers')} />
+        </TabsContent>
+        <TabsContent value="transfers" className="mt-3">
+          <Transfers prefill={prefill} onPrefillUsed={() => setPrefill(undefined)} />
+        </TabsContent>
+        <TabsContent value="settings" className="mt-5">
+          <Settings wsId={wsId} />
+        </TabsContent>
+      </Tabs>
+    </>
   )
 }

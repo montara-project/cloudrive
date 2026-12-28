@@ -48,11 +48,11 @@ export const transferQueries = {
       queryFn: ({ signal }) => transferCenter.compare(ws, left, right, signal),
     }),
   /** One page, so polling costs one request however far back the history goes. */
-  jobs: (ws: string, status: string, cursor: string) =>
+  jobs: (ws: string, status: string, cursor: string, q = '') =>
     queryOptions({
       ...live,
-      queryKey: key(ws, 'jobs', status, cursor),
-      queryFn: ({ signal }) => transferCenter.list(ws, status, cursor, signal),
+      queryKey: key(ws, 'jobs', status, cursor, ...(q ? [q] : [])),
+      queryFn: ({ signal }) => transferCenter.list(ws, status, cursor, signal, q),
       // Slow polling still picks up jobs that another admin or a rebalance starts.
       refetchInterval: ({ state }) => (state.data?.jobs.some(isWorking) ? 2000 : 15_000),
     }),

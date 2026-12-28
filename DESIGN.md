@@ -27,7 +27,7 @@ describe the wider product.
 | List row    | 46 px target, 44–48 px for a typical single line   | Stack identity, location and actions as needed       |
 | Row spacing | 12 px horizontal inset, 8–12 px between groups     | Keep names readable before adding secondary metadata |
 | Text        | 13–14 px primary, 12 px secondary, tabular numbers | Keep readable sizes and allow zoom and wrapping      |
-| Icons       | 16 px glyph in a 32 px action target               | At least 44 × 44 px for touch actions                |
+| Icons       | 15–16 px glyph in a 28 × 28 px action target       | At least 44 × 44 px for touch actions                |
 | Details     | Right-hand sheet, up to 32 rem wide                | Full-width sheet with a visible close control        |
 
 Use the shared theme tokens for surfaces, borders, focus and text in both
@@ -47,7 +47,7 @@ with an identifiable account label. Distinguish accounts with similar names.
 - A folder opens in place. A file opens its preview. A checkbox selects without
   opening. Where selection is supported, provide range selection and keyboard
   access. State the selection scope and any limit before bulk actions.
-- Use borderless icon buttons for frequent row actions. Give each a tooltip,
+- Use borderless ghost buttons for row actions with a 4 px gap. Show the background on hover and a visible ring on keyboard focus. Give each a tooltip,
   a row-specific accessible name and visible keyboard focus. Reveal secondary
   actions on hover and focus, and keep them reachable without hover on touch.
   Reserve their space so columns stay aligned.

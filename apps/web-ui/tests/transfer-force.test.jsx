@@ -129,5 +129,5 @@ test('every icon action names itself and its row', () => {
     'Files and details',
   ])
     expect(html).toContain(`aria-label="${label}, Move 3 files"`)
-  expect(html).toContain('aria-label="Speed limit"')
+  expect(html).toContain('aria-haspopup="dialog"')
 })

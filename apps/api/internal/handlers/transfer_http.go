@@ -148,7 +148,10 @@ func listTransfers(c fiber.Ctx, t transferCall) error {
 		}
 	}
 	rows, err := t.db.QueryContext(t.ctx, transferJobSelect+`WHERE j.workspace_id=$1 AND j.id<$2 AND j.operation<>'restore'
- AND ($3='' OR $3='active' AND j.finished_at IS NULL OR $3='finished' AND j.finished_at IS NOT NULL OR j.status=$3) ORDER BY j.id DESC LIMIT $4`, t.ws, before, c.Query("status"), limit+1)
+ AND ($3='' OR $3='active' AND j.finished_at IS NULL OR $3='finished' AND j.finished_at IS NOT NULL OR j.status=$3)
+ AND ($5='' OR strpos(lower(j.source_name),lower($5))>0 OR strpos(lower(j.dest_name),lower($5))>0
+ OR EXISTS (SELECT 1 FROM storage_transfer_items i WHERE i.job_id=j.id AND strpos(lower(i.path),lower($5))>0))
+ ORDER BY j.id DESC LIMIT $4`, t.ws, before, c.Query("status"), limit+1, strings.TrimSpace(c.Query("q")))
 	jobs, err := collectTransfers(rows, err, scanTransferJob)
 	if err != nil {
 		return err

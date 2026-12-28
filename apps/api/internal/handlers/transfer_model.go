@@ -58,6 +58,7 @@ type TransferJob struct {
 	UndoBlocked    int64          `json:"undo_blocked"`
 	Undo           *TransferUndo  `json:"undo"`
 	ForceMove      bool           `json:"force_move"`
+	ItemName       string         `json:"item_name,omitempty"`
 	ForceEligible  int64          `json:"force_eligible"`
 
 	workspace, sourceEpoch, destEpoch uuid.UUID
@@ -85,7 +86,7 @@ const transferJobSelect = `SELECT j.id,j.workspace_id,j.user_id,j.created_by,j.r
  CASE WHEN j.operation='move' THEN t.proven ELSE 0 END,CASE WHEN j.operation='move' THEN t.unproven ELSE 0 END,t.restored,
  EXISTS(SELECT 1 ` + categorySources + ` AND a.workspace_id=j.workspace_id AND a.id=j.source_account_id AND a.category_epoch=j.source_epoch),
  u.id,COALESCE(u.status,''),COALESCE(u.reason,''),u.finished_at,COALESCE(u.total,0),COALESCE(u.done,0),COALESCE(u.failed,0),
- j.force_move,CASE WHEN j.origin='manual' THEN t.eligible ELSE 0 END
+ j.force_move,CASE WHEN j.origin='manual' THEN t.eligible ELSE 0 END,t.item_name
  FROM storage_transfer_jobs j CROSS JOIN LATERAL (SELECT
   count(*) FILTER (WHERE NOT folder AND status<>'skipped') files,
   count(*) FILTER (WHERE NOT folder AND status='done') done,
@@ -102,6 +103,7 @@ const transferJobSelect = `SELECT j.id,j.workspace_id,j.user_id,j.created_by,j.r
   count(*) FILTER (WHERE status='done' AND reason='' AND proof='' AND restored_at IS NULL) unproven,
   count(*) FILTER (WHERE restored_at IS NOT NULL) restored,
   count(*) FILTER (WHERE shared_with<>'') eligible,
+  CASE WHEN count(*)=1 THEN min(name) ELSE '' END item_name,
   min(path) FILTER (WHERE status='running') current
   FROM storage_transfer_items WHERE job_id=j.id) t` + transferUndoJoin
 
@@ -118,7 +120,7 @@ func scanTransferJob(row rowScan) (*TransferJob, error) {
 		&j.Plan, &j.auto, &j.maxBytes, &approved, &j.BytesPerSecond, &j.Attempts, &retry, &j.lease, &j.CreatedAt, &started, &finished,
 		&j.FilesTotal, &j.FilesDone, &j.FoldersTotal, &j.BytesTotal, &j.BytesDone, &j.Conflicts, &j.OpenConflicts,
 		&j.Unsupported, &j.Skipped, &j.Failed, &j.retryable, &j.Current,
-		&j.UndoAvailable, &j.UndoBlocked, &j.restored, &j.sourceCurrent, &undo, &u.Status, &u.Reason, &undone, &u.Total, &u.Done, &u.Failed, &j.ForceMove, &j.ForceEligible)
+		&j.UndoAvailable, &j.UndoBlocked, &j.restored, &j.sourceCurrent, &undo, &u.Status, &u.Reason, &undone, &u.Total, &u.Done, &u.Failed, &j.ForceMove, &j.ForceEligible, &j.ItemName)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
-import { Button, LoadingRows } from '@cloudrive/shared/ui'
+import { Input, LoadingRows } from '@cloudrive/shared/ui'
+import { IconSearch } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import type { TransferJob } from '@/lib/api/dtos/transfer-center'
 
@@ -10,7 +11,7 @@ import { columns, JobCard } from './job-card'
 import { Choice, Pager, Problem, usePages } from './parts'
 
 const views = [
-  { value: 'all', label: 'All' },
+  { value: 'all', label: 'All statuses' },
   { value: 'active', label: 'Active' },
   { value: 'review', label: 'Needs review' },
   { value: 'completed', label: 'Completed' },
@@ -49,66 +50,77 @@ function useOlderRefresh(wsId: string, jobs: TransferJob[], older: boolean) {
   })
 }
 
-export function Queue({ wsId, review }: { wsId: string; review: (id: string) => void }) {
-  const [view, setView] = useState('all')
+export function QueueTools({
+  view,
+  show,
+  text,
+  change,
+}: {
+  view: string
+  show: (s: string) => void
+  text: string
+  change: (s: string) => void
+}) {
+  return (
+    <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-sm:basis-full">
+      <div className="relative min-w-0 flex-1 sm:max-w-72">
+        <IconSearch className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        <Input
+          type="search"
+          aria-label="Search transfers"
+          placeholder="Search…"
+          value={text}
+          onChange={(e) => change(e.target.value)}
+          className="h-9 ps-8 text-sm"
+        />
+      </div>
+      <Choice
+        label="Show transfers"
+        value={view}
+        options={views}
+        onChange={show}
+        className="h-9 w-auto shrink-0"
+      />
+    </div>
+  )
+}
+export function Queue({
+  wsId,
+  view,
+  query,
+  review,
+}: {
+  wsId: string
+  view: string
+  query: string
+  review: (id: string) => void
+}) {
   const top = useRef<HTMLDivElement>(null)
   const pages = usePages()
   const list = useQuery({
-    ...transferQueries.jobs(wsId, view === 'all' ? '' : view, pages.cursor),
+    ...transferQueries.jobs(wsId, view === 'all' ? '' : view, pages.cursor, query),
     placeholderData: keepPreviousData,
   })
   const jobs = list.data?.jobs ?? []
-  useOlderRefresh(wsId, jobs, !!pages.cursor)
-  const show = (value: string) => {
-    setView(value)
-    pages.reset()
-  }
+  useOlderRefresh(wsId, jobs, !!pages.cursor || !!query || view !== 'all')
   return (
-    <section
-      aria-label="Transfer Center"
-      className="@container space-y-3 max-sm:[&_button]:min-h-11"
-    >
-      <div ref={top} className="scroll-mt-20 space-y-2">
-        <p className="text-sm text-muted-foreground">
-          Transfers run on the server. You can close this page.
-        </p>
-        <div className="@2xl:hidden">
-          <Choice
-            label="Show transfers"
-            value={view}
-            options={views}
-            onChange={show}
-            className="w-full"
-          />
-        </div>
-        <div role="group" aria-label="Show transfers" className="flex gap-1 @max-2xl:hidden">
-          {views.map(({ value, label }) => (
-            <Button
-              key={value}
-              size="sm"
-              variant={view === value ? 'secondary' : 'ghost'}
-              aria-pressed={view === value}
-              onClick={() => show(value)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-      </div>
+    <section aria-label="Transfer Center" className="@container space-y-2">
+      <div ref={top} className="scroll-mt-16" />
       {list.isPending ? (
         <LoadingRows label="Loading transfers…" />
       ) : (
         <>
           {list.isError && <Problem error={list.error} retry={() => void list.refetch()} />}
           {jobs.length > 0 ? (
-            <div className="rounded-xl border bg-card text-sm">
+            <div className="rounded-lg border bg-background text-sm">
               <div
                 aria-hidden
-                className={`${columns} border-b py-2 text-xs font-medium text-muted-foreground @max-4xl:hidden`}
+                className={`${columns} sticky top-0 z-20 rounded-t-lg bg-muted border-b py-2 text-xs font-medium text-muted-foreground @max-4xl:hidden`}
               >
                 <span>Transfer</span>
-                <span>Status</span>
+                <span>Source → Destination</span>
                 <span>Size</span>
+                <span>Status</span>
                 <span>Time</span>
               </div>
               <ul aria-busy={list.isPlaceholderData} className="divide-y aria-busy:opacity-60">
@@ -122,9 +134,11 @@ export function Queue({ wsId, review }: { wsId: string; review: (id: string) => 
               <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
                 {pages.page > 1
                   ? 'No transfers on this page.'
-                  : view === 'all'
-                    ? 'No transfers yet. Select files in Browse to start one.'
-                    : 'No transfers in this list.'}
+                  : query
+                    ? 'No transfers match your search.'
+                    : view === 'all'
+                      ? 'No transfers yet. Select files in Browse to start one.'
+                      : 'No transfers in this list.'}
               </p>
             )
           )}

@@ -76,6 +76,7 @@ export type TransferUndo = {
 
 type TransferParty = { account_id: string; name: string; provider: string }
 export type TransferJob = {
+  item_name?: string
   id: string
   operation: TransferOperation
   origin: 'manual' | 'balance'

@@ -39,10 +39,15 @@ export const transferCenter = {
       .data.data,
   create: async (ws: string, body: CreateTransfer) =>
     (await api.post<Data<TransferJob>>(base(ws), body)).data.data,
-  list: async (ws: string, status: string, cursor: string, signal: AbortSignal) =>
+  list: async (ws: string, status: string, cursor: string, signal: AbortSignal, q = '') =>
     (
       await api.get<Data<TransferJobs>>(base(ws), {
-        params: { status: status || undefined, limit: 20, cursor: cursor || undefined },
+        params: {
+          q: q || undefined,
+          status: status || undefined,
+          limit: 20,
+          cursor: cursor || undefined,
+        },
         signal,
       })
     ).data.data,

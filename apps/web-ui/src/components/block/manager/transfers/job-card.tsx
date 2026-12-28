@@ -1,11 +1,12 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { cn, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
-import { Badge, Progress } from '@cloudrive/shared/ui'
+import { Sheet, SheetContent, SheetTitle, SheetDescription, Progress } from '@cloudrive/shared/ui'
 import {
   IconArrowBackUp,
   IconArrowRight,
-  IconChevronDown,
-  IconChevronUp,
+  IconChevronRight,
+  IconFolderSymlink,
+  IconCopy,
   IconGauge,
   IconListCheck,
   IconPlayerPause,
@@ -17,6 +18,7 @@ import { Fragment, useState } from 'react'
 
 import type { TransferItemFilter, TransferJob } from '@/lib/api/dtos/transfer-center'
 
+import { AccountIcon } from '@/components/layout/account-identity'
 import { useTransferMutations } from '@/lib/api/queries/transfer-center'
 
 import { ItemList } from './item-list'
@@ -54,7 +56,7 @@ const controls = [
 
 /** Shared with the header row, so the columns line up. Narrow screens stack them. */
 export const columns =
-  'flex flex-wrap items-center gap-x-4 gap-y-2 px-3 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_9.5rem_7.5rem_9.5rem_9.5rem]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem_7.5rem_4rem_6rem] @4xl:pointer-coarse:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem_7.5rem_4rem_9rem]'
 
 export function JobCard({
   wsId,
@@ -91,10 +93,27 @@ export function JobCard({
     ['Created', job.created_at],
     ...(job.finished_at ? [['Finished', job.finished_at]] : []),
   ]
+  const state = states[job.status]
+  const dot = {
+    success: 'bg-emerald-500',
+    destructive: 'bg-red-500',
+    warning: 'bg-amber-500',
+    secondary: 'bg-slate-400',
+    info: 'bg-blue-500',
+  }[state.variant]
+  const MoveIcon = job.operation === 'move' ? IconFolderSymlink : IconCopy
+  const at = new Date(job.finished_at || job.created_at)
   const buttons = (
     <>
       {job.status === 'review' && (
-        <IconAction label="Review" name={name} variant="primary" onClick={review}>
+        <IconAction
+          label="Review"
+          name={name}
+          onClick={() => {
+            setOpen(false)
+            review()
+          }}
+        >
           <IconListCheck />
         </IconAction>
       )}
@@ -117,13 +136,23 @@ export function JobCard({
           label="Cancel"
           name={name}
           disabled={control.isPending}
-          onClick={() => setCanceling(true)}
+          onClick={() => {
+            setOpen(false)
+            setCanceling(true)
+          }}
         >
           <IconX />
         </IconAction>
       )}
       {job.actions.includes('undo') && (
-        <IconAction label="Restore originals" name={name} onClick={() => setUndoing(true)}>
+        <IconAction
+          label="Restore originals"
+          name={name}
+          onClick={() => {
+            setOpen(false)
+            setUndoing(true)
+          }}
+        >
           <IconArrowBackUp />
         </IconAction>
       )}
@@ -131,140 +160,192 @@ export function JobCard({
   )
   return (
     <li data-job={job.id} data-status={job.status}>
-      <div className={`${columns} py-2.5`}>
-        <div className="min-w-0 basis-full wrap-anywhere">
-          <p className="font-medium">
-            {name}
-            {job.origin === 'balance' && (
-              <span className="font-normal text-muted-foreground"> · Rebalance</span>
+      <div
+        className={cn(
+          columns,
+          'group relative min-h-[46px] py-1 hover:bg-muted/60 focus-within:bg-muted/60 @max-4xl:gap-y-1'
+        )}
+      >
+        <button
+          type="button"
+          className="absolute inset-0 cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`Files and details, ${name}`}
+          aria-haspopup="dialog"
+          title={job.item_name || name}
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        />
+        <div className="flex min-w-0 items-center gap-2 font-medium text-[13px]" title={name}>
+          <span
+            className={cn(
+              'grid size-7 shrink-0 place-items-center rounded-lg',
+              job.operation === 'move'
+                ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                : 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
             )}
-          </p>
-          <p className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground @4xl:flex-nowrap">
-            <span className="min-w-0 @4xl:truncate" title={job.source.name}>
-              {job.source.name}
-            </span>
-            <IconArrowRight aria-label="to" className="size-3.5 shrink-0" />
-            <span className="min-w-0 @4xl:truncate" title={target}>
-              {target}
-            </span>
-          </p>
-          {problem && (
-            <p
-              title={problem}
-              className={cn('text-xs @4xl:truncate', job.status === 'failed' && 'text-destructive')}
-            >
-              {problem}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Badge appearance="light" variant={states[job.status].variant}>
-            {states[job.status].label}
-          </Badge>
-          {left.length > 0 && (
-            <span className="text-xs text-muted-foreground">{left.join(' · ')}</span>
-          )}
-        </div>
-        <div className="text-xs tabular-nums">
-          {amounts(job).map((text) => (
-            <p key={text}>{text}</p>
-          ))}
-        </div>
-        <div className="text-xs text-muted-foreground tabular-nums">
-          {times.map(([label, at]) => (
-            <p key={label} className="not-last:sr-only">
-              <span className="@4xl:block">{label}</span>{' '}
-              <time dateTime={at} title={new Date(at).toLocaleString()}>
-                {shortTime(at)}
-              </time>
-            </p>
-          ))}
-        </div>
-        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
-          {!pending && buttons}
-          <IconAction
-            label="Files and details"
-            name={name}
-            variant="ghost"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
           >
-            {open ? <IconChevronUp /> : <IconChevronDown />}
+            <MoveIcon className="size-4" aria-label={job.operation} />
+          </span>
+          <span className="truncate">{job.item_name || name}</span>
+        </div>
+        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1.6fr)_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-xs text-muted-foreground @max-4xl:col-span-full @max-4xl:row-start-2">
+          {[job.source, job.destination].map((party, i) => (
+            <Fragment key={i}>
+              {i === 1 && <IconArrowRight className="size-3.5 shrink-0" />}
+              <AccountIcon slug={party.provider} />
+              <span className="truncate">{party.name.replace(/^Google Drive — /, '')}</span>
+            </Fragment>
+          ))}
+        </div>
+        <span className="text-xs tabular-nums @max-4xl:hidden">
+          {job.files_total ? formatBytes(job.bytes_total) : '—'}
+        </span>
+        <div className="text-xs @max-4xl:justify-self-end @max-4xl:col-start-2 @max-4xl:row-start-1">
+          <span className="flex items-center gap-1.5">
+            <span className={cn('size-1.5 shrink-0 rounded-full', dot)} />
+            {running && percent !== null
+              ? `${Math.round(percent)}%`
+              : job.status === 'completed_with_errors'
+                ? 'With errors'
+                : state.label}
+          </span>
+          {percent !== null && (
+            <Progress className="mt-1 h-1" aria-label={`${name} progress`} value={percent} />
+          )}
+        </div>
+        <div className="text-xs text-muted-foreground tabular-nums @max-4xl:col-start-1 @max-4xl:row-start-3 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-x-3">
+          <span className="@4xl:hidden">
+            {job.files_total ? formatBytes(job.bytes_total) : '—'}
+          </span>
+          {times.map(([label, value], i) => (
+            <time
+              key={label}
+              dateTime={value}
+              className={i === times.length - 1 ? '' : 'sr-only'}
+              title={shortTime(value)}
+            >
+              <span className="sr-only">{label} </span>
+              {i !== times.length - 1
+                ? shortTime(value)
+                : at.toDateString() === new Date().toDateString()
+                  ? at.toLocaleTimeString(undefined, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: false,
+                    })
+                  : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </time>
+          ))}
+        </div>
+        <div className="relative flex flex-wrap justify-end gap-1 @max-4xl:col-start-2 @max-4xl:row-start-3">
+          <div className="flex flex-wrap justify-end gap-1 group-hover:opacity-100 group-focus-within:opacity-100 @4xl:pointer-fine:opacity-0">
+            {buttons}
+          </div>
+          <IconAction
+            label="Open details"
+            aria-haspopup="dialog"
+            name={name}
+            onClick={() => setOpen(true)}
+          >
+            <IconChevronRight />
           </IconAction>
         </div>
-        {pending && (
-          <div className="col-span-full flex basis-full flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1 basis-48 space-y-1">
-              {percent !== null && <Progress aria-label={`${name} progress`} value={percent} />}
-              {running && (job.current || job.bytes_per_second > 0) && (
-                <p className="truncate text-xs text-muted-foreground" title={job.current}>
-                  {[
-                    job.bytes_per_second > 0 && `${formatBytes(job.bytes_per_second)}/s`,
-                    job.current,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              )}
-            </div>
-            {buttons}
-            <Choice
-              label="Speed limit"
-              icon={<IconGauge className="size-4 shrink-0" />}
-              className="w-auto pointer-coarse:h-11"
-              value={job.bandwidth_bps === null ? 'none' : String(job.bandwidth_bps)}
-              options={speedOptions(job.bandwidth_bps)}
-              disabled={bandwidth.isPending}
-              onChange={(value) =>
-                bandwidth.mutate(
-                  { id: job.id, bps: speedValue(value) },
-                  { onError: toastAxiosError }
-                )
-              }
-            />
-          </div>
-        )}
         {job.undo && (
-          <div className="col-span-full basis-full">
+          <div className="col-span-full relative">
             <UndoStatus wsId={wsId} job={job} />
           </div>
         )}
       </div>
-      {open && (
-        <div className="border-t">
-          {/* The row shortens these. Touch screens have no tooltip to read them from. */}
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 px-3 pt-3 text-xs wrap-anywhere">
-            {[
-              ['From', job.source.name],
-              ['To', target],
-              ...times.map(([label, at]) => [label, new Date(at).toLocaleString()]),
-              ...(problem ? [['Note', problem]] : []),
-            ].map(([label, value]) => (
-              <Fragment key={label}>
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd>{value}</dd>
-              </Fragment>
-            ))}
-          </dl>
-          <div className="p-3">
-            <Choice
-              label="Show files"
-              value={filter}
-              options={job.undo || job.undo_available ? [...filters, ...undoFilters] : filters}
-              onChange={(value) => setFilter(value as TransferItemFilter)}
-            />
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg gap-0">
+          <div className="border-b px-5 py-4 pe-12">
+            <SheetTitle className="wrap-anywhere">{job.item_name || name}</SheetTitle>
+            <SheetDescription>
+              {job.item_name && name + ' · '}
+              {state.label}
+              {job.origin === 'balance' && ' · Rebalance'}
+            </SheetDescription>
           </div>
-          <div className="max-h-80 overflow-y-auto">
-            <ItemList
-              key={filter}
-              wsId={wsId}
-              job={job}
-              filter={filter}
-              empty="No files in this list."
-            />
+          <div className="min-h-0 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+              <div className="text-sm tabular-nums">
+                {amounts(job).join(' · ')}
+                <p className="text-xs text-muted-foreground">{left.join(' · ')}</p>
+              </div>
+              <div className="flex gap-1">{buttons}</div>
+            </div>
+            <div className="px-2 pb-4">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 px-3 pt-3 text-xs wrap-anywhere">
+                {[
+                  ['From', job.source.name],
+                  ['To', target],
+                  ...times.map(([label, at]) => [label, new Date(at).toLocaleString()]),
+                  ...(problem ? [['Note', problem]] : []),
+                ].map(([label, value]) => (
+                  <Fragment key={label}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd>{value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </div>
+            <div className="px-5">
+              {pending && (
+                <div className="col-span-full flex basis-full flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1 basis-48 space-y-1">
+                    {percent !== null && (
+                      <Progress aria-label={`${name} progress`} value={percent} />
+                    )}
+                    {running && (job.current || job.bytes_per_second > 0) && (
+                      <p className="truncate text-xs text-muted-foreground" title={job.current}>
+                        {[
+                          job.bytes_per_second > 0 && `${formatBytes(job.bytes_per_second)}/s`,
+                          job.current,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
+                  </div>
+
+                  <Choice
+                    label="Speed limit"
+                    icon={<IconGauge className="size-4 shrink-0" />}
+                    className="w-auto pointer-coarse:h-11"
+                    value={job.bandwidth_bps === null ? 'none' : String(job.bandwidth_bps)}
+                    options={speedOptions(job.bandwidth_bps)}
+                    disabled={bandwidth.isPending}
+                    onChange={(value) =>
+                      bandwidth.mutate(
+                        { id: job.id, bps: speedValue(value) },
+                        { onError: toastAxiosError }
+                      )
+                    }
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between mt-3 border-y bg-muted/50 px-5 py-2">
+              <span className="font-medium">Files</span>
+              <Choice
+                label="Show files"
+                value={filter}
+                options={job.undo || job.undo_available ? [...filters, ...undoFilters] : filters}
+                onChange={(value) => setFilter(value as TransferItemFilter)}
+              />
+            </div>
+            <div className="px-2">
+              <ItemList
+                key={filter}
+                wsId={wsId}
+                job={job}
+                filter={filter}
+                empty="No files in this list."
+              />
+            </div>
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
       {undoing && <UndoDialog wsId={wsId} jobId={job.id} close={() => setUndoing(false)} />}
       <SimpleAlertDialog
         open={canceling}

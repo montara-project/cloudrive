@@ -43,8 +43,8 @@ export function IconAction({
       <TooltipTrigger asChild>
         <Button
           size="icon"
-          variant="outline"
-          className="size-8 max-sm:size-11 pointer-coarse:size-11"
+          variant="ghost"
+          className="size-7 max-sm:size-11 pointer-coarse:size-11"
           aria-label={`${label}, ${name}`}
           {...props}
         />
