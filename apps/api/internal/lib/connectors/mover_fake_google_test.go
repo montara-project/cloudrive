@@ -73,7 +73,7 @@ func (d *fakeDrive) named(name string) (out []*fakeDriveFile) {
 func (f *fakeDriveFile) view() map[string]any {
 	folder := f.Mime == folderMime
 	v := map[string]any{"id": f.ID, "name": f.Name, "mimeType": f.Mime, "trashed": f.Trashed, "ownedByMe": !f.Foreign, "shared": len(f.Perms) > 1, "appProperties": f.Props,
-		"capabilities": map[string]bool{"canDownload": !f.NoDownload, "canCopy": !f.NoDownload, "canTrash": !f.Foreign, "canAddChildren": folder, "canListChildren": folder}}
+		"capabilities": map[string]bool{"canDownload": !f.NoDownload, "canCopy": !f.NoDownload, "canTrash": !f.Foreign, "canUntrash": !f.Foreign, "canAddChildren": folder, "canListChildren": folder}}
 	if f.Parent != "" {
 		v["parents"] = []string{f.Parent}
 	}
@@ -175,10 +175,11 @@ func (d *fakeDrive) handle(r *http.Request) (*http.Response, error) {
 	case r.Method == "PATCH":
 		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
-		if len(body) != 1 || body["trashed"] != true || f.Foreign {
+		trashed, ok := body["trashed"].(bool)
+		if len(body) != 1 || !ok || f.Foreign {
 			d.t.Errorf("unsafe change %v", body)
 		}
-		f.Trashed = true
+		f.Trashed = trashed
 		return driveReply(200, "{}")
 	case r.Method != "GET":
 		d.t.Errorf("unexpected method %s", r.Method)

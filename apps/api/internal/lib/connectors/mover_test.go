@@ -44,6 +44,7 @@ func newMoverRun(t *testing.T, ctx context.Context, src, dst Connector, from, pa
 	r := &moverRun{MoverFile: MoverFile{Key: "key-1", Source: src, Dest: dst, Node: n, Parent: parent, Name: name, Move: n.MoveBlocked != "move_unsupported"}}
 	r.Authorize = func(context.Context) error { return nil }
 	r.Throttle = func(_ context.Context, n int) error { r.moved.Add(int64(n)); return nil }
+	r.SaveProof = func(_ context.Context, p []byte) error { r.Proof = bytes.Clone(p); return nil }
 	r.Save = func(_ context.Context, cp []byte, _ int64) error {
 		r.Checkpoint = bytes.Clone(cp)
 		r.saves++

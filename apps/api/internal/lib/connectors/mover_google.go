@@ -15,7 +15,7 @@ import (
 
 const (
 	moverTagName      = "cloudrive_transfer"
-	moverGoogleFields = "id,name,mimeType,driveId,parents,trashed,ownedByMe,shared,size,md5Checksum,headRevisionId,modifiedTime,appProperties,capabilities(canDownload,canCopy,canTrash,canAddChildren,canListChildren)"
+	moverGoogleFields = "id,name,mimeType,driveId,parents,trashed,ownedByMe,shared,size,md5Checksum,headRevisionId,modifiedTime,appProperties,capabilities(canDownload,canCopy,canTrash,canUntrash,canAddChildren,canListChildren)"
 )
 
 type moverGoogle struct{ g *gdriveConnector }
@@ -29,7 +29,7 @@ type moverGoogleFile struct {
 	Size                        int64 `json:"size,string"`
 	ModifiedTime                time.Time
 	AppProperties               map[string]string
-	Capabilities                struct{ CanDownload, CanCopy, CanTrash, CanAddChildren, CanListChildren bool }
+	Capabilities                struct{ CanDownload, CanCopy, CanTrash, CanUntrash, CanAddChildren, CanListChildren bool }
 }
 
 func (f moverGoogleFile) stat(key string) moverStat {
@@ -204,21 +204,7 @@ func (m moverGoogle) open(ctx context.Context, n moverStat, offset int64) (mover
 	return nil, errMoverUnavailable
 }
 
-func (m moverGoogle) trash(ctx context.Context, n moverStat) error {
-	m.g.edit.Lock()
-	defer m.g.edit.Unlock()
-	client, err := m.client(ctx)
-	if err != nil {
-		return err
-	}
-	err = m.g.patchDrive(ctx, client, n.Ref.ID, "trash", url.Values{}, map[string]any{"trashed": true})
-	m.g.mu.Lock()
-	clear(m.g.paths)
-	m.g.mu.Unlock()
-	return err
-}
-
-func (m moverGoogle) trashFolder(ctx context.Context, n moverStat) error {
+func (m moverGoogle) trashFolder(ctx context.Context, f *MoverFile, n moverStat) error {
 	files, next, err := m.query(ctx, driveQuote(n.Ref.ID)+" in parents and trashed = false", "", "1")
 	if err != nil {
 		return err
@@ -226,7 +212,7 @@ func (m moverGoogle) trashFolder(ctx context.Context, n moverStat) error {
 	if len(files) > 0 || next != "" {
 		return ErrTransferChanged
 	}
-	return m.trash(ctx, n)
+	return m.trash(ctx, f, n)
 }
 
 func (m moverGoogle) permissions(ctx context.Context, id string) (map[string]permission703, error) {

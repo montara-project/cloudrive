@@ -260,46 +260,24 @@ func (m moverS3) open(ctx context.Context, n moverStat, offset int64) (moverBody
 	return body, nil
 }
 
-// trash adds a delete marker. The caller has just matched the source.
-func (m moverS3) trash(ctx context.Context, n moverStat) error {
-	if reason, err := m.blocked(ctx); err != nil {
-		return err
-	} else if reason != "" {
-		return ErrNotSupported
-	}
-	if m.s.b2Drive != nil {
-		return m.hideB2(ctx, n)
-	}
-	err := m.s.transferRemove(ctx, transferNode{dir: n.Folder, Object: Object{Key: n.Ref.Key, ETag: n.etag, LastModified: n.ModifiedAt}})
-	if err == nil || n.Folder {
-		return err
-	}
-	now, _, e := m.head(ctx, n.Ref.Key)
-	switch {
-	case errors.Is(e, ErrMissing):
-		return nil
-	case e == nil && now.Version == n.Version:
-		return errMoverUnavailable // refused or lost, nothing changed
-	case e != nil:
-		return e
-	}
-	return err
+func (m moverS3) trash(ctx context.Context, f *MoverFile, n moverStat) error {
+	return m.hide(ctx, f, n)
 }
 
-func (m moverS3) trashFolder(ctx context.Context, n moverStat) error {
+func (m moverS3) trashFolder(ctx context.Context, f *MoverFile, n moverStat) error {
 	prefix := n.Ref.Key + "/"
 	page, err := m.s.ListObjects(ctx, prefix, "", "", 2)
 	if err != nil {
 		return moverS3Error(ctx, err)
 	}
 	if len(page.Objects) == 0 && !page.IsTruncated {
-		return nil
+		return f.saveProof(ctx, moverProof{None: true})
 	}
 	if len(page.Objects) != 1 || page.IsTruncated || page.Objects[0].Key != prefix || page.Objects[0].Size != 0 {
 		return ErrTransferChanged
 	}
-	n.etag, n.ModifiedAt = page.Objects[0].ETag, page.Objects[0].LastModified
-	return m.trash(ctx, n)
+	n.etag = strings.Trim(page.Objects[0].ETag, `"`)
+	return m.hide(ctx, f, n)
 }
 
 // moverConditional remembers buckets that proved they honor If-None-Match.
