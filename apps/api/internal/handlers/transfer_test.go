@@ -174,6 +174,10 @@ func TestTransferRestart(t *testing.T) {
 			eq(t, "source", f.live(f.src), "")
 			eq(t, "destination", f.live(f.dst), "a.txt=aa")
 			eq(t, "writes", f.m.writes, 1)
+			var left int
+			if err := f.db.QueryRow("SELECT count(*) FROM storage_transfer_items WHERE job_id=$1 AND checkpoint<>''", j.ID).Scan(&left); err != nil || left != 0 {
+				t.Fatal("finished items keep no upload session", left, err)
+			}
 		})
 	}
 }

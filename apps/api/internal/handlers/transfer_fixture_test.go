@@ -133,6 +133,9 @@ func (m *fakeMover) CopyFile(ctx context.Context, f transferFile) (transferNode,
 	if n, err := m.Stat(ctx, f.Source, f.Node.Ref); err != nil || n.Version != f.Node.Version {
 		return n, connectors.ErrTransferChanged
 	}
+	if err := f.Save(ctx, []byte("sum:"+f.Node.Version), f.Node.Size); err != nil {
+		return transferNode{}, err
+	}
 	if err := f.Authorize(ctx); err != nil {
 		return transferNode{}, err
 	}
@@ -155,6 +158,9 @@ func (m *fakeMover) trash(ref transferRef) {
 func (m *fakeMover) TrashSource(ctx context.Context, f transferFile, copied transferNode) error {
 	if err := m.hook("trash", f.Node.Name, &f); err != nil {
 		return err
+	}
+	if string(f.Checkpoint) != "sum:"+f.Node.Version {
+		return connectors.ErrTransferChanged // no proof of what was copied
 	}
 	if n, err := m.Stat(ctx, f.Dest, copied.Ref); err != nil || n.Version != f.Node.Version {
 		return connectors.ErrTransferChanged

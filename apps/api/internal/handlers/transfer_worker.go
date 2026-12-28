@@ -282,7 +282,8 @@ func (r *transferRun) abandon(ctx context.Context) error {
 			}
 		}
 	}
-	_, err := r.db.ExecContext(ctx, `UPDATE storage_transfer_items SET status='skipped',reason='canceled',checkpoint='' WHERE job_id=$1 AND status IN ('pending','running')
+	_, err := r.db.ExecContext(ctx, `UPDATE storage_transfer_items SET checkpoint='',status=CASE WHEN created THEN status ELSE 'skipped' END,
+ reason=CASE WHEN created THEN reason ELSE 'canceled' END WHERE job_id=$1 AND status IN ('pending','running','verified')
  AND EXISTS(SELECT FROM storage_transfer_jobs WHERE id=$1 AND lease=$2)`, r.job.ID, r.job.lease)
 	return err
 }

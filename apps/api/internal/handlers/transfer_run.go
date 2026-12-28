@@ -142,7 +142,8 @@ func (r *transferRun) fail(ctx context.Context, i *transferItem, err error) erro
 }
 
 // createdItem stores the finished destination. For a move this row is what later
-// permits the source to be trashed.
+// permits the source to be trashed. Its checkpoint holds the checksum the
+// engine requires as proof, so it stays until the source is gone.
 func (r *transferRun) createdItem(ctx context.Context, i *transferItem, n transferNode) error {
 	status := "done"
 	if r.job.move() {
@@ -152,7 +153,7 @@ func (r *transferRun) createdItem(ctx context.Context, i *transferItem, n transf
 			status = "verified"
 		}
 	}
-	if err := r.update(ctx, r.job, i.ID, `status=$4,created=true,dest_id=$5,dest_key=$6,dest_version=$7,dest_checksum=$8,dest_size=$9,bytes_done=GREATEST(size,0),checkpoint='',reason='',attempts=0`,
+	if err := r.update(ctx, r.job, i.ID, `status=$4,created=true,dest_id=$5,dest_key=$6,dest_version=$7,dest_checksum=$8,dest_size=$9,bytes_done=GREATEST(size,0),checkpoint=CASE WHEN $4='done' THEN '' ELSE checkpoint END,reason='',attempts=0`,
 		status, n.Ref.ID, n.Ref.Key, n.Version, n.Checksum, n.Size); err != nil {
 		return err
 	}
@@ -250,7 +251,7 @@ func (r *transferRun) item(ctx context.Context, i *transferItem) error {
 	if err != nil {
 		return r.fail(ctx, i, err)
 	}
-	return r.update(ctx, r.job, i.ID, `status='done',reason=''`)
+	return r.update(ctx, r.job, i.ID, `status='done',reason='',checkpoint=''`)
 }
 
 func (r *transferRun) copy(ctx context.Context, i *transferItem) (stop bool, err error) {
