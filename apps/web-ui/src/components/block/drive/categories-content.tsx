@@ -12,11 +12,14 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { useContext } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { CategoryEntry, CategoryFilters } from '@/lib/api/services/types/s3'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
+import { IndexingSlot, IndexingStatus } from '@/components/layout/indexing-status'
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -58,7 +61,7 @@ const options = [
   'code',
   'other',
 ] as Category[]
-const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' })
+
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 function modified(file: CategoryEntry) {
   const value = Date.parse(file.last_modified)
@@ -106,7 +109,7 @@ export default function CategoriesContent() {
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
   useCategoryStatus(wsId, categoryFilters, !!progress?.indexing && !query.isError)
-  const pending = progress?.indexing_accounts ?? []
+  const slot = useContext(IndexingSlot)
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
     ''
@@ -258,48 +261,17 @@ export default function CategoriesContent() {
               ))}
             </div>
           )}
-          {progress?.indexing && (
-            <section className="rounded-xl border bg-muted/30 p-3 text-sm">
-              <p role="status" className="font-medium">
-                Syncing files…{' '}
-                {progress.indexed_accounts != null &&
-                  progress.total_accounts != null &&
-                  `${progress.indexed_accounts} of ${progress.total_accounts} accounts indexed.`}
-              </p>
-              {!!pending.length && (
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-primary underline-offset-4 hover:underline">
-                    View indexing status ({pending.length})
-                  </summary>
-                  <ul className="mt-2 max-h-56 divide-y overflow-y-auto">
-                    {pending.map((a) => (
-                      <li
-                        key={a.account_id}
-                        className="flex flex-wrap items-center justify-between gap-2 py-2"
-                      >
-                        <AccountIdentity
-                          name={names.get(a.account_id) ?? a.account_name}
-                          slug={a.provider_slug}
-                          brand={actions.byAccount.get(a.account_id)?.brand}
-                          wrap
-                        />
-                        <span className="text-muted-foreground tabular-nums">
-                          {a.queued
-                            ? 'Queued'
-                            : `Indexing · ${a.files.toLocaleString()}${a.more ? '+' : ''} ${a.files === 1 ? 'file' : 'files'} indexed`}
-                          {a.updated_at && Number.isFinite(Date.parse(a.updated_at)) && (
-                            <time dateTime={a.updated_at} className="block text-xs">
-                              Updated {clock.format(Date.parse(a.updated_at))}
-                            </time>
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </section>
-          )}
+          {slot &&
+            createPortal(
+              <IndexingStatus
+                key={wsId}
+                progress={progress}
+                filtered={!!(accounts || providers)}
+                label={(id) => names.get(id)}
+                brand={(id) => actions.byAccount.get(id)?.brand}
+              />,
+              slot
+            )}
           {partial && (
             <p role="alert" className="rounded-lg border p-3 text-sm wrap-anywhere">
               Results may be incomplete. {[...failures].join(', ')}

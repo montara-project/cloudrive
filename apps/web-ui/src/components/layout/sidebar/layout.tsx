@@ -7,6 +7,7 @@ import React from 'react'
 import GlobalSearch from '@/components/layout/global-search'
 import HeaderActions from '@/components/layout/header-actions'
 
+import { IndexingSlot } from '../indexing-status'
 import AppSidebar from './app-sidebar'
 
 interface SidebarLayoutProps {
@@ -29,6 +30,7 @@ const CONTAINER =
  * inside it.
  */
 export default function SidebarLayout({ children }: SidebarLayoutProps) {
+  const [slot, setSlot] = React.useState<HTMLDivElement | null>(null)
   const [searchOpen, setSearchOpen] = React.useState(false)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const drive = pathname.replace(/\/$/, '') === '/drive'
@@ -85,7 +87,10 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
               {title}
             </span>
           )}
-          <HeaderActions showMobileTheme={drive} />
+          <HeaderActions
+            showMobileTheme={drive}
+            slot={segment === 'categories' ? setSlot : undefined}
+          />
         </header>
         {/* main.tsx resets this element on navigation; the id lets the router
             restore its position on back/forward. */}
@@ -97,7 +102,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           <div
             className={drive ? 'flex min-h-full min-w-0 flex-col gap-3 p-[12px] md:p-4' : CONTAINER}
           >
-            {children}
+            <IndexingSlot.Provider value={slot}>{children}</IndexingSlot.Provider>
           </div>
         </div>
       </SidebarInset>
