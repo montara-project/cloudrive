@@ -18,9 +18,7 @@ import type { Pool } from '@/lib/api/models/pools'
 
 import { poolViewHref, sortPoolsByName } from '@/components/block/pools/pool-model'
 import { isDenied } from '@/components/block/pools/pool-parts'
-import { useSession } from '@/hooks/use-session'
-import { useWorkspaceContext } from '@/hooks/use-workspace-context'
-import { queries } from '@/lib/api/queries'
+import { usePoolAccess } from '@/hooks/use-pool-access'
 import { poolQueries } from '@/lib/api/queries/pools'
 
 function readOpen(key: string) {
@@ -47,16 +45,8 @@ const healthDot: Record<Pool['health'], string> = {
 }
 
 export default function NavPools() {
-  const { orgId, wsId } = useWorkspaceContext()
-  const { data: session } = useSession()
-  const userId = session?.user.id ?? ''
-  const members = useQuery({
-    ...queries.organizations.members.list(orgId, { limit: 100 }),
-    enabled: !!orgId && !!userId,
-  })
-  const role = members.data?.data.find((m) => m.user_id === userId)?.role
-  const authorized = role === 'owner' || role === 'admin'
-  if (!wsId || !authorized) return null
+  const { userId, orgId, wsId, allowed } = usePoolAccess()
+  if (!allowed) return null
   return (
     <VirtualDrives key={`${userId}:${orgId}:${wsId}`} userId={userId} orgId={orgId} wsId={wsId} />
   )

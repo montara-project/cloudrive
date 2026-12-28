@@ -27,7 +27,7 @@ import { PoolHistory } from './pool-history'
 import { formatPoolAutoNotice } from './pool-model'
 import { Capacity, HealthBadge, isDenied, Notice } from './pool-parts'
 import { isPending } from './pool-queue'
-import { PoolUploads, usePoolUploads } from './pool-uploads'
+import { usePoolUploads } from './pool-upload-context'
 
 export default function PoolsContent() {
   const { wsId, isLoading } = useWorkspaceContext()
@@ -56,7 +56,7 @@ function Pools({ wsId }: { wsId: string }) {
   const [creating, setCreating] = useState<{ candidate?: PoolDisabled }>()
   const [autoNotice, setAutoNotice] = useState<string | null>(null)
   const autoSyncedKey = useRef<string>('')
-  const { jobs, queue } = usePoolUploads(wsId)
+  const { jobs, queue } = usePoolUploads()
   const show = (id: string | null, view: 'overview' | 'files' | 'history' | null = null) =>
     void navigate({ pool: id, view: id ? view : null, folder: null })
   const list = useQuery({ ...poolQueries.list(wsId), enabled: !pool })
@@ -135,7 +135,6 @@ function Pools({ wsId }: { wsId: string }) {
           actions={actions}
         />
       )}
-      <PoolUploads jobs={jobs} queue={queue} />
       {!pool && list.isSuccess && !denied && (autoSync.isPending || autoNotice) && (
         <div
           role="status"
@@ -154,7 +153,7 @@ function Pools({ wsId }: { wsId: string }) {
             (job) => job.poolId === pool && (isPending(job) || job.state === 'interrupted')
           )}
           back={() => show(null)}
-          upload={(files, target) => void queue.add(files, target)}
+          upload={(files, target) => void queue?.add(files, target)}
         />
       ) : list.isPending ? (
         <BusyLabel>Loading pools…</BusyLabel>

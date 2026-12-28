@@ -171,7 +171,7 @@ function queue(script) {
   const q = new PoolQueue(
     () => api,
     (next) => (jobs = next),
-    (id) => settled.push(id),
+    ({ wsId, poolId }) => settled.push(`${wsId}/${poolId}`),
     async () => {}
   )
   return { api, q, settled, jobs: () => jobs }
@@ -187,7 +187,7 @@ test('resume continues the open session and retry after a final state uses a new
     up(0),
     done,
   ])
-  await q.add([file()], { poolId: 'p', place: 'Pool' })
+  await q.add([file()], { wsId: 'w', poolId: 'p', place: 'Pool' })
   expect(jobs()[0].state).toBe('interrupted')
   await q.resume(jobs()[0].id)
   expect(jobs()[0]).toMatchObject({ state: 'failed', reason: 'expired' })
@@ -197,7 +197,7 @@ test('resume continues the open session and retry after a final state uses a new
   expect(keys).toHaveLength(2)
   expect(keys[1]).not.toBe(keys[0])
   expect(api.log[2]).toEqual(['status'])
-  expect(settled).toEqual(['p', 'p', 'p'])
+  expect(settled).toEqual(['w/p', 'w/p', 'w/p'])
 })
 
 test('uncertain files offer no retry, queued files cancel locally, clear keeps open sessions', async () => {
@@ -205,11 +205,11 @@ test('uncertain files offer no retry, queued files cancel locally, clear keeps o
     expect(canRetryJob({ state: 'failed', reason })).toBe(false)
   expect(canRetryJob({ state: 'failed', reason: 'expired' })).toBe(true)
   const { api, q, jobs } = queue([up(0), http(403), up(0, { state: 'canceled' })])
-  const sending = q.add([file(), file('x', 'b.txt')], { poolId: 'p', place: 'Pool' })
+  const sending = q.add([file(), file('x', 'b.txt')], { wsId: 'w', poolId: 'p', place: 'Pool' })
   q.cancel(jobs()[1].id)
   await sending
   expect(jobs().map((j) => j.state)).toEqual(['interrupted', 'canceled'])
-  q.clear()
+  q.clear('w')
   expect(jobs()).toHaveLength(1)
   q.cancel(jobs()[0].id)
   await Bun.sleep(5)
