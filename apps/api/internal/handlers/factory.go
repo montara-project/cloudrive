@@ -17,6 +17,7 @@ type Handlers struct {
 	StorageAccount         *storageAccountHandler
 	StorageAccountOAuth    *storageAccountOAuthHandler
 	S3Gateway              *s3GatewayHandler
+	Pool                   *poolHandler
 	Onboarding             *onboardingHandler
 }
 
@@ -33,6 +34,7 @@ func New(app *app.Application) *Handlers {
 		StorageAccount:         &storageAccountHandler{app: app},
 		StorageAccountOAuth:    &storageAccountOAuthHandler{app: app},
 		S3Gateway:              &s3GatewayHandler{app: app},
+		Pool:                   &poolHandler{app: app},
 		Onboarding:             &onboardingHandler{app: app},
 	}
 }
