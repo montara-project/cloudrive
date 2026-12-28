@@ -79,7 +79,7 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 		entries = append(entries, DriveEntry{
 			Source: f.Source, DriveID: f.DriveID, ParentID: f.ParentID, ReadOnly: f.Unlinked || (f.Source != "" && f.Source != "my_drive"), Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
 			Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified,
-			AccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive",
+			AccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive", ancestors: f.Ancestors,
 		})
 		entries[len(entries)-1].markShortcut(f.Object)
 	}
@@ -108,6 +108,7 @@ type DriveEntry struct {
 	AccountID    string    `json:"account_id"`
 	AccountName  string    `json:"account_name"`
 	ProviderSlug string    `json:"provider_slug,omitempty"`
+	ancestors    []string  // index only, never sent to clients
 }
 
 func (e *DriveEntry) markShortcut(obj connectors.Object) {

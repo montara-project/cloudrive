@@ -26,7 +26,10 @@ func validCategorySource(source, drive string) bool {
 	return false
 }
 
-type categorySelection struct{ source, drive string }
+type categorySelection struct {
+	source, drive string
+	pool          uuid.NullUUID
+}
 type categorySourceProgress struct {
 	AccountID string `json:"account_id"`
 	Source    string `json:"source"`
@@ -73,6 +76,7 @@ type syncAccount struct {
 type categorySnapshot struct {
 	monitor   []syncAccount
 	canManage bool
+	folder    string // Google folder of the selected pool
 	accounts  []accountWithProvider
 	epochs    []uuid.UUID
 	metadata  dtos.Metadata
@@ -112,7 +116,8 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
  FROM category_drive_scans d WHERE d.account_id=src.id AND d.drive_id<>'' AND d.failure<>'denied' AND src.full_root
  ) streams LEFT JOIN category_source_counts c ON c.account_id=src.id AND c.source=streams.source AND c.scan_drive=streams.drive_id
  ) ELSE '[]'::jsonb END,
- m.role IN ('owner','admin'),coalesce(src.category_paused,false),coalesce(mon.status,'queued'),coalesce(mon.reason,''),mon.updated_at
+ m.role IN ('owner','admin'),coalesce(src.category_paused,false),coalesce(mon.status,'queued'),coalesce(mon.reason,''),mon.updated_at,
+ (SELECT folder_id FROM storage_pools WHERE id=$7 AND workspace_id=scope.id)
  FROM workspaces scope
  JOIN organization_members m ON m.organization_id=scope.organization_id AND m.user_id=$2
  LEFT JOIN (SELECT a.id,a.workspace_id,a.display_name,a.account_email,p.slug,a.category_epoch,a.category_paused,
@@ -120,12 +125,13 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
  FROM storage_accounts a JOIN providers p ON p.id=a.provider_id
  WHERE `+activeCategoryAccount+` AND a.workspace_id=$1 AND ($3::text[] IS NULL OR a.id::text=ANY($3))
  AND ($4::text[] IS NULL OR p.slug=ANY($4)) AND ($5::text='' OR p.slug='google_drive')
- AND ($5 IN ('','my_drive') OR COALESCE(a.settings->>'root_folder_id','') IN ('','root'))) src ON src.workspace_id=scope.id
+ AND ($5 IN ('','my_drive') OR COALESCE(a.settings->>'root_folder_id','') IN ('','root'))
+ AND ($7::uuid IS NULL OR EXISTS(SELECT FROM storage_pool_members pm WHERE pm.pool_id=$7 AND pm.account_id=a.id AND `+categoryPoolMember+poolRoot+`))) src ON src.workspace_id=scope.id
  LEFT JOIN category_scans s ON s.account_id=src.id
  LEFT JOIN category_monitor mon ON mon.account_id=src.id AND $6
  LEFT JOIN category_drive_scans discovery ON discovery.account_id=src.id AND discovery.drive_id=''
  WHERE scope.id=$1 AND scope.deleted_at IS NULL ORDER BY src.id`,
-		owner.workspace, owner.user, categoryFilter(accounts), categoryFilter(providers), filter.source, monitor)
+		owner.workspace, owner.user, categoryFilter(accounts), categoryFilter(providers), filter.source, monitor, filter.pool)
 	if err != nil {
 		return categorySnapshot{}, err
 	}
@@ -152,8 +158,18 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
 		var updated, latest sql.NullTime
 		var paused bool
 		var account syncAccount
-		if err := rows.Scan(&id, &a.DisplayName, &a.AccountEmail, &a.Provider.Slug, &epoch, &ready, &incomplete, &reason, &queued, &files, &updated, &discoveryFailure, &discovered, &raw, &snapshot.canManage, &paused, &account.Status, &account.Failure, &latest); err != nil {
+		var folder sql.NullString
+		if err := rows.Scan(&id, &a.DisplayName, &a.AccountEmail, &a.Provider.Slug, &epoch, &ready, &incomplete, &reason, &queued, &files, &updated, &discoveryFailure, &discovered, &raw, &snapshot.canManage, &paused, &account.Status, &account.Failure, &latest, &folder); err != nil {
 			return categorySnapshot{}, err
+		}
+		if filter.pool.Valid {
+			if !snapshot.canManage {
+				return categorySnapshot{}, apperr.ErrForbidden
+			}
+			if !folder.Valid {
+				return categorySnapshot{}, apperr.ErrNotFound
+			}
+			snapshot.folder = folder.String
 		}
 		if !id.Valid {
 			continue
@@ -252,7 +268,7 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
 // Read permissions, labels, progress and rows from one PostgreSQL snapshot.
 // A new page rechecks access and epochs, but normal scan progress keeps
 // the cursor usable. Object identity is independent of sort-sensitive names.
-func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, kind, q string) error {
+func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, kind, q string, pool uuid.NullUUID) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
 	defer cancel()
 	tx, err := h.app.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
@@ -260,7 +276,7 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 		return err
 	}
 	defer tx.Rollback()
-	filter := categorySelection{c.Query("source"), c.Query("drive_id")}
+	filter := categorySelection{c.Query("source"), c.Query("drive_id"), pool}
 	snapshot, err := readCategorySnapshot(ctx, tx, owner, c.Query("accounts"), c.Query("providers"), filter, false)
 	if err == sql.ErrNoRows {
 		return apperr.ErrForbidden
@@ -296,6 +312,12 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	// account is excluded. Non-Google keys remain account-local.
 	// Keep the original account/key index path for other providers. Bound
 	// each branch before merging and sort only narrow keys for Google.
+	args := []any{googleIDs, kinds, pos.lastAccount, pos.lastKey, q, filter.source, filter.drive, otherIDs}
+	inPool := ""
+	if pool.Valid {
+		args = append(args, snapshot.folder)
+		inPool = " AND ancestors @> ARRAY[$9::text]"
+	}
 	rows, err := tx.QueryContext(ctx, `WITH winners AS (
  (SELECT DISTINCT ON (object_key) account_id,object_key,'00000000-0000-0000-0000-000000000000'::uuid AS identity_account
  FROM category_files
@@ -303,7 +325,7 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
  AND object_key>$4 AND ($2::text[] IS NULL OR category=ANY($2))
  AND ($5::text='' OR strpos(search_name,$5)>0)
  AND ($6::text='' OR COALESCE(entry->>'source','my_drive')=$6)
- AND ($7::text='' OR scan_drive=$7)
+ AND ($7::text='' OR scan_drive=$7)`+inPool+`
  ORDER BY object_key,(scan_drive<>'') DESC,(COALESCE(entry->>'source','my_drive')='my_drive') DESC,account_id LIMIT 101)
  UNION ALL
  (SELECT account_id,object_key,account_id FROM category_files
@@ -315,7 +337,7 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
  FROM winners w JOIN category_files f USING(account_id,object_key)
  LEFT JOIN category_drive_scans d ON d.account_id=w.account_id AND d.drive_id=f.scan_drive AND f.scan_drive<>''
  WHERE f.scan_drive='' OR d.drive_id IS NOT NULL
- ORDER BY w.identity_account,w.object_key LIMIT 101`, googleIDs, kinds, pos.lastAccount, pos.lastKey, q, filter.source, filter.drive, otherIDs)
+ ORDER BY w.identity_account,w.object_key LIMIT 101`, args...)
 	if err != nil {
 		return err
 	}
@@ -343,13 +365,18 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 			f.Source = "my_drive"
 		}
 		f.AccountID, f.AccountName, f.ProviderSlug = a.ID.String(), accountLabel(a.StorageAccount), a.Provider.Slug
-		data = append(data, categoryEntry{f, f.Prefix, category})
+		data = append(data, categoryEntry{DriveEntry: f, Prefix: f.Prefix, Category: category})
 	}
 	if err := rows.Close(); err != nil {
 		return err
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if snapshot.canManage {
+		if err := tagCategoryPools(ctx, tx, owner.workspace, googleIDs, filter, data); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err

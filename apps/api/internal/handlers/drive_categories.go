@@ -17,8 +17,9 @@ import (
 
 type categoryEntry struct {
 	DriveEntry
-	Prefix   string `json:"prefix"`
-	Category string `json:"category"`
+	Prefix   string         `json:"prefix"`
+	Category string         `json:"category"`
+	Pools    []categoryPool `json:"pools,omitempty"`
 }
 
 type categoryPage struct {
@@ -149,17 +150,21 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	}
 	kind := c.Query("category")
 	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
-	if (!validCategory(kind) && (kind != "" || c.Query("source") == "")) || !validCategorySource(c.Query("source"), c.Query("drive_id")) || !utf8.ValidString(c.Query("q")) || utf8.RuneCountInString(q) > 200 || c.Query("account") != "" {
+	pool, err := parseCategoryPool(c.Query("pool_id"))
+	if err != nil {
+		return err
+	}
+	if (!validCategory(kind) && (kind != "" || c.Query("source") == "" && !pool.Valid)) || !validCategorySource(c.Query("source"), c.Query("drive_id")) || !utf8.ValidString(c.Query("q")) || utf8.RuneCountInString(q) > 200 || c.Query("account") != "" {
 		return apperr.New(apperr.KindBadRequest, "Invalid category or filter")
 	}
 	if h.app.DB != nil {
 		if _, pg := h.app.DB.Driver().(*stdlib.Driver); pg {
 			user, _ := currentUser(c)
-			return h.indexedCategories(c, categoryOwner{user, ws}, kind, q)
+			return h.indexedCategories(c, categoryOwner{user, ws}, kind, q, pool)
 		}
 	}
-	if c.Query("source") != "" {
-		return apperr.New(apperr.KindBadRequest, "Source requires category index")
+	if c.Query("source") != "" || pool.Valid {
+		return apperr.New(apperr.KindBadRequest, "Source or pool requires category index")
 	}
 	accounts, err := h.driveAccounts(c.Context(), ws, c)
 	if err != nil {
@@ -226,7 +231,7 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 			}
 			category := fileCategory(f.Name, f.ContentType)
 			if kind == category || slices.Contains(categoryGroups[kind], category) {
-				data = append(data, categoryEntry{f, f.Prefix, category})
+				data = append(data, categoryEntry{DriveEntry: f, Prefix: f.Prefix, Category: category})
 			}
 		}
 	}

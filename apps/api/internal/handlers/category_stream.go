@@ -72,6 +72,10 @@ func (h *s3GatewayHandler) DriveCategoryStatus(c fiber.Ctx) error {
 	if c.Query("account") != "" || !validCategorySource(source, drive) {
 		return apperr.New(apperr.KindBadRequest, "Invalid filter")
 	}
+	pool, err := parseCategoryPool(c.Query("pool_id"))
+	if err != nil {
+		return err
+	}
 	user, _ := currentUser(c)
 	owner := categoryOwner{user, ws}
 	// Fiber recycles request buffers as soon as the handler returns.
@@ -80,7 +84,7 @@ func (h *s3GatewayHandler) DriveCategoryStatus(c fiber.Ctx) error {
 	read := func(parent context.Context) (dtos.Metadata, error) {
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		defer cancel()
-		snapshot, err := readCategorySnapshot(ctx, h.app.DB, owner, accounts, providers, categorySelection{source, drive}, monitor)
+		snapshot, err := readCategorySnapshot(ctx, h.app.DB, owner, accounts, providers, categorySelection{source, drive, pool}, monitor)
 		if err == nil && monitor {
 			snapshot.metadata["accounts"] = snapshot.monitor
 			snapshot.metadata["can_manage"] = snapshot.canManage
@@ -131,7 +135,7 @@ func streamCategoryStatus(ctx context.Context, w *bufio.Writer, interval time.Du
 			return
 		}
 		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
+			if errors.Is(err, sql.ErrNoRows) || errors.Is(err, apperr.ErrForbidden) || errors.Is(err, apperr.ErrNotFound) {
 				_, _ = w.WriteString("event: revoked\ndata: {}\n\n")
 				_ = w.Flush()
 			}

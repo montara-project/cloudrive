@@ -24,6 +24,8 @@ type MetadataItem struct {
 	Object
 	Name, Prefix, Owner, ParentID string
 	Folder, Unlinked              bool
+	// Ancestors are the folder IDs this account read above a category file.
+	Ancestors []string
 }
 type MetadataLister interface {
 	Metadata(context.Context, string, string, string) (MetadataPage, error)

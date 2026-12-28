@@ -203,7 +203,7 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			var ancestors []string
+			var ancestors, verified []string
 			var prefix string
 			var linked bool
 			var source string
@@ -219,6 +219,9 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 						shared = shared || p.sharedWithMe()
 						if e == nil && (p.ID != id || p.MimeType != folderMime) {
 							e = ErrInvalidPath
+						}
+						if e == nil && !p.Trashed {
+							verified = append(verified, id)
 						}
 						return p.driveFile, e
 					})
@@ -258,7 +261,9 @@ func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, wa
 				page.ChangedFolders = append(page.ChangedFolders, f.ID)
 			default:
 				page.Ancestors = append(page.Ancestors, ancestors...)
-				page.Items = append(page.Items, f.categoryItem(prefix, source))
+				item := f.categoryItem(prefix, source)
+				item.Ancestors = verified
+				page.Items = append(page.Items, item)
 			}
 		})
 	}
