@@ -54,6 +54,10 @@ type MoverFile struct {
 	Authorize    func(context.Context) error
 	Save         func(context.Context, []byte, int64) error
 	Throttle     func(context.Context, int) error
+	// Proof is the last value given to SaveProof. It outlives the checkpoint:
+	// it settles a lost trash answer and later allows an undo.
+	Proof     []byte
+	SaveProof func(context.Context, []byte) error
 }
 
 type moverCheckpoint struct {
@@ -96,8 +100,10 @@ type moverEnd interface {
 	folder(context.Context, MoverRef, string, string) (MoverNode, error)
 	write(context.Context, *MoverFile, moverStat, *moverStream) (MoverNode, error)
 	abandon(context.Context, *MoverFile, moverCheckpoint) error
-	trash(context.Context, moverStat) error
-	trashFolder(context.Context, moverStat) error
+	trash(context.Context, *MoverFile, moverStat) error
+	trashFolder(context.Context, *MoverFile, moverStat) error
+	hidden(context.Context, *MoverFile, moverProof) (bool, error)
+	restore(context.Context, *MoverFile, moverProof) error
 }
 
 func moverFor(c Connector) (moverEnd, error) {
@@ -278,15 +284,6 @@ func MoverCopy(ctx context.Context, f MoverFile) (MoverNode, error) {
 	return copied, nil
 }
 
-// moverGone accepts a source that already left. Google must show the same item
-// in Trash: "missing" there can also mean it was moved outside the root.
-func moverGone(n moverStat, err error, planned MoverNode) bool {
-	if errors.Is(err, ErrMissing) {
-		return planned.Ref.ID == ""
-	}
-	return err == nil && n.trashed && n.Version == planned.Version
-}
-
 // MoverTrash removes the source reversibly, after proving that the copy is
 // still the verified one and the source is still what was copied.
 func MoverTrash(ctx context.Context, f MoverFile, copied MoverNode) error {
@@ -308,14 +305,17 @@ func MoverTrash(ctx context.Context, f MoverFile, copied MoverNode) error {
 		}
 		return err
 	}
+	// First, because an interrupted attempt may still have to be put right.
+	if gone, err := f.earlier(ctx, src); err != nil {
+		return err
+	} else if gone {
+		return verify()
+	}
 	if err = verify(); err != nil {
 		return err
 	}
 	n, err := src.stat(ctx, f.Node.Ref)
-	if moverGone(n, err, f.Node) {
-		return nil // an earlier attempt finished, and the copy is intact
-	}
-	if err != nil {
+	if err = moverGone(n, err, f.Node); err != nil {
 		return err
 	}
 	if n, err = f.current(ctx, src); err != nil {
@@ -346,41 +346,7 @@ func MoverTrash(ctx context.Context, f MoverFile, copied MoverNode) error {
 	if err = f.movable(ctx, n, copied.Ref.ID); err != nil {
 		return err
 	}
-	if err = f.Authorize(ctx); err != nil {
-		return err
-	}
-	return src.trash(ctx, n)
-}
-
-// MoverTrashFolder trashes an unchanged, unshared folder with nothing in it.
-func MoverTrashFolder(ctx context.Context, c Connector, folder MoverNode) error {
-	end, err := moverFor(c)
-	if err != nil {
-		return err
-	}
-	if folder.Ref == (MoverRef{}) || !folder.Folder {
-		return ErrInvalidPath
-	}
-	n, err := end.stat(ctx, folder.Ref)
-	if moverGone(n, err, folder) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !n.Folder || n.trashed || n.Version != folder.Version || n.parent == "" && n.Ref.ID != "" {
-		return ErrTransferChanged
-	}
-	switch n.MoveBlocked {
-	case "":
-	case "shared":
-		return ErrMoverShared
-	case "move_unsupported":
-		return ErrNotSupported
-	default:
-		return ErrDenied
-	}
-	return end.trashFolder(ctx, n)
+	return src.trash(ctx, &f, n)
 }
 
 // MoverAbandon closes an unfinished upload. A finished file always stays.

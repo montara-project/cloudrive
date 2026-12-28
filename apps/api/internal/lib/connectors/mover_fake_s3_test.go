@@ -189,7 +189,10 @@ func (f *fakeS3) handle(w *httptest.ResponseRecorder, r *http.Request) {
 			return
 		} else if f.versioned {
 			f.seq++
-			f.objects[key] = append([]fakeVersion{{id: fmt.Sprint("v", f.seq), marker: true}}, f.objects[key]...)
+			id := fmt.Sprint("v", f.seq)
+			f.objects[key] = append([]fakeVersion{{id: id, marker: true, modified: time.Now().UTC()}}, f.objects[key]...)
+			w.Header().Set("X-Amz-Delete-Marker", "true")
+			w.Header().Set("X-Amz-Version-Id", id)
 		} else {
 			delete(f.objects, key)
 		}

@@ -2,11 +2,18 @@ package connectors
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"slices"
 	"testing"
 )
+
+func folderFile(c Connector, n MoverNode) *MoverFile {
+	f := &MoverFile{Key: "folder", Source: c, Node: n, Move: true, Authorize: func(context.Context) error { return nil }}
+	f.SaveProof = func(_ context.Context, p []byte) error { f.Proof = bytes.Clone(p); return nil }
+	return f
+}
 
 func TestMoverFolders(t *testing.T) {
 	e := newMoverEnv(t, "google", "s3", 20)
@@ -36,18 +43,28 @@ func TestMoverFolders(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = MoverTrashFolder(c.ctx, c.conn, first); err == nil {
+			outer, below := folderFile(c.conn, first), folderFile(c.conn, inner)
+			if err = MoverTrashFolder(c.ctx, *outer); err == nil {
 				t.Fatal("trashed a folder that has content")
 			}
 			for range 2 {
-				if err = MoverTrashFolder(c.ctx, c.conn, inner); err != nil {
+				if err = MoverTrashFolder(c.ctx, *below); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err = MoverTrashFolder(c.ctx, c.conn, first); err != nil {
+			if err = MoverTrashFolder(c.ctx, *outer); err != nil {
 				t.Fatal(err)
 			}
-			if err = MoverTrashFolder(c.ctx, c.conn, MoverNode{Folder: true}); err == nil {
+			// Undo starts at the top.
+			for _, f := range []*MoverFile{outer, below, below} {
+				if err = MoverRestore(c.ctx, *f); err != nil {
+					t.Fatal("restore", err)
+				}
+				if n, err := MoverStat(c.ctx, c.conn, f.Node.Ref); err != nil || !n.Folder || n.Version != f.Node.Version {
+					t.Fatal(n, err)
+				}
+			}
+			if err = MoverTrashFolder(c.ctx, *folderFile(c.conn, MoverNode{Folder: true})); err == nil {
 				t.Fatal("trashed the root")
 			}
 		})

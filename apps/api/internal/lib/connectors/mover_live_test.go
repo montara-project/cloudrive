@@ -85,7 +85,7 @@ func TestMoverLiveS3(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = MoverTrashFolder(t.Context(), dst, folder); !errors.Is(err, ErrNotSupported) {
+		if err = MoverTrashFolder(t.Context(), *folderFile(dst, folder)); !errors.Is(err, ErrNotSupported) {
 			t.Fatal(err)
 		}
 	}
@@ -111,5 +111,60 @@ func TestMoverLiveS3(t *testing.T) {
 	defer body.Close()
 	if got, _ := io.ReadAll(body); string(got) != "theirs" {
 		t.Fatalf("current is %q", got)
+	}
+}
+
+// The marker steps used for B2, on a real versioned server.
+func TestMoverLiveUndo(t *testing.T) {
+	endpoint := os.Getenv("TEST_MOVER_S3")
+	if endpoint == "" {
+		t.Skip("TEST_MOVER_S3 is not set")
+	}
+	name := "mover-" + uuid.NewString()
+	c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": os.Getenv("TEST_MOVER_KEY"), "secret_access_key": os.Getenv("TEST_MOVER_SECRET"), "endpoint": endpoint, "bucket": name, "secure": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.client.MakeBucket(t.Context(), name, minio.MakeBucketOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.client.EnableVersioning(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	put := func(data string) {
+		if _, err := c.PutObject(t.Context(), "in", bytes.NewReader([]byte(data)), int64(len(data)), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("source")
+	c.b2Drive = c.core
+	r := newMoverRun(t, t.Context(), c, c, MoverRef{Key: "in"}, MoverRef{}, "out")
+	copied, err := MoverCopy(t.Context(), r.MoverFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = MoverTrash(t.Context(), r.MoverFile, copied); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = MoverStat(t.Context(), c, r.Node.Ref); !errors.Is(err, ErrMissing) {
+			t.Fatal("source is visible", err)
+		}
+		if err = MoverRestore(t.Context(), r.MoverFile); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := MoverStat(t.Context(), c, r.Node.Ref); err != nil || n.Version != r.Node.Version {
+			t.Fatal(n, err)
+		}
+	}
+	if err = MoverTrash(t.Context(), r.MoverFile, copied); err != nil {
+		t.Fatal(err)
+	}
+	put("newer")
+	if err = MoverRestore(t.Context(), r.MoverFile); !errors.Is(err, ErrCollision) {
+		t.Fatal(err)
+	}
+	if n, err := MoverStat(t.Context(), c, r.Node.Ref); err != nil || n.Size != 5 {
+		t.Fatal("the newer file was replaced", n, err)
 	}
 }
