@@ -26,54 +26,39 @@ export function ReadsCard({
   const specimenTime = formatSpecimenTime(SPECIMEN_DATE, draft.time_zone)
   const utcTime = formatSpecimenTime(SPECIMEN_DATE, 'UTC')
   return (
-    <section className="@container bg-fine-grid-board flex flex-col gap-4 rounded-2xl border border-border p-3 sm:p-6">
+    <section className="@container bg-muted/40 flex flex-col gap-4 rounded-xl border border-border p-3 sm:p-4">
       <div className="flex flex-col gap-0.5">
         <p className="flex items-center gap-2">
           <PartBadge>PART 1</PartBadge>
           <span className="text-lg font-bold">How a file reads</span>
         </p>
         <p className="text-sm text-muted-foreground">
-          One row from My Drive, at 2× size. The three settings below change the words, the date and
-          the time you see.
+          Preview how language, date format and time zone affect a file row.
         </p>
       </div>
 
       <div className="relative mx-auto w-full max-w-[1192px]">
-        <div className="flex min-h-[84px] flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] border border-[#d6dee8] bg-white px-3 sm:px-6 py-3 shadow-[0_6px_18px_rgba(15,23,43,0.07)] dark:bg-card">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-destructive/10 font-geist-mono text-xs font-bold text-destructive">
+        <div className="flex min-h-(--file-row-height) flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-background px-3 py-2">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[10px] bg-destructive/10 font-geist-mono text-xs font-bold text-destructive">
             PDF
           </span>
-          <span className="min-w-0 flex-auto wrap-anywhere text-2xl font-bold tracking-tight">
+          <span className="min-w-0 flex-auto wrap-anywhere text-sm font-bold tracking-tight">
             Q4-board-deck.pdf
           </span>
-          <span className="min-w-0 text-2xl wrap-anywhere text-primary" aria-label="Modified label">
+          <span className="min-w-0 text-sm wrap-anywhere text-primary" aria-label="Modified label">
             {MODIFIED_WORD[draft.language]}
           </span>
-          <span className="min-w-0 rounded-lg bg-primary/10 px-2 py-0.5 text-2xl font-bold wrap-anywhere text-primary">
+          <span className="min-w-0 rounded-lg bg-primary/10 px-2 py-0.5 text-sm font-bold wrap-anywhere text-primary">
             {specimenDate}
           </span>
-          <span className="min-w-0 rounded-lg bg-primary/10 px-2 py-0.5 text-2xl font-bold wrap-anywhere text-primary">
+          <span className="min-w-0 rounded-lg bg-primary/10 px-2 py-0.5 text-sm font-bold wrap-anywhere text-primary">
             {specimenTime}
           </span>
-          <span className="font-geist-mono text-lg wrap-anywhere text-muted-foreground">
-            8.4 MB
-          </span>
+          <span className="tabular-nums text-xs wrap-anywhere text-muted-foreground">8.4 MB</span>
         </div>
-
-        <svg
-          className="pointer-events-none absolute inset-x-0 top-full hidden h-[66px] w-full @min-[1080px]:block"
-          viewBox="0 0 1192 66"
-          fill="none"
-          aria-hidden="true"
-          preserveAspectRatio="none"
-        >
-          <path d="M790 0v16H24v50" stroke="#7c3aed" strokeWidth="1.8" />
-          <path d="M922.5 0v32H428v34" stroke="#0060ab" strokeWidth="1.8" />
-          <path d="M1049.5 0v48H832v18" stroke="#0f6b45" strokeWidth="1.8" />
-        </svg>
       </div>
 
-      <div className="mx-auto grid w-full max-w-[1192px] gap-5 @min-[1080px]:pt-[66px] @min-[1080px]:grid-cols-3">
+      <div className="mx-auto grid w-full max-w-[1192px] gap-3 @min-[54rem]:grid-cols-3">
         <div className="flex flex-col gap-2 rounded-xl border border-border bg-white p-2 sm:p-4 shadow-xs dark:bg-card">
           <SectionKey className="text-primary">LANGUAGE</SectionKey>
           <Select

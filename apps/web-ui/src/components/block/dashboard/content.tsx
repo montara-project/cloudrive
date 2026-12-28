@@ -4,7 +4,7 @@ import WelcomeHeader from './welcome-header'
 
 export default function DashboardContent() {
   return (
-    <div className="flex min-w-0 flex-col gap-5 md:gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <WelcomeHeader />
       <DataStorageCard />
       <RecentFilesStrip />

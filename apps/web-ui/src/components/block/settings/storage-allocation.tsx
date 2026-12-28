@@ -160,7 +160,7 @@ export default function StorageAllocation() {
   }
 
   return (
-    <div className="rounded-2xl border bg-card">
+    <div className="rounded-xl border bg-card">
       <div className="p-5 md:p-6">
         <h2 className="text-lg font-semibold tracking-tight">Storage allocation</h2>
         <p className="mt-1 text-sm text-muted-foreground">

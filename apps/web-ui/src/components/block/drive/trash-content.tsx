@@ -202,7 +202,7 @@ export default function TrashContent() {
   const google = useGoogleAccounts(wsId)
   const actions = useDriveActions(wsId)
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Trash"
         description="Only Google Drive keeps a trash. Other storage deletes permanently."

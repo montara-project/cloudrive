@@ -145,9 +145,9 @@ export default function SharedContent() {
 
   if (!wsId) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {header}
-        <Empty className="rounded-2xl border">
+        <Empty className="rounded-lg border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <IconUsers />
@@ -161,7 +161,7 @@ export default function SharedContent() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {header}
 
       <Tabs
@@ -194,7 +194,7 @@ export default function SharedContent() {
               ))}
             </div>
           ) : members.length === 0 ? (
-            <Empty className="rounded-2xl border border-dashed">
+            <Empty className="rounded-lg border border-dashed">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <IconUsers />

@@ -84,8 +84,8 @@ function IndexingStatus({ org, ws }: { org: string; ws: string }) {
           <IconRefresh
             className={
               active
-                ? 'size-4.5 text-primary motion-safe:animate-[spin_3s_linear_infinite]'
-                : 'size-4.5'
+                ? 'size-4 text-primary motion-safe:animate-[spin_3s_linear_infinite]'
+                : 'size-4'
             }
           />
           {!!badge && (

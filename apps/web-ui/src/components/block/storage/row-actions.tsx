@@ -38,7 +38,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
           <button
             type="button"
             aria-label="Account actions"
-            className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="core-action flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <IconDots className="size-4" />
           </button>

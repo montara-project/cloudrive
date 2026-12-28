@@ -54,7 +54,7 @@ export default function OrganizationsBoard() {
   if (!orgId) return <p className="py-6">Select an organization to manage members.</p>
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="Organizations"
         breadcrumb={<>Settings / Storage &amp; Workspace / Organizations</>}
@@ -73,7 +73,7 @@ export default function OrganizationsBoard() {
       <MembersTab key={orgId} orgId={orgId} />
       <InvitationsTab key={'invites-' + orgId} orgId={orgId} />
       {logRows.length > 0 && (
-        <section className="rounded-2xl border bg-card p-3 sm:p-6">
+        <section className="rounded-xl border bg-card p-3 sm:p-4">
           <h3 className="font-bold">Recent joins and pending invitations</h3>
           <ul>
             {logRows.map((row, i) => (
@@ -84,7 +84,7 @@ export default function OrganizationsBoard() {
           </ul>
         </section>
       )}
-      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
+      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-3 sm:p-4 shadow-xs">
         <div className="flex flex-col gap-0.5">
           <h3 className="flex items-center gap-2 text-lg font-bold">
             <IconBuildingCommunity className="size-4 text-primary" aria-hidden="true" />

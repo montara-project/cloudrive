@@ -2,30 +2,6 @@
 @import 'tw-animate-css';
 @source '../../../packages/shared/src';
 
-/* Redesign fine-grid (shader approximation, as in apps/main-web): the profile
-   board card and the badge band (#0078d4 ground) of the Settings redesign. */
-.bg-fine-grid-board {
-  background-color: #fbfcfe;
-  background-image:
-    linear-gradient(to right, #eef2f7 1px, transparent 1px),
-    linear-gradient(to bottom, #eef2f7 1px, transparent 1px);
-  background-size: 14px 14px;
-}
-
-.bg-fine-grid-blue {
-  background-color: #0078d4;
-  background-image:
-    linear-gradient(to right, #1784d8 1px, transparent 1px),
-    linear-gradient(to bottom, #1784d8 1px, transparent 1px);
-  background-size: 14px 14px;
-}
-
-.dark .bg-fine-grid-board {
-  background-color: #0b1220;
-  background-image:
-    linear-gradient(to right, #1a2740 1px, transparent 1px),
-    linear-gradient(to bottom, #1a2740 1px, transparent 1px);
-}
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -277,4 +253,77 @@
     background-size: 300% 100%;
     animation: cloudrive-shimmer 1.9s ease-in-out infinite;
   }
+}
+
+/* Cloudrive Design Core. Preserve saved comfortable density and larger touch targets. */
+:root {
+  --file-row-height: 2.875rem;
+  --action-size: 28px;
+}
+
+:root[data-density='comfortable'] {
+  --file-row-height: 3.375rem;
+  --action-size: 36px;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  :root,
+  :root[data-density='comfortable'] {
+    --action-size: 44px;
+  }
+}
+
+.core-workspace {
+  --row-actions-width: calc(2 * var(--action-size) + 4px);
+  gap: 0.875rem;
+  max-width: 100rem;
+}
+
+.core-list-row {
+  min-height: var(--file-row-height);
+  padding-block: 0.375rem;
+}
+
+.core-list-row:is(:hover, :focus-within),
+[data-slot='data-grid-table'] tbody tr:hover {
+  background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+[data-slot='data-grid-table'] tbody tr {
+  height: var(--file-row-height);
+}
+
+[data-slot='data-grid-table'] :is(th, td) {
+  padding-inline: 0.75rem;
+  padding-block: 0.375rem;
+}
+
+[data-slot='data-grid-table'] th {
+  background-color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+[data-icon-button],
+.core-action {
+  width: var(--action-size);
+  height: var(--action-size);
+  padding: 0;
+  border-radius: 0.5rem;
+}
+
+[data-icon-button] > svg,
+.core-action > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.core-workspace [data-slot='card'] {
+  border-radius: 0.625rem;
+  box-shadow: none;
+}
+
+.core-workspace [data-slot='card-header'] {
+  min-height: 2.875rem;
+  padding-inline: 0.875rem;
 }

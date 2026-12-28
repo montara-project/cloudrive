@@ -126,7 +126,7 @@ export default function WorkspacesBoard() {
 
   if (!orgId) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
         <p className="py-10 text-center text-sm text-muted-foreground">
           Create an organization first, then workspaces live inside it.
         </p>
@@ -135,7 +135,7 @@ export default function WorkspacesBoard() {
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="Workspaces"
         breadcrumb={<>Settings / Storage &amp; Workspace / Workspaces</>}
@@ -157,7 +157,7 @@ export default function WorkspacesBoard() {
       />
 
       {/* Floor plan */}
-      <section className="@container bg-fine-grid-board overflow-hidden rounded-2xl border border-border p-3 sm:p-6">
+      <section className="@container bg-muted/40 overflow-hidden rounded-xl border border-border p-3 sm:p-4">
         {rooms.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             No workspaces in {organization?.name ?? 'this organization'} yet.

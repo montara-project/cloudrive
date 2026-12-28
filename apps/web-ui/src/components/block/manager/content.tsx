@@ -35,7 +35,7 @@ export default function StorageManager() {
     enabled: !!orgId && !!userId,
   })
   return (
-    <div className="@container flex min-w-0 flex-col gap-5 text-sm">
+    <div className="@container flex min-w-0 flex-col gap-4 text-sm">
       {isLoading || (wsId && members.isPending) ? (
         <LoadingRows label="Loading Storage Manager…" count={3} />
       ) : !wsId ? (
@@ -76,10 +76,10 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="overview" className="mt-5">
+        <TabsContent value="overview" className="mt-3">
           <Overview wsId={wsId} />
         </TabsContent>
-        <TabsContent value="cleanup" className="mt-5">
+        <TabsContent value="cleanup" className="mt-3">
           <Cleanup
             wsId={wsId}
             owner={owner}
@@ -89,13 +89,13 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
             }}
           />
         </TabsContent>
-        <TabsContent value="rebalance" className="mt-5">
+        <TabsContent value="rebalance" className="mt-3">
           <Rebalance wsId={wsId} owner={owner} showTransfers={() => void setTab('transfers')} />
         </TabsContent>
         <TabsContent value="transfers" className="mt-3">
           <Transfers prefill={prefill} onPrefillUsed={() => setPrefill(undefined)} />
         </TabsContent>
-        <TabsContent value="settings" className="mt-5">
+        <TabsContent value="settings" className="mt-3">
           <Settings wsId={wsId} />
         </TabsContent>
       </Tabs>

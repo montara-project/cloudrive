@@ -64,8 +64,8 @@ export default function SharingContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center">
           <LoadingRows label="Loading settings…" count={3} />
         </div>
       </div>
@@ -74,8 +74,8 @@ export default function SharingContent() {
 
   if (!user) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center text-sm text-muted-foreground">
           Could not load your sharing settings.
         </div>
       </div>
@@ -83,7 +83,7 @@ export default function SharingContent() {
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="Sharing &amp; Links"
         breadcrumb={<>Settings / Sharing &amp; Other / Sharing &amp; Links</>}
@@ -91,7 +91,7 @@ export default function SharingContent() {
       />
       <PublicLinkList />
       <h2 className="font-semibold">Saved preferences (for future use only)</h2>
-      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-2xl border bg-card px-3 sm:px-6">
+      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-xl border bg-card px-3 sm:px-4">
         {options.map(([key, label]) => (
           <label
             key={key}

@@ -59,7 +59,7 @@ export default function StepWorkspace({ orgId }: StepWorkspaceProps) {
         e.preventDefault()
         form.handleSubmit()
       }}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-4"
     >
       <form.AppField
         name="name"

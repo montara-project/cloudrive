@@ -9,7 +9,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import {
-  BadgeField,
+  ProfileField,
   FIELD_META,
   InlineInput,
   changeTitle,
@@ -80,7 +80,7 @@ export default function ProfileContent() {
   const handleCancel = () => setDraft(saved)
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="Profile"
         breadcrumb={<>Settings / Account / Profile</>}
@@ -90,116 +90,98 @@ export default function ProfileContent() {
       />
 
       {isLoading && !user ? (
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center">
           <LoadingRows label="Loading settings…" count={3} />
         </div>
       ) : !user ? (
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center text-sm text-muted-foreground">
           Could not load your profile.
         </div>
       ) : (
         <>
-          <section className="bg-fine-grid-board overflow-hidden rounded-2xl border border-border p-4 sm:p-6">
-            <div className="mx-auto max-w-md">
-              <div className="w-full overflow-hidden rounded-[20px] border border-[#d6dee8] bg-white shadow-[0_14px_32px_rgba(15,23,43,0.15)] dark:border-border dark:bg-card">
-                <div className="bg-fine-grid-blue relative flex h-24 justify-center">
-                  <span
-                    className="mt-3.5 h-2.5 w-16 rounded-full bg-[#005a9e]"
-                    aria-hidden="true"
-                  />
-                  <span
-                    className="absolute -bottom-13 flex size-[6.5rem] max-w-full items-center justify-center rounded-full border-[5px] border-white bg-primary text-3xl font-extrabold text-primary-foreground shadow-[0_4px_10px_rgba(15,23,43,0.2)]"
-                    aria-hidden="true"
-                  >
-                    {user.image ? (
-                      <img
-                        src={user.image}
-                        alt=""
-                        className="size-full rounded-full object-cover"
-                      />
-                    ) : (
-                      initials
-                    )}
-                  </span>
-                </div>
-
-                <div className="flex flex-col px-3 sm:px-6 pt-15 pb-[22px]">
-                  <BadgeField meta={FIELD_META.name}>
-                    <div className="flex items-end gap-2">
-                      <Input
-                        aria-label="Full name"
-                        value={`${draft.first_name}${draft.last_name ? ` ${draft.last_name}` : ''}`}
-                        onChange={(event) => {
-                          const parts = event.target.value.split(' ')
-                          setDraft((prev) => ({
-                            ...prev,
-                            first_name: parts[0] ?? '',
-                            last_name: parts.slice(1).join(' '),
-                          }))
-                        }}
-                        className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 text-2xl md:text-2xl font-extrabold tracking-tight shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent"
-                        placeholder="Your name"
-                      />
-                    </div>
-                  </BadgeField>
-
-                  <BadgeField
-                    meta={FIELD_META.job}
-                    tag={dirty && draft.job_title !== saved.job_title ? 'editing' : undefined}
-                  >
-                    <InlineInput
-                      ariaLabel="Job title"
-                      value={draft.job_title}
-                      onChange={(value) => setDraft((prev) => ({ ...prev, job_title: value }))}
-                      className="text-base md:text-sm font-semibold"
-                      placeholder="Add a job title"
-                    />
-                  </BadgeField>
-
-                  <BadgeField meta={FIELD_META.bio} input={draft.bio.trim().length > 60}>
-                    <InlineInput
-                      ariaLabel="Bio"
-                      value={draft.bio}
-                      onChange={(value) => setDraft((prev) => ({ ...prev, bio: value }))}
-                      className="text-base md:text-sm font-medium"
-                      placeholder="A line about you"
-                    />
-                  </BadgeField>
-
-                  <BadgeField meta={FIELD_META.email}>
-                    <p className="wrap-anywhere text-sm font-semibold text-foreground">
-                      {user.email}
-                    </p>
-                  </BadgeField>
-
-                  <BadgeField
-                    meta={FIELD_META.phone}
-                    tag={!draft.phone.trim() ? 'optional' : undefined}
-                  >
-                    <InlineInput
-                      ariaLabel="Phone number"
-                      value={draft.phone}
-                      onChange={(value) => setDraft((prev) => ({ ...prev, phone: value }))}
-                      className="text-base md:text-sm font-semibold"
-                      placeholder="+62 800 0000 0000"
-                      inputMode="tel"
-                    />
-                  </BadgeField>
-
-                  <div className="mt-3 flex flex-wrap items-center justify-between border-t border-border/70 pt-3">
-                    <span className="font-geist-mono text-xs font-bold tracking-wide text-primary">
-                      {orgLabel} · {wsLabel}
-                    </span>
-                    <span className="font-geist-mono text-xs tracking-wide text-muted-foreground">
-                      {since}
-                    </span>
-                  </div>
-                </div>
+          <section className="@container rounded-lg border bg-background">
+            <div className="flex items-center gap-3 border-b bg-muted/40 px-4 py-3">
+              <span
+                className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                aria-hidden
+              >
+                {user.image ? (
+                  <img src={user.image} alt="" className="size-full rounded-full object-cover" />
+                ) : (
+                  initials
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">
+                  {orgLabel} · {wsLabel}
+                </p>
+                <p className="text-xs text-muted-foreground">{since}</p>
               </div>
+            </div>
+            <div className="divide-y px-4">
+              <ProfileField meta={FIELD_META.name}>
+                <div className="flex items-end gap-2">
+                  <Input
+                    aria-label="Full name"
+                    value={`${draft.first_name}${draft.last_name ? ` ${draft.last_name}` : ''}`}
+                    onChange={(event) => {
+                      const parts = event.target.value.split(' ')
+                      setDraft((prev) => ({
+                        ...prev,
+                        first_name: parts[0] ?? '',
+                        last_name: parts.slice(1).join(' '),
+                      }))
+                    }}
+                    className="h-auto min-w-0 flex-1 border-0 bg-transparent p-0 text-base md:text-sm font-medium shadow-none outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent"
+                    placeholder="Your name"
+                  />
+                </div>
+              </ProfileField>
+
+              <ProfileField
+                meta={FIELD_META.job}
+                tag={dirty && draft.job_title !== saved.job_title ? 'editing' : undefined}
+              >
+                <InlineInput
+                  ariaLabel="Job title"
+                  value={draft.job_title}
+                  onChange={(value) => setDraft((prev) => ({ ...prev, job_title: value }))}
+                  className="text-base md:text-sm font-semibold"
+                  placeholder="Add a job title"
+                />
+              </ProfileField>
+
+              <ProfileField meta={FIELD_META.bio}>
+                <InlineInput
+                  ariaLabel="Bio"
+                  value={draft.bio}
+                  onChange={(value) => setDraft((prev) => ({ ...prev, bio: value }))}
+                  className="text-base md:text-sm font-medium"
+                  placeholder="A line about you"
+                />
+              </ProfileField>
+
+              <ProfileField meta={FIELD_META.email}>
+                <p className="wrap-anywhere text-sm font-semibold text-foreground">{user.email}</p>
+              </ProfileField>
+
+              <ProfileField
+                meta={FIELD_META.phone}
+                tag={!draft.phone.trim() ? 'optional' : undefined}
+              >
+                <InlineInput
+                  ariaLabel="Phone number"
+                  value={draft.phone}
+                  onChange={(value) => setDraft((prev) => ({ ...prev, phone: value }))}
+                  className="text-base md:text-sm font-semibold"
+                  placeholder="+62 800 0000 0000"
+                  inputMode="tel"
+                />
+              </ProfileField>
             </div>
           </section>
 
-          <footer className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-border bg-card px-[18px] py-[14px] shadow-xs">
+          <footer className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-extrabold ${dirty ? 'bg-success text-success-foreground' : 'bg-muted text-muted-foreground'}`}
@@ -214,7 +196,7 @@ export default function ProfileContent() {
                 <p className="wrap-anywhere text-xs text-muted-foreground">
                   {dirty
                     ? 'Save to update your profile.'
-                    : 'Edit the badge above — changes collect here before they save.'}
+                    : 'Edit a field above to update your profile.'}
                 </p>
               </div>
             </div>

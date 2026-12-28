@@ -51,7 +51,7 @@ export function InsideRoom({
   const updateRole = useMutation(queries.workspaces.members.update(room.workspace.id))
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
+      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-3 sm:p-4 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-lg font-bold">Inside {room.workspace.name}</h3>
@@ -233,7 +233,7 @@ export function InsideRoom({
         </div>
       </section>
 
-      <section className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
+      <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-3 sm:p-4 shadow-xs">
         <div className="flex flex-col gap-0.5">
           <h3 className="text-lg font-bold">{room.workspace.name} usage</h3>
           <p className="text-xs text-muted-foreground">

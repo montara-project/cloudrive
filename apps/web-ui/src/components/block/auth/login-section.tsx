@@ -262,7 +262,7 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
       }
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-6 wrap-anywhere', className)} {...props}>
+    <div className={cn('flex min-w-0 flex-col gap-4 wrap-anywhere', className)} {...props}>
       <div className="@container flex flex-col items-center gap-2 text-center">
         <CloudriveLogo
           size="lg"

@@ -9,11 +9,11 @@ export type ProfileDraft = {
 }
 
 export const FIELD_META = {
-  name: { label: 'FULL NAME', color: '#7f22fe' },
-  job: { label: 'JOB TITLE', color: '#0f8a55' },
-  bio: { label: 'BIO', color: '#b97d02' },
-  email: { label: 'EMAIL ADDRESS', color: '#0078d4' },
-  phone: { label: 'PHONE NUMBER', color: '#c02626' },
+  name: 'Full name',
+  job: 'Job title',
+  bio: 'Bio',
+  email: 'Email address',
+  phone: 'Phone number',
 } as const
 
 export const initialsOf = (name: string, email: string) =>
@@ -57,36 +57,25 @@ export function changeTitle(field: keyof ProfileDraft, draft: ProfileDraft): str
   }
 }
 
-export function BadgeField({
+export function ProfileField({
   meta,
   tag,
-  input,
   children,
 }: {
-  meta: { label: string; color: string }
+  meta: string
   tag?: string
-  input?: boolean
   children: React.ReactNode
 }) {
   return (
-    <div className={`flex flex-col gap-[3px] py-2.5 ${input ? '' : 'border-b border-border/60'}`}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: meta.color }}
-          aria-hidden="true"
-        />
-        <span className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
-          {meta.label}
-        </span>
-        <span className="flex-1" aria-hidden="true" />
-        {tag && <span className="text-xs text-muted-foreground">{tag}</span>}
+    <div className="grid min-h-(--file-row-height) items-center gap-1 py-2 @lg:grid-cols-[10rem_minmax(0,1fr)]">
+      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+        {meta}
+        {tag && <span className="text-xs font-normal">({tag})</span>}
       </div>
-      <div className="flex items-center gap-1">{children}</div>
+      <div className="min-w-0">{children}</div>
     </div>
   )
 }
-
 export function InlineInput({
   value,
   onChange,

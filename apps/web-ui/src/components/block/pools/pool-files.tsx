@@ -118,7 +118,7 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
           )}
         </nav>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label="Refresh files"
           disabled={query.isFetching}
@@ -171,7 +171,7 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
             aria-hidden="true"
             className={
               fileColumns +
-              ' hidden border-b bg-muted/50 py-2.5 text-xs font-medium text-muted-foreground @3xl:grid'
+              ' sticky top-0 z-10 hidden border-b bg-muted py-2 text-xs font-medium text-muted-foreground @3xl:grid'
             }
           >
             <span>Name</span>
@@ -281,7 +281,7 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
 }
 
 const fileColumns =
-  'min-w-0 items-center gap-x-3 px-3 @3xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_5rem_7rem_5rem_2.25rem]'
+  'min-w-0 items-center gap-x-3 px-3 @3xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_5rem_7rem_5rem_2.75rem]'
 const modifiedDate = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',
@@ -326,7 +326,7 @@ function FileRow({
       data-pool-file={file.id}
       className={
         fileColumns +
-        ' grid grid-cols-[minmax(0,1fr)_auto_2.25rem] gap-y-0.5 py-2 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 @3xl:py-1'
+        ' grid grid-cols-[minmax(0,1fr)_auto_2.75rem] gap-y-0.5 py-2 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 @3xl:min-h-(--file-row-height) @3xl:py-0'
       }
     >
       {file.is_folder ? (

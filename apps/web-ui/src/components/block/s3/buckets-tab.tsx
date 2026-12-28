@@ -201,7 +201,7 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
   }, [links])
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         title="Buckets"
         description={description}

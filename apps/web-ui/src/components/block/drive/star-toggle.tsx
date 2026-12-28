@@ -34,7 +34,7 @@ export default function StarToggle({
         onToggle()
       }}
       className={cn(
-        'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
+        'core-action flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors',
         active
           ? 'text-amber-800 dark:text-amber-400 hover:bg-amber-500/10'
           : 'text-muted-foreground hover:bg-muted hover:text-foreground'

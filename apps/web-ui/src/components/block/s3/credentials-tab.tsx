@@ -137,7 +137,7 @@ export default function CredentialsTab({
   }, [])
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         title="Credentials"
         description={description}

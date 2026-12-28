@@ -42,7 +42,7 @@ function GoogleStars({ account, label }: { account: string; label: string }) {
       {stars.data?.pages.some((p) => p.metadata.partial) && (
         <p role="alert">Some stars could not be verified.</p>
       )}
-      <div className="rounded-2xl border bg-card">
+      <div className="rounded-lg border bg-card">
         <DriveFileList
           files={files}
           isLoading={stars.isLoading}
@@ -107,9 +107,9 @@ export default function StarredContent() {
 
   if (!wsId) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {header}
-        <Empty className="rounded-2xl border">
+        <Empty className="rounded-lg border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <IconStar />
@@ -125,7 +125,7 @@ export default function StarredContent() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {header}
 
       {google.failed && <p role="alert">Could not load Google accounts.</p>}
@@ -134,7 +134,7 @@ export default function StarredContent() {
         {(a) => <GoogleStars key={a.id} account={a.id} label={google.names.get(a.id)!} />}
       </GoogleAccountPage>
       <h2 className="font-medium">On this device</h2>
-      <div className="rounded-2xl border bg-card">
+      <div className="rounded-lg border bg-card">
         {listings.some((listing) => listing.isError) && (
           <p className="p-4 text-sm" role="alert">
             Some starred folders could not be read.

@@ -37,7 +37,7 @@ export default function StorageSettingsPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title={view === 'providers' ? 'Providers' : 'Storage'}
         description={
@@ -81,7 +81,7 @@ export default function StorageSettingsPanel() {
         onValueChange={(value) => setView(value)}
         className="flex flex-col gap-4"
       >
-        <TabsList className="h-auto w-fit max-w-full flex-wrap rounded-2xl border bg-background p-1">
+        <TabsList className="h-auto w-fit max-w-full flex-wrap rounded-xl border bg-background p-1">
           <TabsTrigger
             value="overview"
             className="rounded-full px-3 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"

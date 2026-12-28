@@ -30,7 +30,7 @@ export function JourneyCard({
     : `${workspace?.name ?? 'Current workspace'} / Inbox`
   const destValue = draft.upload_destination || workspace?.slug || workspace?.id || ''
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-3 sm:p-6 shadow-xs">
+    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-3 sm:p-4 shadow-xs">
       <div className="flex flex-col gap-0.5">
         <p className="flex items-center gap-2">
           <PartBadge>PART 2</PartBadge>

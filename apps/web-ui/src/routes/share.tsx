@@ -71,8 +71,8 @@ function Download({ token }: { token: string }) {
   }
   return (
     <main className="grid min-h-screen place-items-center bg-background p-3 sm:p-6">
-      <section className="flex min-w-0 w-full max-w-md wrap-anywhere flex-col gap-4 rounded-2xl border bg-card p-4 sm:p-8 shadow-sm">
-        <h1 className="text-xl font-semibold">Shared file</h1>
+      <section className="flex min-w-0 w-full max-w-md wrap-anywhere flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5">
+        <h1 className="text-lg font-semibold">Shared file</h1>
         {file === undefined ? (
           <LoadingRows count={2} label="Loading shared file…" />
         ) : file === null ? (
@@ -84,7 +84,7 @@ function Download({ token }: { token: string }) {
               <p className="text-sm text-muted-foreground">{file.size.toLocaleString()} bytes</p>
             )}
             <button
-              className="rounded-lg bg-primary px-4 py-2 text-primary-foreground"
+              className="min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
               disabled={saving}
               onClick={() => save(file.name)}
             >

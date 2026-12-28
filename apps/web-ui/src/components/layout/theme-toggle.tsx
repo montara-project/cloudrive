@@ -22,7 +22,7 @@ export default function ThemeToggle({ showOnMobile = false }: { showOnMobile?: b
       <TooltipTrigger asChild>
         <span className={showOnMobile ? 'inline-flex' : 'hidden sm:inline-flex'}>
           <AnimatedThemeToggler
-            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+            className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'core-action' })}
             theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
             onThemeChange={setTheme}
           />

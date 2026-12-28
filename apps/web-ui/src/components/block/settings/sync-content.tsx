@@ -1,4 +1,12 @@
-import { Button } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Input,
+  Select,
+  SelectContent,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+} from '@cloudrive/shared/ui'
 import { IconRefresh } from '@tabler/icons-react'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
@@ -20,7 +28,7 @@ export default function SyncContent() {
   const [account, setAccount] = useQueryState('account')
   const available = wsId && (!ws || ws === wsId) && (!org || org === orgId)
   return (
-    <div className="flex min-w-0 flex-col gap-5 text-sm wrap-anywhere">
+    <div className="flex min-w-0 flex-col gap-4 text-sm wrap-anywhere">
       <PageHeader
         title="Sync & Indexing"
         description={
@@ -75,7 +83,7 @@ function Monitor({
       {monitor.isError && (
         <p role="status">Could not refresh sync status. Showing the last update.</p>
       )}
-      <dl className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-4 xl:grid-cols-8">
+      <dl className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-4 xl:grid-cols-8">
         {Object.entries({
           Files: accounts.reduce((sum, a) => sum + a.files, 0),
           Accounts: accounts.length,
@@ -143,33 +151,36 @@ function Activity({ wsId, orgId, account, data, refresh }: ActivityProps) {
           </h2>
           {!account && (
             <>
-              <input
+              <Input
                 type="search"
                 aria-label="Search accounts"
                 placeholder="Search accounts"
-                className="h-10 w-full min-w-0 rounded-lg border bg-background px-3 text-base @lg:w-52 @lg:text-sm"
+                className="h-9 w-full min-w-0 text-base @lg:w-52 @lg:text-sm"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value)
                   setPage(1)
                 }}
               />
-              <select
-                aria-label="Filter by status"
-                className="h-10 rounded-lg border bg-background px-2"
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value)
+              <Select
+                value={status || 'all'}
+                onValueChange={(value) => {
+                  setStatus(value === 'all' ? '' : value)
                   setPage(1)
                 }}
               >
-                <option value="">All statuses</option>
-                {Object.entries(statuses).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger aria-label="Filter by status" className="w-full @lg:w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  {Object.entries(statuses).map(([key, label]) => (
+                    <SelectItem key={key} value={key}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </>
           )}
         </div>

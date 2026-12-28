@@ -60,8 +60,8 @@ export default function PrivacyContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center">
           <LoadingRows label="Loading settings…" count={3} />
         </div>
       </div>
@@ -70,8 +70,8 @@ export default function PrivacyContent() {
 
   if (!user) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center text-sm text-muted-foreground">
           Could not load your privacy settings.
         </div>
       </div>
@@ -79,7 +79,7 @@ export default function PrivacyContent() {
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="Privacy"
         breadcrumb={<>Settings / Account / Privacy</>}
@@ -87,7 +87,7 @@ export default function PrivacyContent() {
           <>These preferences are saved but do not yet change who can see your information.</>
         }
       />
-      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-2xl border bg-card px-3 sm:px-6">
+      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-xl border bg-card px-3 sm:px-4">
         {options.map(([key, label]) => (
           <label
             key={key}

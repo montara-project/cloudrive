@@ -8,7 +8,7 @@ import { StorageView } from './index-storage-view'
 export default function IndexStorage({ wsId }: { wsId: string }) {
   const { storage, measure } = useIndexStorage(wsId)
   return (
-    <section aria-labelledby="index-storage" className="space-y-3 rounded-2xl border bg-card p-4">
+    <section aria-labelledby="index-storage" className="space-y-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="index-storage" className="text-lg font-semibold">
           Index storage

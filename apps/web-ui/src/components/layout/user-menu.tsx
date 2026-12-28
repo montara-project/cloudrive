@@ -10,7 +10,7 @@ import {
 } from '@cloudrive/shared/ui'
 import { IconMoon, IconSun } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
-import { BadgeCheck, LogOut } from 'lucide-react'
+import { BadgeCheck, CircleHelp, LogOut } from 'lucide-react'
 import { useTheme } from 'next-themes'
 
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
@@ -55,7 +55,7 @@ export default function UserMenu() {
         <button
           type="button"
           aria-label="Account menu"
-          className="cursor-pointer rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="grid place-items-center max-md:size-11 pointer-coarse:size-11 cursor-pointer rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <Avatar className="size-8 rounded-full border border-border">
             <AvatarImage src={user.avatar} alt={user.name} />
@@ -84,6 +84,11 @@ export default function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
+          <DropdownMenuItem className="sm:hidden" asChild>
+            <a href="https://cloudrive.us.ci" target="_blank" rel="noreferrer">
+              <CircleHelp /> Help center
+            </a>
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="sm:hidden"
             onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}

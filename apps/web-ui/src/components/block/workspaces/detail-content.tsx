@@ -128,7 +128,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
   if (workspace.isLoading) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Workspace" />
         <SessionLoading className="static py-20" message="Loading details…" />
       </div>
@@ -137,7 +137,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
   if (workspace.isError || !workspace.data) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Workspace" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Workspace not found or unavailable.</p>
@@ -185,7 +185,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {header}
 
       <div className="flex flex-wrap gap-2">

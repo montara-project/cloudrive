@@ -32,7 +32,7 @@ import { usePoolUploads } from './pool-upload-context'
 export default function PoolsContent() {
   const { wsId, isLoading } = useWorkspaceContext()
   return (
-    <div className="@container flex min-w-0 flex-col gap-5 text-sm">
+    <div className="@container flex min-w-0 flex-col gap-4 text-sm">
       {wsId ? (
         <Pools key={wsId} wsId={wsId} />
       ) : (

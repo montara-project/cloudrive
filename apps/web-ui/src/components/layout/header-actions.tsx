@@ -12,7 +12,7 @@ export default function HeaderActions({
 }: { showMobileTheme?: boolean } = {}) {
   const { openUpload } = usePoolUploads()
   return (
-    <div className="ml-auto flex items-center gap-[8px] max-[380px]:gap-0 [&_button]:max-w-[40px] [&_button]:max-h-[40px] [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
+    <div className="ml-auto flex items-center gap-1 max-[380px]:gap-0 [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
       {openUpload && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -22,7 +22,7 @@ export default function HeaderActions({
               aria-label="Upload to Virtual Drive"
               onClick={() => openUpload()}
             >
-              <IconCloudUpload className="size-4.5" />
+              <IconCloudUpload className="size-4" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>Upload to Virtual Drive</TooltipContent>
@@ -31,9 +31,9 @@ export default function HeaderActions({
       <WorkspaceIndexing />
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon" asChild>
+          <Button variant="ghost" size="icon" className="hidden sm:inline-flex" asChild>
             <a href="https://cloudrive.us.ci" target="_blank" rel="noreferrer" aria-label="Help">
-              <IconHelpCircle className="size-4.5" />
+              <IconHelpCircle className="size-4" />
             </a>
           </Button>
         </TooltipTrigger>

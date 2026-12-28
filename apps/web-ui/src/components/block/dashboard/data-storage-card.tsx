@@ -10,7 +10,7 @@ export default function DataStorageCard() {
   const { used, total, hasUsage, isLoading, isQuotaLoading } = useStorageUsage(wsId)
 
   return (
-    <section className="rounded-xl border bg-card wrap-anywhere px-2 sm:px-5 py-4 shadow-xs">
+    <section className="rounded-lg border bg-card wrap-anywhere p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold tracking-tight">Data Storage</h2>
         <Link to="/storage" className="text-sm font-medium text-primary hover:underline">

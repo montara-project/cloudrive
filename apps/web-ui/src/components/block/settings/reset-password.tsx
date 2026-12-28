@@ -127,7 +127,7 @@ export function ChangePassword({ token }: { token?: string }) {
 export default function ResetPassword() {
   const token = useLocation({ select: (location) => readToken(location.hash) })
   return (
-    <main className="mx-auto mt-24 flex max-w-md flex-col gap-5 rounded-2xl border bg-card p-3 sm:p-6">
+    <main className="mx-auto mt-12 flex max-w-md flex-col gap-4 rounded-xl border bg-card p-3 sm:p-5">
       <PageHeader title="Set a new password" />
       {token ? (
         <ChangePassword key={token} token={token} />

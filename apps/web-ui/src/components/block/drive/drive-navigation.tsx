@@ -132,10 +132,10 @@ export function DriveNavigation({
               type="button"
               title={label}
               aria-current={i === all.length - 1 ? 'page' : undefined}
-              className="flex min-w-0 min-h-[32px] @max-[17rem]/toolbar:px-0 cursor-pointer items-center gap-2 rounded px-2 text-muted-foreground hover:bg-muted aria-[current]:font-semibold aria-[current]:text-foreground"
+              className="flex min-w-0 min-h-[32px] @max-[21rem]/toolbar:px-0 cursor-pointer items-center gap-2 rounded px-2 text-muted-foreground hover:bg-muted aria-[current]:font-semibold aria-[current]:text-foreground"
               onClick={() => (browse ? browse.navigate(i) : navigate(i - 1))}
             >
-              {!i && <IconCloud className="size-4.5 text-primary @max-[17rem]/toolbar:hidden" />}
+              {!i && <IconCloud className="size-4.5 text-primary @max-[21rem]/toolbar:hidden" />}
               <span className="max-w-[36vw] truncate">
                 {!browse && i === 1 ? (
                   <AccountIdentity name={label} brand={brand} slug={slug} />

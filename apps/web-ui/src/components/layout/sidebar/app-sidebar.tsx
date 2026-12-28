@@ -15,7 +15,6 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { PanelLeft } from 'lucide-react'
 import React from 'react'
 
-import { SearchButton } from '@/components/layout/global-search'
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 
 import MobileSidebar from './mobile-sidebar'
@@ -30,14 +29,8 @@ import WorkspaceSelect from './workspace-switch'
 
 type AppSidebarProps = React.ComponentProps<typeof Sidebar> & { onSearch: () => void }
 
-/**
- * The redesigned shell: a slim organization rail (logo, org switcher, collapse
- * toggle) beside the main sidebar (workspace switcher, search, main menu,
- * workspace folders, utilities, upgrade card). Both headers are h-16 with a
- * bottom border so they line up with the content top bar (SidebarLayout).
- */
 export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
-  const { isMobile, open, setOpenMobile } = useSidebar()
+  const { isMobile, open } = useSidebar()
   const menu = SIDEBAR_MENU
   const pathname = useLocation().pathname
   const drive = pathname.replace(/\/$/, '') === '/drive'
@@ -57,13 +50,7 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
           collapsible="none"
           className="w-14! shrink-0 border-r md:w-(--sidebar-width-icon)!"
         >
-          <SidebarHeader
-            className={
-              drive
-                ? 'h-12 justify-center border-b p-1'
-                : 'h-16 justify-center border-b px-1 md:px-2'
-            }
-          >
+          <SidebarHeader className="h-12 justify-center border-b p-1">
             <SidebarLogo />
           </SidebarHeader>
           <SidebarContent>
@@ -84,40 +71,19 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
             <SettingsSidebar />
           ) : (
             <Sidebar collapsible="none" className="min-w-0 flex-1">
-              <SidebarHeader
-                className={
-                  drive
-                    ? 'h-12 justify-center border-b p-2 [&_button]:h-8'
-                    : 'h-16 justify-center border-b px-3'
-                }
-              >
+              <SidebarHeader className="h-12 justify-center border-b p-2 [&_button]:h-8 pointer-coarse:[&_button]:h-11">
                 <WorkspaceSelect />
               </SidebarHeader>
-              <SidebarContent className={drive ? 'gap-0 py-1' : undefined}>
-                {!drive && (
-                  <div className="px-3 pt-4">
-                    <SearchButton
-                      onClick={() => {
-                        setOpenMobile(false)
-                        onSearch()
-                      }}
-                    />
-                  </div>
-                )}
-                <NavMain compact={drive} title="Main Menu" items={menu.navDrive} />
+              <SidebarContent className="gap-0 py-1">
+                <NavMain compact title="Main Menu" items={menu.navDrive} />
                 <NavPools />
                 <NavAccounts />
                 <NavFolders />
-                {!drive && menu.navSetting.length > 0 && (
-                  <NavMain title="Other" items={menu.navSetting} />
-                )}
-                {!drive && (
-                  <SidebarFooter className="mt-auto p-3 pb-4">
-                    <NavStorageCard />
-                  </SidebarFooter>
-                )}
+                <div className="mt-auto p-2">
+                  <NavStorageCard />
+                </div>
               </SidebarContent>
-              {drive && menu.navSetting.length > 0 && (
+              {menu.navSetting.length > 0 && (
                 <SidebarFooter className="border-t p-0">
                   <NavMain compact title="Other" items={menu.navSetting} />
                 </SidebarFooter>

@@ -156,7 +156,7 @@ export default function DriveContent() {
   }
   if (!wsId) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <Empty className="rounded-2xl border">
           <EmptyHeader>
             <EmptyMedia variant="icon">

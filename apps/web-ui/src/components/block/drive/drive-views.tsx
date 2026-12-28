@@ -30,7 +30,7 @@ export function DriveRowsSkeleton({ grid = false }: { grid?: boolean }) {
       <LoadingRows
         label="Loading files…"
         count={6}
-        rowClassName="min-h-16 border-b px-2 @2xl:min-h-10 @2xl:px-3"
+        rowClassName="min-h-16 border-b px-2 @2xl:min-h-(--file-row-height) @2xl:px-3"
         details
       />
     )
@@ -132,7 +132,7 @@ function Entry({
         'group cursor-default select-none outline-offset-[-2px] hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary aria-selected:bg-primary/10 aria-selected:ring-1 aria-selected:ring-primary/30 aria-selected:ring-inset',
         grid
           ? 'relative rounded-lg border p-3'
-          : 'flex min-h-16 items-center gap-3 border-b border-border/60 px-2 py-0.5 @max-[17rem]:flex-wrap @max-[17rem]:gap-1 @2xl:min-h-10 @2xl:px-3'
+          : 'flex min-h-16 items-center gap-3 border-b border-border/60 px-2 py-0.5 @max-[17rem]:flex-wrap @max-[17rem]:gap-1 @2xl:min-h-(--file-row-height) @2xl:px-3'
       )}
       onPointerDown={(e) => {
         touch.current = e.pointerType !== 'mouse'
@@ -283,7 +283,7 @@ function Entry({
       {!options.openReadEntry && (
         <div
           className={cn(
-            'ml-auto flex w-16 shrink-0 items-center justify-end',
+            'ml-auto flex w-(--row-actions-width) shrink-0 items-center justify-end gap-1',
             grid && 'absolute top-2 right-2'
           )}
           role="gridcell"
@@ -373,7 +373,7 @@ export function DriveEntries(options: DriveEntriesViewProps) {
           )}
           {heading('size', 'Size', 'hidden w-20 justify-end @2xl:flex')}
           {heading('modified', 'Modified', 'hidden w-28 justify-end @2xl:flex')}
-          {!options.openReadEntry && <span className="hidden w-16 @2xl:block" />}
+          {!options.openReadEntry && <span className="hidden w-(--row-actions-width) @2xl:block" />}
         </div>
       )}
       {groups.map((group) => (

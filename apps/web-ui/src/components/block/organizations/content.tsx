@@ -41,7 +41,7 @@ export default function OrganizationContent() {
   }, [orgs.data, rows.length, total, pageIndex, limit, setPage])
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-4">
       <PageHeader
         title="Organizations"
         description="Your organizations and teams."

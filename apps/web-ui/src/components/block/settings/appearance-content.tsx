@@ -92,7 +92,7 @@ export default function AppearanceContent() {
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="Appearance"
         breadcrumb={<>Settings / General / Appearance</>}
@@ -111,7 +111,7 @@ export default function AppearanceContent() {
       />
 
       {/* Theme + split preview */}
-      <section className="bg-fine-grid-board flex flex-col gap-4 rounded-2xl border border-border p-3 sm:p-6">
+      <section className="bg-muted/40 flex flex-col gap-4 rounded-xl border border-border p-3 sm:p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-lg font-bold">Theme</h3>
@@ -161,7 +161,7 @@ export default function AppearanceContent() {
 
       {/* Density / Font / Accent */}
       <div className="grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
-        <section className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-5 shadow-xs">
+        <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5 shadow-xs">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-base font-bold">Density</h3>
             <p className="text-xs text-muted-foreground">
@@ -196,7 +196,7 @@ export default function AppearanceContent() {
           </div>
         </section>
 
-        <section className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-5 shadow-xs">
+        <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5 shadow-xs">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-base font-bold">Font size</h3>
             <p className="text-xs text-muted-foreground">
@@ -232,7 +232,7 @@ export default function AppearanceContent() {
           </div>
         </section>
 
-        <section className="flex flex-col gap-3.5 rounded-2xl border border-border bg-card p-5 shadow-xs">
+        <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5 shadow-xs">
           <div className="flex flex-col gap-0.5">
             <h3 className="text-base font-bold">Accent color</h3>
             <p className="text-xs text-muted-foreground">
@@ -293,7 +293,7 @@ export default function AppearanceContent() {
       </div>
 
       {/* Reduce motion */}
-      <section className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-5 shadow-xs lg:flex-row lg:items-center">
+      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-xs lg:flex-row lg:items-center">
         <div className="flex flex-wrap w-full max-w-[320px] items-start gap-3">
           <Switch
             checked={draft.reduceMotion}

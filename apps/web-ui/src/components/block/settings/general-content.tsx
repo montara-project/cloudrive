@@ -63,8 +63,8 @@ export default function GeneralContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center">
           <LoadingRows label="Loading settings…" count={3} />
         </div>
       </div>
@@ -73,8 +73,8 @@ export default function GeneralContent() {
 
   if (!user) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-3 sm:px-6 py-16 text-center text-sm text-muted-foreground">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center text-sm text-muted-foreground">
           Could not load your general settings.
         </div>
       </div>
@@ -82,7 +82,7 @@ export default function GeneralContent() {
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="General"
         breadcrumb={<>Settings / General / General</>}

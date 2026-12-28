@@ -38,7 +38,7 @@ export default function LoginGate() {
 
   return (
     <main className="flex min-h-svh items-center justify-center px-4 py-6 sm:px-6">
-      <div className="animate-in fade-in-0 slide-in-from-bottom-1 min-w-0 w-full max-w-lg sm:p-8 duration-300">
+      <div className="animate-in fade-in-0 slide-in-from-bottom-1 min-w-0 w-full max-w-lg sm:p-5 duration-300">
         <LoginSection />
       </div>
     </main>

@@ -30,7 +30,7 @@ export default function RecentFilesStrip() {
   }))
 
   return (
-    <section className="min-w-0 rounded-xl border bg-card wrap-anywhere px-2 sm:px-5 py-4 shadow-xs">
+    <section className="min-w-0 rounded-lg border bg-card wrap-anywhere p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold tracking-tight">Recent files at account roots</h2>
         <Link to="/drive" className="text-sm font-medium text-primary hover:underline">
@@ -41,11 +41,11 @@ export default function RecentFilesStrip() {
         <DriveToolbar actions={actions} />
       </div>
       {files.length ? (
-        <ul className="mt-3 grid gap-3 md:grid-cols-2">
+        <ul className="mt-3 divide-y border-t">
           {files.map((file) => (
             <li
               key={entryKey(file)}
-              className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border bg-background p-2 sm:p-3"
+              className="flex min-w-0 flex-wrap items-center gap-2 core-list-row px-1"
             >
               <ShortcutIcon shortcut={file.shortcut}>
                 {file.type === 'folder' ? (
@@ -58,7 +58,7 @@ export default function RecentFilesStrip() {
                 {file.read_only ? (
                   <GoogleReadLink entry={file} />
                 ) : (
-                  <p className="wrap-anywhere text-base md:text-sm font-medium">{file.name}</p>
+                  <p className="wrap-anywhere text-sm font-medium">{file.name}</p>
                 )}
                 <p className="wrap-anywhere text-xs text-muted-foreground">
                   {file.type === 'folder'
@@ -83,7 +83,7 @@ export default function RecentFilesStrip() {
         <LoadingRows
           count={4}
           label="Loading files…"
-          className="mt-3 grid gap-3 md:grid-cols-2"
+          className="mt-3 divide-y border-t"
           rowClassName="min-h-16 rounded-xl border p-3"
         />
       ) : (

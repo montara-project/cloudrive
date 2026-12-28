@@ -285,8 +285,8 @@ export default function CategoriesContent() {
     <div className="@container flex min-w-0 flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight @max-[17rem]:text-xl">Categories</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Browse file types across accounts.</p>
+          <h1 className="sr-only">Categories</h1>
+          <p className="text-[13px] text-muted-foreground">Browse file types across accounts.</p>
         </div>
         {wsId && (
           <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @max-[18rem]:flex-col @max-[18rem]:items-stretch @max-[18rem]:[&>button]:flex-none @min-[46rem]:w-auto">
@@ -299,7 +299,7 @@ export default function CategoriesContent() {
             >
               <SelectTrigger
                 aria-label="File source"
-                className="h-10 min-w-0 flex-1 gap-2 text-sm @max-[23rem]:gap-1 @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @min-[46rem]:w-48 @min-[46rem]:flex-none"
+                className="h-9 min-w-0 flex-1 gap-2 text-sm @max-[23rem]:gap-1 @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @min-[46rem]:w-48 @min-[46rem]:flex-none"
               >
                 <IconStack2 className="size-4 shrink-0 text-muted-foreground @max-[23rem]:hidden" />
                 <span className="min-w-0 flex-1 truncate text-left">
@@ -318,7 +318,7 @@ export default function CategoriesContent() {
             <Select value={section ?? 'all'} onValueChange={choose}>
               <SelectTrigger
                 aria-label="File category"
-                className="h-10 min-w-0 flex-1 text-sm @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @max-[23rem]:[&_span_svg]:hidden @min-[46rem]:hidden"
+                className="h-9 min-w-0 flex-1 text-sm @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @max-[23rem]:[&_span_svg]:hidden @min-[46rem]:hidden"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -340,7 +340,7 @@ export default function CategoriesContent() {
               >
                 <SelectTrigger
                   aria-label="Shared Drive"
-                  className="h-10 w-full min-w-0 text-sm @2xl:flex-1 @min-[46rem]:w-52 @min-[46rem]:flex-none"
+                  className="h-9 w-full min-w-0 text-sm @2xl:flex-1 @min-[46rem]:w-52 @min-[46rem]:flex-none"
                 >
                   <span className="min-w-0 truncate">
                     <SelectValue />
@@ -377,7 +377,7 @@ export default function CategoriesContent() {
                 type="button"
                 key={key}
                 aria-pressed={(section ?? 'all') === key}
-                className="-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:text-primary @max-[50rem]:px-2"
+                className="-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:text-primary @max-[50rem]:px-2"
                 onClick={() => choose(key)}
               >
                 <Icon className="size-4.5" />

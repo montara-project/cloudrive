@@ -52,8 +52,8 @@ export function AccountRow({ item, orgId, wsId, focused, refresh, canManage, sou
   const Chevron = open ? IconChevronDown : IconChevronRight
   return (
     <tbody data-sync-account={item.account_id} className="border-t">
-      <tr>
-        <td className="p-3">
+      <tr className="min-h-(--file-row-height) hover:bg-muted/50">
+        <td className="px-3 py-1.5">
           <button
             className="flex w-full items-center gap-2 text-left"
             aria-expanded={open}

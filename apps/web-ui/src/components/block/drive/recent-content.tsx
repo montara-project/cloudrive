@@ -74,9 +74,9 @@ function RecentPage({ wsId }: { wsId: string }) {
 
   if (!wsId) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {header}
-        <Empty className="rounded-2xl border">
+        <Empty className="rounded-lg border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <IconClock />
@@ -92,10 +92,10 @@ function RecentPage({ wsId }: { wsId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {header}
 
-      <div className="rounded-2xl border bg-card">
+      <div className="rounded-lg border bg-card">
         {failed && (
           <p role="alert" className="p-4 text-sm">
             Some sources could not be read. Results may be incomplete.

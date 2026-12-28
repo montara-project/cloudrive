@@ -16,7 +16,7 @@ export type AppearancePrefs = {
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   theme: 'system',
-  density: 'comfortable',
+  density: 'compact',
   fontSize: 'medium',
   accent: 'blue',
   reduceMotion: false,

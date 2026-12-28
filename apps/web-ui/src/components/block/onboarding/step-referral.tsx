@@ -81,7 +81,7 @@ export default function StepReferral({ defaultValues, onSubmit }: StepReferralPr
         e.preventDefault()
         form.handleSubmit()
       }}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-4"
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm font-medium">Where did you hear about Cloudrive?</p>

@@ -21,7 +21,7 @@ export default function S3GatewayContent() {
 
   if (!wsId) {
     return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
         <p className="py-10 text-center text-sm text-muted-foreground">
           Pick a workspace in the sidebar to manage the S3 gateway.
         </p>
@@ -30,7 +30,7 @@ export default function S3GatewayContent() {
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-5 pb-8">
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
       <PageHeader
         title="S3 Gateway"
         breadcrumb={<>Settings / Storage &amp; Workspace / S3 Gateway</>}

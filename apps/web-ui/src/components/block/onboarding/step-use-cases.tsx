@@ -84,7 +84,7 @@ export default function StepUseCases({ defaultValues, onBack, onSubmit }: StepUs
         e.preventDefault()
         form.handleSubmit()
       }}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-4"
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm font-medium">What will you use Cloudrive for?</p>

@@ -26,7 +26,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Organization" />
         <SessionLoading className="static py-20" message="Loading details…" />
       </div>
@@ -35,7 +35,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
 
   if (isError || !org?.data) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Organization" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Organization not found or unavailable.</p>
@@ -75,7 +75,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {header}
 
       <Tabs defaultValue="workspaces">
