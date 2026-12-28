@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconDatabase } from '@tabler/icons-react'
+import { IconDatabase, IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
@@ -47,23 +47,34 @@ export function VirtualDrivesSection({
   if (!visible || (!pools.length && !query.isError)) return null
   return (
     <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 px-1 pb-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">
         <h2 className="text-sm font-semibold">Virtual Drives</h2>
-        <div className="flex flex-wrap items-center justify-end gap-x-3">
+        <div className="flex items-center gap-1 @md:border-l @md:pl-3">
           {originals > 0 && (
             <button
               type="button"
+              aria-expanded={revealed}
+              aria-label={`${revealed ? 'Hide' : 'Show'} originals (${originals})`}
               title="Original folders and shortcuts in the loaded items"
-              className="rounded text-sm text-primary hover:underline focus-visible:ring-2"
+              className="flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 aria-expanded:bg-primary/10 aria-expanded:text-primary"
               onClick={toggleOriginals}
             >
-              {revealed ? 'Hide' : 'Show'} originals ({originals})
+              {revealed ? (
+                <IconEyeOff aria-hidden className="size-4" />
+              ) : (
+                <IconEye aria-hidden className="size-4" />
+              )}
+              {revealed ? 'Hide' : 'Show'} originals
+              <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-foreground">
+                {originals}
+              </span>
             </button>
           )}
           <Link
             {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
-            className="rounded text-sm text-primary hover:underline focus-visible:ring-2"
+            className="flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2"
           >
+            <IconSettings aria-hidden className="size-4" />
             Manage
           </Link>
         </div>
@@ -95,7 +106,8 @@ export function VirtualDrivesSection({
                 </span>
                 {!!shortcuts.get(pool.id) && (
                   <span className="block text-xs text-muted-foreground">
-                    {shortcuts.get(pool.id)} {shortcuts.get(pool.id) === 1 ? 'shortcut' : 'shortcuts'}
+                    {shortcuts.get(pool.id)}{' '}
+                    {shortcuts.get(pool.id) === 1 ? 'shortcut' : 'shortcuts'}
                   </span>
                 )}
               </span>
