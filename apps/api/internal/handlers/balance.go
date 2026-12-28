@@ -34,15 +34,18 @@ type balanceBatch struct {
 	Items                                     []balanceBatchItem
 	Bytes                                     int64
 }
-type balanceBatchItem struct{ FileID, Name, Version string }
+
+// balanceBatchItem carries what was approved, so the transfer can compare it.
+type balanceBatchItem struct {
+	FileID, MD5 string
+	Size        int64
+}
 
 // balanceLink connects the capacity and transfer features.
 type balanceLink interface {
 	Room(ctx context.Context, ws, account uuid.UUID) (balanceRoom, error)
 	Hold(ctx context.Context, id, ws, account uuid.UUID, bytes int64) error
 	Release(ctx context.Context, id uuid.UUID, written bool) error
-	// Version reads the transfer engine's identity of a file and its MD5.
-	Version(ctx context.Context, a poolAccount, fileID string) (version, md5 string, size int64, err error)
 	Submit(ctx context.Context, batch balanceBatch) (uuid.UUID, error)
 }
 
@@ -86,9 +89,6 @@ func (balanceUnlinked) Hold(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, in
 	return errBalanceUnlinked
 }
 func (balanceUnlinked) Release(context.Context, uuid.UUID, bool) error { return errBalanceUnlinked }
-func (balanceUnlinked) Version(context.Context, poolAccount, string) (string, string, int64, error) {
-	return "", "", 0, errBalanceUnlinked
-}
 func (balanceUnlinked) Submit(context.Context, balanceBatch) (uuid.UUID, error) {
 	return uuid.Nil, errBalanceUnlinked
 }

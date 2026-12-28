@@ -27,7 +27,7 @@ type balanceStep struct {
 	account                           uuid.NullUUID
 	epoch                             uuid.UUID
 	batch                             uuid.NullUUID
-	version, reason                   string
+	reason                            string
 }
 
 // Approve submits the chosen files. The approver confirms once. A retry after
@@ -132,7 +132,7 @@ func (b *balanceHandler) write(ctx context.Context, caller uuid.UUID, run balanc
 }
 
 func (b *balanceHandler) steps(ctx context.Context, proposal uuid.UUID) ([]balanceStep, error) {
-	rows, err := b.pools.app.DB.QueryContext(ctx, `SELECT id,file_id,name,md5,destination_identity,folder_id,size_bytes,shared,destination_account_id,destination_epoch,batch_id,version
+	rows, err := b.pools.app.DB.QueryContext(ctx, `SELECT id,file_id,name,md5,destination_identity,folder_id,size_bytes,shared,destination_account_id,destination_epoch,batch_id
  FROM balance_items WHERE proposal_id=$1 AND state='submitting' ORDER BY id`, proposal)
 	if err != nil {
 		return nil, err
@@ -141,7 +141,7 @@ func (b *balanceHandler) steps(ctx context.Context, proposal uuid.UUID) ([]balan
 	var out []balanceStep
 	for rows.Next() {
 		var s balanceStep
-		if err := rows.Scan(&s.item, &s.file, &s.name, &s.md5, &s.identity, &s.folder, &s.size, &s.shared, &s.account, &s.epoch, &s.batch, &s.version); err != nil {
+		if err := rows.Scan(&s.item, &s.file, &s.name, &s.md5, &s.identity, &s.folder, &s.size, &s.shared, &s.account, &s.epoch, &s.batch); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -176,7 +176,7 @@ func (b *balanceHandler) submit(ctx context.Context, caller uuid.UUID, run balan
 				if batches[key] == uuid.Nil {
 					batches[key] = uuid.New()
 				}
-				if _, err := tx.ExecContext(ctx, `UPDATE balance_items SET batch_id=$2,version=$3,reason='' WHERE id=$1`, s.item, batches[key], s.version); err != nil {
+				if _, err := tx.ExecContext(ctx, `UPDATE balance_items SET batch_id=$2,reason='' WHERE id=$1`, s.item, batches[key]); err != nil {
 					return err
 				}
 			}
@@ -200,7 +200,7 @@ func (b *balanceHandler) submit(ctx context.Context, caller uuid.UUID, run balan
 			j = &balanceBatch{Key: s.batch.UUID, Workspace: run.ws, User: run.user, Source: run.source, Destination: s.account.UUID, Folder: s.folder}
 			jobs[j.Key], order = j, append(order, j.Key)
 		}
-		j.Items, j.Bytes = append(j.Items, balanceBatchItem{s.file, s.name, s.version}), j.Bytes+s.size
+		j.Items, j.Bytes = append(j.Items, balanceBatchItem{s.file, s.md5, s.size}), j.Bytes+s.size
 	}
 	for _, key := range order {
 		// Prove role and lease again right before each job.
@@ -228,7 +228,7 @@ func (b *balanceHandler) submit(ctx context.Context, caller uuid.UUID, run balan
 }
 
 // recheck compares each file and destination with what was proposed and sets
-// step.version, or step.reason when the file must not move.
+// step.reason when the file must not move.
 func (b *balanceHandler) recheck(ctx context.Context, run balanceRun, steps []balanceStep) error {
 	accounts, err := b.pools.accounts(ctx, run.ws)
 	if err != nil {
@@ -272,15 +272,6 @@ func (b *balanceHandler) recheck(ctx context.Context, run balanceRun, steps []ba
 			s.reason = "changed"
 		case !f.CanCopy || !f.CanTrash:
 			s.reason = "denied"
-		default:
-			version, md5, size, err := b.link.Version(ctx, *from, s.file)
-			if err != nil {
-				s.reason = balanceReason(err)
-			} else if md5 != s.md5 || size != s.size || version == "" {
-				s.reason = "changed"
-			} else {
-				s.version = version
-			}
 		}
 	})
 	type room struct {

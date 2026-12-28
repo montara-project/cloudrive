@@ -63,7 +63,6 @@ CREATE TABLE balance_items (
     reason text NOT NULL DEFAULT '',
     -- Set once the live check passed. A batch is resubmitted unchanged.
     batch_id uuid,
-    version text NOT NULL DEFAULT '',
     job_id uuid,
     UNIQUE (proposal_id,file_id)
 );

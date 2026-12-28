@@ -123,7 +123,7 @@ func TestBalanceApprovePostgres(t *testing.T) {
 		t.Fatalf("%+v", w.jobs)
 	}
 	for key, j := range w.jobs {
-		if len(j.Items) != 2 || j.Bytes != 1000*balanceMiB || j.User != w.uid || j.Source != full || j.Items[0].Version != "v1" || *p.item(t, "a").Job != key {
+		if len(j.Items) != 2 || j.Bytes != 1000*balanceMiB || j.User != w.uid || j.Source != full || j.Items[0] != (balanceBatchItem{"a", "md5-a", 500 * balanceMiB}) || *p.item(t, "a").Job != key {
 			t.Errorf("%+v", j)
 		}
 	}

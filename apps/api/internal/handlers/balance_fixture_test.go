@@ -120,11 +120,6 @@ func (w *balanceWorld) Release(_ context.Context, id uuid.UUID, _ bool) error {
 	return nil
 }
 
-func (w *balanceWorld) Version(_ context.Context, a poolAccount, id string) (string, string, int64, error) {
-	f, err := balanceUser{w, w.users[a.ID]}.BalanceFile(context.Background(), id)
-	return "v1", f.MD5, f.Size, err
-}
-
 func (w *balanceWorld) Submit(_ context.Context, j balanceBatch) (uuid.UUID, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
