@@ -1,0 +1,96 @@
+import { formatBytes } from '@cloudrive/shared/lib'
+
+import type {
+  CapacityAccount,
+  CapacityForecast,
+  CapacitySample,
+} from '@/lib/api/dtos/manager-capacity'
+
+export const levels = {
+  ok: { label: 'Healthy', variant: 'success' },
+  warning: { label: 'Filling up', variant: 'warning' },
+  critical: { label: 'Almost full', variant: 'destructive' },
+  unknown: { label: 'No limit known', variant: 'secondary' },
+} as const satisfies Record<CapacityAccount['level'], { label: string; variant: string }>
+
+export const failures = {
+  '': '',
+  denied: 'Access denied. Reconnect the account.',
+  quota: 'The provider is limiting requests. Try again later.',
+  timeout: 'The provider took too long to answer.',
+  unavailable: 'The provider could not be reached.',
+}
+
+/** Fullest accounts first; accounts without a limit last. */
+export const byUrgency = (accounts: CapacityAccount[]) =>
+  [...accounts].sort((a, b) => (b.used_percent ?? -1) - (a.used_percent ?? -1))
+
+export function quotaNote(account: CapacityAccount, all: CapacityAccount[]) {
+  const shared = all.filter(
+    (other) => other.quota_group === account.quota_group && other.account_id !== account.account_id
+  )
+  if (account.quota_kind === 'organization') return 'Used space can cover the whole organization.'
+  if (account.quota_kind === 'unlimited') return 'This account has no storage limit.'
+  if (account.quota_kind === 'unverified') return 'The provider did not confirm the storage limit.'
+  if (shared.length) return `Shares its storage limit with ${shared.map((a) => a.name).join(', ')}.`
+  return ''
+}
+
+/** The reserve can block uploads while the used percentage still looks healthy. */
+export function uploadBlock(account: CapacityAccount) {
+  if (account.available_bytes !== 0 || account.free_bytes === null) return ''
+  if (account.free_bytes === 0) return 'Uploads are blocked because this account is full.'
+  const free = formatBytes(account.free_bytes)
+  const reserve = formatBytes(account.reserve_bytes)
+  return account.free_bytes <= account.reserve_bytes
+    ? `Uploads are blocked: only ${free} is free, and the reserve is set to ${reserve}. Free up space or lower the reserve in Settings.`
+    : `Uploads are blocked for now: uploads in progress need the space above the ${reserve} reserve.`
+}
+
+export const needsAttention = (account: CapacityAccount) =>
+  account.level === 'warning' || account.level === 'critical' || !!uploadBlock(account)
+
+/** Why the reserve in force differs from the value saved on this account. */
+export function reserveNote(account: CapacityAccount) {
+  const own = account.reserve_setting_bytes
+  return own !== null && account.reserve_bytes > own
+    ? `Set to ${formatBytes(own)} here, but another connection of the same Google account reserves ${formatBytes(account.reserve_bytes)}. The larger value applies.`
+    : ''
+}
+
+export function forecastText(forecast: CapacityForecast, date: (value: string) => string) {
+  if (forecast.state === 'no_limit') return 'No forecast: this account has no known limit.'
+  if (forecast.state === 'insufficient_data')
+    return `Forecast needs 7 days of history. ${forecast.days} collected so far.`
+  if (forecast.state === 'not_growing') return 'Storage use is not growing.'
+  const pace = `Growing by about ${formatBytes(forecast.bytes_per_day)} a day.`
+  const reserve = forecast.reserve_at
+    ? ` Uploads stop at the reserve around ${date(forecast.reserve_at)}.`
+    : ''
+  if (forecast.full_at)
+    return `${pace}${reserve} Full around ${date(forecast.full_at)} at this pace.`
+  return `${pace}${reserve} Not expected to fill up in the next 5 years.`
+}
+
+const DAY = 86_400_000
+
+/** Positions are percentages of the plot. Days without a sample keep their width. */
+export function trend(samples: CapacitySample[]) {
+  const values = samples.map((sample) => sample.used_bytes)
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  const pad = Math.max((high - low) * 0.15, high * 0.01, 1)
+  const min = Math.max(0, low - pad)
+  const max = high + pad
+  const start = Date.parse(samples[0].day)
+  const span = Math.max(Date.parse(samples[samples.length - 1].day) - start, DAY)
+  return {
+    min,
+    max,
+    points: samples.map((sample) => ({
+      sample,
+      x: samples.length === 1 ? 50 : ((Date.parse(sample.day) - start) / span) * 100,
+      y: 100 - ((sample.used_bytes - min) / (max - min)) * 100,
+    })),
+  }
+}
