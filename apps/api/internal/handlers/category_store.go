@@ -26,6 +26,7 @@ import (
 type categoryAccount struct {
 	accountWithProvider
 	epoch   uuid.UUID
+	control int64
 	indexed bool
 	wake    bool
 }
@@ -44,6 +45,8 @@ type categoryState struct {
 	Failure              string
 	Scope                string
 	Revision             int64
+	Control              int64
+	Paused               bool
 	Generation           uuid.UUID
 	Checkpoint           []byte
 	Indexed              bool
@@ -85,11 +88,11 @@ WHERE ` + activeCategoryAccount + ` AND w.deleted_at IS NULL`
 func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH wakes AS (DELETE FROM category_watch_wakes RETURNING account_id,drive_id),
  wake_user AS (UPDATE category_scans s SET next_at=now() FROM wakes w
- WHERE w.drive_id='' AND w.account_id=s.account_id AND s.failure='' AND s.indexed AND s.page_token<>''),
+ WHERE EXISTS(SELECT FROM storage_accounts a WHERE a.id=w.account_id AND NOT a.category_paused) AND w.drive_id='' AND w.account_id=s.account_id AND s.failure='' AND s.indexed AND s.page_token<>''),
  wake_drive AS (UPDATE category_drive_scans d SET next_at=now() FROM wakes w
- WHERE (d.account_id,d.drive_id)=(w.account_id,w.drive_id) AND d.failure='' AND d.indexed)
+ WHERE EXISTS(SELECT FROM storage_accounts a WHERE a.id=w.account_id AND NOT a.category_paused) AND (d.account_id,d.drive_id)=(w.account_id,w.drive_id) AND d.failure='' AND d.indexed)
  SELECT a.id,a.workspace_id,a.provider_id,a.external_account_id,a.display_name,a.account_email,
- COALESCE(a.settings,'{}'),p.slug,p.protocol,a.category_epoch,EXISTS(SELECT FROM category_scans s WHERE s.account_id=a.id AND s.indexed),EXISTS(SELECT FROM wakes WHERE account_id=a.id) `+categorySources+" ORDER BY a.id")
+ COALESCE(a.settings,'{}'),p.slug,p.protocol,a.category_epoch,a.category_control,EXISTS(SELECT FROM category_scans s WHERE s.account_id=a.id AND s.indexed),EXISTS(SELECT FROM wakes WHERE account_id=a.id) `+categorySources+" AND NOT a.category_paused ORDER BY a.id")
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +101,7 @@ func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, er
 	for rows.Next() {
 		var a categoryAccount
 		var settings []byte
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ProviderID, &a.ExternalAccountID, &a.DisplayName, &a.AccountEmail, &settings, &a.Provider.Slug, &a.Provider.Protocol, &a.epoch, &a.indexed, &a.wake); err != nil {
+		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ProviderID, &a.ExternalAccountID, &a.DisplayName, &a.AccountEmail, &settings, &a.Provider.Slug, &a.Provider.Protocol, &a.epoch, &a.control, &a.indexed, &a.wake); err != nil {
 			return nil, err
 		}
 		a.Settings = settings
@@ -119,9 +122,9 @@ func (s postgresCategories) Read(ctx context.Context, a accountWithProvider) (ca
 	var st categoryState
 	var updated sql.NullTime
 	err := s.db.QueryRowContext(ctx, `SELECT src.category_epoch,COALESCE(revision,0),generation,checkpoint,
- COALESCE(indexed,false),COALESCE(partial,false),COALESCE(failure,''),updated_at
- FROM (SELECT a.id,a.category_epoch `+currentCategorySource+`) src
- LEFT JOIN category_scans ON account_id=src.id`, categoryArgs(a)...).Scan(&st.Scope, &st.Revision, &st.Generation, &st.Checkpoint, &st.Indexed, &st.Partial, &st.Failure, &updated)
+ COALESCE(indexed,false),COALESCE(partial,false),COALESCE(failure,''),updated_at,src.category_control,src.category_paused,COALESCE(next_at,now())
+ FROM (SELECT a.id,a.category_epoch,a.category_control,a.category_paused `+currentCategorySource+`) src
+ LEFT JOIN category_scans ON account_id=src.id`, categoryArgs(a)...).Scan(&st.Scope, &st.Revision, &st.Generation, &st.Checkpoint, &st.Indexed, &st.Partial, &st.Failure, &updated, &st.Control, &st.Paused, &st.Due)
 	st.UpdatedAt = updated.Time
 	return st, err
 }
@@ -130,17 +133,19 @@ var errCategoryChanged = errors.New("category source or checkpoint changed")
 
 // Serialize publishers per account. Check revision in a second statement
 // after acquiring the lock so a waiting writer sees the winner's commit.
-func (s postgresCategories) publish(ctx context.Context, a accountWithProvider, st categoryState, apply func(*sql.Tx) error) error {
+func (s postgresCategories) publish(ctx context.Context, a accountWithProvider, st categoryState, terminal bool, apply func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	var epoch string
-	if err = tx.QueryRowContext(ctx, "SELECT a.category_epoch "+currentCategorySource+" FOR UPDATE OF a", categoryArgs(a)...).Scan(&epoch); err != nil {
+	var control int64
+	var paused bool
+	if err = tx.QueryRowContext(ctx, "SELECT a.category_epoch,a.category_control,a.category_paused "+currentCategorySource+" FOR UPDATE OF a", categoryArgs(a)...).Scan(&epoch, &control, &paused); err != nil {
 		return err
 	}
-	if epoch != st.Scope {
+	if paused || control != st.Control || epoch != st.Scope {
 		return errCategoryChanged
 	}
 	var rev int64
@@ -153,18 +158,23 @@ func (s postgresCategories) publish(ctx context.Context, a accountWithProvider, 
 	if err = apply(tx); err != nil {
 		return err
 	}
+	if terminal {
+		if err = recordCategoryEvent(ctx, tx, a.WorkspaceID, a.ID, "", ""); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
 func (s postgresCategories) Invalidate(ctx context.Context, a accountWithProvider, st categoryState) error {
 	if st.DriveID != "" {
-		return s.publish(ctx, a, st, func(tx *sql.Tx) error {
+		return s.publish(ctx, a, st, true, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, "UPDATE category_scans SET revision=revision+1 WHERE account_id=$1", a.ID); err != nil {
 				return err
 			}
 			// Keep a tombstone while drives.list still reports membership.
 			// Re-discovering a denied drive must not restart the user scan.
-			if _, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET checkpoint=NULL,page_token='',failure='denied',indexed=false,updated_at=now(),next_at=now()+interval '5 minutes' WHERE account_id=$1 AND drive_id=$2`, a.ID, st.DriveID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET requested=false,checkpoint=NULL,page_token='',failure='denied',indexed=false,updated_at=now(),next_at=now()+interval '5 minutes' WHERE account_id=$1 AND drive_id=$2`, a.ID, st.DriveID); err != nil {
 				return err
 			}
 			_, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND scan_drive=$2`, a.ID, st.DriveID)
@@ -189,7 +199,7 @@ type indexedFile struct {
 // transaction. Upserts never move an existing file between accounts.
 func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st categoryState, b categoryBatch) error {
 	if st.Discovery {
-		return s.publish(ctx, a, st, func(tx *sql.Tx) error { return discoverDrives(ctx, tx, a.ID, st, b) })
+		return s.publish(ctx, a, st, b.terminal(), func(tx *sql.Tx) error { return discoverDrives(ctx, tx, a.ID, st, b) })
 	}
 	if b.Delta && b.Generation == uuid.Nil {
 		b.Generation = st.Generation
@@ -237,7 +247,7 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 	if err != nil {
 		return err
 	}
-	return s.publish(ctx, a, st, func(tx *sql.Tx) error {
+	return s.publish(ctx, a, st, b.terminal(), func(tx *sql.Tx) error {
 		if err := saveCategoryScan(ctx, tx, a.ID, st, b); err != nil {
 			return err
 		}
@@ -283,4 +293,9 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 		}
 		return err
 	})
+}
+
+// Intermediate pages have no history entry and keep a manual request active.
+func (b categoryBatch) terminal() bool {
+	return b.Complete || b.Failure != "" || b.Partial || b.Excluded
 }

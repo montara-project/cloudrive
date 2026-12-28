@@ -55,6 +55,7 @@ func StartCategoryWorker(parent context.Context, a *app.Application) func() {
 type categoryJob struct {
 	busy     bool
 	epoch    uuid.UUID
+	control  int64
 	failures int
 	due      time.Time
 }
@@ -124,6 +125,7 @@ func (p *categoryProvider) take(jobs map[uuid.UUID]*categoryJob, now time.Time) 
 }
 
 type categoryResult struct {
+	job      *categoryJob
 	provider *categoryProvider
 	sample   categorySample
 	id       uuid.UUID
@@ -154,6 +156,11 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 			result.provider.observe(time.Now(), result.sample)
 			job := jobs[result.id]
 			job.busy = false
+			// A refresh may have observed a control during this page.
+			// Preserve provider quota feedback, discard the old account delay.
+			if result.job != job {
+				continue
+			}
 			if result.err != nil {
 				job.failures = min(job.failures+1, 7)
 				result.delay = max(result.delay, categoryRetry(job.failures, result.err))
@@ -203,8 +210,8 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 					}
 					p.queues[lane] = append(p.queues[lane], a.accountWithProvider)
 					job := jobs[a.ID]
-					if job == nil || (!job.busy && job.epoch != a.epoch) {
-						job = &categoryJob{epoch: a.epoch}
+					if job == nil || job.epoch != a.epoch || job.control != a.control {
+						job = &categoryJob{epoch: a.epoch, control: a.control, busy: job != nil && job.busy}
 					}
 					if a.wake && !job.busy && job.failures == 0 {
 						job.due = time.Time{}
@@ -228,10 +235,11 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 					continue
 				}
 				skipped = 0
-				jobs[a.ID].busy = true
+				job := jobs[a.ID]
+				job.busy = true
 				active++
 				workers.Go(func() {
-					r := categoryResult{id: a.ID, provider: p}
+					r := categoryResult{id: a.ID, provider: p, job: job}
 					r.delay, r.err = s.step(ctx, a, &r.sample)
 					results <- r
 				})
@@ -276,6 +284,10 @@ func categoryRetry(failures int, err error) time.Duration {
 func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample *categorySample) (time.Duration, error) {
 	dbctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	state, err := s.store.Read(dbctx, a)
+	if err == nil && state.Paused {
+		cancel()
+		return 10 * time.Second, nil
+	}
 	if pg, ok := s.store.(postgresCategories); ok && err == nil && fullGoogleRoot(a) {
 		state, err = pg.nextGoogle(dbctx, a, state)
 	}
@@ -287,7 +299,9 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 	if err = cp.decode(state.Checkpoint); err != nil {
 		return 0, s.publish(ctx, a, state, categoryBatch{Reset: true})
 	}
-	if state.Scheduled {
+	// PostgreSQL persists the same deadline alongside the opaque checkpoint.
+	// Manual controls can bring it forward without rewriting provider cursors.
+	if state.Scheduled || !state.Due.IsZero() {
 		cp.After = state.Due
 	} else if state.Failure == "denied" {
 		cp.After = state.UpdatedAt.Add(time.Minute)

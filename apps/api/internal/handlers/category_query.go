@@ -60,10 +60,22 @@ func categoryFilter(raw string) []string {
 	return parts
 }
 
+type syncAccount struct {
+	AccountID    string `json:"account_id"`
+	AccountName  string `json:"account_name"`
+	ProviderSlug string `json:"provider_slug"`
+	Files        int    `json:"files"`
+	Status       string `json:"status"`
+	UpdatedAt    string `json:"updated_at,omitempty"`
+	Failure      string `json:"failure,omitempty"`
+}
+
 type categorySnapshot struct {
-	accounts []accountWithProvider
-	epochs   []uuid.UUID
-	metadata dtos.Metadata
+	monitor   []syncAccount
+	canManage bool
+	accounts  []accountWithProvider
+	epochs    []uuid.UUID
+	metadata  dtos.Metadata
 }
 
 type categoryQueryer interface {
@@ -77,11 +89,11 @@ func (h *s3GatewayHandler) categoryStatus(ctx context.Context, owner categoryOwn
 	if len(selection) > 0 {
 		filter = selection[0]
 	}
-	snapshot, err := readCategorySnapshot(ctx, h.app.DB, owner, accounts, providers, filter)
+	snapshot, err := readCategorySnapshot(ctx, h.app.DB, owner, accounts, providers, filter, false)
 	return snapshot.metadata, err
 }
 
-func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categoryOwner, accounts, providers string, filter categorySelection) (categorySnapshot, error) {
+func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categoryOwner, accounts, providers string, filter categorySelection, monitor bool) (categorySnapshot, error) {
 	// The outer join yields one NULL account for an authorized empty scope,
 	// and no rows at all for a revoked membership or deleted workspace.
 	rows, err := db.QueryContext(ctx, `SELECT src.id,COALESCE(src.display_name,''),src.account_email,
@@ -99,24 +111,26 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
  SELECT 'shared_drive',d.drive_id,d.drive_name,d.indexed,d.failure,d.updated_at
  FROM category_drive_scans d WHERE d.account_id=src.id AND d.drive_id<>'' AND d.failure<>'denied' AND src.full_root
  ) streams LEFT JOIN category_source_counts c ON c.account_id=src.id AND c.source=streams.source AND c.scan_drive=streams.drive_id
- ) ELSE '[]'::jsonb END
+ ) ELSE '[]'::jsonb END,
+ m.role IN ('owner','admin'),coalesce(src.category_paused,false),coalesce(mon.status,'queued'),coalesce(mon.reason,''),mon.updated_at
  FROM workspaces scope
  JOIN organization_members m ON m.organization_id=scope.organization_id AND m.user_id=$2
- LEFT JOIN (SELECT a.id,a.workspace_id,a.display_name,a.account_email,p.slug,a.category_epoch,
+ LEFT JOIN (SELECT a.id,a.workspace_id,a.display_name,a.account_email,p.slug,a.category_epoch,a.category_paused,
  COALESCE(a.settings->>'root_folder_id','') IN ('','root') AS full_root
  FROM storage_accounts a JOIN providers p ON p.id=a.provider_id
  WHERE `+activeCategoryAccount+` AND a.workspace_id=$1 AND ($3::text[] IS NULL OR a.id::text=ANY($3))
  AND ($4::text[] IS NULL OR p.slug=ANY($4)) AND ($5::text='' OR p.slug='google_drive')
  AND ($5 IN ('','my_drive') OR COALESCE(a.settings->>'root_folder_id','') IN ('','root'))) src ON src.workspace_id=scope.id
  LEFT JOIN category_scans s ON s.account_id=src.id
+ LEFT JOIN category_monitor mon ON mon.account_id=src.id AND $6
  LEFT JOIN category_drive_scans discovery ON discovery.account_id=src.id AND discovery.drive_id=''
  WHERE scope.id=$1 AND scope.deleted_at IS NULL ORDER BY src.id`,
-		owner.workspace, owner.user, categoryFilter(accounts), categoryFilter(providers), filter.source)
+		owner.workspace, owner.user, categoryFilter(accounts), categoryFilter(providers), filter.source, monitor)
 	if err != nil {
 		return categorySnapshot{}, err
 	}
 	defer rows.Close()
-	var snapshot categorySnapshot
+	snapshot := categorySnapshot{monitor: []syncAccount{}}
 	sources := []categorySourceProgress{}
 	authorized := false
 	failed := []driveFailure{}
@@ -135,14 +149,29 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
 		var raw []byte
 		var discoveryFailure string
 		var discovered bool
-		var updated sql.NullTime
-		if err := rows.Scan(&id, &a.DisplayName, &a.AccountEmail, &a.Provider.Slug, &epoch, &ready, &incomplete, &reason, &queued, &files, &updated, &discoveryFailure, &discovered, &raw); err != nil {
+		var updated, latest sql.NullTime
+		var paused bool
+		var account syncAccount
+		if err := rows.Scan(&id, &a.DisplayName, &a.AccountEmail, &a.Provider.Slug, &epoch, &ready, &incomplete, &reason, &queued, &files, &updated, &discoveryFailure, &discovered, &raw, &snapshot.canManage, &paused, &account.Status, &account.Failure, &latest); err != nil {
 			return categorySnapshot{}, err
 		}
 		if !id.Valid {
 			continue
 		}
 		a.ID = id.UUID
+		if monitor {
+			account.AccountID = a.ID.String()
+			account.AccountName = accountLabel(a.StorageAccount)
+			account.ProviderSlug = a.Provider.Slug
+			account.Files = files
+			if paused {
+				account.Status = "paused"
+			}
+			if latest.Valid {
+				account.UpdatedAt = latest.Time.UTC().Format(time.RFC3339Nano)
+			}
+			snapshot.monitor = append(snapshot.monitor, account)
+		}
 		var streams []categorySourceProgress
 		if err := json.Unmarshal(raw, &streams); err != nil {
 			return categorySnapshot{}, err
@@ -160,7 +189,12 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
 			}
 			for _, src := range streams {
 				src.AccountID = a.ID.String()
-				src.Indexing = !src.Indexed && src.Failure == ""
+				// A failed first discovery blocks these streams in nextGoogle.
+				// Report the dependency instead of leaving a perpetual spinner.
+				if src.Source == "shared_drive" && !discovered && !src.Indexed && src.Failure == "" {
+					src.Failure = discoveryFailure
+				}
+				src.Indexing = !paused && !src.Indexed && src.Failure == ""
 				sources = append(sources, src)
 				if filter.source != "" && (src.Source != filter.source || filter.drive != "" && src.DriveID != filter.drive) {
 					continue
@@ -187,7 +221,7 @@ func readCategorySnapshot(ctx context.Context, db categoryQueryer, owner categor
 		}
 		if ready {
 			indexed++
-		} else if busy {
+		} else if busy && !paused {
 			progress := categoryProgress{
 				AccountID: a.ID.String(), AccountName: accountLabel(a.StorageAccount),
 				ProviderSlug: a.Provider.Slug, Queued: queued, Files: files,
@@ -227,7 +261,7 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 	}
 	defer tx.Rollback()
 	filter := categorySelection{c.Query("source"), c.Query("drive_id")}
-	snapshot, err := readCategorySnapshot(ctx, tx, owner, c.Query("accounts"), c.Query("providers"), filter)
+	snapshot, err := readCategorySnapshot(ctx, tx, owner, c.Query("accounts"), c.Query("providers"), filter, false)
 	if err == sql.ErrNoRows {
 		return apperr.ErrForbidden
 	}

@@ -41,7 +41,7 @@ func watchAddress(origin string) string {
 const watchSources = `SELECT s.account_id,s.drive_id,s.page_token,a.category_epoch AS epoch
  FROM category_watch_sources s JOIN storage_accounts a ON a.id=s.account_id
  JOIN providers p ON p.id=a.provider_id JOIN workspaces w ON w.id=a.workspace_id
- WHERE ` + activeCategoryAccount + ` AND w.deleted_at IS NULL AND p.slug='google_drive'
+ WHERE ` + activeCategoryAccount + ` AND NOT a.category_paused AND w.deleted_at IS NULL AND p.slug='google_drive'
  AND p.protocol='oauth2_cloud' AND COALESCE(a.settings->>'root_folder_id','') IN ('','root')
  AND s.page_token<>'' AND EXISTS(SELECT FROM category_scans root
  WHERE root.account_id=a.id AND root.failure<>'denied')`

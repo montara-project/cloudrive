@@ -47,6 +47,8 @@ func (s postgresCategories) nextGoogle(ctx context.Context, a accountWithProvide
 		st.Discovery = true
 		return st, nil
 	}
+	// Honor the longest outstanding account quota even when another
+	// replica, a watch wake or a manual control brings a sibling forward.
 	var stream string
 	err := s.db.QueryRowContext(ctx, `WITH discovery AS (
  SELECT indexed,failure FROM category_drive_scans WHERE account_id=$1 AND drive_id=''
@@ -57,7 +59,10 @@ func (s postgresCategories) nextGoogle(ctx context.Context, a accountWithProvide
  UNION ALL
  SELECT 'drive','',CASE WHEN failure='denied' THEN next_at ELSE now() END FROM category_scans WHERE account_id=$1 AND NOT EXISTS(SELECT FROM discovery)
  )
- SELECT stream,drive_id,next_at FROM candidates ORDER BY next_at,drive_id LIMIT 1`, a.ID).Scan(&stream, &st.DriveID, &st.Due)
+ SELECT stream,drive_id,greatest(next_at,
+ (SELECT next_at FROM category_scans WHERE account_id=$1 AND failure='quota'),
+ (SELECT max(next_at) FROM category_drive_scans WHERE account_id=$1 AND failure='quota'))
+ FROM candidates ORDER BY next_at,drive_id LIMIT 1`, a.ID).Scan(&stream, &st.DriveID, &st.Due)
 	if err != nil {
 		return st, err
 	}
@@ -104,13 +109,13 @@ func saveCategoryScan(ctx context.Context, tx *sql.Tx, id uuid.UUID, st category
 		if _, err := tx.ExecContext(ctx, `UPDATE category_scans SET revision=revision+1 WHERE account_id=$1`, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET generation=$3,checkpoint=$4,indexed=$5,failure=$6,updated_at=now(),next_at=$7,page_token=$8 WHERE account_id=$1 AND drive_id=$2`, id, st.DriveID, b.Generation, b.Checkpoint, indexed, b.Failure, scanDue(b), b.Watermark)
+		_, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET requested=requested AND NOT $9,generation=$3,checkpoint=$4,indexed=$5,failure=$6,updated_at=now(),next_at=$7,page_token=$8 WHERE account_id=$1 AND drive_id=$2`, id, st.DriveID, b.Generation, b.Checkpoint, indexed, b.Failure, scanDue(b), b.Watermark, b.terminal())
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO category_scans(account_id,revision,generation,checkpoint,indexed,partial,failure,next_at,page_token)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision,
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision,requested=category_scans.requested AND NOT $10,
  generation=excluded.generation,checkpoint=excluded.checkpoint,indexed=excluded.indexed,
- partial=excluded.partial,failure=excluded.failure,updated_at=now(),next_at=excluded.next_at,page_token=excluded.page_token`, id, st.Revision+1, b.Generation, b.Checkpoint, indexed, b.Partial || b.Excluded, b.Failure, scanDue(b), b.Watermark)
+ partial=excluded.partial,failure=excluded.failure,updated_at=now(),next_at=excluded.next_at,page_token=excluded.page_token`, id, st.Revision+1, b.Generation, b.Checkpoint, indexed, b.Partial || b.Excluded, b.Failure, scanDue(b), b.Watermark, b.terminal())
 	if err != nil {
 		return err
 	}
@@ -152,7 +157,7 @@ func discoverDrives(ctx context.Context, tx *sql.Tx, id uuid.UUID, st categorySt
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO category_drive_scans(account_id,drive_id,generation,checkpoint,indexed,failure,next_at)
- VALUES($1,'',$2,$3,$4,$5,$6) ON CONFLICT(account_id,drive_id) DO UPDATE SET generation=excluded.generation,checkpoint=excluded.checkpoint,indexed=excluded.indexed,failure=excluded.failure,next_at=excluded.next_at,updated_at=now()`, id, b.Generation, b.Checkpoint, st.Indexed || b.Complete, b.Failure, scanDue(b)); err != nil {
+ VALUES($1,'',$2,$3,$4,$5,$6) ON CONFLICT(account_id,drive_id) DO UPDATE SET requested=category_drive_scans.requested AND NOT $7,generation=excluded.generation,checkpoint=excluded.checkpoint,indexed=excluded.indexed,failure=excluded.failure,next_at=excluded.next_at,updated_at=now()`, id, b.Generation, b.Checkpoint, st.Indexed || b.Complete, b.Failure, scanDue(b), b.terminal()); err != nil {
 		return err
 	}
 	if len(b.Drives) > 0 {

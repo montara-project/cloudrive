@@ -23,7 +23,7 @@ import (
 func TestCategoryStream(t *testing.T) {
 	var b bytes.Buffer
 	reads := 0
-	streamCategoryStatus(t.Context(), bufio.NewWriter(&b), time.Millisecond, func(context.Context) (dtos.Metadata, error) {
+	streamCategoryStatus(t.Context(), bufio.NewWriter(&b), time.Millisecond, false, func(context.Context) (dtos.Metadata, error) {
 		reads++
 		return dtos.Metadata{"indexing": reads < 3}, nil
 	})
@@ -61,6 +61,11 @@ func (s categoryAuth) ValidateToken(_ context.Context, token string) (*models.Ac
 
 // Actual TCP and Authorization middleware, with a synthetic JWT service.
 func TestCategoryStreamPostgres(t *testing.T) {
+	t.Run("categories", func(t *testing.T) { testCategoryStream(t, false) })
+	t.Run("monitor", func(t *testing.T) { testCategoryStream(t, true) })
+}
+
+func testCategoryStream(t *testing.T, monitor bool) {
 	f := setupScale(t)
 	f.app.DB = f.db
 	f.app.Auth = &authula.Auth{ServiceRegistry: categoryAuth{uid: f.uid}}
@@ -77,9 +82,12 @@ func TestCategoryStreamPostgres(t *testing.T) {
 	}
 	go func() { _ = api.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true}) }()
 	defer api.Shutdown()
-	client := http.Client{Timeout: 12 * time.Second}
+	client := http.Client{Timeout: 20 * time.Second}
 	get := func(ws uuid.UUID, token, accept string, code int) io.ReadCloser {
 		req, _ := http.NewRequest("GET", "http://"+ln.Addr().String()+"/"+ws.String()+"/drive/categories/status?providers=local&accounts="+account.String(), nil)
+		if monitor {
+			req.URL.RawQuery += "&monitor=1"
+		}
 		req.Header.Set("Accept", accept)
 		req.Header.Set("Accept-Encoding", "gzip, deflate, br, zstd")
 		if token != "" {
@@ -136,6 +144,13 @@ func TestCategoryStreamPostgres(t *testing.T) {
 	}
 	f.exec("INSERT INTO category_scans(account_id,revision,generation,indexed,failure,partial) VALUES($1,1,gen_random_uuid(),false,'',false)", account)
 	expect(`"updated_at"`)
+	if monitor {
+		f.exec("UPDATE storage_accounts SET category_paused=true WHERE id=$1", account)
+		f.exec("UPDATE organization_members SET role='admin' WHERE organization_id=$1", f.org)
+		expect(`"status":"paused"`)
+		f.exec("UPDATE organization_members SET role='member' WHERE organization_id=$1", f.org)
+		expect(`"can_manage":false`)
+	}
 	f.exec("DELETE FROM organization_members WHERE organization_id=$1", f.org)
 	expect("event: revoked")
 	if rest, err := io.ReadAll(r); err != nil || strings.TrimSpace(string(rest)) != "" {

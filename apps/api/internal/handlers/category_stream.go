@@ -76,10 +76,16 @@ func (h *s3GatewayHandler) DriveCategoryStatus(c fiber.Ctx) error {
 	owner := categoryOwner{user, ws}
 	// Fiber recycles request buffers as soon as the handler returns.
 	accounts, providers := strings.Clone(c.Query("accounts")), strings.Clone(c.Query("providers"))
+	monitor := c.Query("monitor") == "1"
 	read := func(parent context.Context) (dtos.Metadata, error) {
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		defer cancel()
-		return h.categoryStatus(ctx, owner, accounts, providers, categorySelection{source, drive})
+		snapshot, err := readCategorySnapshot(ctx, h.app.DB, owner, accounts, providers, categorySelection{source, drive}, monitor)
+		if err == nil && monitor {
+			snapshot.metadata["accounts"] = snapshot.monitor
+			snapshot.metadata["can_manage"] = snapshot.canManage
+		}
+		return snapshot.metadata, err
 	}
 	c.Set("Cache-Control", "private, no-store, no-transform")
 	c.Vary("Accept")
@@ -113,11 +119,11 @@ func (h *s3GatewayHandler) DriveCategoryStatus(c fiber.Ctx) error {
 			}
 		}()
 		defer cancel()
-		streamCategoryStatus(ctx, w, 2*time.Second, read)
+		streamCategoryStatus(ctx, w, 2*time.Second, monitor, read)
 	})
 }
 
-func streamCategoryStatus(ctx context.Context, w *bufio.Writer, interval time.Duration, read func(context.Context) (dtos.Metadata, error)) {
+func streamCategoryStatus(ctx context.Context, w *bufio.Writer, interval time.Duration, monitor bool, read func(context.Context) (dtos.Metadata, error)) {
 	var last []byte
 	for {
 		status, err := read(ctx)
@@ -142,7 +148,7 @@ func streamCategoryStatus(ctx context.Context, w *bufio.Writer, interval time.Du
 			_, err = w.WriteString("data: " + string(data) + "\n\n")
 			last = data
 		}
-		if err != nil || w.Flush() != nil || status["indexing"] != true {
+		if err != nil || w.Flush() != nil || (status["indexing"] != true && !monitor) {
 			return
 		}
 		select {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ func TestCategoryDrivesPostgres(t *testing.T) {
 	h := s3GatewayHandler{app: f.app}
 	f.api.Get("/:wsId", h.DriveCategories)
 	f.api.Get("/:wsId/status", h.DriveCategoryStatus)
+	f.api.Post("/:wsId/control", h.DriveCategoryControl)
 	ctx := t.Context()
 	must := func(err error) {
 		t.Helper()
@@ -63,6 +65,7 @@ func TestCategoryDrivesPostgres(t *testing.T) {
 	}
 	custom := add("custom", `{"root_folder_id":"scoped"}`)
 	type meta struct {
+		Accounts []syncAccount
 		Sources  []categorySourceProgress
 		Next     string `json:"next_cursor"`
 		Indexing bool
@@ -176,6 +179,26 @@ func TestCategoryDrivesPostgres(t *testing.T) {
 		return q, nil
 	}
 	drain(a)
+	f.exec("UPDATE organization_members SET role='admin' WHERE organization_id=$1", f.org)
+	control := func(action string) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/"+f.ws.String()+"/control", strings.NewReader(`{"account_id":"`+a.ID.String()+`","action":"`+action+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := f.api.Test(req)
+		must(err)
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatal(action, res.StatusCode)
+		}
+	}
+	control("reindex")
+	var rebuilt int
+	must(f.db.QueryRow(`SELECT count(*) FROM category_drive_scans WHERE account_id=$1 AND requested AND NOT indexed AND checkpoint IS NULL AND page_token='' AND next_at<=now()`, a.ID).Scan(&rebuilt))
+	if rebuilt != 4 || len(get("?category=pdf&accounts="+a.ID.String(), 200).Data) != 100 {
+		t.Fatal("incomplete reset or premature sweep", rebuilt)
+	}
+	discovered = false
+	drain(a)
 	p.listDrives = func(string) ([]connectors.GoogleDriveSource, string, error) { return nil, "", connectors.ErrDenied }
 	p.google = func(_, mark string, delta bool) (connectors.GoogleCategoryPage, error) {
 		if delta {
@@ -260,7 +283,16 @@ func TestCategoryDrivesPostgres(t *testing.T) {
 		must(err)
 		count("category_watch_wakes", a, 0)
 	}
+	control("pause")
 	wake()
+	if delay, err := step(a); err != nil || delay <= 0 {
+		t.Fatal("paused wake", delay, err)
+	}
+	control("resume")
+	// Resume made every stream due, including discovery. Isolate the
+	// target drive for the existing delta and quota scenarios.
+	f.exec("UPDATE category_scans SET next_at=now()+interval '1 minute' WHERE account_id=$1", a.ID)
+	f.exec("UPDATE category_drive_scans SET next_at=now()+interval '1 minute' WHERE account_id=$1 AND drive_id<>'x'", a.ID)
 	failure := connectors.ErrGoogleQuota
 	p.drive = func(id, token, mark string, delta bool) (connectors.GoogleCategoryPage, error) {
 		if id != "x" || !delta || mark != "x2" {
@@ -275,11 +307,14 @@ func TestCategoryDrivesPostgres(t *testing.T) {
 	count("category_files", a, 109)
 	count("category_watch_sources", a, 4)
 	wake()
+	control("retry")
 	delay, err = step(a)
 	must(err)
 	if delay < 50*time.Second {
 		t.Fatal("wake bypassed quota", delay)
 	}
+	f.exec("UPDATE category_scans SET next_at=now()+interval '1 minute' WHERE account_id=$1", a.ID)
+	f.exec("UPDATE category_drive_scans SET next_at=now()+interval '1 minute' WHERE account_id=$1 AND drive_id<>'x'", a.ID)
 	for _, failure = range []error{context.DeadlineExceeded, errors.New("5xx"), connectors.ErrCategoryCursor} {
 		f.exec("UPDATE category_drive_scans SET next_at=now() WHERE account_id=$1 AND drive_id='x'", a.ID)
 		_, err = step(a)
@@ -338,6 +373,34 @@ func TestCategoryDrivesPostgres(t *testing.T) {
 			}
 		}
 	}
+	monitor := func() meta {
+		t.Helper()
+		m := get("/status?monitor=1&accounts="+a.ID.String(), 200).Metadata
+		if len(m.Accounts) != 1 || m.Accounts[0].Status != "warning" || m.Accounts[0].Failure != "denied" {
+			t.Fatal(m)
+		}
+		for _, src := range m.Sources {
+			if src.DriveID == "x" || src.DriveName == "X" {
+				t.Fatal("revoked metadata", src)
+			}
+		}
+		return m
+	}
+	monitor()
+	control("reindex")
+	p.google = func(string, string, bool) (connectors.GoogleCategoryPage, error) { return page("new"), nil }
+	drain(a) // drives.list is still denied. User listing can finish.
+	blocked := monitor()
+	if blocked.Indexing {
+		t.Fatal("blocked shared drives must not spin", blocked)
+	}
+	for _, src := range blocked.Sources {
+		if src.Source == "shared_drive" && (src.Indexing || src.Failure != "denied") {
+			t.Fatal(src)
+		}
+	}
+	// Restore discovery so the next drive page can revoke the entire account.
+	f.exec("UPDATE category_drive_scans SET indexed=true,failure='' WHERE account_id=$1 AND drive_id=''", a.ID)
 	f.exec("UPDATE category_drive_scans SET next_at=now()-interval '1h' WHERE account_id=$1 AND drive_id='y'", a.ID)
 	p.drive = func(string, string, string, bool) (connectors.GoogleCategoryPage, error) {
 		return page(""), connectors.ErrGoogleAccountDenied

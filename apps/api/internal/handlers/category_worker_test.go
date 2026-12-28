@@ -529,3 +529,51 @@ func TestCategoryWorkerRefreshDuringPage(t *testing.T) {
 		}
 	})
 }
+
+// Simulate one control committed between consecutive scheduler refreshes.
+type controlledScanStore struct{ readOnlyScanStore }
+
+func (s controlledScanStore) Accounts(context.Context) ([]categoryAccount, error) {
+	s.accounts[0].control++
+	return s.accounts, nil
+}
+
+func TestCategoryControlResetsScheduler(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		store := &scanTestStore{accounts: make([]categoryAccount, 1)}
+		store.accounts[0].ID = uuid.New()
+		calls := make(chan struct{}, 4)
+		release := make(chan struct{})
+		scanner := scanProvider{list: func(string, string) (connectors.ListPage, error) {
+			calls <- struct{}{}
+			<-release
+			return connectors.ListPage{}, nil
+		}}.scanner(controlledScanStore{readOnlyScanStore{store}})
+		go scanner.run(ctx, 100*time.Millisecond)
+		select {
+		case <-calls:
+		case <-time.After(time.Second):
+			t.Fatal("worker did not start")
+		}
+		synctest.Wait()
+		time.Sleep(11 * time.Second)
+		synctest.Wait()
+		if len(calls) != 0 {
+			t.Fatal("overlapping pages")
+		}
+		close(release)
+		select {
+		case <-calls:
+		case <-time.After(time.Second):
+			t.Fatal("late result overwrote new due")
+		}
+		synctest.Wait()
+		select {
+		case <-calls:
+		case <-time.After(11 * time.Second):
+			t.Fatal("control did not wake sleeping account")
+		}
+	})
+}
