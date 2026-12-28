@@ -23,6 +23,7 @@ import { Route as dashboardDashboardIndexRouteImport } from './routes/(dashboard
 import { Route as dashboardDriveIndexRouteImport } from './routes/(dashboard)/drive/index'
 import { Route as dashboardOrganizationsIndexRouteImport } from './routes/(dashboard)/organizations/index'
 import { Route as dashboardOrganizationsOrgIdRouteImport } from './routes/(dashboard)/organizations/$orgId'
+import { Route as dashboardPoolsIndexRouteImport } from './routes/(dashboard)/pools/index'
 import { Route as dashboardProvidersIndexRouteImport } from './routes/(dashboard)/providers/index'
 import { Route as dashboardRecentIndexRouteImport } from './routes/(dashboard)/recent/index'
 import { Route as dashboardS3IndexRouteImport } from './routes/(dashboard)/s3/index'
@@ -106,6 +107,11 @@ const dashboardOrganizationsOrgIdRoute =
     path: '/organizations/$orgId',
     getParentRoute: () => dashboardRouteRoute,
   } as any)
+const dashboardPoolsIndexRoute = dashboardPoolsIndexRouteImport.update({
+  id: '/pools/',
+  path: '/pools/',
+  getParentRoute: () => dashboardRouteRoute,
+} as any)
 const dashboardProvidersIndexRoute = dashboardProvidersIndexRouteImport.update({
   id: '/providers/',
   path: '/providers/',
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/': typeof dashboardDashboardIndexRoute
   '/drive/': typeof dashboardDriveIndexRoute
   '/organizations/': typeof dashboardOrganizationsIndexRoute
+  '/pools/': typeof dashboardPoolsIndexRoute
   '/providers/': typeof dashboardProvidersIndexRoute
   '/recent/': typeof dashboardRecentIndexRoute
   '/s3/': typeof dashboardS3IndexRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof dashboardDashboardIndexRoute
   '/drive': typeof dashboardDriveIndexRoute
   '/organizations': typeof dashboardOrganizationsIndexRoute
+  '/pools': typeof dashboardPoolsIndexRoute
   '/providers': typeof dashboardProvidersIndexRoute
   '/recent': typeof dashboardRecentIndexRoute
   '/s3': typeof dashboardS3IndexRoute
@@ -225,6 +233,7 @@ export interface FileRoutesById {
   '/(dashboard)/dashboard/': typeof dashboardDashboardIndexRoute
   '/(dashboard)/drive/': typeof dashboardDriveIndexRoute
   '/(dashboard)/organizations/': typeof dashboardOrganizationsIndexRoute
+  '/(dashboard)/pools/': typeof dashboardPoolsIndexRoute
   '/(dashboard)/providers/': typeof dashboardProvidersIndexRoute
   '/(dashboard)/recent/': typeof dashboardRecentIndexRoute
   '/(dashboard)/s3/': typeof dashboardS3IndexRoute
@@ -252,6 +261,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/drive/'
     | '/organizations/'
+    | '/pools/'
     | '/providers/'
     | '/recent/'
     | '/s3/'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/drive'
     | '/organizations'
+    | '/pools'
     | '/providers'
     | '/recent'
     | '/s3'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/(dashboard)/dashboard/'
     | '/(dashboard)/drive/'
     | '/(dashboard)/organizations/'
+    | '/(dashboard)/pools/'
     | '/(dashboard)/providers/'
     | '/(dashboard)/recent/'
     | '/(dashboard)/s3/'
@@ -426,6 +438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardOrganizationsOrgIdRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/pools/': {
+      id: '/(dashboard)/pools/'
+      path: '/pools'
+      fullPath: '/pools/'
+      preLoaderRoute: typeof dashboardPoolsIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/providers/': {
       id: '/(dashboard)/providers/'
       path: '/providers'
@@ -506,6 +525,7 @@ interface dashboardRouteRouteChildren {
   dashboardDashboardIndexRoute: typeof dashboardDashboardIndexRoute
   dashboardDriveIndexRoute: typeof dashboardDriveIndexRoute
   dashboardOrganizationsIndexRoute: typeof dashboardOrganizationsIndexRoute
+  dashboardPoolsIndexRoute: typeof dashboardPoolsIndexRoute
   dashboardProvidersIndexRoute: typeof dashboardProvidersIndexRoute
   dashboardRecentIndexRoute: typeof dashboardRecentIndexRoute
   dashboardS3IndexRoute: typeof dashboardS3IndexRoute
@@ -524,6 +544,7 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardDashboardIndexRoute: dashboardDashboardIndexRoute,
   dashboardDriveIndexRoute: dashboardDriveIndexRoute,
   dashboardOrganizationsIndexRoute: dashboardOrganizationsIndexRoute,
+  dashboardPoolsIndexRoute: dashboardPoolsIndexRoute,
   dashboardProvidersIndexRoute: dashboardProvidersIndexRoute,
   dashboardRecentIndexRoute: dashboardRecentIndexRoute,
   dashboardS3IndexRoute: dashboardS3IndexRoute,

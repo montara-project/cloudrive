@@ -3,6 +3,7 @@ import type { NavMainItem, SidebarMenuData } from '@cloudrive/shared/types'
 import {
   IconClock,
   IconCategory,
+  IconDatabase,
   IconTrash,
   IconFolder,
   IconHome,
@@ -37,6 +38,14 @@ const NAV_DRIVE: NavMainItem[] = [
     title: 'Categories',
     url: '/categories',
     icon: IconCategory,
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Storage Pools',
+    url: '/pools',
+    icon: IconDatabase,
     isActive: false,
     scope: 'workspace',
     items: [],
