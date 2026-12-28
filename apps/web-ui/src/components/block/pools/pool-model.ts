@@ -1,10 +1,14 @@
 import type {
   Pool,
+  PoolAutoResult,
   PoolCandidate,
+  PoolFile,
   PoolMemberStatus,
   PoolSuggestion,
   PoolSuggestions,
 } from '@/lib/api/models/pools'
+
+import { format as drivePreviewFormat } from '../drive/preview-format'
 
 export const memberStatus: Record<PoolMemberStatus, string> = {
   ok: 'Ready',
@@ -131,4 +135,77 @@ export function summarizeSuggestionIssues(metadata: PoolSuggestions['metadata'])
     )
   }
   return notes
+}
+
+export function validPoolItemName(name: string) {
+  const trimmed = name.trim()
+  return (
+    trimmed.length > 0 &&
+    trimmed.length <= 255 &&
+    trimmed !== '.' &&
+    trimmed !== '..' &&
+    !trimmed.includes('/') &&
+    !trimmed.includes('\\') &&
+    !/\p{Cc}/u.test(trimmed)
+  )
+}
+
+export function poolDriveUrl(fileId: string) {
+  return 'https://drive.google.com/open?' + new URLSearchParams({ id: fileId })
+}
+
+export function poolViewHref(
+  poolId: string,
+  options: { orgId?: string; wsId?: string; view?: 'files' | 'overview' | 'history' } = {}
+) {
+  const params = new URLSearchParams()
+  if (options.orgId) params.set('org', options.orgId)
+  if (options.wsId) params.set('ws', options.wsId)
+  params.set('pool', poolId)
+  params.set('view', options.view ?? 'files')
+  return `/pools?${params.toString()}`
+}
+
+export function sortPoolsByName<T extends Pick<Pool, 'name' | 'id'>>(pools: T[]) {
+  return [...pools].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id)
+  )
+}
+
+export function formatPoolAutoNotice(result: PoolAutoResult | undefined): string | null {
+  if (!result) return null
+  if (result.created > 0) {
+    const noun = result.created === 1 ? 'virtual drive' : 'virtual drives'
+    return result.partial
+      ? `Added ${result.created} ${noun}. Some accounts or folders could not be checked.`
+      : `Added ${result.created} ${noun}.`
+  }
+  if (result.partial) return 'Auto-sync was partial. Some accounts or folders could not be checked.'
+  return null
+}
+
+export function poolPreviewFormat(file: Pick<PoolFile, 'name' | 'mime_type'>) {
+  return drivePreviewFormat({
+    id: '',
+    name: file.name,
+    type: 'file',
+    size: 0,
+    content_type: file.mime_type,
+    last_modified: '',
+    account_id: '',
+    account_name: '',
+    provider_slug: 'google_drive',
+  })
+}
+
+export function distributionSharePercent(
+  bytes: number,
+  totalBytes: number,
+  files: number,
+  totalFiles: number
+) {
+  if (totalBytes > 0) return Math.min(100, Math.round((bytes / totalBytes) * 100))
+  if (totalFiles > 0) return Math.min(100, Math.round((files / totalFiles) * 100))
+  return 0
 }

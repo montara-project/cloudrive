@@ -1,12 +1,20 @@
+import { useInfiniteQuery } from '@tanstack/react-query'
+
 import type { Pool } from '@/lib/api/models/pools'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
+import { poolQueries } from '@/lib/api/queries/pools'
 
+import { PoolDistributionCard } from './pool-distribution'
 import { accountLabel } from './pool-model'
 import { Capacity, MemberBadge } from './pool-parts'
 
-export function PoolOverview({ pool }: { pool: Pool }) {
+export function PoolOverview({ wsId, pool }: { wsId: string; pool: Pool }) {
   const { capacity, members } = pool
+  // Load the root folder listing first so distribution can reuse the verified dedup index.
+  const rootFiles = useInfiniteQuery(poolQueries.files(wsId, pool.id, undefined))
+  const filesReady = rootFiles.isSuccess || rootFiles.isError
+
   return (
     <div className="space-y-5">
       <section className="space-y-3 rounded-2xl border bg-card p-4">
@@ -19,6 +27,7 @@ export function PoolOverview({ pool }: { pool: Pool }) {
           A single file must fit in one account.
         </p>
       </section>
+      <PoolDistributionCard wsId={wsId} pool={pool} filesReady={filesReady} />
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Accounts</h2>
         <ul className="grid gap-3 @2xl:grid-cols-2">

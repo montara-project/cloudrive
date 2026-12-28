@@ -22,6 +22,7 @@ import MobileSidebar from './mobile-sidebar'
 import NavAccounts from './nav-accounts'
 import NavFolders from './nav-folders'
 import NavMain from './nav-main'
+import NavPools from './nav-pools'
 import NavStorageCard from './nav-storage-card'
 import OrganizationRail from './organization-rail'
 import SettingsSidebar from './settings-sidebar'
@@ -104,6 +105,7 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
                   </div>
                 )}
                 <NavMain compact={drive} title="Main Menu" items={menu.navDrive} />
+                <NavPools />
                 <NavAccounts />
                 <NavFolders />
                 {!drive && menu.navSetting.length > 0 && (

@@ -101,12 +101,19 @@ export function PoolCreate({ wsId, initialCandidate, close, created }: Props) {
         <div className="space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
-              <p className="font-medium wrap-anywhere">{found?.folder_name || initialCandidate.name}</p>
-              <p className="text-xs text-muted-foreground wrap-anywhere">
-                Owned by {formatOwnerLabel(initialCandidate.owner)}
+              <p className="font-medium wrap-anywhere">
+                {found?.folder_name || initialCandidate.name}
               </p>
+              {initialCandidate.owner && (
+                <p className="text-xs text-muted-foreground wrap-anywhere">
+                  Owned by {formatOwnerLabel(initialCandidate.owner)}
+                </p>
+              )}
               <a
-                href={'https://drive.google.com/drive/folders/' + encodeURIComponent(initialCandidate.folder_id)}
+                href={
+                  'https://drive.google.com/drive/folders/' +
+                  encodeURIComponent(initialCandidate.folder_id)
+                }
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-xs text-primary underline-offset-4 hover:underline"
