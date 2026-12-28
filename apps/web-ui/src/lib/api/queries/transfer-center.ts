@@ -47,16 +47,14 @@ export const transferQueries = {
       queryKey: key(ws, 'compare', left, right),
       queryFn: ({ signal }) => transferCenter.compare(ws, left, right, signal),
     }),
-  jobs: (ws: string, status: string) =>
-    infiniteQueryOptions({
+  /** One page, so polling costs one request however far back the history goes. */
+  jobs: (ws: string, status: string, cursor: string) =>
+    queryOptions({
       ...live,
-      queryKey: key(ws, 'jobs', status),
-      initialPageParam: '',
-      queryFn: ({ pageParam, signal }) => transferCenter.list(ws, status, pageParam, signal),
-      getNextPageParam: next,
+      queryKey: key(ws, 'jobs', status, cursor),
+      queryFn: ({ signal }) => transferCenter.list(ws, status, cursor, signal),
       // Slow polling still picks up jobs that another admin or a rebalance starts.
-      refetchInterval: ({ state }) =>
-        state.data?.pages.some((page) => page.jobs.some(isWorking)) ? 2000 : 15_000,
+      refetchInterval: ({ state }) => (state.data?.jobs.some(isWorking) ? 2000 : 15_000),
     }),
   job: (ws: string, id: string) =>
     queryOptions({
@@ -65,15 +63,12 @@ export const transferQueries = {
       queryFn: ({ signal }) => transferCenter.get(ws, id, signal),
       refetchInterval: ({ state }) => (state.data && isWorking(state.data) ? 2000 : false),
     }),
-  items: (ws: string, id: string, filter: TransferItemFilter, plan: string) =>
-    infiniteQueryOptions({
+  items: (ws: string, id: string, filter: TransferItemFilter, plan: string, cursor: string) =>
+    queryOptions({
       ...quiet,
       // A new plan can change every row, so it is part of the identity.
-      queryKey: key(ws, 'items', id, filter, plan),
-      initialPageParam: '',
-      queryFn: ({ pageParam, signal }) =>
-        transferCenter.items(ws, id, filter, pageParam, 50, signal),
-      getNextPageParam: next,
+      queryKey: key(ws, 'items', id, filter, plan, cursor),
+      queryFn: ({ signal }) => transferCenter.items(ws, id, filter, cursor, 50, signal),
     }),
 }
 

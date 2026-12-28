@@ -32,7 +32,7 @@ export function UndoStatus({ wsId, job }: { wsId: string; job: TransferJob }) {
   const restoring = isRestoring(job)
   const bad = undo.status === 'failed' || undo.failed > 0
   return (
-    <div className="space-y-2 rounded-lg border p-3 text-xs">
+    <div className="space-y-1 text-xs">
       <p role="status" className={bad ? 'text-destructive' : undefined}>
         {titles[undo.status]}: {undo.done.toLocaleString()} of{' '}
         {count(undo.total, 'file or folder', 'files and folders')}

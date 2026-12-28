@@ -1,6 +1,7 @@
 import { formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
-import { BusyLabel, Button, LoadingRows } from '@cloudrive/shared/ui'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { LoadingRows } from '@cloudrive/shared/ui'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 
 import type {
   ConflictAction,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/api/queries/transfer-center'
 
 import { conflicts, reasonLabel, undoItems } from './model'
-import { Choice, Problem } from './parts'
+import { Choice, Pager, Problem, usePages } from './parts'
 
 const statuses: Record<TransferItem['status'], string> = {
   pending: 'Waiting',
@@ -47,17 +48,24 @@ export function ItemList({
 }) {
   const { resolve } = useTransferMutations(wsId)
   const reviewing = job.status === 'review'
-  const list = useInfiniteQuery({
-    ...transferQueries.items(wsId, job.id, filter, job.plan),
+  const top = useRef<HTMLDivElement>(null)
+  const pages = usePages()
+  const list = useQuery({
+    ...transferQueries.items(wsId, job.id, filter, job.plan, pages.cursor),
+    placeholderData: keepPreviousData,
     refetchInterval: job.status === 'running' || isRestoring(job) ? 5000 : false,
   })
   if (list.isPending) return <LoadingRows label="Loading files…" count={3} className="px-3" />
-  if (!list.data) return <Problem error={list.error} retry={() => void list.refetch()} />
-  const items = list.data.pages.flatMap((page) => page.items)
-  if (!items.length) return <p className="p-3 text-sm text-muted-foreground">{empty}</p>
+  const items = list.data?.items ?? []
   return (
     <>
-      <ul className="divide-y text-sm">
+      <div ref={top} />
+      {list.data && !items.length && (
+        <p className="p-3 text-sm text-muted-foreground">
+          {pages.page === 1 ? empty : 'No files on this page.'}
+        </p>
+      )}
+      <ul aria-busy={list.isPlaceholderData} className="divide-y text-sm aria-busy:opacity-60">
         {items.map((item) => (
           <li
             key={item.id}
@@ -123,16 +131,15 @@ export function ItemList({
         ))}
       </ul>
       {list.isError && <Problem error={list.error} retry={() => void list.refetch()} />}
-      {list.hasNextPage && (
-        <Button
-          variant="ghost"
-          className="w-full"
-          disabled={list.isFetchingNextPage}
-          onClick={() => void list.fetchNextPage()}
-        >
-          {list.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Show more'}
-        </Button>
-      )}
+      <div className="px-3 pb-3 empty:hidden">
+        <Pager
+          label="File pages"
+          top={top}
+          pages={pages}
+          next={list.data?.next}
+          loading={list.isPlaceholderData}
+        />
+      </div>
     </>
   )
 }

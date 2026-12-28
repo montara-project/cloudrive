@@ -1,83 +1,142 @@
-import { BusyLabel, Button, LoadingRows } from '@cloudrive/shared/ui'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { Button, LoadingRows } from '@cloudrive/shared/ui'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+
+import type { TransferJob } from '@/lib/api/dtos/transfer-center'
 
 import { isRestoring, transferQueries, useRefreshFolders } from '@/lib/api/queries/transfer-center'
 
-import { JobCard } from './job-card'
-import { Choice, Problem } from './parts'
+import { columns, JobCard } from './job-card'
+import { Choice, Pager, Problem, usePages } from './parts'
 
 const views = [
-  { value: 'all', label: 'All transfers' },
+  { value: 'all', label: 'All' },
   { value: 'active', label: 'Active' },
   { value: 'review', label: 'Needs review' },
-  { value: 'finished', label: 'History' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'completed_with_errors', label: 'With errors' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'canceled', label: 'Canceled' },
 ]
+
+const isOpen = (job: TransferJob) => !job.finished_at || isRestoring(job)
 
 /** Stays mounted while the files view is open, so finished jobs refresh those folders too. */
 export function useFinishedRefresh(wsId: string) {
-  const jobs = useInfiniteQuery(transferQueries.jobs(wsId, ''))
+  const jobs = useQuery(transferQueries.jobs(wsId, '', ''))
   const refresh = useRefreshFolders(wsId)
   const seen = useRef<string>(undefined)
-  const finished = jobs.data?.pages
-    .flatMap((page) =>
-      page.jobs
-        .filter((job) => job.finished_at)
-        .map((job) => `${job.id}:${job.undo?.finished_at ?? ''}`)
-    )
+  const finished = jobs.data?.jobs
+    .filter((job) => job.finished_at)
+    .map((job) => `${job.id}:${job.undo?.finished_at ?? ''}`)
     .join()
   useEffect(() => {
     if (finished === undefined || finished === seen.current) return
     if (seen.current !== undefined) refresh()
     seen.current = finished
   })
-  return jobs.data?.pages[0]?.jobs.filter((job) => !job.finished_at || isRestoring(job)).length ?? 0
+  return jobs.data?.jobs.filter(isOpen).length ?? 0
+}
+
+/** The hook above only watches the newest page. A restore can also end on an older one. */
+function useOlderRefresh(wsId: string, jobs: TransferJob[], older: boolean) {
+  const refresh = useRefreshFolders(wsId)
+  const open = useRef(new Set<string>())
+  useEffect(() => {
+    const ended = jobs.some((job) => !isOpen(job) && open.current.has(job.id))
+    open.current = new Set(jobs.filter(isOpen).map((job) => job.id))
+    if (ended && older) refresh()
+  })
 }
 
 export function Queue({ wsId, review }: { wsId: string; review: (id: string) => void }) {
   const [view, setView] = useState('all')
-  const list = useInfiniteQuery(transferQueries.jobs(wsId, view === 'all' ? '' : view))
-  const jobs = list.data?.pages.flatMap((page) => page.jobs) ?? []
+  const top = useRef<HTMLDivElement>(null)
+  const pages = usePages()
+  const list = useQuery({
+    ...transferQueries.jobs(wsId, view === 'all' ? '' : view, pages.cursor),
+    placeholderData: keepPreviousData,
+  })
+  const jobs = list.data?.jobs ?? []
+  useOlderRefresh(wsId, jobs, !!pages.cursor)
+  const show = (value: string) => {
+    setView(value)
+    pages.reset()
+  }
   return (
-    <section aria-label="Transfer Center" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">
+    <section
+      aria-label="Transfer Center"
+      className="@container space-y-3 max-sm:[&_button]:min-h-11"
+    >
+      <div ref={top} className="scroll-mt-20 space-y-2">
+        <p className="text-sm text-muted-foreground">
           Transfers run on the server. You can close this page.
         </p>
-        <Choice label="Show transfers" value={view} options={views} onChange={setView} />
+        <div className="@2xl:hidden">
+          <Choice
+            label="Show transfers"
+            value={view}
+            options={views}
+            onChange={show}
+            className="w-full"
+          />
+        </div>
+        <div role="group" aria-label="Show transfers" className="flex gap-1 @max-2xl:hidden">
+          {views.map(({ value, label }) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={view === value ? 'secondary' : 'ghost'}
+              aria-pressed={view === value}
+              onClick={() => show(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
       {list.isPending ? (
         <LoadingRows label="Loading transfers…" />
-      ) : !list.data ? (
-        <Problem error={list.error} retry={() => void list.refetch()} />
       ) : (
         <>
           {list.isError && <Problem error={list.error} retry={() => void list.refetch()} />}
-          {jobs.length ? (
-            <ul className="space-y-3">
-              {jobs.map((job) => (
-                <JobCard key={job.id} wsId={wsId} job={job} review={() => review(job.id)} />
-              ))}
-            </ul>
+          {jobs.length > 0 ? (
+            <div className="rounded-xl border bg-card text-sm">
+              <div
+                aria-hidden
+                className={`${columns} border-b py-2 text-xs font-medium text-muted-foreground @max-4xl:hidden`}
+              >
+                <span>Transfer</span>
+                <span>Status</span>
+                <span>Size</span>
+                <span>Time</span>
+              </div>
+              <ul aria-busy={list.isPlaceholderData} className="divide-y aria-busy:opacity-60">
+                {jobs.map((job) => (
+                  <JobCard key={job.id} wsId={wsId} job={job} review={() => review(job.id)} />
+                ))}
+              </ul>
+            </div>
           ) : (
-            <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
-              {view === 'all'
-                ? 'No transfers yet. Select files in Browse to start one.'
-                : 'No transfers in this list.'}
-            </p>
-          )}
-          {list.hasNextPage && (
-            <Button
-              variant="outline"
-              className="w-full"
-              disabled={list.isFetchingNextPage}
-              onClick={() => void list.fetchNextPage()}
-            >
-              {list.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Show older'}
-            </Button>
+            list.data && (
+              <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
+                {pages.page > 1
+                  ? 'No transfers on this page.'
+                  : view === 'all'
+                    ? 'No transfers yet. Select files in Browse to start one.'
+                    : 'No transfers in this list.'}
+              </p>
+            )
           )}
         </>
       )}
+      <Pager
+        label="Transfer pages"
+        top={top}
+        pages={pages}
+        next={list.data?.next}
+        loading={list.isPlaceholderData}
+      />
     </section>
   )
 }

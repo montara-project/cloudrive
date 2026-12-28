@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test'
 
 import {
+  amounts,
   blocked,
   compareRows,
   folderRef,
   nodeKey,
   progress,
+  shortTime,
   speedOptions,
   speedValue,
+  summary,
 } from './model'
 
 const file = { id: '1', key: 'a', name: 'a', folder: false, size: 1 }
@@ -65,4 +68,39 @@ test('a limit set elsewhere stays visible in the speed list', () => {
   expect(speedOptions(65536).some((o) => o.value === '65536')).toBe(true)
   expect(speedValue('none')).toBeNull()
   expect(speedValue('1048576')).toBe(1048576)
+})
+
+test('a summary never reports a move of zero files or claims unfinished work', () => {
+  const job = {
+    operation: 'move',
+    status: 'canceled',
+    files_total: 0,
+    folders_total: 0,
+    unsupported: 1,
+    skipped: 0,
+  }
+  expect(summary(job)).toBe('Move, no files to transfer')
+  expect(summary({ ...job, unsupported: 0 })).toBe('Move, no files found')
+  expect(summary({ ...job, status: 'scanning' })).toBe('Move, counting files')
+  expect(summary({ ...job, files_total: 3 })).toBe('Move 3 files')
+  expect(summary({ ...job, status: 'completed', files_total: 1, folders_total: 2 })).toBe(
+    'Moved 1 file and 2 folders'
+  )
+  expect(summary({ ...job, operation: 'copy', status: 'completed', folders_total: 1 })).toBe(
+    'Copied 1 folder'
+  )
+})
+
+test('a short time names the year only when it is not this one', () => {
+  const now = new Date('2026-12-28T12:00:00')
+  expect(shortTime('2026-03-05T12:00:00', now)).not.toContain('2026')
+  expect(shortTime('2025-03-05T12:00:00', now)).toContain('2025')
+})
+
+test('amounts show done of total only while they can differ', () => {
+  const job = { files_total: 3, files_done: 1, bytes_total: 2048, bytes_done: 1024 }
+  expect(amounts({ ...job, status: 'canceled' })).toEqual(['1 of 3 files', '1 KB of 2 KB'])
+  expect(amounts({ ...job, status: 'completed' })).toEqual(['2 KB'])
+  expect(amounts({ ...job, status: 'review' })).toEqual(['2 KB'])
+  expect(amounts({ ...job, status: 'canceled', files_total: 0 })).toEqual([])
 })

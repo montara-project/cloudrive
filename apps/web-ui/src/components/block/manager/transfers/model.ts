@@ -62,6 +62,45 @@ export function progress(job: TransferJob) {
   return Math.min(99, Math.max(0, Math.floor((100 * done) / total)))
 }
 
+/** What a job did or will do. Skipped and unsupported items are never part of its totals. */
+export function summary(job: TransferJob) {
+  const [verb, past] = job.operation === 'move' ? ['Move', 'Moved'] : ['Copy', 'Copied']
+  const what = [
+    job.files_total > 0 && count(job.files_total, 'file'),
+    job.folders_total > 0 && count(job.folders_total, 'folder'),
+  ]
+    .filter(Boolean)
+    .join(' and ')
+  if (what) return `${job.status === 'completed' ? past : verb} ${what}`
+  if (job.status === 'scanning') return `${verb}, counting files`
+  return job.unsupported || job.skipped
+    ? `${verb}, no files to transfer`
+    : `${verb}, no files found`
+}
+
+/** Fits a table cell. The year shows only when it is not the current one. */
+export function shortTime(at: string, now = new Date()) {
+  const date = new Date(at)
+  return date.toLocaleString(undefined, {
+    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+/** Done so far, only where it differs from the total. */
+export function amounts(job: TransferJob) {
+  if (!job.files_total) return []
+  if (['scanning', 'review', 'completed'].includes(job.status))
+    return [formatBytes(job.bytes_total)]
+  return [
+    `${job.files_done.toLocaleString()} of ${count(job.files_total, 'file')}`,
+    `${formatBytes(job.bytes_done)} of ${formatBytes(job.bytes_total)}`,
+  ]
+}
+
 export const states: Record<
   TransferState,
   { label: string; variant: 'secondary' | 'info' | 'success' | 'warning' | 'destructive' }
@@ -87,7 +126,8 @@ const reasons: Record<string, string> = {
   too_large: 'It is larger than the limit.',
   linked: 'It has an active public link.',
   bad_name: 'Its name cannot be used here.',
-  unconfirmed: 'Removal unconfirmed. Check Trash or the source bucket’s version history for hidden files.',
+  unconfirmed:
+    'Removal unconfirmed. Check Trash or the source bucket’s version history for hidden files.',
 }
 export const reasonLabel = (code: string) =>
   code ? (reasons[code] ?? 'It cannot be transferred.') : ''

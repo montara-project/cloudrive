@@ -3,7 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 const query = {}
 const mutation = { isPending: false, mutate: () => {} }
-mock.module('@/lib/api/services/transfer-center', () => ({ transferCenter: {} }))
+const transferCenter = {}
+mock.module('@/lib/api/services/transfer-center', () => ({ transferCenter }))
+// The barrel pulls in the rich text editor, whose import cycle bun cannot load.
+mock.module('@cloudrive/shared/block', () => ({
+  SimpleAlertDialog: () => null,
+  SimpleDialog: () => null,
+}))
 mock.module('@tanstack/react-query', () => ({
   queryOptions: (o) => o,
   infiniteQueryOptions: (o) => o,
@@ -11,8 +17,9 @@ mock.module('@tanstack/react-query', () => ({
   useQueryClient: () => ({}),
   useQuery: () => query,
   useInfiniteQuery: () => ({}),
+  keepPreviousData: (data) => data,
 }))
-const { isWorking } = await import('../src/lib/api/queries/transfer-center')
+const { isWorking, transferQueries } = await import('../src/lib/api/queries/transfer-center')
 const { JobCard } = await import('../src/components/block/manager/transfers/job-card')
 
 const base = {
@@ -61,4 +68,31 @@ test('a partial or canceled restore is never shown as success', () => {
   )
   expect(isWorking({ ...base, undo: { status: 'canceled', finished_at: null } })).toBe(true)
   expect(isWorking({ ...base, undo: { status: 'canceled', finished_at: at } })).toBe(false)
+})
+
+test('a finished job has no bar and a running one does', () => {
+  expect(card({})).not.toContain('role="progressbar"')
+  expect(card({ status: 'canceled', files_done: 1 })).not.toContain('role="progressbar"')
+  expect(card({ status: 'running', finished_at: null, files_done: 1 })).toContain(
+    'role="progressbar"'
+  )
+})
+
+test('a row keeps its hook, review button and both timestamps', () => {
+  const html = card({})
+  expect(html).toContain('data-job="j"')
+  expect(html.match(/<time /g)).toHaveLength(2)
+  expect(card({ status: 'review', finished_at: null })).toContain('Review</button>')
+})
+
+test('one history page is one request, and only live work polls fast', async () => {
+  const asked = []
+  transferCenter.list = async (...args) => (asked.push(args.slice(0, 3)), { jobs: [], next: '' })
+  const page = transferQueries.jobs('ws', 'failed', 'cursor-25')
+  await page.queryFn({})
+  expect(asked).toEqual([['ws', 'failed', 'cursor-25']])
+  expect(page.queryKey).toEqual(['transfer-center', 'ws', 'jobs', 'failed', 'cursor-25'])
+  const every = (jobs) => page.refetchInterval({ state: { data: { jobs } } })
+  expect(every([base])).toBe(15_000)
+  expect(every([{ ...base, status: 'running' }])).toBe(2000)
 })
