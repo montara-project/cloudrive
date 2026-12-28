@@ -312,7 +312,7 @@ func TestCategoryPostgres(t *testing.T) {
 	must(store.Write(ctx, local, read(local), categoryBatch{Generation: gen, Files: []DriveEntry{hidden}}))
 	rowVersion := func() string {
 		var v string
-		must(db.QueryRow("SELECT xmin::text FROM category_files WHERE account_id=$1 AND object_key=$2", local.ID, categoryObjectKey("dir2/ok.pdf")).Scan(&v))
+		must(db.QueryRow("SELECT xmin::text FROM category_local_files WHERE account_id=$1 AND object_key=$2", local.ID, categoryObjectKey("dir2/ok.pdf")).Scan(&v))
 		return v
 	}
 	before := rowVersion()

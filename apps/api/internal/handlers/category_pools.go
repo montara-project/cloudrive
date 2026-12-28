@@ -44,14 +44,18 @@ func tagCategoryPools(ctx context.Context, tx *sql.Tx, ws uuid.UUID, accounts []
 	if len(keys) == 0 {
 		return nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT f.object_key,sp.id,sp.name
- FROM category_files f JOIN storage_pool_members pm ON pm.account_id=f.account_id
+	// Read only the page's mappings before joining pools, which match most files.
+	rows, err := tx.QueryContext(ctx, `WITH page AS MATERIALIZED (
+ SELECT o.object_key,x.account_id,x.ancestors FROM category_objects o JOIN category_access x ON x.object_id=o.id
+ WHERE o.workspace_id=$3 AND o.object_key=ANY($1::text[]) AND x.account_id=ANY($2::uuid[])
+ AND ($4::text='' OR COALESCE(x.entry->>'source','my_drive')=$4) AND ($5::text='' OR x.scan_drive=$5)
+ )
+ SELECT f.object_key,sp.id,sp.name
+ FROM page f JOIN storage_pool_members pm ON pm.account_id=f.account_id
  JOIN storage_pools sp ON sp.id=pm.pool_id AND sp.folder_id=ANY(f.ancestors)
  JOIN storage_accounts a ON a.id=f.account_id JOIN providers p ON p.id=a.provider_id
- WHERE f.object_key=ANY($1::text[]) AND f.account_id=ANY($2::uuid[]) AND sp.workspace_id=$3
- AND ($4::text='' OR COALESCE(f.entry->>'source','my_drive')=$4) AND ($5::text='' OR f.scan_drive=$5)
- AND `+categoryPoolMember+poolRoot+`
- GROUP BY f.object_key,sp.id ORDER BY lower(sp.name),sp.id`, keys, accounts, ws, filter.source, filter.drive)
+ WHERE sp.workspace_id=$3 AND `+categoryPoolMember+poolRoot+`
+ GROUP BY f.object_key,sp.id ORDER BY lower(sp.name),sp.id`, categoryPlan, keys, accounts, ws, filter.source, filter.drive)
 	if err != nil {
 		return err
 	}

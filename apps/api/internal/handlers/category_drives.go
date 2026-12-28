@@ -103,18 +103,19 @@ func scanDue(b categoryBatch) time.Time {
 	return b.After
 }
 
+// An identical checkpoint keeps its stored TOAST value instead of a rewrite.
 func saveCategoryScan(ctx context.Context, tx *sql.Tx, id uuid.UUID, st categoryState, b categoryBatch) error {
 	indexed := !b.Reset && !b.Restart && (st.Indexed || b.Complete)
 	if st.DriveID != "" {
 		if _, err := tx.ExecContext(ctx, `UPDATE category_scans SET revision=revision+1 WHERE account_id=$1`, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET requested=requested AND NOT $9,generation=$3,checkpoint=$4,indexed=$5,failure=$6,updated_at=now(),next_at=$7,page_token=$8 WHERE account_id=$1 AND drive_id=$2`, id, st.DriveID, b.Generation, b.Checkpoint, indexed, b.Failure, scanDue(b), b.Watermark, b.terminal())
+		_, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET requested=requested AND NOT $9,generation=$3,checkpoint=CASE WHEN checkpoint=$4 THEN checkpoint ELSE $4 END,indexed=$5,failure=$6,updated_at=now(),next_at=$7,page_token=$8 WHERE account_id=$1 AND drive_id=$2`, id, st.DriveID, b.Generation, b.Checkpoint, indexed, b.Failure, scanDue(b), b.Watermark, b.terminal())
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO category_scans(account_id,revision,generation,checkpoint,indexed,partial,failure,next_at,page_token)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision,requested=category_scans.requested AND NOT $10,
- generation=excluded.generation,checkpoint=excluded.checkpoint,indexed=excluded.indexed,
+ generation=excluded.generation,checkpoint=CASE WHEN category_scans.checkpoint=excluded.checkpoint THEN category_scans.checkpoint ELSE excluded.checkpoint END,indexed=excluded.indexed,
  partial=excluded.partial,failure=excluded.failure,updated_at=now(),next_at=excluded.next_at,page_token=excluded.page_token`, id, st.Revision+1, b.Generation, b.Checkpoint, indexed, b.Partial || b.Excluded, b.Failure, scanDue(b), b.Watermark, b.terminal())
 	if err != nil {
 		return err
@@ -137,7 +138,7 @@ func retireDrives(ctx context.Context, tx *sql.Tx, id uuid.UUID, ids []string) e
 	if len(ids) == 0 {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND (scan_drive=ANY($2::text[]) OR entry->>'drive_id'=ANY($2))`, id, ids); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM category_access WHERE account_id=$1 AND (scan_drive=ANY($2::text[]) OR entry->>'drive_id'=ANY($2))`, id, ids); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM category_drive_scans WHERE account_id=$1 AND drive_id<>'' AND drive_id=ANY($2::text[])`, id, ids)
@@ -182,7 +183,7 @@ func discoverDrives(ctx context.Context, tx *sql.Tx, id uuid.UUID, st categorySt
 			return err
 		}
 		if added {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND scan_drive='' AND $2::jsonb ? (entry->>'drive_id')`, id, payload); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM category_access WHERE account_id=$1 AND scan_drive='' AND $2::jsonb ? (entry->>'drive_id')`, id, payload); err != nil {
 				return err
 			}
 			if err := restartUser(ctx, tx, id); err != nil {
