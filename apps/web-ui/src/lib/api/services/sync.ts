@@ -32,3 +32,26 @@ export async function syncHistory(
 export async function controlSync(wsId: string, command: SyncControl) {
   await api.post(`/v1/workspaces/${wsId}/drive/categories/control`, command)
 }
+
+export type StorageSample = {
+  measured_at: string
+  entries: number
+  unique_files: number
+  estimated_bytes: number
+}
+
+// One sample per UTC day, oldest first. Owners and admins only.
+export async function indexStorage(wsId: string, signal: AbortSignal) {
+  const response = await api.get<{ data: StorageSample[] }>(
+    `/v1/workspaces/${wsId}/drive/categories/storage`,
+    { signal }
+  )
+  return response.data.data
+}
+
+export async function measureIndexStorage(wsId: string) {
+  const response = await api.post<{ data: StorageSample[] }>(
+    `/v1/workspaces/${wsId}/drive/categories/storage`
+  )
+  return response.data.data
+}
