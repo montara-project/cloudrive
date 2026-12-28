@@ -1,6 +1,6 @@
 import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { axiosErrorMessage, formatBytes } from '@cloudrive/shared/lib'
+import { axiosErrorMessage } from '@cloudrive/shared/lib'
 import { isAxiosError } from 'axios'
 import { useRef } from 'react'
 
@@ -24,6 +24,8 @@ import {
   speedValue,
   type Draft,
 } from './model'
+import { Space } from './space'
+import { totals } from './totals'
 
 const operations = (google: boolean) => [
   { value: 'copy', label: 'Copy', description: 'The originals stay where they are.' },
@@ -83,7 +85,7 @@ export function SetupDialog({
       }
     },
   })
-  const known = draft.items.every((item) => !item.folder && item.size !== null)
+  const size = totals(draft.items)
   const lost = isAxiosError(create.error) && !create.error.response
   return (
     <form.Subscribe selector={({ values }) => values.operation}>
@@ -111,8 +113,7 @@ export function SetupDialog({
               <dd>
                 {names.get(draft.source) ?? 'Unavailable account'} ·{' '}
                 {draft.items.length === 1 ? draft.items[0].name : count(draft.items.length, 'item')}
-                {known &&
-                  ` · ${formatBytes(draft.items.reduce((sum, i) => sum + (i.size ?? 0), 0))}`}
+                {size.text && ` · ${size.text}`}
               </dd>
               <dt className="text-muted-foreground">To</dt>
               <dd>
@@ -122,6 +123,15 @@ export function SetupDialog({
             <form.AppField
               name="operation"
               children={(field) => <field.RadioGroupField options={operations(google)} />}
+            />
+            <Space
+              wsId={wsId}
+              source={draft.source}
+              destination={draft.destination.account}
+              google={google}
+              move={operation === 'move'}
+              bytes={size.bytes}
+              exact={size.exact}
             />
             <div className="grid gap-4 sm:grid-cols-2">
               <form.AppField
