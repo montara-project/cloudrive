@@ -25,7 +25,7 @@ export function getExtension({ placeholder = 'Start writing...' }: GetExtensionP
       dir: 'ltr',
       classNames: {
         contentEditable: 'min-h-[200px] p-3 outline-none text-sm leading-relaxed text-left',
-        placeholder: 'p-3 text-sm text-muted-foreground/50 pointer-events-none select-none italic',
+        placeholder: 'p-3 text-sm text-muted-foreground pointer-events-none select-none italic',
       },
     }),
     boldExtension,

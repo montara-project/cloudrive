@@ -9,6 +9,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import SessionLoading from '@/components/block/auth/session-loading'
 import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
@@ -25,18 +26,16 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Organization" />
-        <div className="flex justify-center py-20">
-          <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <SessionLoading className="static py-20" message="Loading details…" />
       </div>
     )
   }
 
   if (isError || !org?.data) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Organization" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Organization not found or unavailable.</p>
@@ -55,15 +54,18 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
     <PageHeader
       title={org.data.name}
       description={<>@{org.data.slug}</>}
-      leading={
-        <Button variant="ghost" size="icon" className="size-8" asChild>
-          <Link to="/settings" search={{ tab: 'organizations' }}>
-            <IconArrowLeft className="size-4" />
-          </Link>
-        </Button>
-      }
       actions={
         <>
+          <Button variant="ghost" size="icon" className="size-8" asChild>
+            <Link
+              aria-label="Back to organizations"
+              to="/settings"
+              search={{ tab: 'organizations' }}
+            >
+              <IconArrowLeft className="size-4" />
+            </Link>
+          </Button>
+
           <Button variant="destructive" size="sm" onClick={() => setDeleting(true)}>
             <IconTrash className="size-4" /> Delete
           </Button>
@@ -73,7 +75,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {header}
 
       <Tabs defaultValue="workspaces">

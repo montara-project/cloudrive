@@ -4,14 +4,13 @@ import type { ColumnDef } from '@tanstack/react-table'
 import {
   EmptyState,
   ReactTable,
-  SectionCardPanel,
   SimpleAlertDialog,
   SimpleDialog,
   StatusBadge,
 } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Field, Input } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Field, Input } from '@cloudrive/shared/ui'
 import { IconCopy, IconKey, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -19,6 +18,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
 import TableLimitNote from '../common/table-limit-note'
@@ -74,7 +74,7 @@ export default function CredentialsTab({
         header: 'Access key ID',
         cell: (info) => {
           const value = info.getValue() as string
-          return <span className="font-mono text-xs">{value}</span>
+          return <span className="font-mono text-base md:text-sm">{value}</span>
         },
       },
       {
@@ -137,139 +137,151 @@ export default function CredentialsTab({
   }, [])
 
   return (
-    <SectionCardPanel
-      icon={IconKey}
-      title="Credentials"
-      description={description}
-      toolbar={
-        <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
-          <IconPlus className="size-4" /> New credential
-        </Button>
-      }
-    >
-      {credentials.isError && (
-        <EmptyState
-          icon={IconKey}
-          title="Couldn't load credentials"
-          description={axiosErrorMessage(credentials.error)}
-          className="py-10"
-          action={
-            <Button variant="outline" onClick={() => void credentials.refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      )}
-      {!credentials.isError && credentials.isPending && <TableSkeleton />}
-      {!credentials.isError && !credentials.isPending && (
-        <>
-          <ReactTable
-            columns={columns}
-            data={rows}
-            total={total}
-            pageSize={100}
-            pagination={false}
-            emptyMessage={
-              <EmptyState
-                icon={IconKey}
-                title="No S3 credentials yet"
-                description="Create one to access the gateway."
-                className="py-10"
-              />
+    <div className="flex min-w-0 flex-col gap-4">
+      <PageHeader
+        title="Credentials"
+        description={description}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <IconPlus className="size-4" /> New credential
+          </Button>
+        }
+      />
+      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+        {credentials.isError && (
+          <EmptyState
+            icon={IconKey}
+            title="Couldn't load credentials"
+            description={axiosErrorMessage(credentials.error)}
+            className="py-10"
+            action={
+              <Button variant="outline" onClick={() => void credentials.refetch()}>
+                Try again
+              </Button>
             }
           />
-          <TableLimitNote shown={rows.length} total={total} />
-        </>
-      )}
+        )}
+        {!credentials.isError && credentials.isPending && <TableSkeleton />}
+        {!credentials.isError && !credentials.isPending && (
+          <>
+            <ReactTable
+              columns={columns}
+              data={rows}
+              total={total}
+              pageSize={100}
+              pagination={false}
+              emptyMessage={
+                <EmptyState
+                  icon={IconKey}
+                  title="No S3 credentials yet"
+                  description="Create one to access the gateway."
+                  className="py-10"
+                />
+              }
+            />
+            <TableLimitNote shown={rows.length} total={total} />
+          </>
+        )}
 
-      <SimpleDialog
-        title="Create S3 credential"
-        description="Generates an access key pair for the S3-compatible gateway."
-        open={creating}
-        onOpenChange={setCreating}
-      >
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            form.handleSubmit()
-          }}
+        <SimpleDialog
+          title="Create S3 credential"
+          description="Generates an access key pair for the S3-compatible gateway."
+          open={creating}
+          onOpenChange={setCreating}
         >
-          <form.AppField
-            name="label"
-            children={(field) => <field.TextField label="Label" placeholder="e.g. backup-script" />}
-          />
-          <Field className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setCreating(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={isLoading}>
-              {isLoading ? 'Creating…' : 'Create'}
-            </Button>
-          </Field>
-        </form>
-      </SimpleDialog>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              form.handleSubmit()
+            }}
+          >
+            <form.AppField
+              name="label"
+              children={(field) => (
+                <field.TextField label="Label" placeholder="e.g. backup-script" />
+              )}
+            />
+            <Field className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCreating(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" disabled={isLoading}>
+                {isLoading ? <BusyLabel>Creating…</BusyLabel> : 'Create'}
+              </Button>
+            </Field>
+          </form>
+        </SimpleDialog>
 
-      <SimpleDialog
-        title="Credential created"
-        description="Copy the secret key now — it will not be shown again."
-        open={!!created}
-        onOpenChange={(open) => !open && setCreated(null)}
-      >
-        {created && (
-          <div className="flex flex-col gap-3">
-            <div>
-              <p className="mb-1 text-xs font-medium text-muted-foreground">Access key ID</p>
-              <div className="flex gap-2">
-                <Input readOnly value={created.access_key_id} className="font-mono text-xs" />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => copy(created.access_key_id, 'Access key ID')}
-                >
-                  <IconCopy className="size-4" />
-                </Button>
-              </div>
-            </div>
-            {created.secret_key && (
+        <SimpleDialog
+          title="Credential created"
+          description="Copy the secret key now — it will not be shown again."
+          open={!!created}
+          onOpenChange={(open) => !open && setCreated(null)}
+        >
+          {created && (
+            <div className="flex flex-col gap-3">
               <div>
-                <p className="mb-1 text-xs font-medium text-muted-foreground">Secret key</p>
+                <p className="mb-1 text-xs font-medium text-muted-foreground">Access key ID</p>
                 <div className="flex gap-2">
-                  <Input readOnly value={created.secret_key} className="font-mono text-xs" />
+                  <Input
+                    readOnly
+                    value={created.access_key_id}
+                    className="font-mono text-base md:text-sm"
+                  />
                   <Button
                     variant="outline"
                     size="icon"
-                    onClick={() => copy(created.secret_key!, 'Secret key')}
+                    onClick={() => copy(created.access_key_id, 'Access key ID')}
                   >
                     <IconCopy className="size-4" />
                   </Button>
                 </div>
               </div>
-            )}
-            <Button variant="primary" onClick={() => setCreated(null)}>
-              Done
-            </Button>
-          </div>
-        )}
-      </SimpleDialog>
+              {created.secret_key && (
+                <div>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">Secret key</p>
+                  <div className="flex gap-2">
+                    <Input
+                      readOnly
+                      value={created.secret_key}
+                      className="font-mono text-base md:text-sm"
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => copy(created.secret_key!, 'Secret key')}
+                    >
+                      <IconCopy className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <Button variant="primary" onClick={() => setCreated(null)}>
+                Done
+              </Button>
+            </div>
+          )}
+        </SimpleDialog>
 
-      <SimpleAlertDialog
-        open={!!revoking}
-        onOpenChange={(open) => !open && setRevoking(null)}
-        title="Revoke credential"
-        description={`Revoke access key "${revoking?.access_key_id}"? Clients using it will lose access immediately.`}
-        confirmText="Revoke"
-        onConfirm={async () => {
-          if (!revoking) return
-          try {
-            await revoke.mutateAsync(revoking.id)
-            toast.success('Credential revoked')
-            setRevoking(null)
-          } catch (error) {
-            toastAxiosError(error)
-          }
-        }}
-      />
-    </SectionCardPanel>
+        <SimpleAlertDialog
+          open={!!revoking}
+          onOpenChange={(open) => !open && setRevoking(null)}
+          title="Revoke credential"
+          description={`Revoke access key "${revoking?.access_key_id}"? Clients using it will lose access immediately.`}
+          confirmText="Revoke"
+          onConfirm={async () => {
+            if (!revoking) return
+            try {
+              await revoke.mutateAsync(revoking.id)
+              toast.success('Credential revoked')
+              setRevoking(null)
+            } catch (error) {
+              toastAxiosError(error)
+            }
+          }}
+        />
+      </section>
+    </div>
   )
 }

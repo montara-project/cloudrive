@@ -123,6 +123,15 @@ func (m *Manager) EnsureFresh(ctx context.Context, accountID uuid.UUID, slug str
 	return m.credentials(ctx, accountID, slug)
 }
 
+// FreshFromVault bypasses process-local tokens when a background page
+// must use the current account grant, including changes on other replicas.
+// Keep refresh under the normal account lock and reuse valid vault tokens.
+func (m *Manager) FreshFromVault(ctx context.Context, accountID uuid.UUID, slug string) (provideroauth.Credentials, error) {
+	unlock := m.lockAccount(accountID)
+	defer unlock()
+	return m.refreshLocked(ctx, accountID, slug, false)
+}
+
 // RefreshNow forces a refresh even when the cached or vault token is still
 // valid: the manual refresh endpoint uses it under the same per-account
 // lock, so it cannot race an automatic refresh into re-sending a consumed

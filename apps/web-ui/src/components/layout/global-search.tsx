@@ -6,104 +6,141 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  useSidebar,
 } from '@cloudrive/shared/ui'
-import {
-  IconBucket,
-  IconClock,
-  IconCloud,
-  IconFolder,
-  IconHome,
-  IconSearch,
-  IconSettings,
-  IconStar,
-  IconUsers,
-} from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { IconBucket, IconCloud, IconSearch } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { Search704 } from '@/components/block/drive/tools704-search'
+import { useChanges704 } from '@/components/block/drive/tools704-sync'
+import { s3Guides } from '@/components/block/storage/s3-guides'
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
-import { queries } from '@/lib/api/queries'
 
-// Mirrors the sidebar so the palette never advertises a destination the
-// sidebar dropped.
+import { useAccountLinks } from './use-account-links'
+
 const NAV_ITEMS = [
-  { title: 'Home', url: '/dashboard', icon: IconHome },
-  { title: 'My Drive', url: '/drive', icon: IconFolder },
-  { title: 'Shared', url: '/shared', icon: IconUsers },
-  { title: 'Recent', url: '/recent', icon: IconClock },
-  { title: 'Starred', url: '/starred', icon: IconStar },
-  { title: 'Storage', url: '/storage', icon: IconCloud },
+  ...SIDEBAR_MENU.navDrive,
+  { title: 'Manage storage', url: '/storage', icon: IconCloud },
   { title: 'S3 Gateway', url: '/settings?tab=s3', icon: IconBucket },
-  { title: 'Settings', url: '/settings', icon: IconSettings },
+  ...SIDEBAR_MENU.navSetting,
 ]
 
-/**
- * GlobalSearch is the sidebar search pill. It opens a
- * command palette with the app's destinations plus the active workspace's
- * connected storage accounts. ⌘K / Ctrl+K toggles it from anywhere.
- */
-export default function GlobalSearch() {
+export function SearchButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60"
+    >
+      <IconSearch className="size-4 shrink-0" />
+      <span className="flex-1 truncate text-left">Search</span>
+      <kbd className="hidden rounded-md bg-muted px-1.5 py-0.5 font-sans text-xs font-semibold text-foreground sm:inline-block">
+        ⌘ K
+      </kbd>
+    </button>
+  )
+}
+
+// Keep keyboard navigation mounted even when the sidebar is collapsed or the mobile sheet is closed.
+export default function GlobalSearch({
+  open,
+  setOpen,
+}: {
+  open: boolean
+  setOpen: (value: boolean) => void
+}) {
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
   const { wsId, orgId } = useWorkspaceContext()
 
-  const accountsQuery = useQuery(
-    queries.storageAccounts.list(wsId ?? '', { offset: 0, limit: 100 })
+  const { links: accounts } = useAccountLinks(wsId)
+  const google = accounts
+    .filter((a) => a.slug === 'google_drive' && a.href.startsWith('/drive?'))
+    .map((a) => ({ id: a.id, name: a.label }))
+  useChanges704(
+    wsId,
+    google.map((a) => a.id)
   )
-  const accounts = accountsQuery.data?.data ?? []
+  const [advanced, setAdvanced] = useState<string>()
+  const { setOpenMobile } = useSidebar()
+  const [input, setInput] = useState('')
+  const term = input.trim()
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault()
-        setOpen((value) => !value)
+        setInput('')
+        setOpenMobile(false)
+        setOpen(!open)
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
-
-  const scopedHref = useCallback(
-    (url: string) => {
-      const [path, existing] = url.split('?')
-      const params = new URLSearchParams(existing)
-      if (orgId) params.set('org', orgId)
-      if (wsId && (path === '/storage' || params.get('tab') === 's3')) params.set('ws', wsId)
-      const query = params.toString()
-      return query ? `${path}?${query}` : path
-    },
-    [orgId, wsId]
-  )
+  }, [open, setOpen, setOpenMobile])
 
   const go = (url: string) => {
+    setInput('')
     setOpen(false)
-    void navigate(hrefToLocation(scopedHref(url)))
+    setOpenMobile(false)
+    const { to, search } = hrefToLocation(url)
+    if (orgId) search.org = orgId
+    if (wsId) search.ws = wsId
+    void navigate({ to, search })
   }
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border border-sidebar-border bg-background px-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60"
+      <CommandDialog
+        open={open}
+        onOpenChange={(value) => {
+          setInput('')
+          setOpen(value)
+        }}
       >
-        <IconSearch className="size-4 shrink-0" />
-        <span className="flex-1 truncate text-left">Search</span>
-        <kbd className="hidden rounded-md bg-muted px-1.5 py-0.5 font-sans text-[10px] font-semibold text-foreground sm:inline-block">
-          ⌘ K
-        </kbd>
-      </button>
-
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <CommandInput placeholder="Search pages and accounts…" />
+        <CommandInput
+          value={input}
+          onValueChange={setInput}
+          maxLength={200}
+          placeholder="Search files, pages and accounts…"
+        />
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
 
+          {wsId && Array.from(term).length >= 2 && (
+            <CommandGroup heading="Files">
+              <CommandItem
+                key={term}
+                value={`Search files for “${input}”`}
+                onSelect={() => go(`/drive?q=${encodeURIComponent(term)}`)}
+              >
+                <IconSearch />
+                <span className="truncate">Search files for “{term}”</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
+          {!!wsId && google.length > 0 && (
+            <CommandGroup heading="Google Drive">
+              <CommandItem
+                value={'Advanced Google Drive search ' + term}
+                onSelect={() => {
+                  setAdvanced(term)
+                  setOpen(false)
+                  setInput('')
+                  setOpenMobile(false)
+                }}
+              >
+                <IconSearch />
+                Advanced Google Drive search
+              </CommandItem>
+            </CommandGroup>
+          )}
           <CommandGroup heading="Navigation">
             {NAV_ITEMS.map((item) => (
               <CommandItem key={item.title} value={item.title} onSelect={() => go(item.url)}>
-                <item.icon />
+                {item.icon && <item.icon />}
                 <span>{item.title}</span>
               </CommandItem>
             ))}
@@ -114,12 +151,16 @@ export default function GlobalSearch() {
               {accounts.map((account) => (
                 <CommandItem
                   key={account.id}
-                  value={`${account.display_name} ${account.account_email ?? ''}`}
-                  onSelect={() => go('/storage')}
+                  value={`${s3Guides.get(account.brand ?? '')?.name ?? ''} ${account.providerName ?? ''} ${account.slug ?? ''} ${account.display_name} ${account.label} ${account.account_email ?? ''} ${account.id}`}
+                  onSelect={() => go(account.href)}
                 >
-                  <IconCloud />
-                  <span className="truncate">{account.display_name}</span>
-                  {account.account_email && (
+                  <AccountIdentity
+                    name={account.label}
+                    brand={account.brand}
+                    slug={account.slug}
+                    provider={account.providerName}
+                  />
+                  {account.account_email && !account.label.includes(account.account_email) && (
                     <span className="truncate text-xs text-muted-foreground">
                       {account.account_email}
                     </span>
@@ -130,6 +171,15 @@ export default function GlobalSearch() {
           )}
         </CommandList>
       </CommandDialog>
+      {advanced !== undefined && google.length > 0 && (
+        <Search704
+          key={wsId}
+          accounts={google}
+          initial=""
+          term={advanced}
+          close={() => setAdvanced(undefined)}
+        />
+      )}
     </>
   )
 }

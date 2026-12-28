@@ -1,7 +1,7 @@
-import { ProviderIcon, providerBrandName } from '@cloudrive/shared/block'
+import { providerBrandName } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import { cn } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { LoadingRows, Button } from '@cloudrive/shared/ui'
 import {
   DndContext,
   PointerSensor,
@@ -24,12 +24,15 @@ import {
   IconDeviceFloppy,
   IconGripVertical,
 } from '@tabler/icons-react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { useStorageUsage } from '@/hooks/use-storage-usage'
+import { accountBrand } from '@/components/block/storage/storage-source'
+import { AccountIcon } from '@/components/layout/account-identity'
+import { accountLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
 // STRATEGIES is the upload-distribution catalog; ids are stable so the saved
 // allocation keeps working when the copy changes.
@@ -96,7 +99,11 @@ function readSaved(wsId: string | undefined): SavedAllocation {
  */
 export default function StorageAllocation() {
   const { wsId } = useWorkspaceContext()
-  const { accounts, usage, providerById, isLoading } = useStorageUsage(wsId ?? undefined)
+  const { data, isLoading } = useQuery(queries.storageAccounts.all(wsId))
+  const accounts = data?.data ?? []
+  const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
+  const labels = accountLabels(accounts, providers.data?.data)
+  const providerById = new Map(providers.data?.data.map((p) => [p.id, p]))
   const queryClient = useQueryClient()
 
   const [strategy, setStrategy] = useState<StrategyId>(() => readSaved(wsId).strategy)
@@ -153,7 +160,7 @@ export default function StorageAllocation() {
   }
 
   return (
-    <div className="rounded-2xl border bg-card">
+    <div className="rounded-xl border bg-card">
       <div className="p-5 md:p-6">
         <h2 className="text-lg font-semibold tracking-tight">Storage allocation</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -202,11 +209,12 @@ export default function StorageAllocation() {
           </p>
 
           {isLoading ? (
-            <div className="mt-3 space-y-2">
-              {Array.from({ length: 3 }, (_, index) => (
-                <div key={index} className="h-14 animate-pulse rounded-xl bg-background" />
-              ))}
-            </div>
+            <LoadingRows
+              count={3}
+              label="Loading account order…"
+              className="mt-3 space-y-2"
+              rowClassName="min-h-14 rounded-xl bg-background p-2"
+            />
           ) : orderedAccounts.length === 0 ? (
             <p className="mt-3 rounded-xl border border-dashed bg-background px-4 py-6 text-center text-xs text-muted-foreground">
               Connect a storage account first — its position in the upload order is set here.
@@ -226,8 +234,14 @@ export default function StorageAllocation() {
                     <SortableAccountRow
                       key={account.id}
                       account={account}
+                      label={labels.get(account.id)!}
                       index={index}
                       total={orderedAccounts.length}
+                      brand={accountBrand(
+                        account,
+                        providerById.get(account.provider_id)?.slug,
+                        providerById.get(account.provider_id)?.protocol
+                      )}
                       providerSlug={providerById.get(account.provider_id)?.slug}
                       providerProtocol={providerById.get(account.provider_id)?.protocol}
                       providerName={providerBrandName(
@@ -235,8 +249,10 @@ export default function StorageAllocation() {
                         providerById.get(account.provider_id)?.name
                       )}
                       freeLabel={
-                        usage.has(account.id)
-                          ? formatBytes(usage.get(account.id)!.total - usage.get(account.id)!.used)
+                        account.usage?.total_bytes
+                          ? formatBytes(
+                              Math.max(0, account.usage.total_bytes - account.usage.used_bytes)
+                            )
                           : null
                       }
                       onMove={move}
@@ -265,9 +281,11 @@ export default function StorageAllocation() {
 }
 
 type SortableAccountRowProps = {
+  label: string
   account: { id: string; display_name: string; account_email?: string }
   index: number
   total: number
+  brand?: string
   providerSlug?: string | null
   providerProtocol?: string | null
   providerName: string
@@ -277,8 +295,10 @@ type SortableAccountRowProps = {
 
 function SortableAccountRow({
   account,
+  label,
   index,
   total,
+  brand,
   providerSlug,
   providerProtocol,
   providerName,
@@ -288,8 +308,6 @@ function SortableAccountRow({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: account.id,
   })
-
-  const label = account.account_email || account.display_name
 
   return (
     <div
@@ -305,7 +323,7 @@ function SortableAccountRow({
         aria-label={`Reorder ${label}`}
         {...attributes}
         {...listeners}
-        className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
+        className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
       >
         <IconGripVertical className="size-4" />
       </button>
@@ -314,7 +332,12 @@ function SortableAccountRow({
         {index + 1}
       </span>
 
-      <ProviderIcon slug={providerSlug} protocol={providerProtocol} className="size-8 rounded-lg" />
+      <AccountIcon
+        brand={brand}
+        slug={providerSlug ?? undefined}
+        protocol={providerProtocol ?? undefined}
+        provider={providerName}
+      />
 
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{label}</p>

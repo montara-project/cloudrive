@@ -6,8 +6,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./ui": "./src/components/ui/index.ts",
+    "./ui/select": "./src/components/ui/select.tsx",
     "./block": "./src/components/block/index.ts",
     "./block/reveal": "./src/components/block/common/reveal.tsx",
+    "./block/provider-icon": "./src/components/block/common/provider-icon.tsx",
     "./hooks": "./src/hooks/index.ts",
     "./types": "./src/types/index.ts",
     "./dtos": "./src/dtos/index.ts",

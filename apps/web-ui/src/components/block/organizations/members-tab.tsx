@@ -8,7 +8,14 @@ import {
   SimpleAlertDialog,
 } from '@cloudrive/shared/block'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
 import { IconPlus, IconTrash, IconUsers } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -51,26 +58,33 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         cell: ({ row }) => {
           const m = row.original
           return (
-            <select
-              aria-label="Member role"
-              className="h-8 rounded-md border border-border bg-background px-2 text-sm capitalize"
+            <Select
               value={m.role}
-              onChange={async (e) => {
+              onValueChange={async (role) => {
                 try {
-                  await updateRole.mutateAsync({ userId: m.user_id, role: e.target.value })
+                  await updateRole.mutateAsync({ userId: m.user_id, role })
                   toast.success('Role updated')
                 } catch (error) {
                   toastAxiosError(error)
                 }
               }}
-              onClick={(e) => e.stopPropagation()}
             >
-              {['owner', 'admin', 'member'].map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Member role"
+                size="sm"
+                className="w-auto shrink-0 whitespace-nowrap capitalize"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent onClick={(e) => e.stopPropagation()}>
+                {['owner', 'admin', 'member'].map((r) => (
+                  <SelectItem className="capitalize" key={r} value={r}>
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )
         },
       },
@@ -113,8 +127,14 @@ export default function MembersTab({ orgId }: { orgId: string }) {
       icon={IconUsers}
       title="Members"
       toolbar={
-        <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-          <IconPlus className="size-4" /> Add member
+        <Button
+          variant="primary"
+          size="sm"
+          autoHeight
+          className="max-w-full whitespace-normal max-sm:gap-[6px] max-sm:px-[6px]"
+          onClick={() => setAdding(true)}
+        >
+          <IconPlus className="size-4 max-sm:size-[16px]" /> Add member
         </Button>
       }
     >

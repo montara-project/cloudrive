@@ -1,14 +1,7 @@
 import { SectionCardPanel, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Input } from '@cloudrive/shared/ui'
-import {
-  IconCopy,
-  IconEye,
-  IconEyeOff,
-  IconKey,
-  IconPlus,
-  IconShieldCheck,
-} from '@tabler/icons-react'
+import { LoadingRows, BusyLabel, Button, Input } from '@cloudrive/shared/ui'
+import { IconCopy, IconEye, IconEyeOff, IconKey, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -17,7 +10,7 @@ import type { Models } from '@/lib/api/models'
 
 import { queries } from '@/lib/api/queries'
 
-import { GATEWAY_REGION, maskAccessKey, formatRelTime } from './s3-parts'
+import { maskAccessKey, formatRelTime } from './s3-parts'
 
 /**
  * Signing keys card: real SigV4 credentials for the workspace. Create shows
@@ -38,7 +31,6 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
 
   const rows = credentials.data?.data ?? []
   const active = rows.filter((r) => r.status !== 'revoked')
-  const signer = active[0]
 
   const copy = async (text: string, name: string) => {
     try {
@@ -78,11 +70,11 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
   return (
     <SectionCardPanel
       icon={IconKey}
-      title="Who signs the request"
-      description="Access keys. Each one rotates a year after its last rotation."
+      title="S3 access keys"
+      description="To rotate a key, create a new one, update your clients, then revoke the old key."
       toolbar={
         <Button
-          className="h-9 rounded-full px-4 text-[13px] font-bold"
+          className="h-auto min-h-9 whitespace-normal rounded-full px-4 text-sm font-bold"
           onClick={() => setCreating(true)}
         >
           <IconPlus className="size-4" aria-hidden="true" />
@@ -91,26 +83,8 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
       }
     >
       <div className="flex flex-col gap-4 p-5">
-        {signer && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-muted/40 px-3 py-2.5 font-geist-mono text-xs text-muted-foreground">
-            <span>Authorization: AWS4-HMAC-SHA256 Credential=</span>
-            <span className="rounded bg-[#fdecec] px-1 py-px font-bold text-[#c02626]">
-              {maskAccessKey(signer.access_key_id)}
-            </span>
-            <span>/{new Date().toISOString().slice(0, 10).replace(/-/g, '')}/</span>
-            <span className="rounded bg-[#e3f0fb] px-1 py-px font-bold text-[#0060ab]">
-              {GATEWAY_REGION}
-            </span>
-            <span>/s3/aws4_request</span>
-            <span className="ml-auto inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-[#b45309]">
-              <IconShieldCheck className="size-3" aria-hidden="true" />
-              signed by {signer.label || 'a key'}
-            </span>
-          </p>
-        )}
-
         {credentials.isPending ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Loading keys…</p>
+          <LoadingRows label="Loading settings…" count={3} />
         ) : credentials.isError ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             Couldn&apos;t load credentials. {axiosErrorMessage(credentials.error)}
@@ -121,7 +95,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
           </p>
         ) : (
           <>
-            <p className="flex items-center gap-4 font-geist-mono text-[10px] tracking-wide text-muted-foreground">
+            <p className="flex items-center gap-4 font-geist-mono text-xs tracking-wide text-muted-foreground">
               <span className="flex-1" />
               <span className="w-[470px] max-w-full text-center">Mar 2025</span>
               <span>Today</span>
@@ -131,24 +105,27 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
               <div key={cred.id} className="border-t border-border pt-3.5">
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
-                      <IconKey className="size-3.5 text-[#b45309]" aria-hidden="true" />
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-bold">
+                      <IconKey
+                        className="size-3.5 text-amber-950 dark:text-amber-200"
+                        aria-hidden="true"
+                      />
                       {cred.label || 'Unnamed key'}
-                      <span className="font-geist-mono text-[11px] font-normal text-muted-foreground">
+                      <span className="font-geist-mono text-xs font-normal text-muted-foreground">
                         {maskAccessKey(cred.access_key_id)}
                       </span>
                     </p>
-                    <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       Created {new Date(cred.created_at).toLocaleDateString()} · last used{' '}
                       {formatRelTime(cred.last_used_at)}
                     </p>
                   </div>
                   <span className="hidden w-[470px] max-w-full lg:block" aria-hidden="true" />
-                  <span className="flex shrink-0 items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 rounded-full border-[#f0a90e] px-3 text-[12px] font-bold text-[#b45309] hover:text-[#b45309] opacity-60"
+                      className="h-8 rounded-full border-[#f0a90e] px-3 text-xs font-bold text-amber-950 dark:text-amber-200 hover:text-amber-950 dark:hover:text-amber-200"
                       disabled
                       title="Rotation arrives with a rotate endpoint — create a new key, switch clients, then revoke this one"
                     >
@@ -157,7 +134,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-8 rounded-full border-[#f5c2c2] px-3 text-[12px] font-bold text-[#c02626] hover:text-[#c02626]"
+                      className="h-8 rounded-full border-[#f5c2c2] px-3 text-xs font-bold text-destructive hover:text-destructive"
                       onClick={() => setRevoking(cred)}
                     >
                       Revoke
@@ -168,13 +145,13 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
                 {created && created.id === cred.id && created.secret_key && (
                   <div className="mt-3 flex flex-wrap items-center gap-5 rounded-xl border border-[#fde4a8] bg-[#fffbeb] p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
                     <div className="w-full max-w-[300px]">
-                      <p className="font-geist-mono text-[10px] font-bold tracking-[0.8px] text-[#b45309]">
+                      <p className="font-geist-mono text-xs font-bold tracking-wide text-amber-950 dark:text-amber-200">
                         JUST CREATED
                       </p>
-                      <p className="mt-1 text-[13px] font-bold">
+                      <p className="mt-1 text-sm font-bold">
                         {cred.label || 'New key'} gets its secret now
                       </p>
-                      <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                         Shown once. Cloudrive stores only a hash — copy it before you leave this
                         page.
                       </p>
@@ -187,7 +164,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
                         readOnly
                         value={maskedSecret(created.secret_key)}
                         aria-label="Secret key (shown once)"
-                        className="h-9 min-w-0 flex-1 font-geist-mono text-xs shadow-xs"
+                        className="h-9 min-w-0 flex-1 font-geist-mono text-base md:text-sm shadow-xs"
                         onFocus={(e) => e.target.select()}
                       />
                       <Button
@@ -219,7 +196,7 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
           </>
         )}
 
-        <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           Rotating today means creating a new key, pointing your clients at it, then revoking the
           old one — the old secret keeps signing until you revoke it.
         </p>
@@ -242,12 +219,12 @@ export default function S3KeysCard({ wsId }: { wsId: string }) {
               autoFocus
             />
           </label>
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <Button variant="outline" onClick={() => setCreating(false)}>
               Cancel
             </Button>
             <Button onClick={() => void handleCreate()} disabled={create.isPending}>
-              {create.isPending ? 'Creating…' : 'Create key'}
+              {create.isPending ? <BusyLabel>Creating…</BusyLabel> : 'Create key'}
             </Button>
           </div>
         </div>

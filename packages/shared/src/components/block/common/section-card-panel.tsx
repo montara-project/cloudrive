@@ -47,7 +47,7 @@ export default function SectionCardPanel({
         <div className="flex items-center gap-2.5">
           <Icon className="text-primary size-4 shrink-0" stroke={1.75} aria-hidden />
           <div>
-            <h2 className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
               {title}
             </h2>
             {description && <p className="text-xs text-muted-foreground">{description}</p>}

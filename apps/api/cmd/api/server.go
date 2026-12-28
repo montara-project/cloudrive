@@ -8,8 +8,10 @@ import (
 	"cloudrive/api/internal/middlewares"
 	"context"
 	"fmt"
+	"github.com/valyala/fasthttp"
 	"os"
 	"os/signal"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -28,25 +30,33 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 )
 
+// Only enable on an origin reachable exclusively through the Cloudflare
+// tunnel and trusted local reverse proxy. Traefik can replace XFF.
+func clientIPHeader() string {
+	if os.Getenv("CLOUDRIVE_CLOUDFLARE_PROXY") == "true" {
+		return "CF-Connecting-IP"
+	}
+	return "X-Forwarded-For"
+}
+
+var poolChunkPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
+
 func serve(app *app.Application) error {
 	trustedProxies := app.Config.App.TrustedProxies
 
 	// Fiber Configuration
 	server := fiber.New(fiber.Config{
-		BodyLimit:    2 * 1024 * 1024, // 2MB
-		IdleTimeout:  time.Minute,
-		ReadTimeout:  20 * time.Second,
-		WriteTimeout: 3 * time.Minute,
+		BodyLimit:         2 * 1024 * 1024, // buffered requests
+		StreamRequestBody: true,            // Drive uploads enforce a separate limit while streaming
+		IdleTimeout:       time.Minute,
+		ReadTimeout:       20 * time.Second,
+		WriteTimeout:      3 * time.Minute,
 		// TrustProxy requires an explicit proxy allow-list to be meaningful;
 		// without one it treats every connection as a direct client, so the
 		// real remote IP is used. Configure proxy addresses via TRUSTED_PROXIES.
 		//
-		// EnableIPValidation makes c.IP() walk X-Forwarded-For from the right
-		// and return the first hop that is not a trusted proxy, instead of the
-		// raw "client, proxy" header. That single IP is what the logger and
-		// the rate limiter see, and a client-forged leftmost entry is ignored.
-		// Behind Cloudflare, its ranges must be in TRUSTED_PROXIES too.
-		ProxyHeader:        "X-Forwarded-For",
+		// Resolve the configured header only for trusted proxy peers.
+		ProxyHeader:        clientIPHeader(),
 		EnableIPValidation: true,
 		TrustProxy:         len(trustedProxies) > 0,
 		TrustProxyConfig: fiber.TrustProxyConfig{
@@ -56,6 +66,17 @@ func serve(app *app.Application) error {
 		// anything else → a logged, generic 500.
 		ErrorHandler: middlewares.ErrorHandler(app.Logger),
 	})
+
+	// Avoid waiting for fasthttp's 8 KiB pre-read under the header deadline
+	// on slow uploads. The handler enforces the full size and idle limits.
+	uploadPath := regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/drive/[^/]+/upload/?$`)
+	server.Server().HeaderReceived = func(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		path, _, _ := strings.Cut(string(h.RequestURI()), "?")
+		if h.IsPut() && (uploadPath.MatchString(path) || poolChunkPath.MatchString(path)) {
+			return fasthttp.RequestConfig{MaxRequestBodySize: 1}
+		}
+		return fasthttp.RequestConfig{}
+	}
 
 	// IP blocking sits before the logger so it reads the final status (see
 	// middlewares.IPBlock). Only password sign-in counts on the API: magic
@@ -83,6 +104,7 @@ func serve(app *app.Application) error {
 
 	// Middleware
 	server.Use(recover.New())
+	server.Use("/v1/public-links", handlers.MaskPublicLink)
 	// Sentry reports panics, and only when a DSN is configured.
 	if dsn := app.Config.Sentry.DSN; dsn != "" {
 		if err := sentry.Init(sentry.ClientOptions{
@@ -106,7 +128,7 @@ func serve(app *app.Application) error {
 		HSTSMaxAge: 31536000,
 	}))
 	server.Use(requestid.New())
-	server.Use(compress.New())
+	server.Use(compress.New(compress.Config{Next: skipCompression}))
 
 	// CORS — CORS_ALLOWED_ORIGINS is a comma-separated list; Fiber rejects the
 	// whole value as one malformed origin unless it is split first. Authula
@@ -120,7 +142,8 @@ func serve(app *app.Application) error {
 		},
 		AllowOrigins:     allowOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
+		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
+		AllowHeaders:     []string{"Range", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
 		AllowCredentials: true,
 		MaxAge:           3600,
 	}))
@@ -132,16 +155,7 @@ func serve(app *app.Application) error {
 	isDev := app.Config.App.Env == config.EnvDevelopment
 	exemptIPs := app.Config.App.RateLimitExemptIPs
 
-	server.Use(limiter.New(limiter.Config{
-		Max:        100,
-		Expiration: 1 * time.Minute,
-		Next:       skipRateLimit(isDev, exemptIPs),
-		LimitReached: func(c fiber.Ctx) error {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"error": "Too many requests",
-			})
-		},
-	}))
+	server.Use(apiLimit(isDev, exemptIPs))
 
 	server.Use(static.New("./public"))
 
@@ -153,6 +167,12 @@ func serve(app *app.Application) error {
 	// in-flight requests drain before the shutdown completes.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	stopCategories := handlers.StartCategoryWorker(ctx, app)
+	defer stopCategories()
+	stopWatches := handlers.StartGoogleWatches(ctx, app)
+	defer stopWatches()
+	stopTransfers := handlers.StartTransferWorker(ctx, app)
+	defer stopTransfers()
 
 	// S3-compatible gateway: a separate Fiber app with its own listener —
 	// different dialect (XML, path-style, SigV4) from the JSON REST API, so
@@ -253,5 +273,38 @@ func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 	return func(c fiber.Ctx) bool {
 		ip := c.IP()
 		return slices.Contains(exemptIPs, ip) || (isDev && (ip == "127.0.0.1" || ip == "::1"))
+	}
+}
+
+// Avoid buffering event streams in the response compressor.
+func skipCompression(c fiber.Ctx) bool {
+	path := strings.ToLower(strings.TrimRight(c.Path(), "/"))
+	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/drive/categories/status")
+}
+
+// Many watch channels can notify us through one Google IP. Keep this
+// burst budget separate from interactive requests and still bound it by IP.
+func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
+	watch := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute})
+	// A single large file can consume the entire interactive budget.
+	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute})
+	regular := limiter.New(limiter.Config{
+		Max:        100,
+		Expiration: 1 * time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
+		LimitReached: func(c fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+				"error": "Too many requests",
+			})
+		},
+	})
+	return func(c fiber.Ctx) error {
+		if c.Method() == fiber.MethodPost && c.Path() == handlers.GoogleWatchPath {
+			return watch(c)
+		}
+		if c.Method() == fiber.MethodPut && poolChunkPath.MatchString(c.Path()) {
+			return chunks(c)
+		}
+		return regular(c)
 	}
 }

@@ -4,8 +4,8 @@ export type IconBadgeTone = 'emerald'
 export type IconBadgeVariant = 'soft' | 'filled'
 
 const toneClasses: Record<IconBadgeVariant, string> = {
-  soft: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/70 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900/60',
-  filled: 'bg-emerald-600 text-white dark:bg-emerald-600 dark:text-white',
+  soft: 'bg-success/5 text-success ring-1 ring-success/25',
+  filled: 'bg-success text-success-foreground',
 }
 
 interface IconBadgeProps {

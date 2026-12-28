@@ -110,7 +110,7 @@ export function formatSpecimenTime(date: Date, timeZone: string): string {
 
 export function PartBadge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full bg-[#0f172b] px-2 py-0.5 font-geist-mono text-[10.5px] font-bold tracking-wide text-white dark:bg-zinc-200 dark:text-zinc-950">
+    <span className="inline-flex items-center rounded-full bg-[#0f172b] px-2 py-0.5 font-geist-mono text-xs font-bold tracking-wide text-white dark:bg-zinc-200 dark:text-zinc-950">
       {children}
     </span>
   )
@@ -124,7 +124,7 @@ export function SectionKey({
   children: React.ReactNode
 }) {
   return (
-    <span className={cn('font-geist-mono text-[10.5px] font-bold tracking-[0.8px]', className)}>
+    <span className={cn('font-geist-mono text-xs font-bold tracking-wide', className)}>
       {children}
     </span>
   )
@@ -140,13 +140,13 @@ export function ToggleRow({
   onCheckedChange: (value: boolean) => void
 }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-[10px] border border-border bg-white px-3 py-2.5 shadow-xs dark:bg-card">
-      <span className="min-w-0 flex-1 truncate text-[12.5px] font-bold">{label}</span>
+    <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] border border-border bg-white px-3 py-2.5 shadow-xs dark:bg-card">
+      <span className="min-w-0 flex-auto basis-24 wrap-anywhere text-sm font-bold">{label}</span>
       <Switch
         checked={checked}
         onCheckedChange={onCheckedChange}
         aria-label={label}
-        className="h-5 w-9 shrink-0 data-[state=checked]:bg-primary data-[state=unchecked]:bg-[#cbd5e1]"
+        className="h-5 w-9 shrink-0 data-[state=checked]:bg-primary"
       />
     </div>
   )

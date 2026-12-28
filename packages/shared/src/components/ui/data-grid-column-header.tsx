@@ -88,7 +88,7 @@ function DataGridColumnHeader<TData extends RowData, TValue>({
     return (
       <div
         className={cn(
-          'text-secondary-foreground/80 inline-flex h-full items-center gap-1.5 text-[0.8125rem] leading-[calc(1.125/0.8125)] font-normal [&_svg]:size-3.5 [&_svg]:opacity-60',
+          'text-secondary-foreground inline-flex h-full items-center gap-1.5 text-sm font-normal [&_svg]:size-3.5 [&_svg]:opacity-60',
           className
         )}
       >
@@ -103,7 +103,7 @@ function DataGridColumnHeader<TData extends RowData, TValue>({
       <Button
         variant="ghost"
         className={cn(
-          'text-secondary-foreground/80 hover:bg-secondary data-[state=open]:bg-secondary hover:text-foreground data-[state=open]:text-foreground -ms-2 h-7 rounded-md px-2 font-normal',
+          'text-secondary-foreground hover:bg-secondary data-[state=open]:bg-secondary hover:text-foreground data-[state=open]:text-foreground -ms-2 h-7 rounded-md px-2 font-normal',
           className
         )}
         disabled={isLoading || recordCount === 0}

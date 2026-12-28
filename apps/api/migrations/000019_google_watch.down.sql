@@ -1,0 +1,1 @@
+DROP TABLE google_watch_retries, google_watch_schedule, google_watch_channels;

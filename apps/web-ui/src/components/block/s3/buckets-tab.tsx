@@ -1,16 +1,10 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import {
-  EmptyState,
-  ReactTable,
-  SectionCardPanel,
-  SimpleAlertDialog,
-  SimpleDialog,
-} from '@cloudrive/shared/block'
+import { EmptyState, ReactTable, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Field } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Field } from '@cloudrive/shared/ui'
 import { IconBucket, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -18,6 +12,9 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+import PageHeader from '@/components/layout/page-header'
+import { useAccountLinks } from '@/components/layout/use-account-links'
 import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
 import { queries } from '@/lib/api/queries'
 
@@ -36,13 +33,13 @@ function BucketDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const accounts = useQuery(queries.storageAccounts.list(wsId, { limit: 100 }))
+  const { links, loading } = useAccountLinks(wsId)
   const create = useMutation(queries.s3.buckets.create(wsId))
   const [isLoading, setIsLoading] = useState(false)
 
-  const accountOptions = (accounts.data?.data ?? [])
+  const accountOptions = links
     .filter((a) => a.status === 'active')
-    .map((a) => ({ label: a.display_name, value: a.id }))
+    .map((a) => ({ label: a.label, value: a.id, original: a }))
 
   const form = useAppForm({
     defaultValues: {
@@ -98,7 +95,16 @@ function BucketDialog({
               label="Storage account"
               placeholder="Select account"
               options={accountOptions}
-              loading={accounts.isLoading}
+              loading={loading}
+              itemRender={({ label, original }) => (
+                <AccountIdentity
+                  wrap
+                  name={label}
+                  brand={original?.brand}
+                  slug={original?.slug}
+                  provider={original?.providerName}
+                />
+              )}
               asterisk
             />
           )}
@@ -114,7 +120,7 @@ function BucketDialog({
             Cancel
           </Button>
           <Button type="submit" variant="primary" disabled={isLoading}>
-            {isLoading ? 'Creating…' : 'Create'}
+            {isLoading ? <BusyLabel>Creating…</BusyLabel> : 'Create'}
           </Button>
         </Field>
       </form>
@@ -124,7 +130,7 @@ function BucketDialog({
 
 export default function BucketsTab({ wsId, description }: { wsId: string; description?: string }) {
   const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
-  const accounts = useQuery(queries.storageAccounts.list(wsId, { limit: 100 }))
+  const { links } = useAccountLinks(wsId)
   const del = useMutation(queries.s3.buckets.delete(wsId))
 
   const [creating, setCreating] = useState(false)
@@ -148,10 +154,18 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
         header: 'Storage account',
         cell: ({ row }) => {
           const b = row.original
-          const displayName =
-            accounts.data?.data.find((a) => a.id === b.storage_account_id)?.display_name ??
+          const account = links.find((a) => a.id === b.storage_account_id)
+          return account ? (
+            <AccountIdentity
+              wrap
+              name={account.label}
+              brand={account.brand}
+              slug={account.slug}
+              provider={account.providerName}
+            />
+          ) : (
             b.storage_account_id
-          return <span className="text-muted-foreground">{displayName}</span>
+          )
         },
       },
       {
@@ -184,73 +198,75 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
         ),
       },
     ]
-  }, [accounts.data])
+  }, [links])
 
   return (
-    <SectionCardPanel
-      icon={IconBucket}
-      title="Buckets"
-      description={description}
-      toolbar={
-        <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
-          <IconPlus className="size-4" /> New bucket
-        </Button>
-      }
-    >
-      {buckets.isError && (
-        <EmptyState
-          icon={IconBucket}
-          title="Couldn't load buckets"
-          description={axiosErrorMessage(buckets.error)}
-          className="py-10"
-          action={
-            <Button variant="outline" onClick={() => void buckets.refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      )}
-      {!buckets.isError && buckets.isPending && <TableSkeleton />}
-      {!buckets.isError && !buckets.isPending && (
-        <>
-          <ReactTable
-            columns={columns}
-            data={rows}
-            total={total}
-            pageSize={100}
-            pagination={false}
-            emptyMessage={
-              <EmptyState
-                icon={IconBucket}
-                title="No buckets yet"
-                description="Create a bucket to expose a storage prefix through the S3 gateway."
-                className="py-10"
-              />
+    <div className="flex min-w-0 flex-col gap-4">
+      <PageHeader
+        title="Buckets"
+        description={description}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+            <IconPlus className="size-4" /> New bucket
+          </Button>
+        }
+      />
+      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+        {buckets.isError && (
+          <EmptyState
+            icon={IconBucket}
+            title="Couldn't load buckets"
+            description={axiosErrorMessage(buckets.error)}
+            className="py-10"
+            action={
+              <Button variant="outline" onClick={() => void buckets.refetch()}>
+                Try again
+              </Button>
             }
           />
-          <TableLimitNote shown={rows.length} total={total} />
-        </>
-      )}
+        )}
+        {!buckets.isError && buckets.isPending && <TableSkeleton />}
+        {!buckets.isError && !buckets.isPending && (
+          <>
+            <ReactTable
+              columns={columns}
+              data={rows}
+              total={total}
+              pageSize={100}
+              pagination={false}
+              emptyMessage={
+                <EmptyState
+                  icon={IconBucket}
+                  title="No buckets yet"
+                  description="Create a bucket to expose a storage prefix through the S3 gateway."
+                  className="py-10"
+                />
+              }
+            />
+            <TableLimitNote shown={rows.length} total={total} />
+          </>
+        )}
 
-      <BucketDialog wsId={wsId} open={creating} onOpenChange={setCreating} />
+        <BucketDialog wsId={wsId} open={creating} onOpenChange={setCreating} />
 
-      <SimpleAlertDialog
-        open={!!deleting}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete bucket"
-        description={`Delete bucket "${deleting?.name}"? Data in the underlying storage account is not removed.`}
-        confirmText="Delete"
-        onConfirm={async () => {
-          if (!deleting) return
-          try {
-            await del.mutateAsync(deleting.id)
-            toast.success('Bucket deleted')
-            setDeleting(null)
-          } catch (error) {
-            toastAxiosError(error)
-          }
-        }}
-      />
-    </SectionCardPanel>
+        <SimpleAlertDialog
+          open={!!deleting}
+          onOpenChange={(open) => !open && setDeleting(null)}
+          title="Delete bucket"
+          description={`Delete bucket "${deleting?.name}"? Data in the underlying storage account is not removed.`}
+          confirmText="Delete"
+          onConfirm={async () => {
+            if (!deleting) return
+            try {
+              await del.mutateAsync(deleting.id)
+              toast.success('Bucket deleted')
+              setDeleting(null)
+            } catch (error) {
+              toastAxiosError(error)
+            }
+          }}
+        />
+      </section>
+    </div>
   )
 }

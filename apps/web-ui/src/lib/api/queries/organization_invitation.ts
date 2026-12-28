@@ -63,7 +63,15 @@ const del = (orgId: string) =>
     },
   })
 
+const accept = () =>
+  mutationOptions({
+    mutationFn: async (token: string) =>
+      (await services.organization.invitations.accept(token)).data,
+    onSuccess: () => getQueryClient().invalidateQueries({ queryKey: ['organizations'] }),
+  })
+
 export const organizationInvitationQueries = {
+  accept,
   list,
   create,
   update,

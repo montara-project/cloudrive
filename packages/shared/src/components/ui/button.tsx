@@ -30,6 +30,7 @@ function Button({
   return (
     <Comp
       data-slot="button"
+      data-icon-button={size === 'icon' ? '' : undefined}
       className={cn(
         buttonVariants({
           variant,

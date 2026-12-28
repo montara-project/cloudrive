@@ -1,28 +1,25 @@
-import { Button } from '@cloudrive/shared/ui'
+import { LoadingRows, BusyLabel, Button, Switch } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import PageHeader from '@/components/layout/page-header'
 import { useSession, SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { services } from '@/lib/api/services'
 import { setStoredUser } from '@/lib/auth/token-storage'
 import { getQueryClient } from '@/lib/providers/query-client'
 
-import { DataInventory } from './privacy-held'
-import { LogAndDelete } from './privacy-log'
-import { resolvePrivacyPrefs, samePrivacyPrefs, type PrivacyKey } from './privacy-parts'
-import { VisibilityCard } from './privacy-visibility'
+import { resolvePrivacyPrefs, samePrivacyPrefs } from './privacy-parts'
 
-/**
- * Settings — Privacy (Redesign): four visibility toggles (left) with the
- * "See as" stage they drive (right), the data inventory (held vs
- * never-held providers), then recent activity + delete-account specimen.
- * Draft toggles persist as privacy_prefs via PATCH /v1/me (Save/Cancel in
- * the footer). Export/activity/delete have no API service yet, so those
- * panels stay the design specimen with honest toasts.
- */
+const options = [
+  ['show_profile', 'Show my profile to workspace members'],
+  ['appear_in_search', 'Appear in search results'],
+  ['share_activity', 'Share activity status'],
+  ['name_on_links', 'Show my name on public links'],
+] as const
+
 export default function PrivacyContent() {
   const { data: session, isLoading } = useSession()
   const user = session?.user
@@ -63,9 +60,9 @@ export default function PrivacyContent() {
 
   if (isLoading && !user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center">
-          <span className="inline-block size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center">
+          <LoadingRows label="Loading settings…" count={3} />
         </div>
       </div>
     )
@@ -73,61 +70,57 @@ export default function PrivacyContent() {
 
   if (!user) {
     return (
-      <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-        <div className="rounded-2xl border border-border bg-card px-6 py-16 text-center text-sm text-muted-foreground">
+      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center text-sm text-muted-foreground">
           Could not load your privacy settings.
         </div>
       </div>
     )
   }
 
-  const seekerName =
-    [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || 'Linda Bertrand'
-
   return (
-    <div className="flex w-full max-w-[1240px] flex-col gap-5 pt-6 pb-8">
-      <header className="flex flex-col gap-1">
-        <p className="text-xs text-muted-foreground">
-          Settings&nbsp;&nbsp;/&nbsp;&nbsp;Account&nbsp;&nbsp;/&nbsp;&nbsp;Privacy
-        </p>
-        <h2 className="font-nunito text-[26px] leading-[1.15] font-extrabold tracking-tight text-foreground">
-          Privacy
-        </h2>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">
-          See yourself the way others do, and exactly what Cloudrive keeps about you.
-        </p>
-      </header>
-
-      <VisibilityCard
-        draft={draft}
-        seekerName={seekerName}
-        onToggle={(key: PrivacyKey, value) => setDraft((d) => ({ ...d, [key]: value }))}
+    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
+      <PageHeader
+        title="Privacy"
+        breadcrumb={<>Settings / Account / Privacy</>}
+        description={
+          <>These preferences are saved but do not yet change who can see your information.</>
+        }
       />
-
-      <DataInventory />
-
-      <LogAndDelete />
-
+      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-xl border bg-card px-3 sm:px-4">
+        {options.map(([key, label]) => (
+          <label
+            key={key}
+            className="flex items-center justify-between gap-4 py-4 text-sm font-medium"
+          >
+            {label}
+            <Switch
+              aria-label={label}
+              checked={draft[key]}
+              onCheckedChange={(value) => setDraft((d) => ({ ...d, [key]: value }))}
+            />
+          </label>
+        ))}
+      </section>
       <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-[12.5px] leading-relaxed text-muted-foreground">
-          Visibility changes apply right away for new views. Workspace admins still see your name in
-          the audit log.
+        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
+          Activity history, data export, transfer and account deletion are unavailable.
         </p>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="outline"
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!dirty || save.isPending}
             onClick={() => setDraft(saved)}
           >
             Cancel
           </Button>
           <Button
-            className="h-10 rounded-full px-[18px] text-sm font-semibold"
+            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
             disabled={!dirty || save.isPending}
             onClick={() => save.mutate(draft)}
           >
-            {save.isPending ? 'Saving…' : 'Save privacy'}
+            {save.isPending ? <BusyLabel>Saving…</BusyLabel> : 'Save privacy'}
           </Button>
         </div>
       </footer>

@@ -29,6 +29,8 @@ interface ReactTableProps<T extends RowData> {
   pageSize?: number
   pageIndex?: number
   total: number
+  stickyHeader?: boolean
+  onSortChange?: (sorting: SortingState) => void
   columnSort?: ColumnSort[]
   onPageChange?: (page: number) => void
   onPageSizeChange?: (pageSize: number) => void
@@ -55,6 +57,8 @@ export default function ReactTable<T extends RowData>({
   pageSize = 10,
   pageIndex = 0,
   total,
+  stickyHeader,
+  onSortChange,
   columnSort = [],
   globalFilterFn,
   getRowId,
@@ -98,7 +102,7 @@ export default function ReactTable<T extends RowData>({
       }),
     getRowCanExpand: (row) => Boolean(row.original as Record<string, unknown>),
     state: {
-      sorting,
+      sorting: onSortChange ? columnSort : sorting,
       columnFilters,
       columnVisibility,
       rowSelection,
@@ -108,7 +112,10 @@ export default function ReactTable<T extends RowData>({
     globalFilterFn,
     columnResizeMode: 'onChange',
     manualPagination: true,
-    onSortingChange: setSorting,
+    manualSorting: !!onSortChange,
+    onSortingChange: onSortChange
+      ? (next) => onSortChange(typeof next === 'function' ? next(columnSort) : next)
+      : setSorting,
     onGlobalFilterChange: setGlobalFilter,
     onRowSelectionChange: setRowSelection,
     onColumnFiltersChange: setColumnFilters,
@@ -123,7 +130,7 @@ export default function ReactTable<T extends RowData>({
       recordCount={total}
       onRowClick={onRowClick}
       emptyMessage={emptyMessage}
-      tableLayout={{ width: 'auto' }}
+      tableLayout={{ width: 'auto', headerSticky: stickyHeader }}
       tableClassNames={{ base: tableClassName }}
     >
       <div className="w-full">
@@ -131,10 +138,16 @@ export default function ReactTable<T extends RowData>({
         {!(emptyMessage && data.length === 0) && body}
         {!(emptyMessage && data.length === 0) && !body && (
           <DataGridContainer border={false}>
-            <ScrollArea>
-              <DataGridTable />
-              <ScrollBar orientation="horizontal" />
-            </ScrollArea>
+            {stickyHeader ? (
+              <div key={pageIndex} className="max-h-[max(18rem,calc(100dvh-25rem))] overflow-auto">
+                <DataGridTable />
+              </div>
+            ) : (
+              <ScrollArea>
+                <DataGridTable />
+                <ScrollBar orientation="horizontal" />
+              </ScrollArea>
+            )}
           </DataGridContainer>
         )}
         {showPagination && total > 0 && (

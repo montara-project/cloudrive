@@ -27,11 +27,11 @@ COPY apps/web-ui apps/web-ui
 # Vite inlines VITE_* into the public bundle: never pass secrets here.
 ARG VITE_TURNSTILE_SITE_KEY
 ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
-RUN bun run --filter @cloudrive/web-ui build
+RUN bun run --filter @cloudrive/web-ui build && chmod -R a+rX apps/web-ui/dist
 
 # Static files only, as a non-root user on port 3000.
 FROM nginxinc/nginx-unprivileged:1.29-alpine
-COPY apps/web-ui/deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=644 apps/web-ui/deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/apps/web-ui/dist /usr/share/nginx/html
 # env.sh rewrites env.js from API_URL and MAIN_URL at start, as the unprivileged nginx user.
 COPY --from=build --chown=101:101 /src/apps/web-ui/dist/env.js /usr/share/nginx/html/env.js

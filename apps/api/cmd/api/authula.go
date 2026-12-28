@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"net/url"
 	"strings"
 	"time"
 
@@ -165,27 +167,32 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		}),
 		bearerplugin.New(bearerplugin.BearerPluginConfig{Enabled: true}),
 		sessionplugin.New(sessionplugin.SessionPluginConfig{Enabled: true}),
-		emailplugin.New(emailplugintypes.EmailPluginConfig{
+	}
+	if cfg.Resend.Enabled() {
+		plugins = append(plugins, emailplugin.New(emailplugintypes.EmailPluginConfig{
 			Enabled:     true,
 			Provider:    emailplugintypes.ProviderResend,
 			FromAddress: cfg.Resend.FromEmail,
 			Resend:      &emailplugintypes.ResendConfig{ApiKey: cfg.Resend.ApiKey},
-		}),
-		emailpasswordplugin.New(emailpasswordplugintypes.EmailPasswordPluginConfig{
-			Enabled:                  true,
-			MinPasswordLength:        8,
-			MaxPasswordLength:        128,
-			RequireEmailVerification: true,
-			AutoSignIn:               true,
-			SendEmailOnSignUp:        true,
-			SendEmailVerification:    sendVerificationEmail(application),
-			SendPasswordResetEmail:   sendPasswordResetEmail(application),
-		}),
-		magiclinkplugin.New(magiclinkplugintypes.MagicLinkPluginConfig{
+		}))
+	}
+	plugins = append(plugins, emailpasswordplugin.New(emailpasswordplugintypes.EmailPasswordPluginConfig{
+		Enabled:                  true,
+		MinPasswordLength:        8,
+		MaxPasswordLength:        128,
+		RequireEmailVerification: true,
+		AutoSignIn:               true,
+		SendEmailOnSignUp:        true,
+		SendEmailVerification:    sendVerificationEmail(application),
+		SendPasswordResetEmail:   sendPasswordResetEmail(application),
+		ServiceHooks:             &emailpasswordplugintypes.EmailPasswordServiceHooksConfig{PasswordReset: &emailpasswordplugintypes.PasswordResetServiceHooksConfig{BeforeRequestPasswordReset: requireOwnPasswordReset}},
+	}))
+	if cfg.Resend.Enabled() {
+		plugins = append(plugins, magiclinkplugin.New(magiclinkplugintypes.MagicLinkPluginConfig{
 			Enabled:                        true,
 			ExpiresIn:                      15 * time.Minute,
 			SendMagicLinkVerificationEmail: sendMagicLinkEmail(application),
-		}),
+		}))
 	}
 
 	// Google OAuth2 and generic OIDC are opt-in: register only the providers
@@ -303,6 +310,8 @@ func routeMappings() []authulamodels.RouteMapping {
 		{
 			Paths: []string{
 				"GET:/email-password/verify-email",
+				// The reset token authorizes this step, including in another browser.
+				"POST:/email-password/change-password",
 				"POST:/magic-link/sign-in",
 				"GET:/magic-link/verify",
 				"GET:/oauth2/authorize/google",
@@ -316,7 +325,6 @@ func routeMappings() []authulamodels.RouteMapping {
 			Paths: []string{
 				"POST:/email-password/send-email-verification",
 				"POST:/email-password/request-password-reset",
-				"POST:/email-password/change-password",
 				"POST:/email-password/request-email-change",
 			},
 			Plugins: []string{"bearer.auth"},
@@ -336,6 +344,9 @@ type emailTemplateData struct {
 // request the email again.
 func sendVerificationEmail(application *app.Application) func(emailpasswordplugintypes.SendEmailVerificationParams, *authulamodels.RequestContext) error {
 	return func(params emailpasswordplugintypes.SendEmailVerificationParams, _ *authulamodels.RequestContext) error {
+		if !application.Config.Resend.Enabled() {
+			return nil
+		}
 		if _, err := mailer(application).SendEmail(email.SendEmailParams{
 			Subject:      "Verify your email address",
 			To:           params.User.Email,
@@ -350,10 +361,13 @@ func sendVerificationEmail(application *app.Application) func(emailpasswordplugi
 
 func sendPasswordResetEmail(application *app.Application) func(emailpasswordplugintypes.SendPasswordResetEmailParams, *authulamodels.RequestContext) error {
 	return func(params emailpasswordplugintypes.SendPasswordResetEmailParams, _ *authulamodels.RequestContext) error {
+		if !application.Config.Resend.Enabled() {
+			return nil
+		}
 		if _, err := mailer(application).SendEmail(email.SendEmailParams{
 			Subject:      "Reset your password",
 			To:           params.User.Email,
-			Data:         emailTemplateData{Fullname: params.User.Name, Link: params.URL, AppName: application.Config.App.Name},
+			Data:         emailTemplateData{Fullname: params.User.Name, Link: application.Config.App.WebURL + "/reset-password#token=" + url.QueryEscape(params.Token), AppName: application.Config.App.Name},
 			HtmlTemplate: "templates/emails/password-reset.html",
 		}); err != nil {
 			application.Logger.Error("failed to send password reset email", "error", err, "email", params.User.Email)
@@ -436,4 +450,14 @@ func splitName(name string) (string, *string) {
 func mailer(application *app.Application) email.Service {
 	cfg := application.Config
 	return email.Service{AppName: cfg.App.Name, APIKey: cfg.Resend.ApiKey, FromEmail: cfg.Resend.FromEmail}
+}
+
+// Authula checks this before issuing a token and gives the same response
+// for a rejected request as for an unknown address.
+func requireOwnPasswordReset(ctx context.Context, user *authulamodels.User) error {
+	actor, ok := authulamodels.GetActorFromContext(ctx)
+	if !ok || actor == nil || actor.Type != authulamodels.ActorUser || actor.ID == "" || user == nil || user.ID != actor.ID {
+		return errors.New("password reset requires the current user")
+	}
+	return nil
 }

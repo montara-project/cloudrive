@@ -1,5 +1,4 @@
 import PageHeader from '@/components/layout/page-header'
-import { MOCK_USER } from '@/data/mock/dashboard'
 import { useSession } from '@/hooks/use-session'
 
 /**
@@ -8,12 +7,12 @@ import { useSession } from '@/hooks/use-session'
  */
 export default function WelcomeHeader() {
   const { data: session } = useSession()
-  const firstName = session?.user.first_name ?? MOCK_USER.name.split(' ')[0]
+  const firstName = session?.user.first_name
 
   return (
     <PageHeader
-      title={`Welcome back, ${firstName} 👋`}
-      description="Your files are safe, organized, and always accessible."
+      title={firstName ? `Welcome back, ${firstName}` : 'Welcome back'}
+      description="Storage and files in your current workspace."
     />
   )
 }

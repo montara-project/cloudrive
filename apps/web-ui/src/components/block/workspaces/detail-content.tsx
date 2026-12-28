@@ -8,7 +8,14 @@ import {
   SimpleAlertDialog,
 } from '@cloudrive/shared/block'
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
 import { IconArrowLeft, IconPlus, IconTrash, IconUsers } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -18,6 +25,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import SessionLoading from '@/components/block/auth/session-loading'
 import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
@@ -64,26 +72,33 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         cell: ({ row }) => {
           const m = row.original
           return (
-            <select
-              aria-label="Member role"
-              className="h-8 rounded-md border border-border bg-background px-2 text-sm capitalize"
+            <Select
               value={m.role}
-              onClick={(e) => e.stopPropagation()}
-              onChange={async (e) => {
+              onValueChange={async (role) => {
                 try {
-                  await updateRole.mutateAsync({ userId: m.user_id, role: e.target.value })
+                  await updateRole.mutateAsync({ userId: m.user_id, role })
                   toast.success('Role updated')
                 } catch (error) {
                   toastAxiosError(error)
                 }
               }}
             >
-              {['admin', 'member', 'viewer'].map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Member role"
+                size="sm"
+                className="w-auto shrink-0 capitalize"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent onClick={(e) => e.stopPropagation()}>
+                {['admin', 'member', 'viewer'].map((r) => (
+                  <SelectItem className="capitalize" key={r} value={r}>
+                    {r}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )
         },
       },
@@ -113,18 +128,16 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
   if (workspace.isLoading) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Workspace" />
-        <div className="flex justify-center py-20">
-          <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <SessionLoading className="static py-20" message="Loading details…" />
       </div>
     )
   }
 
   if (workspace.isError || !workspace.data) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <PageHeader title="Workspace" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Workspace not found or unavailable.</p>
@@ -150,15 +163,14 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           {ws.description ? ` · ${ws.description}` : ''}
         </>
       }
-      leading={
-        <Button variant="ghost" size="icon" className="size-8" asChild>
-          <Link to="/settings" search={{ tab: 'workspaces' }}>
-            <IconArrowLeft className="size-4" />
-          </Link>
-        </Button>
-      }
       actions={
         <>
+          <Button variant="ghost" size="icon" className="size-8" asChild>
+            <Link aria-label="Back to workspaces" to="/settings" search={{ tab: 'workspaces' }}>
+              <IconArrowLeft className="size-4" />
+            </Link>
+          </Button>
+
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
               Edit
@@ -173,7 +185,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {header}
 
       <div className="flex flex-wrap gap-2">

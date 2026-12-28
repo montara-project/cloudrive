@@ -134,6 +134,18 @@ func encodeGraphPath(key string) string {
 }
 
 func (c *onedriveConnector) graphError(resp *http.Response, op string) error {
+	if op == "children" {
+		switch resp.StatusCode {
+		case 401, 403:
+			return ErrDenied
+		case 404:
+			return ErrMissing
+		case 400, 410:
+			return ErrCategoryCursor
+		case 429:
+			return ErrCategoryQuota
+		}
+	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	return fmt.Errorf("onedrive %s failed: status %d: %s", op, resp.StatusCode, strings.TrimSpace(string(body)))
 }

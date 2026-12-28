@@ -1,4 +1,3 @@
-import { IconLoader2 } from '@tabler/icons-react'
 import React, { useMemo } from 'react'
 
 import { cn } from '../../../lib/utils'
@@ -11,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '../../ui/alert-dialog'
 import { Button } from '../../ui/button'
+import { Spinner } from '../../ui/loading'
 import { Separator } from '../../ui/separator'
 
 interface SimpleAlertScrollableDialogFormProps {
@@ -57,10 +57,13 @@ export default function SimpleAlertScrollableDialogForm({
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
-        className={cn('flex max-h-[90vh] flex-col overflow-hidden p-0', sizeClass)}
+        className={cn('flex max-h-[90dvh] flex-col overflow-y-auto p-0', sizeClass)}
       >
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
-          <AlertDialogHeader className="px-6 pt-6 pb-4">
+        <form
+          className="flex flex-none flex-col md:[@media(min-height:40rem)]:min-h-0 md:[@media(min-height:40rem)]:flex-1"
+          onSubmit={onSubmit}
+        >
+          <AlertDialogHeader className="px-3 pt-4 pb-4 sm:px-6 sm:pt-6">
             <AlertDialogTitle>{title}</AlertDialogTitle>
             <AlertDialogDescription className={cn(!description && 'sr-only')}>
               {description}
@@ -69,19 +72,24 @@ export default function SimpleAlertScrollableDialogForm({
 
           <Separator />
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 pt-4">
+          <div className="px-3 pt-4 pb-6 sm:px-6 md:[@media(min-height:40rem)]:overflow-y-auto">
             <div className="space-y-4 pr-1">{children}</div>
           </div>
 
           <Separator />
 
-          <AlertDialogFooter className="p-4">
+          <AlertDialogFooter className="p-4 [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:py-1.5 [&>button]:whitespace-normal">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {cancelText}
             </Button>
-            <Button type="submit" variant="primary" disabled={loading || disabled}>
-              {loading && <IconLoader2 className="animate-spin" />}
-              {loading ? 'Loading...' : confirmText}
+            <Button
+              type="submit"
+              variant="primary"
+              aria-busy={loading}
+              disabled={loading || disabled}
+            >
+              {loading && <Spinner />}
+              {confirmText}
             </Button>
           </AlertDialogFooter>
         </form>

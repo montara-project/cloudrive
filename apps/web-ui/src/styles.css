@@ -2,30 +2,6 @@
 @import 'tw-animate-css';
 @source '../../../packages/shared/src';
 
-/* Redesign fine-grid (shader approximation, as in apps/main-web): the profile
-   board card and the badge band (#0078d4 ground) of the Settings redesign. */
-.bg-fine-grid-board {
-  background-color: #fbfcfe;
-  background-image:
-    linear-gradient(to right, #eef2f7 1px, transparent 1px),
-    linear-gradient(to bottom, #eef2f7 1px, transparent 1px);
-  background-size: 14px 14px;
-}
-
-.bg-fine-grid-blue {
-  background-color: #0078d4;
-  background-image:
-    linear-gradient(to right, #1784d8 1px, transparent 1px),
-    linear-gradient(to bottom, #1784d8 1px, transparent 1px);
-  background-size: 14px 14px;
-}
-
-.dark .bg-fine-grid-board {
-  background-color: #0b1220;
-  background-image:
-    linear-gradient(to right, #1a2740 1px, transparent 1px),
-    linear-gradient(to bottom, #1a2740 1px, transparent 1px);
-}
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -36,32 +12,35 @@
   --card-foreground: oklch(0.2427 0.0371 251.1);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.208 0.042 265.755);
-  /* OneDrive brand palette (brandcolorcode.com/onedrive): Blue #0078D4 */
-  --primary: oklch(0.568 0.167 251.3);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: #003f78;
+  --primary-foreground: #fff;
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
+  --muted-foreground: #39475b;
   --accent: oklch(0.968 0.007 247.896);
   --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
+  --destructive: #850f25;
+  --destructive-foreground: #fff;
+  --success: #00452d;
+  --success-foreground: #fff;
+  --warning: #573400;
+  --warning-foreground: #fff;
+  --info: #472581;
+  --info-foreground: #fff;
   --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  /* Sky Blue #1490DF */
-  --ring: oklch(0.631 0.153 244.9);
+  --input: #707e91;
+  --ring: #005da8;
   --radius: 0.75rem;
   --sidebar-background: oklch(0.9812 0.0034 247.9);
   --sidebar-foreground: oklch(0.2427 0.0371 251.1);
-  --sidebar-primary: oklch(0.5713 0.1679 251.4);
-  --sidebar-primary-foreground: oklch(0.9851 0 0);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.9495 0.0076 241.7);
   --sidebar-accent-foreground: oklch(0.2427 0.0371 251.1);
   --sidebar-border: oklch(0.9223 0.0077 241.7);
-  --sidebar-ring: oklch(0.5713 0.1679 251.4);
-  /* Scrollbar thumb: the border color — solid in both themes, so it reads the same on any surface. */
-  --scrollbar-thumb: var(--border);
+  --sidebar-ring: var(--ring);
+  --scrollbar-thumb: var(--input);
 }
 
 .dark {
@@ -75,31 +54,51 @@
   --card-foreground: oklch(0.95 0.006 258);
   --popover: oklch(0.255 0.024 258);
   --popover-foreground: oklch(0.95 0.006 258);
-  /* Light Blue #28A8EA — the bright end of the OneDrive ramp for dark ground */
-  --primary: oklch(0.695 0.142 237.7);
-  --primary-foreground: oklch(0.17 0.03 255);
+  --primary: #9addff;
+  --primary-foreground: #081929;
   --secondary: oklch(0.24 0.022 258);
   --secondary-foreground: oklch(0.95 0.006 258);
   --muted: oklch(0.24 0.022 258);
-  --muted-foreground: oklch(0.72 0.02 258);
+  --muted-foreground: #d1dbea;
   --accent: oklch(0.3 0.024 258);
   --accent-foreground: oklch(0.95 0.006 258);
-  --destructive: oklch(0.704 0.191 22.216);
-  /* Dark label on the light red: white only reached 2.9:1 here. */
-  --destructive-foreground: oklch(0.21 0.06 22);
+  --destructive: #ffbdbd;
+  --destructive-foreground: #290811;
+  --success: #8defc1;
+  --success-foreground: #04261a;
+  --warning: #ffda89;
+  --warning-foreground: #2d1900;
+  --info: #e1ceff;
+  --info-foreground: #20083b;
   --border: oklch(0.3 0.024 258);
   /* Control outlines sit a step above separators so inputs stay findable on card and popover alike. */
-  --input: oklch(0.54 0.03 258);
-  /* Sky Blue #1490DF */
-  --ring: oklch(0.631 0.153 244.9);
+  --input: #8e9eb5;
+  --ring: #82ccff;
   --sidebar-background: oklch(0.135 0.018 258);
   --sidebar-foreground: oklch(0.95 0.006 258);
-  --sidebar-primary: oklch(0.695 0.142 237.7);
-  --sidebar-primary-foreground: oklch(0.17 0.03 255);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: oklch(0.23 0.022 258);
   --sidebar-accent-foreground: oklch(0.95 0.006 258);
   --sidebar-border: oklch(0.3 0.024 258);
-  --sidebar-ring: oklch(0.631 0.153 244.9);
+  --sidebar-ring: var(--ring);
+}
+
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.375rem;
 }
 
 @theme inline {
@@ -123,6 +122,12 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -142,12 +147,16 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
     margin: 0;
     min-height: 100vh;
+  }
+  /* Keep the mobile shell and document aligned as browser controls move. */
+  body:has(#app-main) {
+    @apply max-md:min-h-dvh;
   }
 }
 
@@ -174,7 +183,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   &:hover {
-    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 50%, transparent) transparent;
+    scrollbar-color: var(--muted-foreground) transparent;
   }
   /* Safari, which ignores scrollbar-color */
   &::-webkit-scrollbar {
@@ -212,4 +221,109 @@
 [data-density='compact'] [data-density-row] {
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;
+}
+
+@keyframes cloudrive-breathe {
+  50% {
+    transform: translateY(-0.125rem) scale(1.04);
+  }
+}
+
+@keyframes cloudrive-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cloudrive-loading img {
+    animation: cloudrive-breathe 2s ease-in-out infinite;
+  }
+
+  [data-slot='skeleton'] {
+    background-image: linear-gradient(
+      105deg,
+      transparent 40%,
+      color-mix(in srgb, var(--foreground) 6%, transparent) 50%,
+      transparent 60%
+    );
+    background-size: 300% 100%;
+    animation: cloudrive-shimmer 1.9s ease-in-out infinite;
+  }
+}
+
+/* Cloudrive Design Core. Preserve saved comfortable density and larger touch targets. */
+:root {
+  --file-row-height: 2.875rem;
+  --action-size: 28px;
+}
+
+:root[data-density='comfortable'] {
+  --file-row-height: 3.375rem;
+  --action-size: 36px;
+}
+
+@media (width < 48rem), (pointer: coarse) {
+  :root,
+  :root[data-density='comfortable'] {
+    --action-size: 44px;
+  }
+}
+
+.core-workspace {
+  --row-actions-width: calc(2 * var(--action-size) + 4px);
+  gap: 0.875rem;
+  max-width: 100rem;
+}
+
+.core-list-row {
+  min-height: var(--file-row-height);
+  padding-block: 0.375rem;
+}
+
+.core-list-row:is(:hover, :focus-within),
+[data-slot='data-grid-table'] tbody tr:hover {
+  background-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+[data-slot='data-grid-table'] tbody tr {
+  height: var(--file-row-height);
+}
+
+[data-slot='data-grid-table'] :is(th, td) {
+  padding-inline: 0.75rem;
+  padding-block: 0.375rem;
+}
+
+[data-slot='data-grid-table'] th {
+  background-color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+[data-icon-button],
+.core-action {
+  width: var(--action-size);
+  height: var(--action-size);
+  padding: 0;
+  border-radius: 0.5rem;
+}
+
+[data-icon-button] > svg,
+.core-action > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.core-workspace [data-slot='card'] {
+  border-radius: 0.625rem;
+  box-shadow: none;
+}
+
+.core-workspace [data-slot='card-header'] {
+  min-height: 2.875rem;
+  padding-inline: 0.875rem;
 }

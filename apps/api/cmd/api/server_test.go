@@ -54,3 +54,20 @@ func TestSkipRateLimitExemptIP(t *testing.T) {
 		}
 	}
 }
+
+func TestTunnelClientLimit(t *testing.T) {
+	t.Setenv("CLOUDRIVE_CLOUDFLARE_PROXY", "true")
+	server := fiber.New(fiber.Config{ProxyHeader: clientIPHeader(), TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Proxies: []string{"0.0.0.0"}}, EnableIPValidation: true})
+	server.Use(limiter.New(limiter.Config{Max: 1, Expiration: time.Minute}))
+	server.Get("/", func(c fiber.Ctx) error { return c.SendStatus(200) })
+	for i, ip := range []string{"203.0.113.1", "203.0.113.2", "203.0.113.1"} {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Header.Set("CF-Connecting-IP", ip)
+		req.Header.Set("X-Forwarded-For", "172.21.0.1")
+		res, err := server.Test(req)
+		if err != nil || res.StatusCode != []int{200, 200, 429}[i] {
+			t.Fatal(i, err, res)
+		}
+		res.Body.Close()
+	}
+}

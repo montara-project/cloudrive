@@ -1,0 +1,86 @@
+import { formatBytes } from '@cloudrive/shared/lib'
+import { BusyLabel } from '@cloudrive/shared/ui'
+import { useQuery } from '@tanstack/react-query'
+
+import { capacityQueries } from '@/lib/api/queries/manager-capacity'
+
+import { when } from '../parts'
+import { Problem } from './parts'
+import { destinationSpace, freedNote, remaining, unknownSpace } from './totals'
+
+/** Space at both ends of a transfer, shown before anything is approved. */
+export function Space({
+  wsId,
+  source,
+  destination,
+  google,
+  move,
+  bytes,
+  exact,
+  scan,
+}: {
+  wsId: string
+  source: string
+  destination: string
+  /** The source is Google Drive. */
+  google: boolean
+  move: boolean
+  bytes: number
+  exact: boolean
+  scan?: { bytes: number | null; at: string }
+}) {
+  const query = useQuery(capacityQueries.overview(wsId))
+  const find = (id: string) => query.data?.accounts.find((a) => a.account_id === id)
+  const [from, to] = [find(source), find(destination)]
+  const space = destinationSpace(to, scan)
+  const short = !!space && bytes > space.bytes
+  const unknown = query.isPending ? (
+    <BusyLabel>Loading…</BusyLabel>
+  ) : query.isError ? (
+    'Unknown'
+  ) : (
+    unknownSpace(to)
+  )
+  const rows = [
+    {
+      label: 'Available at destination',
+      value: space ? formatBytes(space.bytes) : unknown,
+      note: space && `After the reserve and uploads in progress. Measured ${when(space.at)}.`,
+    },
+    {
+      label: 'Left after the transfer',
+      value: space ? remaining(space.bytes, bytes, exact) : 'Unknown',
+      note: space && !exact && 'Items without a known size are not counted yet.',
+      alert: short,
+    },
+    {
+      label: 'Freed at source right away',
+      value: formatBytes(0),
+      note: freedNote(move, google),
+    },
+  ]
+  return (
+    <section aria-label="Storage space" className="space-y-2 rounded-lg border p-3 text-sm">
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {rows.map(({ label, value, note, alert }) => (
+          <div key={label} className="min-w-0 wrap-anywhere">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className={alert ? 'font-medium text-destructive' : 'font-medium'}>{value}</dd>
+            {note && <dd className="text-xs text-muted-foreground">{note}</dd>}
+          </div>
+        ))}
+      </dl>
+      {short && (
+        <p role="alert" className="text-destructive">
+          Files that do not fit are not copied, and their originals stay.
+        </p>
+      )}
+      {!!from && !!to && from.quota_group === to.quota_group && (
+        <p className="text-xs text-muted-foreground">Both accounts share one storage limit.</p>
+      )}
+      {query.isError && !space && (
+        <Problem error={query.error} retry={() => void query.refetch()} />
+      )}
+    </section>
+  )
+}

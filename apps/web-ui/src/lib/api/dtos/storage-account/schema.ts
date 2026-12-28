@@ -14,6 +14,13 @@ const jsonObject = (attribute: string, optional = false) => {
       }
     }, `${attribute} must be a valid JSON object`)
     .transform((value) => (value.trim() ? JSON.parse(value) : undefined))
+    .refine((value) => {
+      const keys =
+        attribute === 'settings' ? ['region'] : ['endpoint', 'bucket', 'region', 'host', 'share']
+      return !keys.some(
+        (key) => typeof value?.[key] === 'string' && value[key].startsWith('REPLACE_')
+      )
+    }, 'Replace every REPLACE_ example with your own value before saving.')
 
   return optional ? base.optional() : base
 }
@@ -30,6 +37,8 @@ export const ConnectStorageAccountSchema = z.object({
 
 export const UpdateStorageAccountSchema = z.object({
   display_name: requiredString('display name'),
+  settings: jsonObject('settings', true),
+  credentials: jsonObject('credentials', true),
   status: z.enum(['pending_auth', 'active', 'expired', 'revoked', 'error']),
 })
 
