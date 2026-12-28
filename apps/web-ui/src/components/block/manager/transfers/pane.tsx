@@ -148,12 +148,16 @@ export function Pane({
       {pickable && usable.length > 0 && (
         <Label className="flex min-h-11 items-center gap-2 border-b px-2 py-1.5 text-xs font-medium">
           <Checkbox
-            aria-label={`Select everything shown in ${title}`}
+            aria-label={
+              usable.length === MAX_ITEMS
+                ? `Select the first ${MAX_ITEMS} shown in ${title}`
+                : `Select everything shown in ${title}`
+            }
             checked={full ? true : selected.length ? 'indeterminate' : false}
             onCheckedChange={(on) => select(on === true ? usable : [])}
           />
           {selected.length
-            ? `${selected.length} selected`
+            ? `${selected.length} selected${selected.length >= MAX_ITEMS ? ' · Batch limit reached' : ''}`
             : usable.length === MAX_ITEMS
               ? `Select the first ${MAX_ITEMS} shown`
               : 'Select all shown'}
@@ -188,6 +192,7 @@ export function Pane({
                     group={keys.has(nodeKey(node)) ? selected : [node]}
                     status={status}
                     pickable={pickable}
+                    limitReached={selected.length >= MAX_ITEMS}
                     checked={keys.has(nodeKey(node))}
                     toggle={() => toggle(node)}
                     open={() => go([...trail, node])}

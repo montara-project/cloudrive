@@ -29,6 +29,7 @@ export function PaneRow({
   status,
   checked,
   pickable,
+  limitReached,
   toggle,
   open,
 }: {
@@ -39,6 +40,7 @@ export function PaneRow({
   status?: CompareStatus
   checked: boolean
   pickable: boolean
+  limitReached: boolean
   toggle: () => void
   open: () => void
 }) {
@@ -79,7 +81,7 @@ export function PaneRow({
         <Checkbox
           aria-label={`Select ${node.name}`}
           checked={checked}
-          disabled={!!node.unsupported}
+          disabled={!!node.unsupported || (limitReached && !checked)}
           onCheckedChange={toggle}
         />
       )}
