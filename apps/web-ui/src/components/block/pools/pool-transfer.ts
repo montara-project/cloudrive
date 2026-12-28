@@ -89,10 +89,9 @@ export async function transfer(
       upload = next
       onUpdate(upload)
       if (upload.state !== 'uploading') return upload
-      // Every byte is sent but the result is open: poll, never send again.
-      ask = upload.size > 0 && upload.offset >= upload.size
+      ask = false
       if (moved) failures = 0
-      if (ask || (!moved && !checking)) {
+      else if (!checking) {
         if (++failures > LIMIT) throw new Error('stalled')
         await pause()
       }

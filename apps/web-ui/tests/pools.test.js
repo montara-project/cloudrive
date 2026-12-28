@@ -88,11 +88,14 @@ test('a lost answer asks for status before sending more bytes', async () => {
   expect(waits).toEqual([1000, 1000])
 })
 
-test('a fully sent file is polled and never sent again', async () => {
+test('a fully sent but open file is settled with empty chunks, without resending bytes', async () => {
   const api = fake([up(0), up(2), up(4), up(5), up(5), done])
   await send(api).result
-  expect(api.log.filter(([name]) => name === 'chunk')).toHaveLength(3)
-  expect(api.log.slice(-2)).toEqual([['status'], ['status']])
+  expect(api.log.slice(-3)).toEqual([
+    ['chunk', 4, 'e'],
+    ['chunk', 5, ''],
+    ['chunk', 5, ''],
+  ])
 })
 
 test('an empty file sends one empty chunk', async () => {
