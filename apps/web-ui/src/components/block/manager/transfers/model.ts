@@ -93,7 +93,7 @@ export const reasonLabel = (code: string) =>
 
 /** S3 has no Trash: a versioned bucket keeps the original as an older version. */
 export const removal = (google: boolean) =>
-  google ? 'moved to Trash' : 'removed, and the bucket keeps it as an older version,'
+  google ? 'moved to Trash' : 'hidden by a delete marker'
 
 export const conflicts: Record<Exclude<TransferItem['conflict'], ''>, string> = {
   file: 'A file with this name exists',

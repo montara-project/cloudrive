@@ -152,14 +152,6 @@ func moverPairs(t *testing.T, data []byte) []moverPair {
 
 func (p moverPair) check(t *testing.T, r *moverRun, data []byte) {
 	t.Helper()
-	copyOnly := strings.HasPrefix(p.name, "b2-")
-	if copyOnly {
-		r.Move = true
-		if _, err := MoverCopy(p.ctx, r.MoverFile); !errors.Is(err, ErrNotSupported) {
-			t.Fatal("a B2 move started", err)
-		}
-		r.Move = false
-	}
 	copied, err := MoverCopy(p.ctx, r.MoverFile)
 	if err != nil {
 		t.Fatal("copy", err)
@@ -169,12 +161,6 @@ func (p moverPair) check(t *testing.T, r *moverRun, data []byte) {
 	}
 	if p.gone() {
 		t.Fatal("source left before trash was requested")
-	}
-	if copyOnly {
-		if err = MoverTrash(p.ctx, r.MoverFile, copied); !errors.Is(err, ErrNotSupported) || p.gone() {
-			t.Fatal("B2 source trashed", err)
-		}
-		return
 	}
 	if err = MoverTrash(p.ctx, r.MoverFile, copied); err != nil {
 		t.Fatal("trash", err)

@@ -111,7 +111,7 @@ func (m moverS3) versioned(ctx context.Context) (bool, error) {
 
 // moverDeletes reports whether the provider documents If-Match on DELETE. B2
 // does not, and MinIO was seen to accept and ignore it, which would hide a
-// newer version written by someone else. Those sources can only be copied.
+// newer version written by someone else. B2 uses a checked delete marker instead.
 var moverDeletes = moverAmazon
 
 func moverAmazon(c *s3Connector) bool {
@@ -119,7 +119,7 @@ func moverAmazon(c *s3Connector) bool {
 }
 
 func (m moverS3) blocked(ctx context.Context) (string, error) {
-	if !moverDeletes(m.s) {
+	if m.s.b2Drive == nil && !moverDeletes(m.s) {
 		return "move_unsupported", nil
 	}
 	ok, err := m.versioned(ctx)
@@ -140,6 +140,7 @@ func (m moverS3) head(ctx context.Context, key string) (moverStat, string, error
 		return moverStat{}, "", moverS3Error(ctx, err)
 	}
 	n := moverObject(key, info.Size, info.ETag, info.LastModified)
+	n.versionID = info.VersionID
 	n.put = minio.PutObjectOptions{
 		ContentType: info.ContentType, ContentEncoding: info.Metadata.Get("Content-Encoding"), ContentDisposition: info.Metadata.Get("Content-Disposition"),
 		ContentLanguage: info.Metadata.Get("Content-Language"), CacheControl: info.Metadata.Get("Cache-Control"), UserMetadata: info.UserMetadata,
@@ -265,6 +266,9 @@ func (m moverS3) trash(ctx context.Context, n moverStat) error {
 		return err
 	} else if reason != "" {
 		return ErrNotSupported
+	}
+	if m.s.b2Drive != nil {
+		return m.hideB2(ctx, n)
 	}
 	err := m.s.transferRemove(ctx, transferNode{dir: n.Folder, Object: Object{Key: n.Ref.Key, ETag: n.etag, LastModified: n.ModifiedAt}})
 	if err == nil || n.Folder {

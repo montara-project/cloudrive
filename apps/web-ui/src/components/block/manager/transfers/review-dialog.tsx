@@ -187,7 +187,9 @@ function Review({ wsId, job, close }: { wsId: string; job: TransferJob; close: (
           />
           <span>
             Each original in {job.source.name} is {removal(job.source.provider === 'google_drive')}{' '}
-            after its copy is verified. Sharing links and permissions do not carry over.
+            after its copy is verified. Sharing links and permissions do not carry over.{' '}
+            {job.source.provider !== 'google_drive' &&
+              'Older versions still use storage until the bucket removes them.'}
           </span>
         </Label>
       )}

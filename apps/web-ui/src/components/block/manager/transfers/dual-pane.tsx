@@ -10,7 +10,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { IconArrowsDiff, IconCopy, IconFolderSymlink } from '@tabler/icons-react'
+import { IconArrowsDiff, IconCopy, IconScissors } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -110,27 +110,35 @@ export function DualPane({
     const reason = { copy: blocked(copy), move: blocked(make('move')) }
     const target = `${name(copy.destination.account) ?? ''} ${pathLabel(copy.destination.trail)}`
     return (
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Button
-          variant={prefill?.operation === 'move' ? 'outline' : 'primary'}
-          disabled={!!reason.copy}
-          aria-label={`Copy to ${target}`}
-          onClick={() => start(copy)}
-        >
-          <IconCopy /> Copy…
-        </Button>
-        <Button
-          variant={prefill?.operation === 'move' ? 'primary' : 'outline'}
-          disabled={!!reason.move}
-          aria-label={`Move to ${target}`}
-          onClick={() => start(make('move'))}
-        >
-          <IconFolderSymlink /> Move…
-        </Button>
-        <p className="min-w-0 flex-1 basis-40 text-xs text-muted-foreground wrap-anywhere">
-          {reason.copy || reason.move || `${count(copy.items.length, 'item')} to ${target}`}
+      <>
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button
+            size="sm"
+            variant={prefill?.operation === 'move' ? 'outline' : 'primary'}
+            disabled={!!reason.copy}
+            aria-label={`Copy to ${target}`}
+            onClick={() => start(copy)}
+          >
+            <IconCopy /> Copy
+          </Button>
+          <Button
+            size="sm"
+            variant={prefill?.operation === 'move' ? 'primary' : 'outline'}
+            disabled={!!reason.move}
+            aria-label={`Move to ${target}`}
+            onClick={() => start(make('move'))}
+          >
+            <IconScissors /> Move
+          </Button>
+        </div>
+        <p className="w-full min-w-0 text-xs text-muted-foreground wrap-anywhere" role="status">
+          {reason.copy || reason.move || (
+            <>
+              To <span className="font-medium text-foreground">{target}</span>
+            </>
+          )}
         </p>
-      </div>
+      </>
     )
   }
 
@@ -152,9 +160,9 @@ export function DualPane({
         comparison={comparison?.entries}
         differences={differences}
         dragFrom={dragging?.side}
+        actions={!prefill && selected[side].length > 0 && actions((op) => draft(side, op))}
         pickable={!prefill}
       />
-      {!prefill && selected[side].length > 0 && actions((op) => draft(side, op))}
     </div>
   )
 
@@ -164,17 +172,17 @@ export function DualPane({
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="min-w-0 space-y-3">
             <PrefillPane
+              actions={actions((operation) => ({
+                operation,
+                source: prefill.account_id,
+                items,
+                destination: places.right,
+              }))}
               account={name(prefill.account_id)}
               items={items}
               change={setItems}
               dismiss={() => onPrefillUsed?.()}
             />
-            {actions((operation) => ({
-              operation,
-              source: prefill.account_id,
-              items,
-              destination: places.right,
-            }))}
           </div>
           {pane('right')}
         </div>

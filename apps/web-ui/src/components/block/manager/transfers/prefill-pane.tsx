@@ -11,11 +11,13 @@ export function PrefillPane({
   account,
   items,
   change,
+  actions,
   dismiss,
 }: {
   account?: string
   items: Picked[]
   change: (items: Picked[]) => void
+  actions: React.ReactNode
   dismiss: () => void
 }) {
   return (
@@ -36,6 +38,9 @@ export function PrefillPane({
         <Button size="sm" variant="outline" onClick={dismiss}>
           Clear
         </Button>
+      </div>
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-accent p-2">
+        {actions}
       </div>
       <ul className="max-h-[52dvh] divide-y overflow-y-auto text-sm">
         {items.map((item) => (

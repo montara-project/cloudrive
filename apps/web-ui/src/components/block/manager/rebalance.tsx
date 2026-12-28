@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { balanceQueries, useBalanceMutations } from '@/lib/api/queries/manager-balance'
 
+import { AccountPicker } from './account-picker'
 import OwnershipList from './ownership-list'
-import { Failure, More, Section, selectClass, when } from './parts'
+import { Failure, More, Section, when } from './parts'
 import ProposalReview from './proposal-review'
 import { proposalStates } from './rebalance-model'
 
@@ -26,12 +27,15 @@ export default function Rebalance({
   const [source, setSource] = useState('')
   const [open, setOpen] = useState('')
   const rows = proposals.data?.pages.flat() ?? []
-  const selected = source || accounts.data?.[0]?.account_id || ''
+  const selected =
+    accounts.data?.find((item) => item.account_id === source)?.account_id ??
+    accounts.data?.[0]?.account_id ??
+    ''
   return (
     <div className="space-y-8">
       <Section
         title="Proposals"
-        description="Cloudrive suggests large, old files you own and an account with room for them. Nothing moves until you approve it."
+        description="Review large, older files and where to move them. Nothing moves until you approve."
       >
         {accounts.isPending ? (
           <LoadingRows label="Loading accounts…" count={1} />
@@ -43,7 +47,7 @@ export default function Rebalance({
           </p>
         ) : (
           <form
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-wrap items-end gap-3"
             onSubmit={(event) => {
               event.preventDefault()
               propose.mutate(selected, {
@@ -52,21 +56,19 @@ export default function Rebalance({
               })
             }}
           >
-            <label className="flex min-w-0 flex-1 basis-60 flex-col gap-1 @2xl:max-w-sm">
-              <span className="font-medium">Free up space in</span>
-              <select
-                className={selectClass}
-                value={selected}
-                onChange={(event) => setSource(event.target.value)}
-              >
-                {accounts.data.map((account) => (
-                  <option key={account.account_id} value={account.account_id}>
-                    {account.account_name || account.email}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" variant="primary" className="h-10" disabled={propose.isPending}>
+            <AccountPicker
+              label="Free up space in"
+              accounts={accounts.data}
+              value={selected}
+              onChange={setSource}
+              disabled={propose.isPending}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              className="h-10 @max-sm:w-full"
+              disabled={propose.isPending}
+            >
               {propose.isPending ? <BusyLabel>Checking files…</BusyLabel> : 'Create proposal'}
             </Button>
           </form>

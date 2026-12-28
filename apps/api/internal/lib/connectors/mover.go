@@ -84,6 +84,7 @@ func (f *MoverFile) save(ctx context.Context, cp moverCheckpoint, done int64) er
 type moverStat struct {
 	MoverNode
 	parent, etag, md5 string
+	versionID         string
 	trashed           bool
 	put               minio.PutObjectOptions // metadata an S3 copy keeps
 }

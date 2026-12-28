@@ -70,6 +70,3 @@ export const day = (value: string | null | undefined) =>
 
 export const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString()} ${value === 1 ? one : many}`
-
-export const selectClass =
-  'h-10 min-w-0 max-w-full rounded-lg border bg-background px-2 text-base @lg:text-sm'

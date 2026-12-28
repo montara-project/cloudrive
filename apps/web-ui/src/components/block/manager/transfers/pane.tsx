@@ -40,6 +40,7 @@ export function Pane({
   comparison,
   differences,
   dragFrom,
+  actions,
   pickable = true,
 }: {
   wsId: string
@@ -53,6 +54,7 @@ export function Pane({
   comparison?: CompareEntry[]
   differences: boolean
   dragFrom?: Side
+  actions?: React.ReactNode
   pickable?: boolean
 }) {
   const { account, trail } = location
@@ -162,20 +164,28 @@ export function Pane({
         )}
       </div>
       {pickable && usable.length > 0 && (
-        <div className="flex min-h-10 items-center gap-2 border-b px-2 text-xs text-muted-foreground">
+        <div
+          className={cn(
+            'sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b bg-card px-2 py-1.5 text-xs',
+            actions && 'bg-accent'
+          )}
+        >
           <Checkbox
             aria-label={`Select everything shown in ${title}`}
             checked={chosen === usable.length ? true : chosen ? 'indeterminate' : false}
             onCheckedChange={(on) => select(on === true ? usable.map((row) => row.node) : [])}
           />
-          {selected.length ? `${selected.length} selected` : 'Select all shown'}
+          <span className="font-medium">
+            {selected.length ? `${selected.length} selected` : 'Select all shown'}
+          </span>
+          {actions}
         </div>
       )}
       <div
         ref={setNodeRef}
         aria-busy={listing.isFetching}
         className={cn(
-          'h-[45dvh] min-h-56 overflow-y-auto overscroll-contain rounded-b-xl text-sm lg:h-[52dvh]',
+          'max-h-[45dvh] min-h-36 overflow-y-auto overscroll-contain rounded-b-xl text-sm lg:max-h-[52dvh]',
           over && 'ring-2 ring-primary ring-inset'
         )}
       >

@@ -36,12 +36,6 @@ func TestMoverFolders(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if name == "b2" {
-				if err = MoverTrashFolder(c.ctx, c.conn, inner); !errors.Is(err, ErrNotSupported) {
-					t.Fatal(err)
-				}
-				return
-			}
 			if err = MoverTrashFolder(c.ctx, c.conn, first); err == nil {
 				t.Fatal("trashed a folder that has content")
 			}

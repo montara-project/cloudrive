@@ -133,6 +133,20 @@ func (f *fakeS3) handle(w *httptest.ResponseRecorder, r *http.Request) {
 		return f.conditional && f.current(key) != nil
 	}
 	switch {
+	case r.Method == "POST" && q.Has("delete"):
+		var in struct {
+			Objects []struct{ Key, VersionId string } `xml:"Object"`
+		}
+		if xml.Unmarshal(body, &in) != nil || len(in.Objects) != 1 || in.Objects[0].VersionId != "" || !f.versioned {
+			f.t.Error("expected one reversible hide")
+			fakeS3Error(w, 400, "InvalidRequest")
+			return
+		}
+		k := in.Objects[0].Key
+		f.seq++
+		id := fmt.Sprint("v", f.seq)
+		f.objects[k] = append([]fakeVersion{{id: id, marker: true, modified: time.Now().UTC()}}, f.objects[k]...)
+		fmt.Fprintf(w, "<DeleteResult><Deleted><Key>%s</Key><DeleteMarker>true</DeleteMarker><DeleteMarkerVersionId>%s</DeleteMarkerVersionId></Deleted></DeleteResult>", k, id)
 	case q.Has("versioning"):
 		status := ""
 		if f.versioned {

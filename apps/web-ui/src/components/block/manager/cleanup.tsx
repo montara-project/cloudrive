@@ -1,5 +1,13 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button, LoadingRows } from '@cloudrive/shared/ui'
+import {
+  Button,
+  LoadingRows,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -7,12 +15,13 @@ import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
+import { AccountPicker } from './account-picker'
 import CleanupDuplicates from './cleanup-duplicates'
 import CleanupFolders from './cleanup-folders'
 import CleanupList from './cleanup-list'
 import { categories, counter, type Category } from './cleanup-model'
 import CleanupScanBar from './cleanup-scan'
-import { Failure, selectClass } from './parts'
+import { Failure } from './parts'
 
 const MB = 1024 ** 2
 const sizes = { '50 MB': 50 * MB, '100 MB': 100 * MB, '500 MB': 500 * MB, '1 GB': 1024 * MB }
@@ -56,21 +65,13 @@ export default function Cleanup({
     <div className="space-y-5">
       <CleanupScanBar wsId={wsId} accounts={accounts} />
       <div className="flex flex-wrap gap-3">
-        <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1 @2xl:max-w-xs">
-          <span className="font-medium">Account</span>
-          <select
-            className={selectClass}
-            value={filters.account_id}
-            onChange={(event) => setFilters({ ...filters, account_id: event.target.value })}
-          >
-            <option value="">All accounts</option>
-            {accounts.map((account) => (
-              <option key={account.account_id} value={account.account_id}>
-                {account.account_name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <AccountPicker
+          label="Account"
+          allowAll
+          accounts={accounts}
+          value={filters.account_id}
+          onChange={(account_id) => setFilters({ ...filters, account_id })}
+        />
         {category === 'large' && (
           <Preset
             label="At least"
@@ -147,19 +148,24 @@ function Preset({
   change: (value: number) => void
 }) {
   return (
-    <label className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5 @max-sm:w-full">
       <span className="font-medium">{label}</span>
-      <select
-        className={selectClass}
-        value={value}
-        onChange={(event) => change(Number(event.target.value))}
+      <Select
+        value={String(value)}
+        onValueChange={(next) => change(Number(next))}
+        indicatorPosition="right"
       >
-        {Object.entries(options).map(([text, option]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+        <SelectTrigger aria-label={label} className="h-10 w-full min-w-36">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(options).map(([text, option]) => (
+            <SelectItem key={option} value={String(option)}>
+              {text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }
