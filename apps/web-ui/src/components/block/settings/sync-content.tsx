@@ -57,7 +57,7 @@ function Monitor({
 }) {
   const monitor = useSyncMonitor(wsId)
   if (monitor.isPending) return <p>Loading sync status…</p>
-  if (monitor.isError || !monitor.data)
+  if (!monitor.data)
     return (
       <div role="alert">
         Sync status unavailable.{' '}
@@ -70,6 +70,9 @@ function Monitor({
   const selected = accounts.find((a) => a.account_id === account)
   return (
     <>
+      {monitor.isError && (
+        <p role="status">Could not refresh sync status. Showing the last update.</p>
+      )}
       <dl className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-4 xl:grid-cols-8">
         {Object.entries({
           Files: accounts.reduce((sum, a) => sum + a.files, 0),
@@ -123,7 +126,7 @@ function Activity({ wsId, orgId, account, data, refresh }: ActivityProps) {
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [historyPage, setHistoryPage] = useState(1)
-  const history = useSyncHistory(wsId, account, historyPage)
+  const history = useSyncHistory(wsId, account, historyPage, data.accounts)
   const filtered = account
     ? data.accounts.filter((a) => a.account_id === account)
     : filterAccounts(data.accounts, search, status)
