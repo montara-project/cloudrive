@@ -39,6 +39,8 @@ func clientIPHeader() string {
 	return "X-Forwarded-For"
 }
 
+var poolChunkPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
+
 func serve(app *app.Application) error {
 	trustedProxies := app.Config.App.TrustedProxies
 
@@ -70,7 +72,7 @@ func serve(app *app.Application) error {
 	uploadPath := regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/drive/[^/]+/upload/?$`)
 	server.Server().HeaderReceived = func(h *fasthttp.RequestHeader) fasthttp.RequestConfig {
 		path, _, _ := strings.Cut(string(h.RequestURI()), "?")
-		if h.IsPut() && uploadPath.MatchString(path) {
+		if h.IsPut() && (uploadPath.MatchString(path) || poolChunkPath.MatchString(path)) {
 			return fasthttp.RequestConfig{MaxRequestBodySize: 1}
 		}
 		return fasthttp.RequestConfig{}
@@ -140,7 +142,7 @@ func serve(app *app.Application) error {
 		},
 		AllowOrigins:     allowOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range"},
+		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
 		AllowHeaders:     []string{"Range", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
 		AllowCredentials: true,
 		MaxAge:           3600,
@@ -283,7 +285,6 @@ func skipCompression(c fiber.Ctx) bool {
 func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	watch := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute})
 	// A single large file can consume the entire interactive budget.
-	chunkPath := regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
 	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute})
 	regular := limiter.New(limiter.Config{
 		Max:        100,
@@ -299,7 +300,7 @@ func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 		if c.Method() == fiber.MethodPost && c.Path() == handlers.GoogleWatchPath {
 			return watch(c)
 		}
-		if c.Method() == fiber.MethodPut && chunkPath.MatchString(c.Path()) {
+		if c.Method() == fiber.MethodPut && poolChunkPath.MatchString(c.Path()) {
 			return chunks(c)
 		}
 		return regular(c)
