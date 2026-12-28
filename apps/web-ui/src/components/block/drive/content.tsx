@@ -42,7 +42,8 @@ export default function DriveContent() {
   const showDrives =
     !account && !searching && !accounts && !providers && type === 'all' && time === 'all'
   const drives = useVirtualDrives(showDrives)
-  const [revealed, setRevealed] = useState(false)
+  const [originalsWorkspace, setOriginalsWorkspace] = useState<string>()
+  const revealed = !!wsId && originalsWorkspace === wsId
   const actions = useDriveActions(wsId, searching ? '' : prefix, true)
   const { view, setView, sort, changeSort } = useDriveDisplay()
   const context = JSON.stringify([
@@ -55,6 +56,8 @@ export default function DriveContent() {
     q,
     time,
     type,
+    group,
+    revealed,
   ])
   const [selection, setSelection] = useState({ context, ids: new Set<string>() })
   if (selection.context !== context) setSelection({ context, ids: new Set() })
@@ -259,7 +262,7 @@ export default function DriveContent() {
               revealed={revealed}
               toggleOriginals={() => {
                 clearSelection()
-                setRevealed(!revealed)
+                setOriginalsWorkspace(revealed ? undefined : wsId)
               }}
             />
           )}

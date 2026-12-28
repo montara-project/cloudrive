@@ -47,7 +47,7 @@ export function VirtualDrivesSection({
   if (!visible || (!pools.length && !query.isError)) return null
   return (
     <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
-      <div className="flex min-h-8 items-center justify-between gap-2 px-1">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 px-1 pb-1">
         <h2 className="text-sm font-semibold">Virtual Drives</h2>
         <div className="flex flex-wrap items-center justify-end gap-x-3">
           {originals > 0 && (
@@ -81,7 +81,7 @@ export function VirtualDrivesSection({
           </Button>
         </div>
       )}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-2">
+      <ul className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2 overflow-y-auto">
         {pools.map((pool) => (
           <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
             <Link
@@ -89,14 +89,16 @@ export function VirtualDrivesSection({
               className="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 hover:bg-primary/5 focus-visible:ring-2"
             >
               <IconDatabase aria-hidden className="size-5 shrink-0 text-primary" />
-              <span title={labels.get(pool.id)} className="min-w-0 flex-1 truncate font-medium">
-                {labels.get(pool.id)}
-              </span>
-              {!!shortcuts.get(pool.id) && (
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {shortcuts.get(pool.id)} {shortcuts.get(pool.id) === 1 ? 'shortcut' : 'shortcuts'}
+              <span className="min-w-0 flex-1">
+                <span title={labels.get(pool.id)} className="block truncate font-medium">
+                  {labels.get(pool.id)}
                 </span>
-              )}
+                {!!shortcuts.get(pool.id) && (
+                  <span className="block text-xs text-muted-foreground">
+                    {shortcuts.get(pool.id)} {shortcuts.get(pool.id) === 1 ? 'shortcut' : 'shortcuts'}
+                  </span>
+                )}
+              </span>
               <HealthBadge health={pool.health} />
             </Link>
           </li>
