@@ -248,7 +248,7 @@ func verifyPoolMediaChain(ctx context.Context, src connectors.PoolMediaSource, p
 	}
 }
 
-func (h *poolMediaHandler) verifyScope(ctx context.Context, ws, user, poolID uuid.UUID, rawFolder string) (poolView, []poolCheck, string, error) {
+func (h *poolMediaHandler) verifyScope(ctx context.Context, ws, user, poolID uuid.UUID, rawFolder string, write bool) (poolView, []poolCheck, string, error) {
 	folder := ""
 	if strings.TrimSpace(rawFolder) != "" {
 		var err error
@@ -262,6 +262,14 @@ func (h *poolMediaHandler) verifyScope(ctx context.Context, ws, user, poolID uui
 	}
 	if folder == "" {
 		folder = pool.FolderID
+	}
+	if write {
+		checks = slices.DeleteFunc(checks, func(check poolCheck) bool {
+			return !check.folder.CanAddChildren || !slices.ContainsFunc(pool.Members, func(m poolMember) bool { return m.AccountID == check.account.ID && m.Status == "ok" })
+		})
+		if len(checks) == 0 && !slices.ContainsFunc(pool.Members, poolMemberUnclear) {
+			return poolView{}, nil, "", apperr.ErrForbidden
+		}
 	}
 	return pool, checks, folder, nil
 }
@@ -358,7 +366,7 @@ func (h *poolMediaHandler) Download(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 2*time.Minute)
 	defer cancel()
-	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, c.Query("folder_id"))
+	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, c.Query("folder_id"), false)
 	if err != nil {
 		return err
 	}
@@ -436,7 +444,7 @@ func (h *poolMediaHandler) Preview(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), 2*time.Minute)
 	defer cancel()
-	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, c.Query("folder_id"))
+	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, c.Query("folder_id"), false)
 	if err != nil {
 		return err
 	}

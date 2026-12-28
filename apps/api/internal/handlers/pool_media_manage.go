@@ -62,7 +62,7 @@ func (h *poolMediaHandler) CreateFolder(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
 	defer cancel()
-	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, req.FolderID)
+	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, req.FolderID, true)
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func (h *poolMediaHandler) Update(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
 	defer cancel()
-	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, req.FolderID)
+	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, req.FolderID, true)
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func (h *poolMediaHandler) Update(c fiber.Ctx) error {
 			return err
 		}
 		// Single write call — never auto-retry.
-		updated, err := selected.source.PoolMediaRename(ctx, fileID, name)
+		updated, err := selected.source.PoolMediaRename(ctx, folder, fileID, name)
 		if err != nil {
 			return h.poolMediaErr(err)
 		}
@@ -312,7 +312,7 @@ func (h *poolMediaHandler) Trash(c fiber.Ctx) error {
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
 	defer cancel()
-	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, req.FolderID)
+	pool, checks, folder, err := h.verifyScope(ctx, ws, user, poolID, req.FolderID, true)
 	if err != nil {
 		return err
 	}
@@ -329,7 +329,7 @@ func (h *poolMediaHandler) Trash(c fiber.Ctx) error {
 		return err
 	}
 	// Single reversible write call — never auto-retry.
-	if err := selected.source.PoolMediaTrash(ctx, fileID); err != nil {
+	if err := selected.source.PoolMediaTrash(ctx, folder, fileID); err != nil {
 		return h.poolMediaErr(err)
 	}
 	h.syncCache(ctx, ws, user, poolID, []string{folder}, func(tx *sql.Tx) error {

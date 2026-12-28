@@ -51,9 +51,9 @@ type PoolMediaSource interface {
 	PoolMediaThumbnail(ctx context.Context, fileID string) (io.ReadCloser, int64, error)
 	PoolMediaNameTaken(ctx context.Context, parentID, name string) (bool, error)
 	PoolMediaCreateFolder(ctx context.Context, parentID, name string) (PoolFile, error)
-	PoolMediaRename(ctx context.Context, fileID, name string) (PoolFile, error)
+	PoolMediaRename(ctx context.Context, expectedParent, fileID, name string) (PoolFile, error)
 	PoolMediaMove(ctx context.Context, fileID, fromParentID, toParentID string) (PoolFile, error)
-	PoolMediaTrash(ctx context.Context, fileID string) error
+	PoolMediaTrash(ctx context.Context, expectedParent, fileID string) error
 }
 
 // ValidPoolMediaName rejects empty, dot, path-separator, control, invalid UTF-8,

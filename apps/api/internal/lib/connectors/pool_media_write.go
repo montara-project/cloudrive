@@ -127,7 +127,7 @@ func (c *gdriveConnector) PoolMediaCreateFolder(ctx context.Context, parentID, n
 	return created.item().PoolFile, nil
 }
 
-func (c *gdriveConnector) PoolMediaRename(ctx context.Context, fileID, name string) (PoolFile, error) {
+func (c *gdriveConnector) PoolMediaRename(ctx context.Context, expectedParent, fileID, name string) (PoolFile, error) {
 	if !validPoolMediaID(fileID) || !ValidPoolMediaName(name) {
 		return PoolFile{}, ErrInvalidPath
 	}
@@ -140,6 +140,9 @@ func (c *gdriveConnector) PoolMediaRename(ctx context.Context, fileID, name stri
 	item, err := c.poolMediaStat(ctx, client, fileID)
 	if err != nil {
 		return PoolFile{}, err
+	}
+	if expectedParent == "" || item.ParentID != expectedParent {
+		return PoolFile{}, ErrMissing
 	}
 	if !item.CanRename {
 		return PoolFile{}, ErrDenied
@@ -233,7 +236,7 @@ func (c *gdriveConnector) PoolMediaMove(ctx context.Context, fileID, fromParentI
 	return updated.item().PoolFile, nil
 }
 
-func (c *gdriveConnector) PoolMediaTrash(ctx context.Context, fileID string) error {
+func (c *gdriveConnector) PoolMediaTrash(ctx context.Context, expectedParent, fileID string) error {
 	if !validPoolMediaID(fileID) {
 		return ErrInvalidPath
 	}
@@ -246,6 +249,9 @@ func (c *gdriveConnector) PoolMediaTrash(ctx context.Context, fileID string) err
 	item, err := c.poolMediaStat(ctx, client, fileID)
 	if err != nil {
 		return err
+	}
+	if expectedParent == "" || item.ParentID != expectedParent {
+		return ErrMissing
 	}
 	if !item.CanTrash {
 		return ErrDenied

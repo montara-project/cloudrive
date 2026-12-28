@@ -260,10 +260,13 @@ func TestPoolMediaWritesNoRetryNoOverwrite(t *testing.T) {
 		}
 		return jsonResp(200, mediaJSON("f1", nil))
 	})
-	if _, err := cRen.PoolMediaRename(ctxRen, "f1", "file-f1.txt"); err != nil || patches != 0 {
+	if _, err := cRen.PoolMediaRename(ctxRen, "old", "f1", "new.txt"); err != ErrMissing || patches != 0 {
+		t.Fatal("moved item accepted for Rename")
+	}
+	if _, err := cRen.PoolMediaRename(ctxRen, "parent1", "f1", "file-f1.txt"); err != nil || patches != 0 {
 		t.Fatalf("same rename: err=%v patches=%d", err, patches)
 	}
-	if got, err := cRen.PoolMediaRename(ctxRen, "f1", "new.txt"); err != nil || got.Name != "new.txt" || patches != 1 {
+	if got, err := cRen.PoolMediaRename(ctxRen, "parent1", "f1", "new.txt"); err != nil || got.Name != "new.txt" || patches != 1 {
 		t.Fatalf("rename: %+v err=%v patches=%d", got, err, patches)
 	}
 
@@ -309,7 +312,10 @@ func TestPoolMediaWritesNoRetryNoOverwrite(t *testing.T) {
 		}
 		return jsonResp(200, mediaJSON("f1", nil))
 	})
-	if err := cTr.PoolMediaTrash(ctxTr, "f1"); err != nil || patches != 1 {
+	if err := cTr.PoolMediaTrash(ctxTr, "old", "f1"); err != ErrMissing || patches != 0 {
+		t.Fatal("moved item accepted for Trash")
+	}
+	if err := cTr.PoolMediaTrash(ctxTr, "parent1", "f1"); err != nil || patches != 1 {
 		t.Fatalf("trash: err=%v patches=%d", err, patches)
 	}
 	if ValidPoolMediaName("a/b") || ValidPoolMediaName("..") || ValidPoolMediaName("a\x00b") || ValidPoolMediaName(strings.Repeat("x", 256)) {

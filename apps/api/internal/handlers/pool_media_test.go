@@ -177,7 +177,7 @@ func (s fakePoolMediaSource) PoolMediaCreateFolder(_ context.Context, parentID, 
 	return connectors.PoolFile{ID: id, Name: name, ParentID: parentID, MimeType: "application/vnd.google-apps.folder", Folder: true}, nil
 }
 
-func (s fakePoolMediaSource) PoolMediaRename(_ context.Context, fileID, name string) (connectors.PoolFile, error) {
+func (s fakePoolMediaSource) PoolMediaRename(_ context.Context, expectedParent, fileID, name string) (connectors.PoolFile, error) {
 	s.d.mu.Lock()
 	defer s.d.mu.Unlock()
 	item, err := s.stat(fileID)
@@ -224,7 +224,7 @@ func (s fakePoolMediaSource) PoolMediaMove(_ context.Context, fileID, fromParent
 	return item.PoolFile, nil
 }
 
-func (s fakePoolMediaSource) PoolMediaTrash(_ context.Context, fileID string) error {
+func (s fakePoolMediaSource) PoolMediaTrash(_ context.Context, expectedParent, fileID string) error {
 	s.d.mu.Lock()
 	defer s.d.mu.Unlock()
 	item, err := s.stat(fileID)
