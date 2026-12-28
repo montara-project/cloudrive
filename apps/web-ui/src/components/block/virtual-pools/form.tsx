@@ -116,7 +116,14 @@ export function VirtualPoolDialog({
           </p>
         )}
       />
-      <MembersField form={form} accounts={accounts} loading={loading} failed={failed} />
+      <MembersField
+        wsId={wsId}
+        pool={pool}
+        form={form}
+        accounts={accounts}
+        loading={loading}
+        failed={failed}
+      />
       <form.Subscribe
         selector={({ values }) => values.policy === 'rules'}
         children={(on) => on && <RulesField form={form} accounts={accounts} />}

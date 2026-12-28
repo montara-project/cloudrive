@@ -1,3 +1,4 @@
+import { formatBytes } from '@cloudrive/shared/lib'
 import {
   BusyLabel,
   Button,
@@ -12,26 +13,48 @@ import {
   PopoverTrigger,
 } from '@cloudrive/shared/ui'
 import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react'
+import { useStore } from '@tanstack/react-form'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+
+import type { VirtualPool } from '@/lib/api/models/virtual-pools'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { newMember } from '@/lib/api/dtos/virtual-pools'
+import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 
 import type { AccountOption, PoolForm } from './form'
+
+import { poolSpace } from './capacity'
 
 const action = 'size-7 pointer-coarse:size-11'
 
 export function MembersField({
+  wsId,
+  pool,
   form,
   accounts,
   loading,
   failed,
 }: {
+  wsId: string
+  pool?: VirtualPool
   form: PoolForm
   accounts: AccountOption[]
   loading: boolean
   failed: boolean
 }) {
+  const capacity = useQuery(capacityQueries.overview(wsId))
+  const selected = useStore(form.store, (state) => state.values.members)
+  const space = poolSpace(selected, capacity.data?.accounts ?? [], pool)
+  const freeLabel = (id: string) => {
+    const bytes = space.free(id)
+    return capacity.isPending
+      ? 'Checking space…'
+      : bytes == null
+        ? 'Free space unknown'
+        : formatBytes(bytes) + ' free'
+  }
   return (
     <form.AppField
       name="members"
@@ -73,6 +96,9 @@ export function MembersField({
                             brand={account?.brand}
                             provider={account?.provider}
                           />
+                          <span className="block pl-5 text-xs font-normal tabular-nums text-muted-foreground">
+                            {freeLabel(member.account_id)}
+                          </span>
                         </span>
                         <Button
                           type="button"
@@ -137,6 +163,26 @@ export function MembersField({
                 })}
               </ol>
             )}
+            {selected.length > 0 && (
+              <div role="status" className="rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-1">
+                  <span>Estimated space available to pool</span>
+                  <strong className="text-sm tabular-nums">
+                    {capacity.isPending
+                      ? 'Checking…'
+                      : space.total == null
+                        ? 'Unknown'
+                        : formatBytes(space.total)}
+                  </strong>
+                </div>
+                <div className="text-muted-foreground">
+                  After reserves, limits and pending uploads. Shared quotas count once.
+                  {!capacity.isPending &&
+                    space.unknown > 0 &&
+                    ' Excluded ' + space.unknown + ' with unknown space.'}
+                </div>
+              </div>
+            )}
             {loading ? (
               <BusyLabel>Loading accounts…</BusyLabel>
             ) : failed ? (
@@ -144,7 +190,12 @@ export function MembersField({
                 Could not load the connected accounts. Close this dialog and try again.
               </p>
             ) : free.length ? (
-              <AddAccount accounts={free} add={(id) => field.pushValue(newMember(id))} />
+              <AddAccount
+                freeLabel={freeLabel}
+                space={space}
+                accounts={free}
+                add={(id) => field.pushValue(newMember(id))}
+              />
             ) : (
               <p className="text-xs text-muted-foreground">
                 {accounts.length
@@ -160,7 +211,17 @@ export function MembersField({
   )
 }
 
-function AddAccount({ accounts, add }: { accounts: AccountOption[]; add: (id: string) => void }) {
+function AddAccount({
+  accounts,
+  add,
+  space,
+  freeLabel,
+}: {
+  space: ReturnType<typeof poolSpace>
+  freeLabel: (id: string) => string
+  accounts: AccountOption[]
+  add: (id: string) => void
+}) {
   const [open, setOpen] = useState(false)
   return (
     // Modal, so the list scrolls while the dialog around it locks scrolling.
@@ -173,7 +234,7 @@ function AddAccount({ accounts, add }: { accounts: AccountOption[]; add: (id: st
       <PopoverContent
         align="start"
         collisionPadding={12}
-        className="w-80 max-w-[calc(100vw-1.5rem)] overflow-hidden p-0"
+        className="w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden p-0"
       >
         <Command
           label="Add account"
@@ -191,7 +252,7 @@ function AddAccount({ accounts, add }: { accounts: AccountOption[]; add: (id: st
                 key={a.id}
                 value={a.id}
                 keywords={[a.name, a.provider ?? '']}
-                className="min-h-10 cursor-pointer rounded-lg px-2"
+                className="min-h-10 flex-col items-start gap-0.5 cursor-pointer rounded-lg px-2"
                 onSelect={() => {
                   add(a.id)
                   setOpen(false)
@@ -204,11 +265,24 @@ function AddAccount({ accounts, add }: { accounts: AccountOption[]; add: (id: st
                   brand={a.brand}
                   provider={a.provider}
                 />
+                <span className="flex w-full flex-wrap justify-between gap-x-2 pl-5 text-xs text-muted-foreground tabular-nums">
+                  <span>{freeLabel(a.id)}</span>
+                  <Projection bytes={space.withAccount(a.id)} partial={space.unknown > 0} />
+                </span>
               </CommandItem>
             ))}
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
+  )
+}
+
+function Projection({ bytes, partial }: { bytes: number | null; partial: boolean }) {
+  if (bytes == null) return <span>Pool total unknown</span>
+  return (
+    <span className="font-medium text-foreground">
+      {partial ? 'Known pool space' : 'Pool if added'} · {formatBytes(bytes)}
+    </span>
   )
 }

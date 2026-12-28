@@ -186,3 +186,45 @@ test('folder links are cleaned and split into crumbs', () => {
     'When path starts with “x/” and type is .jpg'
   )
 })
+
+const { poolSpace } = await import('../src/components/block/virtual-pools/capacity')
+const measured = (id, group = id) => ({
+  account_id: id,
+  quota_group: group,
+  free_bytes: 12 * GIB,
+  available_bytes: 8 * GIB,
+  pending_bytes: GIB,
+  reserve_bytes: 3 * GIB,
+})
+
+test('pool preview shows raw free and projects usable space with pending uploads and reserves', () => {
+  const members = [{ ...dto.newMember('a'), reserve_gb: '4.5' }]
+  const estimate = poolSpace(members, [measured('a'), measured('b')])
+  expect(estimate.free('a')).toBe(12 * GIB)
+  expect(estimate.total).toBe(6.5 * GIB)
+  expect(estimate.withAccount('b')).toBe(14.5 * GIB)
+  expect(estimate.total).toBe(6.5 * GIB)
+})
+
+test('linked accounts share one quota, each limit deducts bytes already stored in this pool', () => {
+  const readings = [measured('a'), measured('b', 'a')]
+  const members = [{ ...dto.newMember('a'), limit_gb: '5' }]
+  const existing = { members: [{ account_id: 'a', used_bytes: 2 * GIB }] }
+  const estimate = poolSpace(members, readings, existing)
+  expect(estimate.total).toBe(3 * GIB)
+  expect(estimate.withAccount('b')).toBe(8 * GIB)
+  members.push({ ...dto.newMember('b'), reserve_gb: '6', limit_gb: '4' })
+  expect(poolSpace(members, readings, existing).total).toBe(5 * GIB)
+  expect(poolSpace(members.reverse(), readings, existing).total).toBe(5 * GIB)
+})
+
+test('unreported capacity is distinct from full storage even with an explicit limit', () => {
+  const readings = [measured('a'), { ...measured('b'), free_bytes: null }]
+  const members = [{ ...dto.newMember('b'), limit_gb: '8' }]
+  expect(poolSpace(members, readings).total).toBeNull()
+  members.push({ ...dto.newMember('a'), reserve_gb: '14' })
+  const estimate = poolSpace(members, readings)
+  expect(estimate.total).toBe(0)
+  expect(estimate.unknown).toBe(1)
+  expect(estimate.withAccount('missing')).toBeNull()
+})

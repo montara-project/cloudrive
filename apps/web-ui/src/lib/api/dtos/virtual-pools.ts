@@ -150,17 +150,19 @@ const extensionList = (text: string) => [
   ),
 ]
 
+export const memberInput = (m: VirtualPoolForm['members'][number], priority: number) => ({
+  account_id: m.account_id,
+  priority,
+  reserve_bytes: read(m.reserve_gb, GIB, m.reserve_bytes) ?? 0,
+  limit_bytes: read(m.limit_gb, GIB, m.limit_bytes),
+})
+
 /** The order of the list is the priority. */
 export function virtualPoolBody(form: VirtualPoolForm): VirtualPoolInput {
   return {
     name: form.name.trim(),
     policy: form.policy,
-    members: form.members.map((m, priority) => ({
-      account_id: m.account_id,
-      priority,
-      reserve_bytes: read(m.reserve_gb, GIB, m.reserve_bytes) ?? 0,
-      limit_bytes: read(m.limit_gb, GIB, m.limit_bytes),
-    })),
+    members: form.members.map(memberInput),
     rules:
       form.policy !== 'rules'
         ? []
