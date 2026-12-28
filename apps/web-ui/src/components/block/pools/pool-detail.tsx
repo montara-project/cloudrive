@@ -85,7 +85,7 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
                 onClick={() => setDialog('delete')}
               >
                 <IconTrash />
-                Delete pool
+                Disable pool
               </Button>
             </div>
           </header>
@@ -101,7 +101,7 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
               <TabsTrigger value="history">History</TabsTrigger>
             </TabsList>
             <TabsContent value="overview">
-              <PoolOverview pool={pool} />
+              <PoolOverview wsId={wsId} pool={pool} />
             </TabsContent>
             <TabsContent value="files">
               <PoolFiles
@@ -120,15 +120,15 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
             <PoolEdit wsId={wsId} pool={pool} close={() => setDialog(undefined)} />
           )}
           <SimpleAlertDialog
-            title={`Delete ${pool.name}?`}
-            description="This removes the pool from Cloudrive only. The Google Drive folder, its files and its sharing stay as they are."
+            title={`Disable ${pool.name}?`}
+            description="This removes the pool from Cloudrive only and stops auto-sync from re-adding it. No Google Drive folders, files, or sharing permissions are changed. You can restore it anytime from Disabled pools."
             open={dialog === 'delete'}
             onOpenChange={() => setDialog(undefined)}
-            confirmText="Delete pool"
+            confirmText="Disable pool"
             onConfirm={() =>
               remove.mutate(undefined, {
                 onSuccess: () => {
-                  toast.success('Pool deleted')
+                  toast.success('Pool disabled. Google Drive files were not changed.')
                   back()
                 },
                 onError: toastAxiosError,

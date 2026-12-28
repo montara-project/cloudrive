@@ -1,22 +1,32 @@
+import { toastAxiosError } from '@cloudrive/shared/lib'
 import { BusyLabel, Button } from '@cloudrive/shared/ui'
-import { IconPlus } from '@tabler/icons-react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  IconFolder,
+  IconHistory,
+  IconLayoutDashboard,
+  IconPlus,
+  IconRefresh,
+} from '@tabler/icons-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { parseAsString, useQueryStates } from 'nuqs'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 
-import type { PoolSuggestion } from '@/lib/api/models/pools'
+import type { PoolDisabled } from '@/lib/api/models/pools'
 
 import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
-import { poolQueries, poolSuggestionsKey } from '@/lib/api/queries/pools'
+import { poolDisabledKey, poolQueries } from '@/lib/api/queries/pools'
+import { poolServices } from '@/lib/api/services/pools'
 
 import { PoolCreate } from './pool-create'
 import { PoolDetail } from './pool-detail'
+import { PoolDisabledList } from './pool-disabled'
 import { PoolHistory } from './pool-history'
+import { formatPoolAutoNotice } from './pool-model'
 import { Capacity, HealthBadge, isDenied, Notice } from './pool-parts'
 import { isPending } from './pool-queue'
-import { PoolSuggestions } from './pool-suggestions'
 import { PoolUploads, usePoolUploads } from './pool-uploads'
 
 export default function PoolsContent() {
@@ -43,39 +53,96 @@ function Pools({ wsId }: { wsId: string }) {
     { pool: parseAsString, view: parseAsString, folder: parseAsString },
     { history: 'push' }
   )
-  const [creating, setCreating] = useState<{ candidate?: PoolSuggestion }>()
-  const [suggestionsDenied, setSuggestionsDenied] = useState(false)
+  const [creating, setCreating] = useState<{ candidate?: PoolDisabled }>()
+  const [autoNotice, setAutoNotice] = useState<string | null>(null)
+  const autoSyncedKey = useRef<string>('')
   const { jobs, queue } = usePoolUploads(wsId)
-  const show = (id: string | null) => void navigate({ pool: id, view: null, folder: null })
+  const show = (id: string | null, view: 'overview' | 'files' | 'history' | null = null) =>
+    void navigate({ pool: id, view: id ? view : null, folder: null })
   const list = useQuery({ ...poolQueries.list(wsId), enabled: !pool })
+  const listIsSuccess = list.isSuccess
   const refetchList = list.refetch
   const denied = isDenied(list.error)
+
+  const autoSync = useMutation({
+    retry: false,
+    mutationFn: () => poolServices.auto(wsId),
+    onSuccess: (result) => {
+      const notice = formatPoolAutoNotice(result)
+      setAutoNotice(notice)
+      if (result.created > 0) {
+        void client.invalidateQueries({ queryKey: poolQueries.list(wsId).queryKey })
+        void client.invalidateQueries({ queryKey: poolDisabledKey(wsId) })
+        toast.success(notice ?? 'Virtual drives updated')
+      }
+    },
+  })
+  const runAutoSync = autoSync.mutate
+
+  // Auto-sync once per visit to the Storage Pools list (never loops on focus/refetch).
   useEffect(() => {
-    if (denied) client.removeQueries({ queryKey: poolSuggestionsKey(wsId) })
-  }, [client, denied, wsId])
-  const handleSuggestionsDenied = useCallback(() => {
-    setSuggestionsDenied(true)
-    client.removeQueries({ queryKey: poolSuggestionsKey(wsId) })
-    void refetchList()
-  }, [client, refetchList, wsId])
-  const existingFolderIds = useMemo(
-    () => new Set((list.data ?? []).map((item) => item.folder_id)),
-    [list.data]
+    if (pool || !listIsSuccess || denied || !userId) return
+    const key = `${wsId}:${userId}`
+    if (autoSyncedKey.current === key) return
+    autoSyncedKey.current = key
+    runAutoSync(undefined, {
+      onError: (error) => {
+        if (isDenied(error)) {
+          client.removeQueries({ queryKey: poolDisabledKey(wsId) })
+          void refetchList()
+        }
+        // Harmless background failures stay quiet on automatic visit.
+      },
+    })
+  }, [client, denied, listIsSuccess, pool, refetchList, runAutoSync, userId, wsId])
+
+  const rescan = () => {
+    setAutoNotice(null)
+    runAutoSync(undefined, {
+      onSuccess: (result) => {
+        if (result.created === 0 && !result.partial) toast.success('Virtual drives are up to date')
+      },
+      onError: (error) => {
+        if (isDenied(error)) {
+          client.removeQueries({ queryKey: poolDisabledKey(wsId) })
+          void list.refetch()
+          return
+        }
+        toastAxiosError(error)
+      },
+    })
+  }
+
+  const actions = !pool && list.isSuccess && !denied && (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" disabled={autoSync.isPending} onClick={rescan}>
+        <IconRefresh className={autoSync.isPending ? 'animate-spin' : undefined} />
+        Rescan
+      </Button>
+      <Button variant="primary" onClick={() => setCreating({})}>
+        <IconPlus />
+        New pool
+      </Button>
+    </div>
   )
-  const add = (
-    <Button variant="primary" onClick={() => setCreating({})}>
-      <IconPlus />
-      New pool
-    </Button>
-  )
+
   return (
     <>
       <PageHeader
         title="Storage Pools"
         description="Use one shared Google Drive folder across several accounts."
-        actions={!pool && list.isSuccess && !denied && add}
+        actions={actions}
       />
       <PoolUploads jobs={jobs} queue={queue} />
+      {!pool && list.isSuccess && !denied && (autoSync.isPending || autoNotice) && (
+        <div
+          role="status"
+          data-pool-auto-status
+          className="rounded-xl border bg-card px-3 py-2 text-xs text-muted-foreground"
+        >
+          {autoSync.isPending ? <BusyLabel>Checking shared folders…</BusyLabel> : autoNotice}
+        </div>
+      )}
       {pool ? (
         <PoolDetail
           key={pool}
@@ -94,11 +161,15 @@ function Pools({ wsId }: { wsId: string }) {
       ) : list.data.length ? (
         <ul className="grid gap-3 @2xl:grid-cols-2">
           {list.data.map((item) => (
-            <li key={item.id} data-pool-id={item.id} className="min-w-0">
+            <li
+              key={item.id}
+              data-pool-id={item.id}
+              className="flex min-w-0 flex-col rounded-2xl border bg-card transition-colors hover:border-primary/30"
+            >
               <button
                 type="button"
-                onClick={() => show(item.id)}
-                className="h-full w-full cursor-pointer space-y-3 rounded-2xl border bg-card p-4 text-left transition-colors hover:bg-accent/40 focus-visible:ring-2"
+                onClick={() => show(item.id, 'files')}
+                className="flex-1 cursor-pointer space-y-3 rounded-t-2xl p-4 text-left transition-colors hover:bg-accent/40 focus-visible:ring-2"
               >
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   <span className="min-w-0 text-base font-semibold wrap-anywhere">{item.name}</span>
@@ -110,28 +181,49 @@ function Pools({ wsId }: { wsId: string }) {
                 </span>
                 <Capacity value={item.capacity} label={`Storage used by ${item.name}`} />
               </button>
+              <div className="flex flex-wrap items-center gap-1 border-t px-2 py-1.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => show(item.id, 'files')}
+                >
+                  <IconFolder className="size-3.5" />
+                  Files
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => show(item.id, 'overview')}
+                >
+                  <IconLayoutDashboard className="size-3.5" />
+                  Overview
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => show(item.id, 'history')}
+                >
+                  <IconHistory className="size-3.5" />
+                  History
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">
-          No storage pools yet. Review a shared folder below or use New pool to enter a link.
+          No virtual drives yet. Share a Google Drive folder as Editor or use New pool to add one
+          manually.
         </p>
       )}
-      {!pool && list.isSuccess && !denied && userId && (
-        suggestionsDenied ? (
-          <p role="alert" className="text-xs text-muted-foreground">
-            Only organization owners and admins can scan for shared folders.
-          </p>
-        ) : (
-          <PoolSuggestions
-            wsId={wsId}
-            userId={userId}
-            existingFolderIds={existingFolderIds}
-            onReview={(candidate) => setCreating({ candidate })}
-            onDenied={handleSuggestionsDenied}
-          />
-        )
+      {!pool && list.isSuccess && !denied && (
+        <PoolDisabledList wsId={wsId} onRestore={(item) => setCreating({ candidate: item })} />
       )}
       {!pool && list.isSuccess && (
         <section className="space-y-3">
@@ -143,11 +235,19 @@ function Pools({ wsId }: { wsId: string }) {
         <PoolCreate
           key={creating.candidate?.folder_id ?? 'manual'}
           wsId={wsId}
-          initialCandidate={creating.candidate}
+          initialCandidate={
+            creating.candidate
+              ? {
+                  folder_id: creating.candidate.folder_id,
+                  name: creating.candidate.name,
+                  owner: null,
+                }
+              : undefined
+          }
           close={() => setCreating(undefined)}
           created={(created) => {
             setCreating(undefined)
-            show(created.id)
+            show(created.id, 'files')
           }}
         />
       )}

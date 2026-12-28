@@ -8,6 +8,7 @@ import { SIDEBAR_MENU } from '@/data/sidebar-menu'
 import MobileAccounts from './mobile-accounts'
 import NavFolders from './nav-folders'
 import NavMain from './nav-main'
+import NavPools from './nav-pools'
 import NavStorageCard from './nav-storage-card'
 import SettingsSidebar from './settings-sidebar'
 import WorkspaceSelect from './workspace-switch'
@@ -67,6 +68,7 @@ export default function MobileSidebar({ drive, inSettings, onSearch }: Props) {
                 </div>
               )}
               <NavMain compact title="Main Menu" items={SIDEBAR_MENU.navDrive} />
+              <NavPools />
               <MobileAccounts drive={drive} />
               <NavFolders />
               {!drive && (

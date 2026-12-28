@@ -80,6 +80,37 @@ export type PoolSuggestions = {
   }
 }
 
+export type PoolAutoResult = {
+  created: number
+  partial: boolean
+  skipped: number
+}
+
+export type PoolDisabled = {
+  folder_id: string
+  name: string
+}
+
+export type PoolDistributionAccount = {
+  account_id: string | null
+  name: string
+  files: number
+  bytes: number
+  unknown_sizes: number
+}
+
+export type PoolDistribution = {
+  files: number
+  bytes: number
+  unknown_sizes: number
+  partial: boolean
+  scope?: string
+  folder_id?: string
+  indexed_at?: string | null
+  stale?: boolean
+  accounts: PoolDistributionAccount[]
+}
+
 export type PoolCandidate = PoolCapacity & {
   account_id: string
   display_name: string
