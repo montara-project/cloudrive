@@ -309,7 +309,11 @@ func MoverTrash(ctx context.Context, f MoverFile, copied MoverNode) error {
 	if gone, err := f.earlier(ctx, src); err != nil {
 		return err
 	} else if gone {
-		return verify()
+		err = verify()
+		if errors.Is(err, ErrTransferChanged) {
+			return ErrMoverCopyChanged
+		}
+		return err
 	}
 	if err = verify(); err != nil {
 		return err

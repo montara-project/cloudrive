@@ -109,6 +109,7 @@ func transferReason(err error) (code string, final bool) {
 		{errTransferAccount, "account_changed", true},
 		{errTransferRole, "denied", true},
 		{errTransferFull, "storage_full", true},
+		{connectors.ErrMoverCopyChanged, "copy_changed", true},
 		{connectors.ErrMoverUnconfirmed, "unconfirmed", true}, // also an ErrTransferChanged
 		{connectors.ErrTransferNative, "native_file", true},
 		{connectors.ErrTransferChanged, "changed", true},
@@ -150,6 +151,7 @@ var transferMessages = map[string]string{
 	"quota":            "The provider limit was reached. The transfer continues later.",
 	"storage_full":     "The destination has no space above its reserve.",
 	"verification":     "The copy could not be verified. The source was kept.",
+	"copy_changed":     "The original is in Trash or hidden by a version marker. The destination copy changed or disappeared. Try Restore originals or check the source version history.",
 	"unconfirmed":      "The copy is safe, but the provider did not confirm what happened to the original. Check Trash or the source bucket’s version history for hidden files.",
 	"unavailable":      "The storage provider did not complete the request.",
 	"limit":            "The selection exceeds the transfer limits.",

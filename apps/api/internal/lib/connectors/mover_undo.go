@@ -7,6 +7,9 @@ import (
 	"fmt"
 )
 
+// ErrMoverCopyChanged means a retry found the source hidden and the copy changed or missing.
+var ErrMoverCopyChanged = errors.New("destination changed after the source was hidden")
+
 // ErrMoverUnconfirmed: the provider never said whether the source was hidden,
 // and its versions do not prove it. A person has to look; nothing was removed.
 var ErrMoverUnconfirmed = fmt.Errorf("the provider did not confirm the trash step: %w", ErrTransferChanged)
