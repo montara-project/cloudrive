@@ -122,16 +122,14 @@ func (h *handler) dispatch(c fiber.Ctx) error {
 	return h.objectOps(c, credential, bucket, key)
 }
 
-// authenticate verifies the SigV4 signature against the decrypted secret of
-// the access key named in the request. Presigned requests carry the
-// signature in the query string; header-signed ones in Authorization.
+// authenticate verifies header and query SigV4 signatures against the stored key.
 func (h *handler) authenticate(c fiber.Ctx) (*models.S3Credential, error) {
 	req := rebuildRequest(c)
 
 	// First pass extracts the access key id (secret unused yet).
 	res, err := sigv4.Verify(req, []byte{})
 	if err != nil && !errors.Is(err, sigv4.ErrSignatureMismatch) {
-		return nil, err
+		return nil, errAccessDenied
 	}
 
 	credential, secret, err := h.service.Repos.S3CredentialByAccessKey(c.Context(), res.AccessKeyID)
@@ -140,7 +138,7 @@ func (h *handler) authenticate(c fiber.Ctx) (*models.S3Credential, error) {
 	}
 
 	if _, err := sigv4.Verify(rebuildRequest(c), secret); err != nil {
-		return nil, err
+		return nil, errSignatureMismatch
 	}
 
 	h.service.Repos.S3CredentialTouch(c.Context(), credential.ID)

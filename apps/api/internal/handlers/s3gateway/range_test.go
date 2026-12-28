@@ -115,3 +115,25 @@ func TestGatewayRange(t *testing.T) {
 		}
 	}
 }
+
+func TestGatewayRejectsUnauthenticatedReads(t *testing.T) {
+	repositories := newFakeRepos()
+	key, _ := addAccessKey(t, repositories, uuid.New())
+	app := fiber.New()
+	Register(app, &Service{Repos: repositories})
+	for _, signed := range []bool{false, true} {
+		req := httptest.NewRequest(http.MethodGet, "http://gateway.test/", nil)
+		if signed {
+			req.Header.Set("X-Amz-Content-Sha256", "UNSIGNED-PAYLOAD")
+			req = signer.SignV4(*req, key, "wrong", "", "us-east-1")
+		}
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Fatalf("signed=%t: got %d, want 403", signed, res.StatusCode)
+		}
+	}
+}
