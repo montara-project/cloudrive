@@ -150,10 +150,16 @@ function FileRow({ file, names, open }: RowProps) {
           <span className="min-w-0 wrap-anywhere">{file.name}</span>
         </button>
       ) : (
-        <span className="flex min-h-11 min-w-0 items-center gap-3 font-medium">
+        <a
+          href={'https://drive.google.com/open?' + new URLSearchParams({ id: file.id })}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Open in Google Drive"
+          className="flex min-h-11 min-w-0 items-center gap-3 font-medium hover:text-primary hover:underline focus-visible:ring-2"
+        >
           <FileIcon fileName={file.name} contentType={file.mime_type} />
           <span className="min-w-0 wrap-anywhere">{file.name}</span>
-        </span>
+        </a>
       )}
       <div className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
         <p>Owner: {owner}</p>
