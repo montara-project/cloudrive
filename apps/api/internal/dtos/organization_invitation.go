@@ -19,5 +19,5 @@ type UpdateInvitationRequest struct {
 }
 
 func (dto UpdateInvitationRequest) Validate(v *validator.MapValidator) {
-	v.Field("status").Required().WithinS("accepted", "rejected", "revoked", "expired")
+	v.Field("status").Required().WithinS("revoked")
 }

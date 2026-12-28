@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
+import { BusyLabel, Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +10,7 @@ import {
 } from '@cloudrive/shared/ui'
 import { IconMoon, IconSun } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
-import { BadgeCheck, LogOut } from 'lucide-react'
+import { BadgeCheck, CircleHelp, LogOut } from 'lucide-react'
 import { useTheme } from 'next-themes'
 
 import { SIDEBAR_MENU } from '@/data/sidebar-menu'
@@ -55,7 +55,7 @@ export default function UserMenu() {
         <button
           type="button"
           aria-label="Account menu"
-          className="cursor-pointer rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="grid place-items-center max-md:size-11 pointer-coarse:size-11 cursor-pointer rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <Avatar className="size-8 rounded-full border border-border">
             <AvatarImage src={user.avatar} alt={user.name} />
@@ -65,21 +65,30 @@ export default function UserMenu() {
           </Avatar>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="min-w-56 rounded-xl" align="end" sideOffset={8}>
+      <DropdownMenuContent
+        className="min-w-[min(14rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] rounded-xl"
+        align="end"
+        sideOffset={8}
+      >
         <DropdownMenuLabel className="p-0 font-normal">
           <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
             <Avatar className="size-8 rounded-full">
               <AvatarImage src={user.avatar} alt={user.name} />
               <AvatarFallback className="rounded-full">{initials(user.name)}</AvatarFallback>
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user.name}</span>
-              <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+              <span className="wrap-anywhere text-xs text-muted-foreground">{user.email}</span>
             </div>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
+          <DropdownMenuItem className="sm:hidden" asChild>
+            <a href="https://cloudrive.us.ci" target="_blank" rel="noreferrer">
+              <CircleHelp /> Help center
+            </a>
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="sm:hidden"
             onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
@@ -97,7 +106,7 @@ export default function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" disabled={isSigningOut} onClick={signOut}>
           <LogOut />
-          {isSigningOut ? 'Signing out…' : 'Log out'}
+          {isSigningOut ? <BusyLabel>Signing out…</BusyLabel> : 'Log out'}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

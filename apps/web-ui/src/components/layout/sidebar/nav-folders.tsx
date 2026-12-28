@@ -1,4 +1,6 @@
+import { hrefToLocation } from '@cloudrive/shared/lib'
 import {
+  useSidebar,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupLabel,
@@ -7,90 +9,174 @@ import {
   SidebarMenuItem,
   SidebarMenuSkeleton,
 } from '@cloudrive/shared/ui'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@cloudrive/shared/ui'
 import { IconFolderFilled, IconPlus } from '@tabler/icons-react'
+import { useQueries } from '@tanstack/react-query'
+import { Link, useLocation } from '@tanstack/react-router'
+import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
-import { AddWorkspaceForm } from '@/components/block/workspaces/form'
+import { createDriveFolder, useDriveActions } from '@/components/block/drive/drive-actions'
+import { DriveDestinationPicker } from '@/components/block/drive/drive-destination'
+import { useDriveFilters, writeAccount } from '@/components/block/drive/drive-filters'
+import { useGoogleAccounts } from '@/components/block/drive/google-accounts'
+import { pinnedIds, sidebarFolders, useStarred } from '@/components/block/drive/starred-store'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
-/**
- * FOLDERS — the active organization's workspaces rendered as folder entries.
- * Clicking one scopes the whole app to it via the shared `ws` param, replacing
- * the old workspace dropdown in the sidebar header. The group action creates a
- * workspace in the active organization.
- */
+function NewFolder({
+  wsId,
+  account,
+  prefix,
+}: {
+  wsId: string
+  account: string | null
+  prefix: string
+}) {
+  const [choosing, setChoosing] = useState(false)
+  const actions = useDriveActions(wsId, prefix)
+  const targets = actions.targets.filter(
+    (t) => t.kind !== 's3_compatible' && (!account || account === t.id)
+  )
+  if (!targets.length) return null
+  return (
+    <>
+      <SidebarGroupAction
+        disabled={actions.busy}
+        title="New folder"
+        onClick={() => (account ? createDriveFolder(actions, targets[0]) : setChoosing(true))}
+        className="max-md:top-1.5 max-md:size-11 max-md:after:hidden size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
+      >
+        <IconPlus className="size-3.5" />
+        <span className="sr-only">New folder</span>
+      </SidebarGroupAction>
+      {choosing && (
+        <DriveDestinationPicker
+          wsId={wsId}
+          targets={targets}
+          files={[]}
+          close={() => setChoosing(false)}
+          confirm={(target, path) => {
+            setChoosing(false)
+            createDriveFolder({ ...actions, prefix: path }, target)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
 export default function NavFolders() {
-  const { workspaces, workspace, isLoading, selectWorkspace, orgId } = useWorkspaceContext()
-  const [openAdd, setOpenAdd] = useState(false)
+  const { orgId, wsId, isLoading } = useWorkspaceContext()
+  const { isMobile, setOpenMobile } = useSidebar()
+  const { ids } = useStarred(wsId)
+  const google = useGoogleAccounts(wsId)
+  const [filters] = useDriveFilters()
+  // The sidebar mounts on every route. Never scan hundreds of Google Drives.
+  const limited = google.accounts.length > 8
+  const selected = google.accounts.find((a) => a.id === filters.account)
+  const first = google.accounts.slice(0, 8)
+  // Prioritize the selected account even if the first seven fill the folder list.
+  const visible = selected ? [selected, ...first.filter((a) => a !== selected)] : first
+  const pins = useQueries({ queries: visible.map((a) => queries.drive.pinned(wsId, a.id)) })
+  const { items, hasMore } = sidebarFolders(
+    pinnedIds(
+      pins.flatMap((pin) => pin.data?.folders ?? []),
+      ids
+    )
+  )
+  const incomplete = google.failed || pins.some((pin) => pin.isError || pin.data?.partial)
+  const pathname = useLocation().pathname.replace(/\/$/, '')
+  const inDrive = pathname === '/drive'
+  const [googlePath] = useQueryState('googlePath')
+  const { account, prefix } = filters
+  const path = inDrive && prefix ? prefix.split('/').filter(Boolean).join('/') : ''
+  const currentPrefix = path ? path + '/' : ''
+
+  if (
+    !isMobile &&
+    inDrive &&
+    !items.length &&
+    !limited &&
+    !incomplete &&
+    !pins.some((pin) => pin.data?.more)
+  )
+    return null
 
   return (
     <SidebarGroup className="gap-1 px-3 py-1.5">
-      <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
-        Folders
+      <SidebarGroupLabel className="h-11 md:h-7 px-2 text-xs! font-semibold tracking-wider text-muted-foreground! uppercase">
+        {inDrive && !isMobile ? 'Pinned folders' : 'Folders'}
       </SidebarGroupLabel>
-      {orgId && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <SidebarGroupAction
-              onClick={() => setOpenAdd(true)}
-              className="size-6 rounded-md border border-sidebar-border bg-background text-muted-foreground shadow-xs hover:text-foreground"
-            >
-              <IconPlus className="size-3.5" />
-              <span className="sr-only">New workspace</span>
-            </SidebarGroupAction>
-          </TooltipTrigger>
-          <TooltipContent side="right">New workspace</TooltipContent>
-        </Tooltip>
+      {wsId && !googlePath && pathname !== '/trash' && (
+        <NewFolder
+          key={JSON.stringify([wsId, pathname, filters])}
+          wsId={wsId}
+          account={inDrive ? writeAccount(filters) : null}
+          prefix={currentPrefix}
+        />
       )}
       <SidebarMenu className="gap-0.5">
-        {isLoading ? (
+        {isLoading || (!items.length && (google.loading || pins.some((pin) => pin.isLoading))) ? (
           Array.from({ length: 3 }, (_, index) => (
             <SidebarMenuItem key={index}>
               <SidebarMenuSkeleton className="h-9" />
             </SidebarMenuItem>
           ))
-        ) : workspaces.length === 0 ? (
+        ) : items.length === 0 ? (
           <li className="px-2 py-1 text-xs text-muted-foreground">
-            No folders yet — create one with the + button.
+            {incomplete
+              ? 'Could not load Google folders'
+              : limited
+                ? 'View all starred items for more accounts'
+                : 'Star a folder to pin it here'}
           </li>
         ) : (
-          workspaces.map((item) => {
-            const active = item.id === workspace?.id
+          items.map((item) => {
+            const active = account === item.account && currentPrefix === item.prefix
+            const search = new URLSearchParams({
+              org: orgId,
+              ws: wsId,
+              account: item.account,
+              prefix: item.prefix,
+            })
             return (
               <SidebarMenuItem key={item.id}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <SidebarMenuButton
-                      isActive={active}
-                      tooltip={item.name}
-                      aria-current={active || undefined}
-                      onClick={() => selectWorkspace(item.id)}
-                      className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
-                    >
-                      <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 text-amber-500" />
-                      <span className="truncate">{item.name}</span>
-                    </SidebarMenuButton>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{item.name}</TooltipContent>
-                </Tooltip>
+                <SidebarMenuButton
+                  asChild
+                  isActive={active}
+                  className={
+                    inDrive || isMobile
+                      ? 'max-md:text-base max-md:gap-3 h-8 gap-2 text-sm data-active:bg-primary/10! data-active:text-primary!'
+                      : 'h-9! gap-3 rounded-lg! border border-transparent text-sm font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
+                  }
+                >
+                  <Link
+                    {...hrefToLocation(`/drive?${search}`)}
+                    title={item.prefix}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <IconFolderFilled className="size-4.5 shrink-0 fill-amber-400 max-md:size-5! text-amber-500" />
+                    <span className="truncate">{item.name}</span>
+                  </Link>
+                </SidebarMenuButton>
               </SidebarMenuItem>
             )
           })
         )}
+        {(limited || hasMore || pins.some((pin) => pin.data?.more)) && (
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild className="text-xs text-muted-foreground">
+              <Link
+                {...hrefToLocation(`/starred?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
+                onClick={() => setOpenMobile(false)}
+              >
+                {limited ? 'View all starred items' : 'View all'}
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        )}
       </SidebarMenu>
-
-      {orgId && (
-        <AddWorkspaceForm
-          orgId={orgId}
-          open={openAdd}
-          onOpenChange={setOpenAdd}
-          onCreated={(ws) => {
-            selectWorkspace(ws.id)
-            setOpenAdd(false)
-          }}
-        />
-      )}
     </SidebarGroup>
   )
 }

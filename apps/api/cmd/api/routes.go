@@ -19,6 +19,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	m := middlewares.New(app)
 
 	r.Get("/health", h.Health.Check)
+	r.Post(handlers.GoogleWatchPath, handlers.GoogleWatchCallback(app))
 
 	// Public auth capability discovery so the login page renders only the
 	// sign-in methods enabled on this server (email/password, Google, OIDC,
@@ -26,7 +27,8 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	r.Get(authBasePath+"/providers", func(c fiber.Ctx) error {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
-			"magic_link":     true,
+			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
+			"magic_link":     app.Config.Resend.Enabled(),
 			"google":         app.Config.Google.ClientID != "" && app.Config.Google.ClientSecret != "",
 			"oidc":           app.Config.Auth.OIDC.Enabled(),
 			"oidc_name":      app.Config.Auth.OIDC.ProviderName,
@@ -69,6 +71,14 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Application routes that require a bearer token.
 	v1 := r.Group("/v1")
+	links := handlers.NewPublicLinks(app)
+	v1.Use("/public-links", limiter.New(limiter.Config{Max: 30, Expiration: time.Minute}))
+	v1.Get("/public-links/metadata", links.Public(false))
+	v1.Get("/public-links/download", links.Public(true))
+	// Never replay the one-time secret through the idempotency cache.
+	v1.Post("/workspaces/:wsId/public-links", m.Authorization, links.Create)
+	v1.Get("/workspaces/:wsId/public-links", m.Authorization, links.List)
+	v1.Delete("/workspaces/:wsId/public-links/:linkId", m.Authorization, links.Revoke)
 
 	v1.Get("/me", m.Authorization, h.User.Me)
 	v1.Patch("/me", m.Authorization, m.Idempotency, h.User.UpdateMe)
@@ -93,7 +103,9 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Delete("/organizations/:orgId/members/:userId", m.Authorization, m.Idempotency, h.OrganizationMember.Remove)
 
 	// Organization invitations.
-	v1.Post("/organizations/:orgId/invitations", m.Authorization, m.Idempotency, h.OrganizationInvitation.Create)
+	v1.Post("/invitations/accept", m.Authorization, h.OrganizationInvitation.Accept)
+	// Never cache or replay the one-time invitation secret.
+	v1.Post("/organizations/:orgId/invitations", m.Authorization, h.OrganizationInvitation.Create)
 	v1.Get("/organizations/:orgId/invitations", m.Authorization, h.OrganizationInvitation.List)
 	v1.Patch("/organizations/:orgId/invitations/:invitationId", m.Authorization, m.Idempotency, h.OrganizationInvitation.UpdateStatus)
 	v1.Delete("/organizations/:orgId/invitations/:invitationId", m.Authorization, m.Idempotency, h.OrganizationInvitation.Delete)
@@ -114,6 +126,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	// Storage accounts (connected provider accounts).
 	v1.Post("/storage/accounts", m.Authorization, m.Idempotency, h.StorageAccount.Connect)
 	v1.Get("/storage/accounts", m.Authorization, h.StorageAccount.List)
+	v1.Get("/storage/accounts/summary", m.Authorization, h.StorageAccount.Summary)
 	v1.Get("/storage/accounts/:accountId", m.Authorization, h.StorageAccount.Get)
 	v1.Patch("/storage/accounts/:accountId", m.Authorization, m.Idempotency, h.StorageAccount.Update)
 	v1.Put("/storage/accounts/:accountId/credentials", m.Authorization, m.Idempotency, h.StorageAccount.Rotate)
@@ -124,11 +137,15 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	// parameter instead. Refresh/Quota require a bearer token.
 	v1.Post("/storage/oauth/:provider_slug/authorize", m.Authorization, m.Idempotency, h.StorageAccountOAuth.Authorize)
 	v1.Get("/storage/oauth/:provider_slug/callback", h.StorageAccountOAuth.Callback)
+	v1.Post("/storage/oauth/:provider_slug/confirm", h.StorageAccountOAuth.Confirm)
 	v1.Post("/storage/accounts/:accountId/refresh", m.Authorization, m.Idempotency, h.StorageAccountOAuth.Refresh)
 	v1.Get("/storage/accounts/:accountId/quota", m.Authorization, h.StorageAccountOAuth.Quota)
 
 	// S3-compatible gateway management (SigV4 access keys and bucket
 	// mappings). Creation/revocation requires org owner or admin.
+	v1.Get("/s3/config", m.Authorization, func(c fiber.Ctx) error {
+		return dtos.OK(c, app.Config.S3.PublicGateway())
+	})
 	v1.Post("/workspaces/:wsId/s3/credentials", m.Authorization, m.Idempotency, h.S3Gateway.CreateCredential)
 	v1.Get("/workspaces/:wsId/s3/credentials", m.Authorization, h.S3Gateway.ListCredentials)
 	v1.Delete("/workspaces/:wsId/s3/credentials/:credentialId", m.Authorization, m.Idempotency, h.S3Gateway.RevokeCredential)
@@ -136,5 +153,36 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Get("/workspaces/:wsId/s3/buckets", m.Authorization, h.S3Gateway.ListBuckets)
 	v1.Delete("/workspaces/:wsId/s3/buckets/:bucketId", m.Authorization, m.Idempotency, h.S3Gateway.DeleteBucket)
 	v1.Get("/workspaces/:wsId/s3/recent-files", m.Authorization, h.S3Gateway.RecentFiles)
+	registerDrive701(v1, app)
+	registerDrive702(v1, app)
+	registerDrive703(v1, app)
+	registerDrive704(v1, app)
+	registerVirtualPools(v1, app)
+	registerPoolFiles(v1, app)
+	registerPoolStats(v1, app)
+	registerPools(v1, app)
+	registerPoolUploads(v1, app)
+	h.S3Gateway.RegisterCapacity(v1, m.Authorization)
+	h.S3Gateway.RegisterCleanup(v1, m.Authorization)
+	h.S3Gateway.RegisterTransfer(v1, m.Authorization)
+	h.S3Gateway.RegisterBalance(v1, m.Authorization)
+	handlers.RegisterCapacitySampler(r, app)
+	handlers.StartBalance(r, app)
+
 	v1.Get("/workspaces/:wsId/drive", m.Authorization, h.S3Gateway.Drive)
+	v1.Get("/workspaces/:wsId/drive/search", m.Authorization, h.S3Gateway.DriveSearch)
+	v1.Get("/workspaces/:wsId/drive/categories", m.Authorization, h.S3Gateway.DriveCategories)
+	v1.Get("/workspaces/:wsId/drive/categories/status", m.Authorization, h.S3Gateway.DriveCategoryStatus)
+	v1.Get("/workspaces/:wsId/drive/categories/history", m.Authorization, h.S3Gateway.DriveCategoryHistory)
+	v1.Post("/workspaces/:wsId/drive/categories/control", m.Authorization, h.S3Gateway.DriveCategoryControl)
+	handlers.RegisterCategoryStorage(r, v1, app, m.Authorization)
+	v1.Patch("/workspaces/:wsId/drive/:accountId/restore", m.Authorization, h.S3Gateway.DriveAction("restore"))
+	v1.Patch("/workspaces/:wsId/drive/:accountId/star", m.Authorization, h.S3Gateway.DriveStar)
+	v1.Get("/workspaces/:wsId/drive/:accountId/download", m.Authorization, h.S3Gateway.DriveAction("download"))
+	v1.Put("/workspaces/:wsId/drive/:accountId/upload", m.Authorization, h.S3Gateway.DriveAction("upload"))
+	v1.Post("/workspaces/:wsId/drive/:accountId/folder", m.Authorization, h.S3Gateway.DriveAction("folder"))
+	v1.Patch("/workspaces/:wsId/drive/:accountId/rename", m.Authorization, h.S3Gateway.DriveAction("rename"))
+	v1.Patch("/workspaces/:wsId/drive/:accountId/move", m.Authorization, h.S3Gateway.DriveAction("move"))
+	v1.Delete("/workspaces/:wsId/drive/:accountId/trash", m.Authorization, h.S3Gateway.DriveAction("trash"))
+	v1.Delete("/workspaces/:wsId/drive/:accountId/delete", m.Authorization, h.S3Gateway.DriveAction("delete"))
 }

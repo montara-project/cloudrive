@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,14 +22,14 @@ import (
 )
 
 func errNotFound(key string) error {
-	return errors.New("not found: " + key)
+	return fmt.Errorf("%w: %s", ErrMissing, key)
 }
 
 // driveQuote renders a Drive query string literal: the Drive grammar quotes
 // values with single quotes and escapes embedded quotes with a backslash —
 // not with Go's %q double-quote syntax.
 func driveQuote(v string) string {
-	return "'" + strings.ReplaceAll(v, `'`, `\'`) + "'"
+	return "'" + strings.ReplaceAll(strings.ReplaceAll(v, `\`, `\\`), `'`, `\'`) + "'"
 }
 
 // Google Drive REST endpoint.
@@ -42,16 +41,30 @@ const driveAPI = "https://www.googleapis.com/drive/v3"
 // tree, so the connector keeps an in-memory path → file-id cache built lazily
 // from Drive's name-based search.
 type gdriveConnector struct {
-	reg        *Registry
-	accountID  string
-	rootFolder string // Drive folder id acting as the bucket root
-	tokenSrc   oauth2.TokenSource
+	reg           *Registry
+	accountID     string
+	rootFolder    string // Drive folder id acting as the bucket root
+	tokenSrc      oauth2.TokenSource
+	categoryScope [32]byte
 
-	mu    sync.Mutex
-	paths map[string]driveFile // key → resolved file/folder
+	edit    sync.Mutex
+	uploads map[string]driveReservation // guarded by edit
+	mu      sync.Mutex
+	paths   map[string]driveFile // key → resolved file/folder
 }
 
 type driveFile struct {
+	ShortcutDetails  struct{ TargetID, TargetMimeType, TargetResourceKey string }
+	SharedWithMeTime string
+	ResourceKey      string
+	Capabilities     struct{ CanDownload, CanListChildren *bool }
+
+	Owners []struct {
+		DisplayName string `json:"displayName"`
+	} `json:"owners"`
+	Starred  bool      `json:"starred"`
+	Parents  []string  `json:"parents"`
+	Trashed  bool      `json:"trashed"`
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	MimeType string    `json:"mimeType"`
@@ -68,14 +81,9 @@ func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credenti
 		return nil, fmt.Errorf("google_drive account %s cannot be used: server OAuth client is not configured", account.ID)
 	}
 
-	rootFolder := "root"
-	if len(account.Settings) > 0 {
-		var settings struct {
-			RootFolderID string `json:"root_folder_id"`
-		}
-		if err := json.Unmarshal(account.Settings, &settings); err == nil && settings.RootFolderID != "" {
-			rootFolder = settings.RootFolderID
-		}
+	rootFolder, err := googleRoot(account.Settings)
+	if err != nil {
+		return nil, err
 	}
 
 	conf := &oauth2.Config{
@@ -85,11 +93,12 @@ func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credenti
 	}
 
 	return &gdriveConnector{
-		reg:        reg,
-		accountID:  account.ID.String(),
-		rootFolder: rootFolder,
-		tokenSrc:   reg.tokenSource(account.ID, "google_drive", creds.OAuth(), conf),
-		paths:      map[string]driveFile{},
+		reg:           reg,
+		accountID:     account.ID.String(),
+		rootFolder:    rootFolder,
+		categoryScope: categoryScope(reg, account, creds),
+		tokenSrc:      reg.tokenSource(account.ID, "google_drive", creds.OAuth(), conf),
+		paths:         map[string]driveFile{},
 	}, nil
 }
 
@@ -99,7 +108,36 @@ func (c *gdriveConnector) client(ctx context.Context) (*http.Client, error) {
 	return client, nil
 }
 
+var ErrGoogleQuota = fmt.Errorf("Google Drive quota exceeded")
+
 func (c *gdriveConnector) driveError(resp *http.Response, op string) error {
+	switch resp.StatusCode {
+	case 429:
+		return ErrGoogleQuota
+	case 403:
+		var payload struct {
+			Error struct{ Errors []struct{ Reason string } }
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&payload)
+		denied := ErrDenied
+		for _, e := range payload.Error.Errors {
+			switch e.Reason {
+			case "authError", "invalidCredentials", "insufficientPermissions":
+				if op == "category" {
+					denied = ErrGoogleAccountDenied
+				}
+			case "rateLimitExceeded", "userRateLimitExceeded", "storageQuotaExceeded", "dailyLimitExceeded", "quotaExceeded", "downloadQuotaExceeded":
+				return ErrGoogleQuota
+			}
+		}
+		return denied
+	case 401:
+		return ErrDenied
+	case 404:
+		return ErrMissing
+	case 409:
+		return ErrCollision
+	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	return fmt.Errorf("drive %s failed: status %d: %s", op, resp.StatusCode, strings.TrimSpace(string(body)))
 }
@@ -134,7 +172,7 @@ func (c *gdriveConnector) resolve(ctx context.Context, client *http.Client, key 
 		if err != nil {
 			return driveFile{}, false, err
 		}
-		if !ok {
+		if !ok || folder.MimeType != folderMime {
 			return driveFile{}, false, nil
 		}
 		parent = folder.ID
@@ -143,9 +181,7 @@ func (c *gdriveConnector) resolve(ctx context.Context, client *http.Client, key 
 	return c.lookup(ctx, client, key, parent)
 }
 
-// PutObject uploads the payload as one Drive file via the simple media
-// upload. Streaming multipart against Drive is delegated to the gateway's
-// staging path (CompleteMultipartUpload after buffering parts locally).
+// PutObject streams metadata and content as multipart/related.
 func (c *gdriveConnector) PutObject(ctx context.Context, key string, r io.Reader, size int64, contentType string) (Object, error) {
 	client, err := c.client(ctx)
 	if err != nil {
@@ -157,27 +193,29 @@ func (c *gdriveConnector) PutObject(ctx context.Context, key string, r io.Reader
 		return Object{}, err
 	}
 
-	name := baseName(key)
-	meta, _ := json.Marshal(map[string]any{"name": name, "parents": []string{parentID}})
+	return c.upload(ctx, client, key, parentID, r, size, contentType)
+}
 
-	uploadURL := driveAPI + "/files?uploadType=multipart"
-	body := &bytes.Buffer{}
-	body.WriteString("--crboundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n")
-	body.Write(meta)
-	body.WriteString("\r\n--crboundary\r\nContent-Type: ")
-	body.WriteString(contentType)
-	body.WriteString("\r\n\r\n")
-	if _, err := io.Copy(body, r); err != nil {
-		return Object{}, (err)
-	}
-	body.WriteString("\r\n--crboundary--")
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, body)
+func (c *gdriveConnector) upload(ctx context.Context, client *http.Client, key, parentID string, r io.Reader, size int64, contentType string) (Object, error) {
+	meta, _ := json.Marshal(map[string]any{"name": baseName(key), "parents": []string{parentID}})
+	boundary, err := newUploadID()
 	if err != nil {
-		return Object{}, (err)
+		return Object{}, err
 	}
-	req.Header.Set("Content-Type", "multipart/related; boundary=crboundary")
-
+	if contentType == "" || strings.ContainsAny(contentType, "\r\n") {
+		contentType = "application/octet-stream"
+	}
+	head := fmt.Sprintf("--%s\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--%s\r\nContent-Type: %s\r\n\r\n", boundary, meta, boundary, contentType)
+	tail := "\r\n--" + boundary + "--\r\n"
+	body := io.MultiReader(strings.NewReader(head), r, strings.NewReader(tail))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,modifiedTime", body)
+	if err != nil {
+		return Object{}, err
+	}
+	if size >= 0 {
+		req.ContentLength = int64(len(head)+len(tail)) + size
+	}
+	req.Header.Set("Content-Type", "multipart/related; boundary="+boundary)
 	resp, err := client.Do(req)
 	if err != nil {
 		return Object{}, (err)
@@ -195,7 +233,7 @@ func (c *gdriveConnector) PutObject(ctx context.Context, key string, r io.Reader
 
 	c.remember(key, file)
 
-	return Object{Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
 // resolve walks the key's path segments, creating missing folders, and
@@ -238,8 +276,8 @@ func (c *gdriveConnector) lookup(ctx context.Context, client *http.Client, key, 
 		return file, true, nil
 	}
 
-	q := fmt.Sprintf("name = %s and %s in parents and trashed = false", driveQuote(baseName(key)), driveQuote(parentID))
-	endpoint := driveAPI + "/files?q=" + url.QueryEscape(q) + "&fields=files(id,name,mimeType,size,modifiedTime)&pageSize=2"
+	q := driveNameQuery(baseName(key), parentID)
+	endpoint := driveAPI + "/files?q=" + url.QueryEscape(q) + "&fields=nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime)&pageSize=2"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -257,12 +295,17 @@ func (c *gdriveConnector) lookup(ctx context.Context, client *http.Client, key, 
 	}
 
 	var result struct {
-		Files []driveFile `json:"files"`
+		Files            []driveFile `json:"files"`
+		Next             string      `json:"nextPageToken"`
+		IncompleteSearch bool
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return driveFile{}, false, (err)
 	}
 
+	if result.IncompleteSearch || len(result.Files) > 1 || result.Next != "" {
+		return driveFile{}, false, ErrAmbiguousPath
+	}
 	if len(result.Files) == 0 {
 		return driveFile{}, false, nil
 	}
@@ -316,7 +359,11 @@ func (c *gdriveConnector) GetObject(ctx context.Context, key string) (io.ReadClo
 		return nil, Object{}, errNotFound(key)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, driveAPI+"/files/"+file.ID+"?alt=media", nil)
+	return c.download(ctx, client, key, file, "?alt=media")
+}
+
+func (c *gdriveConnector) download(ctx context.Context, client *http.Client, key string, file driveFile, suffix string) (io.ReadCloser, Object, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, driveAPI+"/files/"+url.PathEscape(file.ID)+suffix, nil)
 	if err != nil {
 		return nil, Object{}, (err)
 	}
@@ -331,7 +378,7 @@ func (c *gdriveConnector) GetObject(ctx context.Context, key string) (io.ReadClo
 		return nil, Object{}, c.driveError(resp, "download")
 	}
 
-	return resp.Body, Object{Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return resp.Body, Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
 func (c *gdriveConnector) StatObject(ctx context.Context, key string) (Object, error) {
@@ -348,7 +395,7 @@ func (c *gdriveConnector) StatObject(ctx context.Context, key string) (Object, e
 		return Object{}, errNotFound(key)
 	}
 
-	return Object{Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
 func (c *gdriveConnector) DeleteObject(ctx context.Context, key string) error {
@@ -385,9 +432,8 @@ func (c *gdriveConnector) DeleteObject(ctx context.Context, key string) error {
 }
 
 // ListObjects lists files directly under the key prefix using Drive's parent
-// query. Only the immediate children of the prefix's folder are returned;
-// delimiter semantics ("directories") do not map cleanly onto Drive, so the
-// gateway callers should pass an empty delimiter for this backend.
+// query. With "/" as delimiter, immediate subfolders are common prefixes.
+// Keep the original flat listing for callers without a delimiter.
 func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
 	client, err := c.client(ctx)
 	if err != nil {
@@ -396,7 +442,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 
 	folderID := c.rootFolder
 	if prefix != "" {
-		file, ok, err := c.lookup(ctx, client, strings.TrimSuffix(prefix, "/"), c.rootFolder)
+		file, ok, err := c.resolve(ctx, client, strings.TrimSuffix(prefix, "/"))
 		if err != nil {
 			return ListPage{}, err
 		}
@@ -411,7 +457,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
-	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime)&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
+	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,starred,shortcutDetails(targetId,targetMimeType))&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
 	if continuationToken != "" {
 		endpoint += "&pageToken=" + url.QueryEscape(continuationToken)
 	}
@@ -449,11 +495,12 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 		}
 		c.remember(key, f)
 
-		obj := Object{Key: key, ETag: f.ID, LastModified: f.ModTime}
-		if f.MimeType != "application/vnd.google-apps.folder" {
-			obj.Size = f.Size
+		if delimiter == "/" && f.MimeType == "application/vnd.google-apps.folder" {
+			page.FolderObjects = append(page.FolderObjects, Object{Starred: f.Starred, ID: f.ID, Key: key, LastModified: f.ModTime})
+			page.CommonPrefixes = append(page.CommonPrefixes, key+"/")
+			continue
 		}
-		page.Objects = append(page.Objects, obj)
+		page.Objects = append(page.Objects, Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, ShortcutTarget: f.ShortcutDetails.TargetID, Starred: f.Starred, ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
 	}
 
 	return page, nil

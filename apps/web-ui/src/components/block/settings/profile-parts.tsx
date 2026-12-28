@@ -9,11 +9,11 @@ export type ProfileDraft = {
 }
 
 export const FIELD_META = {
-  name: { label: 'FULL NAME', color: '#7f22fe' },
-  job: { label: 'JOB TITLE', color: '#0f8a55' },
-  bio: { label: 'BIO', color: '#b97d02' },
-  email: { label: 'EMAIL ADDRESS', color: '#0078d4' },
-  phone: { label: 'PHONE NUMBER', color: '#c02626' },
+  name: 'Full name',
+  job: 'Job title',
+  bio: 'Bio',
+  email: 'Email address',
+  phone: 'Phone number',
 } as const
 
 export const initialsOf = (name: string, email: string) =>
@@ -57,90 +57,25 @@ export function changeTitle(field: keyof ProfileDraft, draft: ProfileDraft): str
   }
 }
 
-export function maskPhone(phone: string): string {
-  const digits = phone.replace(/[^\d+]/g, '')
-  if (digits.length <= 5) return phone
-  return `${digits.slice(0, 4)} •••• ${digits.slice(-4)}`
-}
-
-export function Satellite({
-  color,
-  label,
-  where,
-  note,
-  footer,
-  children,
-}: {
-  color: string
-  label: string
-  where: string
-  note?: string
-  footer?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex w-full min-w-0 flex-col gap-2">
-      <div className="flex items-center gap-1.5">
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-          aria-hidden="true"
-        />
-        <span className="font-geist-mono text-[10px] font-bold tracking-[0.8px]" style={{ color }}>
-          {label}
-        </span>
-        <span className="flex-1" aria-hidden="true" />
-        <span className="text-[11px] whitespace-nowrap text-muted-foreground">{where}</span>
-      </div>
-      <div className="rounded-xl border border-border bg-card p-3 shadow-xs">{children}</div>
-      {note && <p className="text-[11.5px] leading-relaxed text-muted-foreground">{note}</p>}
-      {footer}
-    </div>
-  )
-}
-
-export function MiniAvatar({ initials, color }: { initials: string; color: string }) {
-  return (
-    <span
-      className="flex size-7 shrink-0 items-center justify-center rounded-full text-[10.5px] font-extrabold text-white"
-      style={{ backgroundColor: color }}
-      aria-hidden="true"
-    >
-      {initials}
-    </span>
-  )
-}
-
-export function BadgeField({
+export function ProfileField({
   meta,
   tag,
-  input,
   children,
 }: {
-  meta: { label: string; color: string }
+  meta: string
   tag?: string
-  input?: boolean
   children: React.ReactNode
 }) {
   return (
-    <div className={`flex flex-col gap-[3px] py-2.5 ${input ? '' : 'border-b border-border/60'}`}>
-      <div className="flex items-center gap-1.5">
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: meta.color }}
-          aria-hidden="true"
-        />
-        <span className="font-geist-mono text-[10px] font-bold tracking-[0.8px] text-muted-foreground">
-          {meta.label}
-        </span>
-        <span className="flex-1" aria-hidden="true" />
-        {tag && <span className="text-[10.5px] text-muted-foreground">{tag}</span>}
+    <div className="grid min-h-(--file-row-height) items-center gap-1 py-2 @lg:grid-cols-[10rem_minmax(0,1fr)]">
+      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+        {meta}
+        {tag && <span className="text-xs font-normal">({tag})</span>}
       </div>
-      <div className="flex items-center gap-1">{children}</div>
+      <div className="min-w-0">{children}</div>
     </div>
   )
 }
-
 export function InlineInput({
   value,
   onChange,
@@ -163,7 +98,7 @@ export function InlineInput({
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
       inputMode={inputMode}
-      className={`h-auto min-w-0 flex-1 basis-0 border-0 bg-transparent p-0 shadow-none outline-none placeholder:font-medium placeholder:text-muted-foreground/60 focus-visible:ring-0 dark:bg-transparent ${className ?? 'text-sm font-semibold'}`}
+      className={`h-auto min-w-0 flex-1 basis-0 border-0 bg-transparent p-0 shadow-none outline-none placeholder:font-medium placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent ${className ?? 'text-base md:text-sm font-semibold'}`}
     />
   )
 }

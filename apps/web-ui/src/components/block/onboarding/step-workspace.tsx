@@ -59,7 +59,7 @@ export default function StepWorkspace({ orgId }: StepWorkspaceProps) {
         e.preventDefault()
         form.handleSubmit()
       }}
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-4"
     >
       <form.AppField
         name="name"
@@ -93,10 +93,16 @@ export default function StepWorkspace({ orgId }: StepWorkspaceProps) {
         children={(field) => <field.TextareaField label="Description" placeholder="Optional" />}
       />
 
-      <div className="flex items-center justify-end">
+      <div className="flex flex-wrap gap-2 items-center justify-end">
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
-            <Button type="submit" variant="primary" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              variant="primary"
+              autoHeight
+              className="max-w-full whitespace-normal"
+              disabled={isSubmitting}
+            >
               {isSubmitting && (
                 <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
               )}

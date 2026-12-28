@@ -9,6 +9,7 @@ import (
 )
 
 type CreateStorageAccountRequest struct {
+	ConfirmDuplicate  bool            `json:"confirm_duplicate"`
 	WorkspaceID       uuid.UUID       `json:"workspace_id"`
 	ProviderID        uuid.UUID       `json:"provider_id"`
 	ProviderSlug      string          `json:"provider_slug"`
@@ -33,9 +34,10 @@ func (dto CreateStorageAccountRequest) Validate(v *validator.MapValidator) {
 }
 
 type UpdateStorageAccountRequest struct {
-	DisplayName string          `json:"display_name"`
-	Status      string          `json:"status"`
-	Settings    json.RawMessage `json:"settings"`
+	ConfirmDuplicate bool            `json:"confirm_duplicate"`
+	DisplayName      string          `json:"display_name"`
+	Status           string          `json:"status"`
+	Settings         json.RawMessage `json:"settings"`
 }
 
 func (dto UpdateStorageAccountRequest) Validate(v *validator.MapValidator) {
@@ -45,10 +47,12 @@ func (dto UpdateStorageAccountRequest) Validate(v *validator.MapValidator) {
 }
 
 type UpdateCredentialsRequest struct {
+	UpdateStorageAccountRequest
 	Credentials json.RawMessage `json:"credentials"`
 }
 
 func (dto UpdateCredentialsRequest) Validate(v *validator.MapValidator) {
+	dto.UpdateStorageAccountRequest.Validate(v)
 	v.Field("credentials").Required()
 }
 
@@ -65,9 +69,18 @@ func (dto AuthorizeStorageOAuthRequest) Validate(v *validator.MapValidator) {
 // ListStorageAccountsQuery binds the query params of the account list
 // endpoint.
 type ListStorageAccountsQuery struct {
+	ListQuery
+	Q           string `query:"q"`
+	ProviderID  string `query:"provider_id"`
+	Status      string `query:"status"`
 	WorkspaceID string `query:"workspace_id"`
 }
 
 func (dto ListStorageAccountsQuery) Validate(v *validator.MapValidator) {
+	dto.ListQuery.Validate(v)
+	v.Field("q").Regex(`^[^\x00]{0,100}$`)
+	v.Field("provider_id").UUID()
+	v.Field("status").WithinS("pending_auth", "active", "expired", "revoked", "error")
+	v.Field("order_by").WithinS("id", "display_name", "status", "created_at", "updated_at", "account_email", "provider", "used_bytes", "total_bytes", "free_bytes", "checked_at")
 	v.Field("workspace_id").Required().UUID()
 }

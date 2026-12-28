@@ -17,7 +17,12 @@ type UserRepository struct {
 }
 
 const userColumns = `
-	id, email, first_name, last_name, image, job_title, bio, phone, notification_prefs, general_prefs, sharing_prefs, privacy_prefs, role, created_at, updated_at`
+	id, email, first_name, last_name, image, job_title, bio, phone,
+	COALESCE(notification_prefs, '{}'::jsonb) AS notification_prefs,
+	COALESCE(general_prefs, '{}'::jsonb) AS general_prefs,
+	COALESCE(sharing_prefs, '{}'::jsonb) AS sharing_prefs,
+	COALESCE(privacy_prefs, '{}'::jsonb) AS privacy_prefs,
+	role, created_at, updated_at`
 
 func scanUser(row rowScanner) (models.User, error) {
 	var u models.User
@@ -199,4 +204,11 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (models.U
 func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.execContext(ctx, `DELETE FROM users WHERE id = $1`, id)
 	return err
+}
+
+// IsSuperUser checks the server-managed role without loading profile fields.
+func (r *UserRepository) IsSuperUser(ctx context.Context, id uuid.UUID) (bool, error) {
+	var allowed bool
+	err := r.queryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = $2)`, id, models.UserRoleSuperUser).Scan(&allowed)
+	return allowed, err
 }

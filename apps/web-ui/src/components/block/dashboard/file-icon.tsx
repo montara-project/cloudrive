@@ -1,6 +1,7 @@
 import { cn } from '@cloudrive/shared/lib'
 import {
   IconFile,
+  IconPresentation,
   IconFileCode,
   IconFileTypeDoc,
   IconFileTypePdf,
@@ -30,6 +31,10 @@ const FILE_KINDS: Record<FileCategory, FileKind> = {
   spreadsheet: {
     Icon: IconFileTypeXls,
     className: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50',
+  },
+  presentation: {
+    Icon: IconPresentation,
+    className: 'bg-orange-50 text-orange-600 dark:bg-orange-950/50',
   },
   archive: { Icon: IconFileTypeZip, className: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50' },
   image: { Icon: IconPhoto, className: 'bg-violet-50 text-violet-500 dark:bg-violet-950/50' },

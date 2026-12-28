@@ -1,0 +1,1 @@
+-- Irreversible data repair. Reverting the schema must preserve valid IDs.

@@ -8,6 +8,7 @@ import (
 	"cloudrive/api/internal/repositories"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 )
 
 type organizationHandler struct {
@@ -35,6 +36,9 @@ func (h *organizationHandler) Create(c fiber.Ctx) error {
 		Name:      req.Name,
 		Slug:      req.Slug,
 		CreatedBy: userID,
+	}
+	if organization.ID, err = uuid.NewV7(); err != nil {
+		return err
 	}
 	if req.Logo != "" {
 		organization.Logo = &req.Logo

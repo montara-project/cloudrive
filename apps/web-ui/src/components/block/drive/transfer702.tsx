@@ -1,0 +1,288 @@
+import {
+  BusyLabel,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@cloudrive/shared/ui'
+import { IconTransfer } from '@tabler/icons-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+
+import type { TransferStatus } from '@/lib/api/dtos/transfer702'
+import type { DriveEntry } from '@/lib/api/services/types/s3'
+
+import { useSession } from '@/hooks/use-session'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
+import { transfer702 } from '@/lib/api/queries/transfer702'
+import { entryKey } from '@/lib/api/services/types/s3'
+
+import { useDriveActions } from './drive-actions'
+import { DriveDestinationPicker } from './drive-destination'
+
+type Props = { wsId: string; prefix: string; entries: DriveEntry[]; clearSelection: () => void }
+type Row = {
+  entry: DriveEntry
+  key: string
+  status?: TransferStatus
+  cancelled?: boolean
+  error?: string
+}
+type Location = { id: string; name: string; prefix: string }
+
+export function Transfer702(props: Props) {
+  return <TransferDialog key={props.wsId} {...props} />
+}
+
+function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
+  const { targets } = useDriveActions(wsId)
+  const { orgId } = useWorkspaceContext()
+  const { data: session } = useSession()
+  const members = useQuery(queries.organizations.members.list(orgId, { limit: 100 }))
+  const owner = members.data?.data.some((m) => m.user_id === session?.user.id && m.role === 'owner')
+  const [rows, setRows] = useState<Row[]>([])
+  const [location, setLocation] = useState<Location>()
+  const [phase, setPhase] = useState<
+    'closed' | 'pick' | 'review' | 'move' | 'running' | 'finished'
+  >('closed')
+  const controllers = useRef<AbortController[]>([])
+  const busy = useRef(false)
+  useEffect(
+    () => () => {
+      for (const c of controllers.current) c.abort()
+    },
+    []
+  )
+  const mutation = useMutation(transfer702(wsId))
+  const client = useQueryClient()
+  const destinations = targets.filter((t) => !rows.some((r) => r.entry.account_id === t.id))
+  const permanent = rows.some((r) => r.entry.provider_slug !== 'google_drive')
+  const unsupported = rows.some(
+    ({ entry: e }) =>
+      e.shortcut ||
+      e.unlinked ||
+      e.read_only ||
+      !e.name.trim() ||
+      /[\\/]/.test(e.name) ||
+      e.name === '.' ||
+      e.name === '..' ||
+      (e.type === 'file' && e.content_type?.startsWith('application/vnd.google-apps.'))
+  )
+  const running = phase === 'running'
+  function patch(i: number, changes: Partial<Row>) {
+    setRows((prev) => prev.map((r, j) => (i === j ? { ...r, ...changes } : r)))
+  }
+  function close() {
+    if (busy.current) return
+    if (phase === 'finished') clearSelection()
+    setPhase('closed')
+    setLocation(undefined)
+    setRows([])
+  }
+  async function start(move: boolean) {
+    if (!location || busy.current || unsupported || !destinations.some((d) => d.id === location.id))
+      return
+    busy.current = true
+    controllers.current = rows.map(() => new AbortController())
+    setPhase('running')
+    for (const [i, { entry, key }] of rows.entries()) {
+      const signal = controllers.current[i].signal
+      if (signal.aborted) continue
+      try {
+        await mutation.mutateAsync({
+          account: entry.account_id,
+          signal,
+          input: {
+            key,
+            id: entry.provider_slug === 'google_drive' ? entry.id : '',
+            folder: entry.type === 'folder',
+            target: location.id,
+            destination: location.prefix.replace(/\/$/, ''),
+            move,
+            confirm: move ? key : undefined,
+          },
+          update: (status) => patch(i, { status }),
+        })
+      } catch {
+        patch(i, { error: 'Could not confirm transfer status. Check both locations.' })
+        for (let j = i + 1; j < rows.length; j++)
+          patch(j, { error: 'Not started. Previous transfer status unknown.' })
+        break
+      }
+    }
+    busy.current = false
+    setPhase('finished')
+    void client.invalidateQueries({ queryKey: ['drive', wsId] })
+    void client.invalidateQueries({ queryKey: ['s3/recent-files', wsId] })
+    void client.invalidateQueries({ queryKey: ['storage/accounts', wsId] })
+    void client.invalidateQueries({ queryKey: ['storage/accounts/quota'] })
+  }
+  if (phase === 'closed' && (!targets.length || !entries.length)) return null
+  if (phase === 'closed')
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setRows(entries.map((entry) => ({ entry, key: (entry.prefix ?? prefix) + entry.name })))
+          setPhase('pick')
+        }}
+      >
+        <IconTransfer /> Transfer ({entries.length})
+      </Button>
+    )
+  if (phase === 'pick' && destinations.length)
+    return (
+      <DriveDestinationPicker
+        wsId={wsId}
+        targets={destinations}
+        files={[]}
+        initial={{ account: location?.id ?? '', prefix: location?.prefix ?? '' }}
+        close={close}
+        confirm={(target, p) => {
+          setLocation({ id: target.id, name: target.name, prefix: p })
+          setPhase('review')
+        }}
+      />
+    )
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <DialogContent
+        showCloseButton={!running}
+        className="max-h-[calc(100dvh-1rem)] w-[calc(100%-24px)] gap-4 overflow-y-auto p-4 sm:p-6"
+      >
+        <DialogHeader className="pe-8 text-start">
+          <DialogTitle>
+            {phase === 'move'
+              ? 'Confirm move'
+              : phase === 'finished'
+                ? 'Transfer results'
+                : 'Transfer between accounts'}
+          </DialogTitle>
+          <DialogDescription className="wrap-anywhere">
+            {location
+              ? `To ${location.name} /${location.prefix}`
+              : 'Select sources that leave another active account available as a destination.'}
+          </DialogDescription>
+        </DialogHeader>
+        <ul className="max-h-[40dvh] min-w-0 divide-y overflow-y-auto rounded-md border text-sm">
+          {rows.map(({ entry, key, status, cancelled, error }, i) => (
+            <li key={entryKey(entry, prefix)} className="space-y-1 p-3 wrap-anywhere">
+              <p className="font-medium">
+                {entry.account_name} /{key}
+              </p>
+              {status && status.count > 1 && (
+                <p>
+                  {status.index} / {status.count} · {status.current}
+                </p>
+              )}
+              {running && status?.state === 'running' && !error && (
+                <progress
+                  className="w-full"
+                  aria-label={key}
+                  max={status.total || 1}
+                  value={status.total ? status.bytes : undefined}
+                />
+              )}
+              {(running || phase === 'finished') && (
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span
+                    className={
+                      error || status?.state === 'failed'
+                        ? 'text-destructive'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {error ??
+                      status?.message ??
+                      (cancelled
+                        ? status?.state === 'running'
+                          ? 'Cancelling…'
+                          : 'Cancelled'
+                        : status
+                          ? 'Transferring…'
+                          : 'Queued')}
+                  </span>
+                  {running && !error && !cancelled && (!status || status.state === 'running') && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={'Cancel ' + key}
+                      onClick={() => {
+                        controllers.current[i]?.abort()
+                        patch(i, { cancelled: true })
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        {unsupported ? (
+          <p role="alert">
+            Select writable files or folders. Export native Google files first and exclude
+            shortcuts.
+          </p>
+        ) : phase === 'review' ? (
+          <p className="text-sm">
+            Conflicting names stop that transfer. Each copy is verified before a move removes the
+            source. Folders can contain up to 500 entries. Local destinations accept files up to 64
+            MiB.
+          </p>
+        ) : phase === 'move' ? (
+          <p role="alert" className="text-sm font-medium">
+            Move all listed items including folder contents? Google originals go to Trash.{' '}
+            {permanent && 'All other originals will be permanently deleted.'}
+          </p>
+        ) : phase === 'finished' ? (
+          <p role="status" className="text-sm">
+            {rows.filter((r) => r.status?.state === 'done').length} of {rows.length} verified. Check
+            both locations for partial changes after cancellation or failure.
+          </p>
+        ) : null}
+        <div className="flex flex-wrap justify-end gap-2">
+          {running ? (
+            <span role="status">
+              <BusyLabel>Transferring and verifying…</BusyLabel>
+            </span>
+          ) : (
+            <>
+              <Button variant="outline" onClick={close}>
+                {phase === 'finished' ? 'Done' : 'Cancel'}
+              </Button>
+              {phase === 'review' && !unsupported && (
+                <>
+                  <Button variant="outline" onClick={() => setPhase('pick')}>
+                    Change destination
+                  </Button>
+                  {(owner || !permanent) && (
+                    <Button variant="outline" onClick={() => setPhase('move')}>
+                      Move…
+                    </Button>
+                  )}
+                  <Button onClick={() => void start(false)}>Copy</Button>
+                </>
+              )}
+              {phase === 'move' && (
+                <Button variant="destructive" onClick={() => void start(true)}>
+                  Confirm move
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

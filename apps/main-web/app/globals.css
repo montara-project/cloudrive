@@ -2,6 +2,8 @@
 
 @source '../../../packages/shared/src/components/block/common/reveal.tsx';
 
+@source '../../../packages/shared/src/components/ui/select.tsx';
+
 :root {
   color-scheme: light;
 

@@ -82,8 +82,9 @@ type AccountInput struct {
 // entry ties one cached connector to the accountsVersion generation it was
 // built from; a mismatch on lookup rebuilds the connector.
 type entry struct {
-	version int64
-	conn    Connector
+	transferIdentity TransferIdentity
+	version          int64
+	conn             Connector
 }
 
 // Registry builds and caches connectors for connected storage accounts. One
@@ -134,16 +135,28 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 		version = r.Version()
 	}
 
+	// A database root restriction must take effect even if the account version
+	// has not propagated to this process yet.
+	matches := func(e entry) bool {
+		if e.version != version {
+			return false
+		}
+		if g, google := e.conn.(*gdriveConnector); google {
+			root, err := googleRoot(account.Settings)
+			return err == nil && root == g.rootFolder && slug == "google_drive"
+		}
+		return slug != "google_drive"
+	}
 	r.mu.RLock()
 	e, ok := r.cache[account.ID]
 	r.mu.RUnlock()
-	if ok && e.version == version {
+	if ok && matches(e) {
 		return e.conn, nil
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if e, ok := r.cache[account.ID]; ok && e.version == version {
+	if e, ok := r.cache[account.ID]; ok && matches(e) {
 		return e.conn, nil
 	}
 
@@ -164,6 +177,8 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 	switch protocol {
 	case "s3_compatible":
 		conn, err = newS3Connector(account, creds)
+	case "local":
+		conn, err = NewLocalConnector(creds)
 	case "smb":
 		conn, err = newSMBConnector(account, creds, r.StagingDir)
 	case "oauth2_cloud":
@@ -187,8 +202,16 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 	if r.cache == nil {
 		r.cache = map[uuid.UUID]entry{}
 	}
-	r.cache[account.ID] = entry{version: version, conn: conn}
+	r.cache[account.ID] = entry{version: version, conn: conn, transferIdentity: transferIdentity(account, protocol, slug, creds)}
 	return conn, nil
+}
+
+// Forget evicts a disconnected account and its cached credentials.
+func (r *Registry) Forget(id uuid.UUID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.cache, id)
+	takeParents(id.String())
 }
 
 // tokenSource returns the OAuth manager's managed token source when wired,

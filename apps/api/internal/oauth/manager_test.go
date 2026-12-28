@@ -116,6 +116,25 @@ func freshVault() []byte {
 	return vaultJSON("vault-access", "vault-refresh", time.Now().Add(time.Hour))
 }
 
+func TestCategoryFreshFromVault(t *testing.T) {
+	id := uuid.New()
+	store := &stubStore{creds: map[uuid.UUID][]byte{id: freshVault()}}
+	flow := &stubFlow{}
+	m := NewManager(store, func(string) provideroauth.Flow { return flow }, testLogger())
+	if _, err := m.EnsureFresh(t.Context(), id, "stub"); err != nil {
+		t.Fatal(err)
+	}
+	store.creds[id] = vaultJSON("replacement", "replacement-grant", time.Now().Add(time.Hour))
+	got, err := m.FreshFromVault(t.Context(), id, "stub")
+	if err != nil || got.AccessToken != "replacement" || flow.refreshes.Load() != 0 {
+		t.Fatal("failed to honor replaced grant")
+	}
+	cached, err := m.EnsureFresh(t.Context(), id, "stub")
+	if err != nil || cached.AccessToken != "replacement" {
+		t.Fatal("stale cache")
+	}
+}
+
 func TestEnsureFreshRefreshesExpiredVault(t *testing.T) {
 	id := uuid.Must(uuid.NewV7())
 	store := &stubStore{creds: map[uuid.UUID][]byte{id: expiredVault()}}

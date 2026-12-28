@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,11 +21,16 @@ import (
 // Multipart uploads are passed through, so no staging is needed on this
 // backend.
 type s3Connector struct {
+	endpoint   string
+	options    minio.Options
+	b2Drive    *minio.Core
 	core       *minio.Core
 	client     *minio.Client
 	bucket     string
 	rootPrefix string
 }
+
+var b2Endpoint = regexp.MustCompile(`^s3\.([a-z0-9-]+)\.backblazeb2\.com$`)
 
 func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, error) {
 	endpoint := creds.string("endpoint")
@@ -73,6 +80,11 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		return nil, fmt.Errorf("s3_compatible account %s requires a bucket (credentials or settings)", account.ID)
 	}
 
+	host := (&url.URL{Host: endpoint}).Hostname()
+	b2 := b2Endpoint.FindStringSubmatch(strings.TrimSuffix(strings.ToLower(host), "."))
+	if b2 != nil && region == "" {
+		region = b2[1]
+	}
 	opts := &minio.Options{
 		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
 		Secure: secure,
@@ -85,12 +97,28 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		}
 	}
 
+	if opts.Transport == nil {
+		transport, err := minio.DefaultTransport(secure)
+		if err != nil {
+			return nil, err
+		}
+		opts.Transport = transport
+	}
 	client, err := minio.New(endpoint, opts)
 	if err != nil {
 		return nil, (err)
 	}
 
+	var drive *minio.Core
+	if b2 != nil {
+		drive, err = newB2DriveCore(endpoint, *opts)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &s3Connector{
+		endpoint: endpoint, options: *opts,
+		b2Drive:    drive,
 		core:       &minio.Core{Client: client},
 		client:     client,
 		bucket:     bucket,
@@ -175,6 +203,10 @@ func (c *s3Connector) DeleteObject(ctx context.Context, key string) error {
 }
 
 func (c *s3Connector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
+	return c.listObjects(prefix, delimiter, continuationToken, maxKeys, false)
+}
+
+func (c *s3Connector) listObjects(prefix, delimiter, continuationToken string, maxKeys int, categories bool) (ListPage, error) {
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
@@ -190,6 +222,9 @@ func (c *s3Connector) ListObjects(ctx context.Context, prefix, delimiter, contin
 	}
 
 	for _, info := range result.Contents {
+		if categories && !strings.HasPrefix(info.Key, c.fullPrefix(prefix)) {
+			return ListPage{}, ErrDenied
+		}
 		page.Objects = append(page.Objects, Object{
 			Key:          c.stripKey(info.Key),
 			Size:         info.Size,
@@ -200,6 +235,9 @@ func (c *s3Connector) ListObjects(ctx context.Context, prefix, delimiter, contin
 	}
 
 	for _, cp := range result.CommonPrefixes {
+		if categories && !strings.HasPrefix(cp.Prefix, c.fullPrefix(prefix)) {
+			return ListPage{}, ErrDenied
+		}
 		page.CommonPrefixes = append(page.CommonPrefixes, c.stripKey(cp.Prefix))
 	}
 

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"cloudrive/api/internal/config"
 	"cloudrive/api/internal/models"
 
 	"github.com/google/uuid"
@@ -17,7 +18,9 @@ type ProviderRepository struct {
 }
 
 const providerColumns = `
-	id, slug, name, protocol, auth_type, capabilities, is_active, deleted_at, created_at, updated_at`
+	id, slug, name, protocol, auth_type,
+	COALESCE(capabilities, '{}'::jsonb) AS capabilities,
+	is_active, deleted_at, created_at, updated_at`
 
 func scanProvider(row rowScanner) (models.Provider, error) {
 	var p models.Provider
@@ -40,13 +43,13 @@ var providerSortColumns = map[string]string{
 func (r *ProviderRepository) List(ctx context.Context, p ListParams) ([]models.Provider, error) {
 	query := fmt.Sprintf(`
 		SELECT %s FROM providers
-		WHERE deleted_at IS NULL
+		WHERE deleted_at IS NULL AND ($3 OR protocol <> 'local')
 		ORDER BY %s
 		LIMIT $1 OFFSET $2`,
 		providerColumns,
 		resolveOrder(p.Sorted, providerSortColumns, "created_at DESC"))
 
-	rows, err := r.queryContext(ctx, query, p.Limit, p.Offset)
+	rows, err := r.queryContext(ctx, query, p.Limit, p.Offset, config.LocalStorageRoot() != "")
 	if err != nil {
 		return nil, err
 	}
@@ -57,8 +60,8 @@ func (r *ProviderRepository) List(ctx context.Context, p ListParams) ([]models.P
 // block.
 func (r *ProviderRepository) Count(ctx context.Context) (int64, error) {
 	var count int64
-	query := `SELECT COUNT(*) FROM providers WHERE deleted_at IS NULL`
-	err := r.queryRowContext(ctx, query).Scan(&count)
+	query := `SELECT COUNT(*) FROM providers WHERE deleted_at IS NULL AND ($1 OR protocol <> 'local')`
+	err := r.queryRowContext(ctx, query, config.LocalStorageRoot() != "").Scan(&count)
 	return count, err
 }
 

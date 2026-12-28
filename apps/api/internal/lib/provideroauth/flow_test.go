@@ -2,6 +2,7 @@ package provideroauth
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -179,4 +180,14 @@ func dropboxConfigWithTokenURL(tokenURL string) (Client, string, string) {
 
 func contains(s, sub string) bool {
 	return strings.Contains(s, sub)
+}
+
+func TestGoogleDriveStorageQuota(t *testing.T) {
+	var about driveAboutQuota
+	if err := json.Unmarshal([]byte(`{"storageQuota":{"limit":"16106127360","usage":"9876543210"}}`), &about); err != nil {
+		t.Fatal(err)
+	}
+	if about.Quota.Limit != 16106127360 || about.Quota.Usage != 9876543210 {
+		t.Fatalf("unexpected Drive quota: %+v", about.Quota)
+	}
 }

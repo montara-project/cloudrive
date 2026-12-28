@@ -67,11 +67,11 @@ export default function StorageContent() {
     <PageHeader
       title="Storage"
       description={
-        <>
+        <span className="hidden md:inline">
           {workspace
             ? `View all cloud accounts connected to ${workspace.name}, then connect or disconnect accounts.`
             : 'View all cloud accounts, their quotas, then connect or disconnect accounts.'}
-        </>
+        </span>
       }
       actions={
         <>
@@ -90,7 +90,7 @@ export default function StorageContent() {
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3 md:gap-4 max-md:[&_header]:flex-nowrap max-md:[&_header>div:first-child]:basis-auto">
       {header}
 
       <StorageOverview onConnect={() => setOpenAdd(true)} />

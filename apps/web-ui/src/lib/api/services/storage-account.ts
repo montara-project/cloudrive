@@ -19,6 +19,8 @@ const storageAccountResources = (): StorageAccountResources => {
         params: { workspace_id: workspaceId, ...params },
       })
     },
+    summary: (workspaceId) =>
+      api.get('/v1/storage/accounts/summary', { params: { workspace_id: workspaceId } }),
     connect: (reqBody) => {
       return api.post(`/v1/storage/accounts`, reqBody)
     },
@@ -28,8 +30,8 @@ const storageAccountResources = (): StorageAccountResources => {
     update: (accountId, reqBody) => {
       return api.patch(`/v1/storage/accounts/${accountId}`, reqBody)
     },
-    rotate: (accountId, credentials) => {
-      return api.put(`/v1/storage/accounts/${accountId}/credentials`, { credentials })
+    rotate: (accountId, credentials, edit) => {
+      return api.put(`/v1/storage/accounts/${accountId}/credentials`, { ...edit, credentials })
     },
     disconnect: (accountId) => {
       return api.delete(`/v1/storage/accounts/${accountId}`)

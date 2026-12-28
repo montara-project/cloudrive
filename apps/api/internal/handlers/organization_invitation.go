@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"strings"
 	"time"
 
 	"cloudrive/api/internal/app"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/resend/resend-go/v4"
 )
 
 // invitationExpiresIn is how long a pending invitation stays acceptable.
@@ -48,6 +51,7 @@ func (h *organizationInvitationHandler) Create(c fiber.Ctx) error {
 	if err := lib.ValidateRequestBody(c, req); err != nil {
 		return err
 	}
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 	if req.Role == "" {
 		req.Role = "member"
 	}
@@ -86,13 +90,45 @@ func (h *organizationInvitationHandler) Create(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return dtos.Created(c, invitation, "Invitation created")
+	invitation.Token = hex.EncodeToString(token)
+	c.Set("Cache-Control", "no-store")
+	sent := false
+	cfg := h.app.Config
+	if cfg.Resend.Enabled() {
+		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
+		defer cancel()
+		_, err := resend.NewClient(cfg.Resend.ApiKey).Emails.SendWithContext(ctx, &resend.SendEmailRequest{
+			From: cfg.Resend.FromEmail, To: []string{invitation.Email}, Subject: "Cloudrive organization invitation",
+			Text: "Sign in with this email address to join as " + invitation.Role + ". This link expires in seven days.\n" + cfg.App.WebURL + "/invite#" + invitation.Token,
+		})
+		sent = err == nil
+	}
+	return dtos.Created(c, struct {
+		models.OrganizationInvitation
+		EmailSent bool `json:"email_sent"`
+	}{invitation, sent}, "Invitation created")
 }
 
-// List returns the organization's invitations. Owner/admin only, and the
-// secret tokens are redacted: the token is the only credential that redeems
-// an invite, so a plain member reading it would be able to self-redeem an
-// admin-role invite once a redemption endpoint exists.
+// Accept uses the authenticated account, never an email supplied by the caller.
+func (h *organizationInvitationHandler) Accept(c fiber.Ctx) error {
+	uid, err := currentUser(c)
+	if err != nil {
+		return err
+	}
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := c.Bind().Body(&req); err != nil || len(req.Token) != 64 {
+		return apperr.New(apperr.KindBadRequest, "Invalid invitation token")
+	}
+	member, err := h.repo().Accept(c.Context(), req.Token, uid)
+	if err != nil {
+		return err
+	}
+	return dtos.OK(c, member)
+}
+
+// List returns invitations without their secret tokens.
 func (h *organizationInvitationHandler) List(c fiber.Ctx) error {
 	userID, err := currentUser(c)
 	if err != nil {
@@ -125,15 +161,17 @@ func (h *organizationInvitationHandler) List(c fiber.Ctx) error {
 		return err
 	}
 
-	for _, invitation := range invitations {
-		invitation.Token = ""
+	for i := range invitations {
+		invitations[i].Token = ""
+		if invitations[i].Status == "pending" && !invitations[i].ExpiresAt.After(time.Now()) {
+			invitations[i].Status = "expired"
+		}
 	}
 
 	return dtos.List(c, invitations, dtos.ListMeta(int(total), q.Offset, q.Limit))
 }
 
-// UpdateStatus transitions an invitation (accepted/rejected by the invitee,
-// revoked by the organization). Requires owner or admin.
+// Only the recipient can accept, via Accept.
 func (h *organizationInvitationHandler) UpdateStatus(c fiber.Ctx) error {
 	userID, err := currentUser(c)
 	if err != nil {
@@ -172,6 +210,7 @@ func (h *organizationInvitationHandler) UpdateStatus(c fiber.Ctx) error {
 		return err
 	}
 
+	invitation.Token = ""
 	invitation.Status = req.Status
 	return dtos.OK(c, invitation)
 }

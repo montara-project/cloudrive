@@ -1,4 +1,4 @@
-import { EmptyState, ReactTable, SectionCardPanel } from '@cloudrive/shared/block'
+import { EmptyState, ReactTable } from '@cloudrive/shared/block'
 import { getTotal } from '@cloudrive/shared/constants'
 import { usePaginationQuery } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
@@ -8,6 +8,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useState } from 'react'
 
+import PageHeader from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
 import TableSkeleton from '../common/table-skeleton'
@@ -40,49 +41,51 @@ export default function OrganizationContent() {
   }, [orgs.data, rows.length, total, pageIndex, limit, setPage])
 
   return (
-    <SectionCardPanel
-      icon={IconBuildingCommunity}
-      title="Organizations"
-      description="Your organizations and teams."
-      toolbar={
-        <Button variant="primary" size="sm" onClick={() => setOpenAdd(true)}>
-          <IconPlus className="size-4" /> New organization
-        </Button>
-      }
-    >
-      {orgs.isError && (
-        <EmptyState
-          icon={IconBuildingCommunity}
-          title="Couldn't load organizations"
-          description={axiosErrorMessage(orgs.error)}
-          className="py-10"
-          action={
-            <Button variant="outline" onClick={() => void orgs.refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      )}
-      {!orgs.isError && orgs.isPending && <TableSkeleton />}
-      {!orgs.isError && !orgs.isPending && (
-        <ReactTable
-          total={total}
-          data={rows}
-          pageIndex={pageIndex}
-          pageSize={limit}
-          columns={columns}
-          emptyMessage={
-            <EmptyState
-              icon={IconBuildingCommunity}
-              title="No organizations yet"
-              description="Create your first organization to share storage with your team."
-              className="py-10"
-            />
-          }
-        />
-      )}
+    <div className="flex min-w-0 flex-col gap-4">
+      <PageHeader
+        title="Organizations"
+        description="Your organizations and teams."
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setOpenAdd(true)}>
+            <IconPlus className="size-4" /> New organization
+          </Button>
+        }
+      />
+      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+        {orgs.isError && (
+          <EmptyState
+            icon={IconBuildingCommunity}
+            title="Couldn't load organizations"
+            description={axiosErrorMessage(orgs.error)}
+            className="py-10"
+            action={
+              <Button variant="outline" onClick={() => void orgs.refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        )}
+        {!orgs.isError && orgs.isPending && <TableSkeleton />}
+        {!orgs.isError && !orgs.isPending && (
+          <ReactTable
+            total={total}
+            data={rows}
+            pageIndex={pageIndex}
+            pageSize={limit}
+            columns={columns}
+            emptyMessage={
+              <EmptyState
+                icon={IconBuildingCommunity}
+                title="No organizations yet"
+                description="Create your first organization to share storage with your team."
+                className="py-10"
+              />
+            }
+          />
+        )}
 
-      <AddOrganizationForm open={openAdd} onOpenChange={setOpenAdd} />
-    </SectionCardPanel>
+        <AddOrganizationForm open={openAdd} onOpenChange={setOpenAdd} />
+      </section>
+    </div>
   )
 }

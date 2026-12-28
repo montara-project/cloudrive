@@ -1,0 +1,562 @@
+[
+  {
+    "name": "a.PDF",
+    "mime": "application/octet-stream",
+    "category": "pdf"
+  },
+  {
+    "name": "a.DOC",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.DOCX",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.TXT",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.MD",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.RTF",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.PAGES",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.ODT",
+    "mime": "application/octet-stream",
+    "category": "document"
+  },
+  {
+    "name": "a.XLS",
+    "mime": "application/octet-stream",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "a.XLSX",
+    "mime": "application/octet-stream",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "a.CSV",
+    "mime": "application/octet-stream",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "a.NUMBERS",
+    "mime": "application/octet-stream",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "a.ODS",
+    "mime": "application/octet-stream",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "a.PPT",
+    "mime": "application/octet-stream",
+    "category": "presentation"
+  },
+  {
+    "name": "a.PPTX",
+    "mime": "application/octet-stream",
+    "category": "presentation"
+  },
+  {
+    "name": "a.KEY",
+    "mime": "application/octet-stream",
+    "category": "presentation"
+  },
+  {
+    "name": "a.ODP",
+    "mime": "application/octet-stream",
+    "category": "presentation"
+  },
+  {
+    "name": "a.ZIP",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.RAR",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.7Z",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.TAR",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.GZ",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.BZ2",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.XZ",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.TGZ",
+    "mime": "application/octet-stream",
+    "category": "archive"
+  },
+  {
+    "name": "a.PNG",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.JPG",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.JPEG",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.GIF",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.WEBP",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.SVG",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.HEIC",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.BMP",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.AVIF",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.HEIF",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.TIF",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.TIFF",
+    "mime": "application/octet-stream",
+    "category": "image"
+  },
+  {
+    "name": "a.MP4",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.MOV",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.AVI",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.MKV",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.WEBM",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.M4V",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.MPG",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.MPEG",
+    "mime": "application/octet-stream",
+    "category": "video"
+  },
+  {
+    "name": "a.MP3",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.WAV",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.OGG",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.FLAC",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.M4A",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.AAC",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.OPUS",
+    "mime": "application/octet-stream",
+    "category": "audio"
+  },
+  {
+    "name": "a.JS",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.JSX",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.TS",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.TSX",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.JSON",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.GO",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.PY",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.RB",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.RS",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.JAVA",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.HTML",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.CSS",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.SCSS",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.SH",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.YML",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.YAML",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.TOML",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.SQL",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.C",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.CPP",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.H",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.PHP",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "a.XML",
+    "mime": "application/octet-stream",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/pdf",
+    "category": "pdf"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/plain",
+    "category": "document"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/markdown",
+    "category": "document"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/msword",
+    "category": "document"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/rtf",
+    "category": "document"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "category": "document"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.oasis.opendocument.text",
+    "category": "document"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/csv",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.ms-excel",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.oasis.opendocument.spreadsheet",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.ms-powerpoint",
+    "category": "presentation"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "category": "presentation"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.oasis.opendocument.presentation",
+    "category": "presentation"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/zip",
+    "category": "archive"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/gzip",
+    "category": "archive"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/x-tar",
+    "category": "archive"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/x-7z-compressed",
+    "category": "archive"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/vnd.rar",
+    "category": "archive"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/x-rar-compressed",
+    "category": "archive"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/json",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/javascript",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/javascript",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/html",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/css",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "application/xml",
+    "category": "code"
+  },
+  {
+    "name": "unknown.xyz",
+    "mime": "text/xml",
+    "category": "code"
+  },
+  {
+    "name": "fake.jpg",
+    "mime": "application/vnd.google-apps.document",
+    "category": "document"
+  },
+  {
+    "name": "fake.jpg",
+    "mime": "application/vnd.google-apps.spreadsheet",
+    "category": "spreadsheet"
+  },
+  {
+    "name": "fake.jpg",
+    "mime": "application/vnd.google-apps.presentation",
+    "category": "presentation"
+  },
+  {
+    "name": "noext",
+    "mime": "audio/custom",
+    "category": "audio"
+  },
+  {
+    "name": "noext",
+    "mime": "video/custom",
+    "category": "video"
+  },
+  {
+    "name": "noext",
+    "mime": "image/custom",
+    "category": "image"
+  },
+  {
+    "name": "a.PDF",
+    "mime": "image/jpeg",
+    "category": "pdf"
+  },
+  {
+    "name": "foo",
+    "mime": "TEXT/PLAIN; charset=utf-8",
+    "category": "document"
+  },
+  {
+    "name": "foo.bin",
+    "mime": "",
+    "category": "other"
+  },
+  {
+    "name": "foo",
+    "mime": "application/octet-stream",
+    "category": "other"
+  }
+]

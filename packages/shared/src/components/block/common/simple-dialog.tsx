@@ -47,7 +47,7 @@ export default function SimpleDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={cn('p-0', sizeClass)} dir={direction}>
         <DialogHeader className="border-border m-0 border-b pt-5 pb-3">
-          <DialogTitle className="px-6 text-base">{title}</DialogTitle>
+          <DialogTitle className="px-6 text-xl">{title}</DialogTitle>
           <DialogDescription className={cn('px-6', !description && 'sr-only')}>
             {description}
           </DialogDescription>

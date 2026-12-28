@@ -11,21 +11,28 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as dashboardRouteRouteImport } from './routes/(dashboard)/route'
+import { Route as InviteRouteImport } from './routes/invite'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as ShareRouteImport } from './routes/share'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as PreviewIndexRouteImport } from './routes/preview/index'
 import { Route as SignInIndexRouteImport } from './routes/sign-in/index'
+import { Route as dashboardCategoriesIndexRouteImport } from './routes/(dashboard)/categories/index'
 import { Route as dashboardDashboardIndexRouteImport } from './routes/(dashboard)/dashboard/index'
 import { Route as dashboardDriveIndexRouteImport } from './routes/(dashboard)/drive/index'
 import { Route as dashboardOrganizationsIndexRouteImport } from './routes/(dashboard)/organizations/index'
 import { Route as dashboardOrganizationsOrgIdRouteImport } from './routes/(dashboard)/organizations/$orgId'
+import { Route as dashboardPoolsIndexRouteImport } from './routes/(dashboard)/pools/index'
 import { Route as dashboardProvidersIndexRouteImport } from './routes/(dashboard)/providers/index'
 import { Route as dashboardRecentIndexRouteImport } from './routes/(dashboard)/recent/index'
 import { Route as dashboardS3IndexRouteImport } from './routes/(dashboard)/s3/index'
 import { Route as dashboardSettingsIndexRouteImport } from './routes/(dashboard)/settings/index'
 import { Route as dashboardSharedIndexRouteImport } from './routes/(dashboard)/shared/index'
 import { Route as dashboardStarredIndexRouteImport } from './routes/(dashboard)/starred/index'
+import { Route as dashboardStorageManagerIndexRouteImport } from './routes/(dashboard)/storage-manager/index'
 import { Route as dashboardStorageIndexRouteImport } from './routes/(dashboard)/storage/index'
+import { Route as dashboardTrashIndexRouteImport } from './routes/(dashboard)/trash/index'
 import { Route as dashboardWorkspacesIndexRouteImport } from './routes/(dashboard)/workspaces/index'
 import { Route as dashboardWorkspacesWsIdRouteImport } from './routes/(dashboard)/workspaces/$wsId'
 
@@ -36,6 +43,21 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const dashboardRouteRoute = dashboardRouteRouteImport.update({
   id: '/(dashboard)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteRoute = InviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareRoute = ShareRouteImport.update({
+  id: '/share',
+  path: '/share',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -58,6 +80,12 @@ const SignInIndexRoute = SignInIndexRouteImport.update({
   path: '/sign-in/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const dashboardCategoriesIndexRoute =
+  dashboardCategoriesIndexRouteImport.update({
+    id: '/categories/',
+    path: '/categories/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
 const dashboardDashboardIndexRoute = dashboardDashboardIndexRouteImport.update({
   id: '/dashboard/',
   path: '/dashboard/',
@@ -80,6 +108,11 @@ const dashboardOrganizationsOrgIdRoute =
     path: '/organizations/$orgId',
     getParentRoute: () => dashboardRouteRoute,
   } as any)
+const dashboardPoolsIndexRoute = dashboardPoolsIndexRouteImport.update({
+  id: '/pools/',
+  path: '/pools/',
+  getParentRoute: () => dashboardRouteRoute,
+} as any)
 const dashboardProvidersIndexRoute = dashboardProvidersIndexRouteImport.update({
   id: '/providers/',
   path: '/providers/',
@@ -110,9 +143,20 @@ const dashboardStarredIndexRoute = dashboardStarredIndexRouteImport.update({
   path: '/starred/',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
+const dashboardStorageManagerIndexRoute =
+  dashboardStorageManagerIndexRouteImport.update({
+    id: '/storage-manager/',
+    path: '/storage-manager/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
 const dashboardStorageIndexRoute = dashboardStorageIndexRouteImport.update({
   id: '/storage/',
   path: '/storage/',
+  getParentRoute: () => dashboardRouteRoute,
+} as any)
+const dashboardTrashIndexRoute = dashboardTrashIndexRouteImport.update({
+  id: '/trash/',
+  path: '/trash/',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
 const dashboardWorkspacesIndexRoute =
@@ -129,133 +173,178 @@ const dashboardWorkspacesWsIdRoute = dashboardWorkspacesWsIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/invite': typeof InviteRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/share': typeof ShareRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/preview/': typeof PreviewIndexRoute
   '/sign-in/': typeof SignInIndexRoute
   '/organizations/$orgId': typeof dashboardOrganizationsOrgIdRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
+  '/categories/': typeof dashboardCategoriesIndexRoute
   '/dashboard/': typeof dashboardDashboardIndexRoute
   '/drive/': typeof dashboardDriveIndexRoute
   '/organizations/': typeof dashboardOrganizationsIndexRoute
+  '/pools/': typeof dashboardPoolsIndexRoute
   '/providers/': typeof dashboardProvidersIndexRoute
   '/recent/': typeof dashboardRecentIndexRoute
   '/s3/': typeof dashboardS3IndexRoute
   '/settings/': typeof dashboardSettingsIndexRoute
   '/shared/': typeof dashboardSharedIndexRoute
   '/starred/': typeof dashboardStarredIndexRoute
+  '/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/storage/': typeof dashboardStorageIndexRoute
+  '/trash/': typeof dashboardTrashIndexRoute
   '/workspaces/': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/invite': typeof InviteRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/share': typeof ShareRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/onboarding': typeof OnboardingIndexRoute
   '/preview': typeof PreviewIndexRoute
   '/sign-in': typeof SignInIndexRoute
   '/organizations/$orgId': typeof dashboardOrganizationsOrgIdRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
+  '/categories': typeof dashboardCategoriesIndexRoute
   '/dashboard': typeof dashboardDashboardIndexRoute
   '/drive': typeof dashboardDriveIndexRoute
   '/organizations': typeof dashboardOrganizationsIndexRoute
+  '/pools': typeof dashboardPoolsIndexRoute
   '/providers': typeof dashboardProvidersIndexRoute
   '/recent': typeof dashboardRecentIndexRoute
   '/s3': typeof dashboardS3IndexRoute
   '/settings': typeof dashboardSettingsIndexRoute
   '/shared': typeof dashboardSharedIndexRoute
   '/starred': typeof dashboardStarredIndexRoute
+  '/storage-manager': typeof dashboardStorageManagerIndexRoute
   '/storage': typeof dashboardStorageIndexRoute
+  '/trash': typeof dashboardTrashIndexRoute
   '/workspaces': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/(dashboard)': typeof dashboardRouteRouteWithChildren
+  '/invite': typeof InviteRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/share': typeof ShareRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/preview/': typeof PreviewIndexRoute
   '/sign-in/': typeof SignInIndexRoute
   '/(dashboard)/organizations/$orgId': typeof dashboardOrganizationsOrgIdRoute
   '/(dashboard)/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
+  '/(dashboard)/categories/': typeof dashboardCategoriesIndexRoute
   '/(dashboard)/dashboard/': typeof dashboardDashboardIndexRoute
   '/(dashboard)/drive/': typeof dashboardDriveIndexRoute
   '/(dashboard)/organizations/': typeof dashboardOrganizationsIndexRoute
+  '/(dashboard)/pools/': typeof dashboardPoolsIndexRoute
   '/(dashboard)/providers/': typeof dashboardProvidersIndexRoute
   '/(dashboard)/recent/': typeof dashboardRecentIndexRoute
   '/(dashboard)/s3/': typeof dashboardS3IndexRoute
   '/(dashboard)/settings/': typeof dashboardSettingsIndexRoute
   '/(dashboard)/shared/': typeof dashboardSharedIndexRoute
   '/(dashboard)/starred/': typeof dashboardStarredIndexRoute
+  '/(dashboard)/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/(dashboard)/storage/': typeof dashboardStorageIndexRoute
+  '/(dashboard)/trash/': typeof dashboardTrashIndexRoute
   '/(dashboard)/workspaces/': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/invite'
+    | '/reset-password'
+    | '/share'
     | '/auth/callback'
     | '/onboarding/'
     | '/preview/'
     | '/sign-in/'
     | '/organizations/$orgId'
     | '/workspaces/$wsId'
+    | '/categories/'
     | '/dashboard/'
     | '/drive/'
     | '/organizations/'
+    | '/pools/'
     | '/providers/'
     | '/recent/'
     | '/s3/'
     | '/settings/'
     | '/shared/'
     | '/starred/'
+    | '/storage-manager/'
     | '/storage/'
+    | '/trash/'
     | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/invite'
+    | '/reset-password'
+    | '/share'
     | '/auth/callback'
     | '/onboarding'
     | '/preview'
     | '/sign-in'
     | '/organizations/$orgId'
     | '/workspaces/$wsId'
+    | '/categories'
     | '/dashboard'
     | '/drive'
     | '/organizations'
+    | '/pools'
     | '/providers'
     | '/recent'
     | '/s3'
     | '/settings'
     | '/shared'
     | '/starred'
+    | '/storage-manager'
     | '/storage'
+    | '/trash'
     | '/workspaces'
   id:
     | '__root__'
     | '/'
     | '/(dashboard)'
+    | '/invite'
+    | '/reset-password'
+    | '/share'
     | '/auth/callback'
     | '/onboarding/'
     | '/preview/'
     | '/sign-in/'
     | '/(dashboard)/organizations/$orgId'
     | '/(dashboard)/workspaces/$wsId'
+    | '/(dashboard)/categories/'
     | '/(dashboard)/dashboard/'
     | '/(dashboard)/drive/'
     | '/(dashboard)/organizations/'
+    | '/(dashboard)/pools/'
     | '/(dashboard)/providers/'
     | '/(dashboard)/recent/'
     | '/(dashboard)/s3/'
     | '/(dashboard)/settings/'
     | '/(dashboard)/shared/'
     | '/(dashboard)/starred/'
+    | '/(dashboard)/storage-manager/'
     | '/(dashboard)/storage/'
+    | '/(dashboard)/trash/'
     | '/(dashboard)/workspaces/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   dashboardRouteRoute: typeof dashboardRouteRouteWithChildren
+  InviteRoute: typeof InviteRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
+  ShareRoute: typeof ShareRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   OnboardingIndexRoute: typeof OnboardingIndexRoute
   PreviewIndexRoute: typeof PreviewIndexRoute
@@ -276,6 +365,27 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: ''
       preLoaderRoute: typeof dashboardRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite': {
+      id: '/invite'
+      path: '/invite'
+      fullPath: '/invite'
+      preLoaderRoute: typeof InviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share': {
+      id: '/share'
+      path: '/share'
+      fullPath: '/share'
+      preLoaderRoute: typeof ShareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -306,6 +416,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignInIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/(dashboard)/categories/': {
+      id: '/(dashboard)/categories/'
+      path: '/categories'
+      fullPath: '/categories/'
+      preLoaderRoute: typeof dashboardCategoriesIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/dashboard/': {
       id: '/(dashboard)/dashboard/'
       path: '/dashboard'
@@ -332,6 +449,13 @@ declare module '@tanstack/react-router' {
       path: '/organizations/$orgId'
       fullPath: '/organizations/$orgId'
       preLoaderRoute: typeof dashboardOrganizationsOrgIdRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
+    '/(dashboard)/pools/': {
+      id: '/(dashboard)/pools/'
+      path: '/pools'
+      fullPath: '/pools/'
+      preLoaderRoute: typeof dashboardPoolsIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
     '/(dashboard)/providers/': {
@@ -376,11 +500,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardStarredIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/storage-manager/': {
+      id: '/(dashboard)/storage-manager/'
+      path: '/storage-manager'
+      fullPath: '/storage-manager/'
+      preLoaderRoute: typeof dashboardStorageManagerIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/storage/': {
       id: '/(dashboard)/storage/'
       path: '/storage'
       fullPath: '/storage/'
       preLoaderRoute: typeof dashboardStorageIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
+    '/(dashboard)/trash/': {
+      id: '/(dashboard)/trash/'
+      path: '/trash'
+      fullPath: '/trash/'
+      preLoaderRoute: typeof dashboardTrashIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
     '/(dashboard)/workspaces/': {
@@ -403,32 +541,40 @@ declare module '@tanstack/react-router' {
 interface dashboardRouteRouteChildren {
   dashboardOrganizationsOrgIdRoute: typeof dashboardOrganizationsOrgIdRoute
   dashboardWorkspacesWsIdRoute: typeof dashboardWorkspacesWsIdRoute
+  dashboardCategoriesIndexRoute: typeof dashboardCategoriesIndexRoute
   dashboardDashboardIndexRoute: typeof dashboardDashboardIndexRoute
   dashboardDriveIndexRoute: typeof dashboardDriveIndexRoute
   dashboardOrganizationsIndexRoute: typeof dashboardOrganizationsIndexRoute
+  dashboardPoolsIndexRoute: typeof dashboardPoolsIndexRoute
   dashboardProvidersIndexRoute: typeof dashboardProvidersIndexRoute
   dashboardRecentIndexRoute: typeof dashboardRecentIndexRoute
   dashboardS3IndexRoute: typeof dashboardS3IndexRoute
   dashboardSettingsIndexRoute: typeof dashboardSettingsIndexRoute
   dashboardSharedIndexRoute: typeof dashboardSharedIndexRoute
   dashboardStarredIndexRoute: typeof dashboardStarredIndexRoute
+  dashboardStorageManagerIndexRoute: typeof dashboardStorageManagerIndexRoute
   dashboardStorageIndexRoute: typeof dashboardStorageIndexRoute
+  dashboardTrashIndexRoute: typeof dashboardTrashIndexRoute
   dashboardWorkspacesIndexRoute: typeof dashboardWorkspacesIndexRoute
 }
 
 const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardOrganizationsOrgIdRoute: dashboardOrganizationsOrgIdRoute,
   dashboardWorkspacesWsIdRoute: dashboardWorkspacesWsIdRoute,
+  dashboardCategoriesIndexRoute: dashboardCategoriesIndexRoute,
   dashboardDashboardIndexRoute: dashboardDashboardIndexRoute,
   dashboardDriveIndexRoute: dashboardDriveIndexRoute,
   dashboardOrganizationsIndexRoute: dashboardOrganizationsIndexRoute,
+  dashboardPoolsIndexRoute: dashboardPoolsIndexRoute,
   dashboardProvidersIndexRoute: dashboardProvidersIndexRoute,
   dashboardRecentIndexRoute: dashboardRecentIndexRoute,
   dashboardS3IndexRoute: dashboardS3IndexRoute,
   dashboardSettingsIndexRoute: dashboardSettingsIndexRoute,
   dashboardSharedIndexRoute: dashboardSharedIndexRoute,
   dashboardStarredIndexRoute: dashboardStarredIndexRoute,
+  dashboardStorageManagerIndexRoute: dashboardStorageManagerIndexRoute,
   dashboardStorageIndexRoute: dashboardStorageIndexRoute,
+  dashboardTrashIndexRoute: dashboardTrashIndexRoute,
   dashboardWorkspacesIndexRoute: dashboardWorkspacesIndexRoute,
 }
 
@@ -439,6 +585,9 @@ const dashboardRouteRouteWithChildren = dashboardRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   dashboardRouteRoute: dashboardRouteRouteWithChildren,
+  InviteRoute: InviteRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
+  ShareRoute: ShareRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   OnboardingIndexRoute: OnboardingIndexRoute,
   PreviewIndexRoute: PreviewIndexRoute,

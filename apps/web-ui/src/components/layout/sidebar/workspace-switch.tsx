@@ -1,4 +1,5 @@
 import {
+  BusyLabel,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -9,8 +10,10 @@ import {
 import { IconPlus, IconStack2 } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { Check, ChevronDown, LayoutGrid } from 'lucide-react'
+import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
+import { AddOrganizationForm } from '@/components/block/organizations/form'
 import { AddWorkspaceForm } from '@/components/block/workspaces/form'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
@@ -21,11 +24,30 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
  * writes the `ws` (and `org`) query params — the same context the storage/S3
  * pages and the Folders group read — so one click scopes the whole app.
  */
-export default function WorkspaceSelect() {
-  const { organization, orgId, workspace, workspaces, isLoading, selectWorkspace } =
-    useWorkspaceContext()
+export default function WorkspaceSelect({ mobile = false }: { mobile?: boolean } = {}) {
+  const {
+    organizations,
+    selectOrganization,
+    organization,
+    orgId,
+    workspace,
+    workspaces,
+    isLoading,
+    selectWorkspace,
+  } = useWorkspaceContext()
   const [openAdd, setOpenAdd] = useState(false)
 
+  const [addOrg, setAddOrg] = useState(false)
+  const [, setAccount] = useQueryState('account')
+  const [, setPrefix] = useQueryState('prefix')
+  const resetDrive = () => {
+    setAccount(null)
+    setPrefix(null)
+  }
+  const chooseWorkspace = (id: string) => {
+    if (mobile && id !== workspace?.id) resetDrive()
+    selectWorkspace(id)
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -35,15 +57,21 @@ export default function WorkspaceSelect() {
           className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg bg-sidebar-accent px-3 text-left text-sm font-medium text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent/80"
         >
           <span className="flex-1 truncate">
-            {isLoading
-              ? 'Loading…'
-              : (workspace?.name ?? (orgId ? 'No workspace' : 'No organization'))}
+            {isLoading ? (
+              <BusyLabel>Loading…</BusyLabel>
+            ) : (
+              (workspace?.name ?? (orgId ? 'No workspace' : 'No organization'))
+            )}
           </span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        className="min-w-(--radix-dropdown-menu-trigger-width) rounded-xl"
+        className={
+          mobile
+            ? 'max-w-[92vw] rounded-xl [&_[role=menuitem]]:min-h-11'
+            : 'min-w-(--radix-dropdown-menu-trigger-width) rounded-xl'
+        }
         align="start"
         sideOffset={6}
       >
@@ -55,7 +83,7 @@ export default function WorkspaceSelect() {
           <DropdownMenuItem
             key={item.id}
             className="gap-2 p-2"
-            onClick={() => selectWorkspace(item.id)}
+            onClick={() => chooseWorkspace(item.id)}
           >
             <div className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
               <IconStack2 className="size-3.5" />
@@ -97,7 +125,32 @@ export default function WorkspaceSelect() {
             <span className="font-medium text-muted-foreground">Manage workspaces</span>
           </Link>
         </DropdownMenuItem>
+        {mobile && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Organizations</DropdownMenuLabel>
+            {organizations.map((org) => (
+              <DropdownMenuItem
+                key={org.id}
+                onSelect={() => {
+                  if (org.id !== orgId) {
+                    resetDrive()
+                    selectOrganization(org.id)
+                  }
+                }}
+              >
+                <span className="flex-1 truncate">{org.name}</span>
+                {org.id === orgId && <Check className="size-4" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem onSelect={() => setAddOrg(true)}>
+              <IconPlus />
+              Add organization
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
+      {mobile && <AddOrganizationForm open={addOrg} onOpenChange={setAddOrg} />}
 
       {orgId && (
         <AddWorkspaceForm
@@ -105,7 +158,7 @@ export default function WorkspaceSelect() {
           open={openAdd}
           onOpenChange={setOpenAdd}
           onCreated={(ws) => {
-            selectWorkspace(ws.id)
+            chooseWorkspace(ws.id)
             setOpenAdd(false)
           }}
         />

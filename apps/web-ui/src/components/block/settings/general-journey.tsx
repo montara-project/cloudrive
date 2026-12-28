@@ -27,23 +27,23 @@ export function JourneyCard({
     ? (workspaces.find(
         (w) => w.slug === draft.upload_destination || w.id === draft.upload_destination
       )?.name ?? draft.upload_destination)
-    : `${workspace?.name ?? 'WS 1'} / Inbox`
+    : `${workspace?.name ?? 'Current workspace'} / Inbox`
   const destValue = draft.upload_destination || workspace?.slug || workspace?.id || ''
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-xs">
+    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-3 sm:p-4 shadow-xs">
       <div className="flex flex-col gap-0.5">
         <p className="flex items-center gap-2">
           <PartBadge>PART 2</PartBadge>
-          <span className="font-nunito text-[17px] font-bold">What happens to an upload</span>
+          <span className="text-lg font-bold">What happens to an upload</span>
         </p>
-        <p className="text-[12.5px] text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Follow Q4-board-deck.pdf from your desktop to the trash. Each stop is one setting, shown
           as it is now.
         </p>
       </div>
 
       <div className="relative mx-auto w-full max-w-[1192px]">
-        <div className="relative h-14" aria-hidden="true">
+        <div className="relative h-14 hidden sm:block" aria-hidden="true">
           <span className="absolute top-1/2 right-0 left-0 h-[3px] -translate-y-1/2 rounded-full bg-primary" />
           {[
             { icon: IconUpload, left: '9.9%' },
@@ -62,14 +62,14 @@ export function JourneyCard({
         </div>
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
         <StopColumn
           scene={
             <div className="flex flex-col gap-2">
               <FileChip name="Q4-board-deck.pdf" />
-              <span className="flex items-center gap-1.5 pl-2 text-[12px] font-semibold text-primary">
+              <span className="flex flex-wrap items-center gap-1.5 pl-2 text-xs font-semibold text-primary">
                 <IconArrowDown className="size-3.5" aria-hidden="true" />
-                <span className="rounded-md bg-[#e3f0fb] px-2 py-1 text-[11.5px] text-[#0060ab]">
+                <span className="rounded-md bg-primary/10 px-2 py-1 text-xs text-primary">
                   {destLabel}
                 </span>
               </span>
@@ -85,13 +85,13 @@ export function JourneyCard({
             >
               <SelectTrigger
                 aria-label="Default upload destination"
-                className="h-[38px] w-full rounded-[9px] border-[#cbd5e1] bg-white text-[13px] font-semibold shadow-xs dark:bg-card"
+                className="h-auto min-h-10 w-full rounded-[9px] border-input bg-white text-base md:text-sm text-left [&>span]:line-clamp-none font-semibold shadow-xs dark:bg-card"
               >
                 <SelectValue placeholder="Inbox" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={workspace?.slug ?? workspace?.id ?? 'inbox'}>
-                  {workspace?.name ?? 'WS 1'} / Inbox
+                  {workspace?.name ?? 'Current workspace'} / Inbox
                 </SelectItem>
                 {workspaces
                   .filter((w) => w.slug !== workspace?.slug)
@@ -105,7 +105,7 @@ export function JourneyCard({
           }
           offNote={
             <>
-              <span className="font-geist-mono text-[10.5px] font-bold tracking-[0.8px] text-muted-foreground">
+              <span className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
                 ALSO →
               </span>{' '}
               No off state. You can still drop a file onto any folder.
@@ -141,7 +141,7 @@ export function JourneyCard({
           }
           offNote={
             <>
-              <span className="font-geist-mono text-[10.5px] font-bold tracking-[0.8px] text-muted-foreground">
+              <span className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
                 OFF →
               </span>{' '}
               The new upload overwrites the 3 Dec version.
@@ -152,26 +152,25 @@ export function JourneyCard({
         <StopColumn
           scene={
             <div>
-              <div className="relative h-[70px]" aria-hidden="true">
+              <div
+                className="relative flex flex-wrap justify-between gap-1 pt-12"
+                aria-hidden="true"
+              >
                 <span className="absolute top-[30px] right-0 left-0 h-2 rounded-full bg-border" />
                 <span className="absolute top-[30px] left-0 h-2 w-[62%] rounded-full bg-primary" />
                 {draft.resume_uploads && (
                   <span className="absolute top-[30px] left-[65%] h-2 w-[17%] rounded-full bg-[#5aa7e6]" />
                 )}
                 {!draft.resume_uploads && (
-                  <span className="absolute top-[6px] left-[58%] flex size-[26px] items-center justify-center rounded-md bg-[#fdecec]">
-                    <IconWifiOff className="size-3 text-[#c02626]" aria-hidden="true" />
+                  <span className="absolute top-[6px] left-[58%] flex size-[26px] items-center justify-center rounded-md bg-destructive/10">
+                    <IconWifiOff className="size-3 text-destructive" aria-hidden="true" />
                   </span>
                 )}
-                <span className="absolute bottom-0 left-0 font-geist-mono text-[10.5px] text-muted-foreground">
-                  0 MB
-                </span>
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 font-geist-mono text-[10.5px] font-bold whitespace-nowrap">
+                <span className="font-geist-mono text-xs text-muted-foreground">0 MB</span>
+                <span className="font-geist-mono text-xs font-bold">
                   {draft.resume_uploads ? '5.2 MB · 62%' : 'restarted · 0%'}
                 </span>
-                <span className="absolute right-0 bottom-0 font-geist-mono text-[10.5px] text-muted-foreground">
-                  8.4 MB
-                </span>
+                <span className="font-geist-mono text-xs text-muted-foreground">8.4 MB</span>
               </div>
             </div>
           }
@@ -191,7 +190,7 @@ export function JourneyCard({
           }
           offNote={
             <>
-              <span className="font-geist-mono text-[10.5px] font-bold tracking-[0.8px] text-muted-foreground">
+              <span className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
                 OFF →
               </span>{' '}
               The upload starts again from 0 MB.
@@ -205,16 +204,16 @@ export function JourneyCard({
               <p className="text-xs leading-snug font-bold">
                 Move “Q4-board-deck (1).pdf” to Trash?
               </p>
-              <p className="mt-2 flex justify-end gap-1.5">
-                <span className="rounded-md border border-border px-2 py-1 text-[10.5px] font-semibold">
+              <p className="mt-2 flex flex-wrap justify-end gap-1.5">
+                <span className="rounded-md border border-border px-2 py-1 text-xs font-semibold">
                   Cancel
                 </span>
-                <span className="rounded-md bg-[#c02626] px-2 py-1 text-[10.5px] font-bold text-white">
+                <span className="rounded-md bg-red-900 px-2 py-1 text-xs font-bold text-white">
                   Move to Trash
                 </span>
               </p>
               {!draft.confirm_delete && (
-                <p className="mt-2 text-[10.5px] text-muted-foreground">
+                <p className="mt-2 text-xs text-muted-foreground">
                   No dialog — deletes immediately.
                 </p>
               )}
@@ -236,7 +235,7 @@ export function JourneyCard({
           }
           offNote={
             <>
-              <span className="font-geist-mono text-[10.5px] font-bold tracking-[0.8px] text-muted-foreground">
+              <span className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
                 OFF →
               </span>{' '}
               Files go straight to Trash, where you can restore them.
@@ -262,16 +261,16 @@ function FileChip({
   return (
     <div>
       <span
-        className={`inline-flex h-[30px] items-center gap-[7px] rounded-lg border px-2.5 text-xs font-semibold ${
+        className={`inline-flex min-h-[30px] max-w-full items-center gap-[7px] rounded-lg border px-2.5 text-xs font-semibold ${
           highlighted
-            ? 'border-primary/60 bg-[#e3f0fb] text-[#0060ab]'
+            ? 'border-primary/60 bg-primary/10 text-primary'
             : 'border-border bg-white text-foreground dark:bg-card'
-        } ${muted ? 'opacity-60' : ''}`}
+        } ${muted ? 'line-through' : ''}`}
       >
-        <IconFileText className="size-[13px] text-[#c02626]" aria-hidden="true" />
+        <IconFileText className="size-[13px] text-destructive" aria-hidden="true" />
         <span className="truncate">{name}</span>
       </span>
-      {note && <span className="mt-1 block pl-1 text-[10.5px] text-muted-foreground">{note}</span>}
+      {note && <span className="mt-1 block pl-1 text-xs text-muted-foreground">{note}</span>}
     </div>
   )
 }
@@ -293,16 +292,16 @@ function StopColumn({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex h-[132px] flex-col justify-center gap-2 rounded-xl border border-border/70 bg-[#f8fafc] p-3.5 dark:bg-muted/30">
+      <div className="flex min-h-[132px] flex-col justify-center gap-2 rounded-xl border border-border/70 bg-[#f8fafc] p-2 sm:p-3.5 dark:bg-muted/30">
         {scene}
       </div>
       <div className="flex flex-col gap-[3px]">
         <SectionKey className="text-primary">{keyLabel}</SectionKey>
-        <p className="font-nunito text-sm leading-snug font-bold">{title}</p>
+        <p className="text-sm leading-snug font-bold">{title}</p>
         <p className="text-xs leading-relaxed text-muted-foreground">{now}</p>
       </div>
       {control}
-      <p className="text-[11.5px] leading-relaxed text-muted-foreground">{offNote}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{offNote}</p>
     </div>
   )
 }

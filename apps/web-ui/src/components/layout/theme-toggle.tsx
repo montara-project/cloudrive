@@ -14,15 +14,15 @@ import { useTheme } from 'next-themes'
  * on the toggler's button and replace the toggle. Hidden below sm, where the
  * icon cluster leaves the title no room; UserMenu carries the switch there.
  */
-export default function ThemeToggle() {
+export default function ThemeToggle({ showOnMobile = false }: { showOnMobile?: boolean } = {}) {
   const { resolvedTheme, setTheme } = useTheme()
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="hidden sm:inline-flex">
+        <span className={showOnMobile ? 'inline-flex' : 'hidden sm:inline-flex'}>
           <AnimatedThemeToggler
-            className={buttonVariants({ variant: 'ghost', size: 'icon' })}
+            className={buttonVariants({ variant: 'ghost', size: 'icon', className: 'core-action' })}
             theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
             onThemeChange={setTheme}
           />

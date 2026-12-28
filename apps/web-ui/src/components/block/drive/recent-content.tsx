@@ -1,7 +1,14 @@
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@cloudrive/shared/ui'
 import { IconClock, IconFolderOpen } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import PageHeader from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -9,27 +16,50 @@ import { queries } from '@/lib/api/queries'
 
 import DriveFileList, { useDriveFileHref, type DriveFileRow } from './drive-file-list'
 
-/**
- * RecentContent lists the workspace's most recently modified gateway objects,
- * newest first. It reads the same aggregation the dashboard's "Recent files"
- * card does, at a larger page size — no dedicated recent index exists server
- * side, so this is the drive's recent view by another door.
- */
+const pageSize = 100
+
 export default function RecentContent() {
   const { wsId } = useWorkspaceContext()
+  return <RecentPage key={wsId} wsId={wsId} />
+}
+
+function RecentPage({ wsId }: { wsId: string }) {
+  const [offset, setOffset] = useState(0)
+  const { orgId } = useWorkspaceContext()
   const hrefFor = useDriveFileHref()
 
-  const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { limit: 100 }))
+  const filesQuery = useQuery(queries.s3.buckets.recentFiles(wsId, { offset, limit: pageSize }))
 
+  const total = filesQuery.data?.metadata.total ?? 0
+  const failed =
+    Number(filesQuery.data?.metadata.failed_buckets) > 0 ||
+    Number(filesQuery.data?.metadata.failed_accounts) > 0
+  const partial =
+    Number(filesQuery.data?.metadata.partial_buckets) > 0 ||
+    Number(filesQuery.data?.metadata.partial_accounts) > 0
   const files = useMemo<DriveFileRow[]>(
     () =>
       (filesQuery.data?.data ?? []).map((file) => ({
-        id: `${file.bucket}/${file.key}`,
+        id: file.id ? `${file.storage_account_id}/${file.id}` : `${file.bucket}/${file.key}`,
+        entry: file.id
+          ? {
+              ...file,
+              id: file.id,
+              name: file.key.slice(file.key.lastIndexOf('/') + 1),
+              prefix: file.key.slice(0, file.key.lastIndexOf('/') + 1),
+              account_id: file.storage_account_id,
+              account_name: file.account_name || file.storage_account_id,
+              type: file.type ?? 'file',
+            }
+          : undefined,
+        account: file.id ? file.storage_account_id : undefined,
+        type: file.type,
+        unlinked: file.unlinked,
         name: file.key,
         size: file.size,
         content_type: file.content_type,
         last_modified: file.last_modified,
-        source_name: file.bucket,
+        source_name: file.account_name || file.bucket,
         provider_slug: file.provider_slug,
       })),
     [filesQuery.data]
@@ -38,20 +68,15 @@ export default function RecentContent() {
   const header = (
     <PageHeader
       title="Recent"
-      description="The latest files modified across this workspace."
-      leading={
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <IconClock className="size-5.5" />
-        </div>
-      }
+      description="Recently modified files from connected Google accounts and mapped buckets."
     />
   )
 
   if (!wsId) {
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {header}
-        <Empty className="rounded-2xl border">
+        <Empty className="rounded-lg border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <IconClock />
@@ -67,22 +92,60 @@ export default function RecentContent() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {header}
 
-      <div className="rounded-2xl border bg-card">
+      <div className="rounded-lg border bg-card">
+        {failed && (
+          <p role="alert" className="p-4 text-sm">
+            Some sources could not be read. Results may be incomplete.
+          </p>
+        )}
+        {partial && (
+          <p role="alert" className="p-4 text-sm">
+            Only part of the available files was retrieved. Results may be incomplete.
+          </p>
+        )}
         <DriveFileList
           files={files}
           isLoading={filesQuery.isLoading}
-          sourceLabel="Bucket"
-          emptyMessage="No files yet. Objects uploaded through the workspace's gateway buckets show up here."
-          hrefFor={(file) => hrefFor(file.source_name)}
+          sourceLabel="Source"
+          emptyMessage={
+            filesQuery.isError
+              ? 'Could not load recent files.'
+              : failed || partial || offset
+                ? 'No files available on this page.'
+                : 'No files found.'
+          }
+          hrefFor={(file) =>
+            file.account
+              ? `/drive?${new URLSearchParams({ org: orgId, ws: wsId, account: file.account, prefix: file.name.slice(0, file.name.lastIndexOf('/') + 1) })}`
+              : hrefFor(file.source_name)
+          }
         />
       </div>
 
+      {(offset > 0 || total > pageSize) && (
+        <nav
+          aria-label="Recent files"
+          className="flex flex-wrap items-center justify-end gap-3 text-sm"
+        >
+          <Button variant="outline" disabled={!offset} onClick={() => setOffset(offset - pageSize)}>
+            Previous
+          </Button>
+          <span>Page {offset / pageSize + 1}</span>
+          <Button
+            variant="outline"
+            disabled={offset + pageSize >= total}
+            onClick={() => setOffset(offset + pageSize)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <IconFolderOpen className="size-3.5" />
-        Open a file&apos;s bucket to browse it in the S3 gateway.
+        Select a file to view its Google folder or its bucket mapping in Settings.
       </p>
     </div>
   )

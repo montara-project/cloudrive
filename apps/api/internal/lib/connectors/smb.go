@@ -369,12 +369,16 @@ func (c *smbConnector) DeleteObject(ctx context.Context, key string) error {
 // delimiter semantics collapse to the same folder listing for both values
 // (the gdrive connector makes the same simplification).
 func (c *smbConnector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
+	return c.listObjects(ctx, prefix, continuationToken, maxKeys, false)
+}
+
+func (c *smbConnector) listObjects(ctx context.Context, prefix, continuationToken string, maxKeys int, categories bool) (ListPage, error) {
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
 
 	offset := 0
-	if continuationToken != "" {
+	if !categories && continuationToken != "" {
 		var err error
 		if offset, err = decodeSMBListOffset(continuationToken); err != nil {
 			return ListPage{}, err
@@ -392,6 +396,26 @@ func (c *smbConnector) ListObjects(ctx context.Context, prefix, delimiter, conti
 	}
 	defer m.close()
 
+	if categories && dir != "." {
+		// Revalidate every component, including a previously listed directory
+		// that may have been replaced by a reparse point between requests.
+		for i := 0; i < len(dir); i++ {
+			if dir[i] != '\\' && i != len(dir)-1 {
+				continue
+			}
+			part := dir[:i]
+			if i == len(dir)-1 {
+				part = dir
+			}
+			info, err := m.share.Lstat(part)
+			if err != nil {
+				return ListPage{}, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+				return ListPage{}, ErrDenied
+			}
+		}
+	}
 	infos, err := m.share.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -406,6 +430,9 @@ func (c *smbConnector) ListObjects(ctx context.Context, prefix, delimiter, conti
 		base = strings.TrimSuffix(prefix, "/") + "/"
 	}
 
+	if categories {
+		offset = sort.Search(len(infos), func(i int) bool { return infos[i].Name() > continuationToken })
+	}
 	entries := infos
 	if offset > 0 {
 		if offset >= len(infos) {
@@ -419,6 +446,10 @@ func (c *smbConnector) ListObjects(ctx context.Context, prefix, delimiter, conti
 	for _, info := range entries {
 		if consumed == maxKeys {
 			break
+		}
+		if categories && info.Mode()&os.ModeSymlink != 0 {
+			consumed++
+			continue
 		}
 		if info.IsDir() {
 			page.CommonPrefixes = append(page.CommonPrefixes, base+info.Name()+"/")
@@ -437,6 +468,9 @@ func (c *smbConnector) ListObjects(ctx context.Context, prefix, delimiter, conti
 	page.IsTruncated = consumed < len(entries)
 	if page.IsTruncated {
 		page.NextContinuationToken = encodeSMBListOffset(offset + consumed)
+		if categories {
+			page.NextContinuationToken = entries[consumed-1].Name()
+		}
 	}
 
 	return page, nil

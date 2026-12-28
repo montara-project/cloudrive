@@ -1,43 +1,96 @@
-import { IconDotsVertical } from '@tabler/icons-react'
+import { formatBytes } from '@cloudrive/shared/lib'
+import { LoadingRows } from '@cloudrive/shared/ui'
+import { IconFolder } from '@tabler/icons-react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 
-import FileIcon from '@/components/block/dashboard/file-icon'
-import { MOCK_RECENT_FILES } from '@/data/mock/dashboard'
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { listingLabels } from '@/components/layout/account-labels'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
 
-/**
- * Recent Files strip — horizontally scrollable file chips, one per recently
- * touched object, with the shared file-type glyph. Entries come from the mock
- * fixtures; the shape matches a `queries.s3.buckets.recentFiles` response.
- */
+import { DriveMenu, DriveToolbar, useDriveActions } from '../drive/drive-actions'
+import { GoogleReadLink } from '../drive/google-read-link'
+import { ShortcutIcon } from '../drive/shortcut-icon'
+import FileIcon from './file-icon'
+
 export default function RecentFilesStrip() {
-  return (
-    <section className="min-w-0 rounded-xl border bg-card shadow-xs">
-      <div className="flex items-center justify-between px-5 pt-4">
-        <h2 className="text-base font-semibold tracking-tight">Recent Files</h2>
-      </div>
+  const { wsId } = useWorkspaceContext()
+  const actions = useDriveActions(wsId)
+  const { data, isLoading, isError } = useInfiniteQuery(queries.drive.list(wsId))
+  // The Drive endpoint returns folders first, then files by modification time.
+  const recent = (data?.pages[0]?.data ?? [])
+    .filter((entry) => entry.type === 'file' || entry.shortcut)
+    .slice(0, 8)
+  const names = listingLabels(actions.names, recent)
+  const files = recent.map((file) => ({
+    ...file,
+    account_name: names.get(file.account_id)!,
+  }))
 
-      <div className="no-scrollbar flex gap-3 overflow-x-auto px-5 pt-3.5 pb-5">
-        {MOCK_RECENT_FILES.map((file) => (
-          <div
-            key={file.id}
-            className="flex min-w-[232px] shrink-0 items-center gap-3 rounded-xl border bg-background py-2.5 pr-2 pl-3 transition-colors hover:border-primary/40"
-          >
-            <FileIcon fileName={file.name} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{file.name}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {file.sizeLabel} · {file.typeLabel}
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label={`Actions for ${file.name}`}
-              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <IconDotsVertical className="size-3.5" />
-            </button>
-          </div>
-        ))}
+  return (
+    <section className="min-w-0 rounded-lg border bg-card wrap-anywhere p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold tracking-tight">Recent files at account roots</h2>
+        <Link to="/drive" className="text-sm font-medium text-primary hover:underline">
+          Open All Files
+        </Link>
       </div>
+      <div className="mt-3 [&_button]:max-w-full [&_button]:h-auto [&_button]:min-h-9 [&_button]:whitespace-normal">
+        <DriveToolbar actions={actions} />
+      </div>
+      {files.length ? (
+        <ul className="mt-3 divide-y border-t">
+          {files.map((file) => (
+            <li
+              key={entryKey(file)}
+              className="flex min-w-0 flex-wrap items-center gap-2 core-list-row px-1"
+            >
+              <ShortcutIcon shortcut={file.shortcut}>
+                {file.type === 'folder' ? (
+                  <IconFolder />
+                ) : (
+                  <FileIcon fileName={file.name} contentType={file.content_type} />
+                )}
+              </ShortcutIcon>
+              <div className="min-w-0 flex-auto basis-24">
+                {file.read_only ? (
+                  <GoogleReadLink entry={file} />
+                ) : (
+                  <p className="wrap-anywhere text-sm font-medium">{file.name}</p>
+                )}
+                <p className="wrap-anywhere text-xs text-muted-foreground">
+                  {file.type === 'folder'
+                    ? 'Folder'
+                    : file.shortcut
+                      ? 'Shortcut'
+                      : formatBytes(file.size)}{' '}
+                  ·{' '}
+                  <AccountIdentity
+                    wrap
+                    name={file.account_name}
+                    brand={actions.byAccount.get(file.account_id)?.brand}
+                    slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
+                  />
+                </p>
+              </div>
+              <DriveMenu entries={files} entry={file} actions={actions} />
+            </li>
+          ))}
+        </ul>
+      ) : isLoading ? (
+        <LoadingRows
+          count={4}
+          label="Loading files…"
+          className="mt-3 divide-y border-t"
+          rowClassName="min-h-16 rounded-xl border p-3"
+        />
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {isError ? 'Could not load files.' : 'No files to show.'}
+        </p>
+      )}
     </section>
   )
 }

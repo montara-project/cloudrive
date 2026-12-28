@@ -14,10 +14,14 @@ import {
 import { Link } from '@tanstack/react-router'
 import { useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
+import { useQueryState } from 'nuqs'
 
+import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { categorySources, sourceLabels } from '@/lib/category-sources'
 
 type NavMainProps = {
+  compact?: boolean
   title: string
   items: NavMainItem[]
 }
@@ -27,7 +31,12 @@ type NavMainProps = {
  * `items` becomes a collapsible parent instead, kept because a nested entry's
  * own URL is not a destination the user can land on.
  */
-export default function NavMain({ title, items }: NavMainProps) {
+export default function NavMain({ title, items, compact }: NavMainProps) {
+  const { allowed } = usePoolAccess()
+  const [account] = useQueryState('account')
+  const [source] = useQueryState('source')
+  const [accounts] = useQueryState('accounts')
+  const [providers] = useQueryState('providers')
   const pathname = useLocation().pathname
   const { orgId, wsId } = useWorkspaceContext()
 
@@ -35,9 +44,7 @@ export default function NavMain({ title, items }: NavMainProps) {
    * Keep the active organization/workspace in scoped links so navigating never
    * resets the context the header displays.
    */
-  const scopedHref = (url: string, scope?: NavScope) => {
-    const params = new URLSearchParams()
-
+  const scopedHref = (url: string, scope?: NavScope, params = new URLSearchParams()) => {
     if ((scope === 'organization' || scope === 'workspace') && orgId) params.set('org', orgId)
     if (scope === 'workspace' && wsId) params.set('ws', wsId)
 
@@ -45,27 +52,54 @@ export default function NavMain({ title, items }: NavMainProps) {
     return query ? `${url}?${query}` : url
   }
 
-  const isActive = (url: string) => pathname === url || pathname.startsWith(`${url}/`)
+  const isActive = (url: string) =>
+    !(url === '/drive' && account) && (pathname === url || pathname.startsWith(`${url}/`))
 
   const renderSidebarMenu = (item: NavMainItem) => {
+    if (item.url === '/storage-manager' && !allowed) return null
     if (item.items.length === 0) {
-      const active = item.isActive || isActive(item.url)
+      const categories = item.url === '/categories'
+      const active = item.isActive || (isActive(item.url) && !(categories && source))
       return (
         <SidebarMenuItem key={item.title}>
           <SidebarMenuButton
             tooltip={item.title}
             asChild
             isActive={active}
-            className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
+            className={
+              compact
+                ? 'h-8 gap-2.5 rounded-md text-sm max-md:rounded-lg max-md:px-[16px] max-md:gap-[16px] max-md:h-auto max-md:py-1 max-md:text-base max-md:font-medium max-md:[&_svg]:size-5! max-md:data-active:font-semibold! text-sidebar-foreground hover:bg-sidebar-accent data-active:bg-primary/10! data-active:text-primary!'
+                : 'h-9! gap-3 rounded-lg! border border-transparent text-sm font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!'
+            }
           >
             <Link
               {...hrefToLocation(scopedHref(item.url, item.scope))}
               aria-current={active ? 'page' : undefined}
             >
               {item.icon && <item.icon />}
-              <span>{item.title}</span>
+              <span className="max-md:whitespace-normal max-md:wrap-anywhere">{item.title}</span>
             </Link>
           </SidebarMenuButton>
+          {categories && (
+            <SidebarMenuSub>
+              {categorySources.map((key) => {
+                const selected = isActive(item.url) && source === key
+                const params = new URLSearchParams({ source: key })
+                if (isActive(item.url) && accounts) params.set('accounts', accounts)
+                if (isActive(item.url) && providers) params.set('providers', providers)
+                const url = scopedHref(item.url, item.scope, params)
+                return (
+                  <SidebarMenuSubItem key={key}>
+                    <SidebarMenuSubButton asChild isActive={selected}>
+                      <Link {...hrefToLocation(url)} aria-current={selected ? 'page' : undefined}>
+                        <span>{sourceLabels[key]}</span>
+                      </Link>
+                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                )
+              })}
+            </SidebarMenuSub>
+          )}
         </SidebarMenuItem>
       )
     }
@@ -84,10 +118,10 @@ export default function NavMain({ title, items }: NavMainProps) {
             <SidebarMenuButton
               tooltip={item.title}
               isActive={groupActive}
-              className="h-9! gap-3 rounded-lg! border border-transparent text-[13.5px] font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
+              className="h-9! gap-3 rounded-lg! border border-transparent text-sm font-medium! text-muted-foreground! hover:bg-sidebar-accent! hover:text-foreground! data-active:border-sidebar-border! data-active:bg-background! data-active:text-foreground! data-active:shadow-xs!"
             >
               {item.icon && <item.icon />}
-              <span>{item.title}</span>
+              <span className="max-md:whitespace-normal max-md:wrap-anywhere">{item.title}</span>
               <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
             </SidebarMenuButton>
           </CollapsibleTrigger>
@@ -121,10 +155,12 @@ export default function NavMain({ title, items }: NavMainProps) {
   }
 
   return (
-    <SidebarGroup className={cn('gap-1 px-3 py-1.5')}>
-      <SidebarGroupLabel className="h-7 px-2 text-[11px]! font-semibold tracking-wider text-muted-foreground/70! uppercase">
-        {title}
-      </SidebarGroupLabel>
+    <SidebarGroup className={cn('gap-1 px-3 py-1.5', compact && 'px-2 max-md:py-0')}>
+      {!compact && (
+        <SidebarGroupLabel className="h-7 px-2 text-xs! font-semibold tracking-wider text-muted-foreground! uppercase">
+          {title}
+        </SidebarGroupLabel>
+      )}
       <SidebarMenu className="gap-0.5">{items.map((item) => renderSidebarMenu(item))}</SidebarMenu>
     </SidebarGroup>
   )

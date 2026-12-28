@@ -1,18 +1,59 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
-// ── Starred files, stored per workspace ────────────────────────────────────
-//
-// The API has no favorites endpoint yet, so a star is a local bookmark: the
-// object's `bucket/key` is kept in localStorage against the workspace that saw
-// it. That keeps the view honest — it only ever lists objects it can still
-// verify against a live listing — and it survives reloads without pretending
-// to be shared across devices.
+import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
 
+// Local bookmarks include legacy Google favorites until explicitly removed.
 const storageKey = (wsId: string) => `cloudrive.starred.${wsId}`
 
-/** Stable identity for a gateway object across listings. */
-export function starredId(accountOrBucket: string, nameOrKey: string) {
-  return `${accountOrBucket}/${nameOrKey}`
+// Folder IDs end in / so a prefix can coexist with a file of the same name.
+export function starredId(
+  accountId: string,
+  name: string,
+  prefix = '',
+  type: DriveEntry['type'] = 'file'
+) {
+  const path = prefix.replace(/^\//, '')
+  return `${accountId}/${path && !path.endsWith('/') ? path + '/' : path}${name}${type === 'folder' ? '/' : ''}`
+}
+
+export function pinnedIds(entries: DriveEntry[], local: string[]) {
+  return [
+    ...new Set([
+      ...entries
+        .filter((e) => e.type === 'folder' && !e.unlinked && !e.read_only)
+        .map((e) => starredId(e.account_id, e.name, e.prefix, e.type)),
+      ...local,
+    ]),
+  ]
+}
+
+export function sidebarFolders(ids: string[]) {
+  const items = []
+  for (const id of ids) {
+    if (!id.endsWith('/')) continue
+    const start = id.indexOf('/')
+    const prefix = id.slice(start + 1)
+    const name = prefix.slice(0, -1).split('/').pop()
+    if (start < 1 || !name) continue
+    if (items.length === 7) return { items, hasMore: true }
+    items.push({ id, name, account: id.slice(0, start), prefix })
+  }
+  return { items, hasMore: false }
+}
+
+export function starredFolders(ids: string[]) {
+  const folders = new Map<string, { account: string; prefix: string }>()
+  for (const entry of ids) {
+    const id = entry.replace(/\/$/, '')
+    const start = id.indexOf('/')
+    const end = id.lastIndexOf('/')
+    if (start < 1 || end === id.length - 1) continue
+    folders.set(id.slice(0, end + 1), {
+      account: id.slice(0, start),
+      prefix: id.slice(start + 1, end + 1),
+    })
+  }
+  return [...folders.values()]
 }
 
 const EMPTY: string[] = []
@@ -62,32 +103,59 @@ function subscribe(wsId: string, onChange: () => void) {
   }
 }
 
-/**
- * useStarred reads and writes this browser's bookmarks for one workspace.
- * Returns the ids plus a `toggle` that persists and notifies every reader.
- */
-export function useStarred(wsId: string | undefined) {
-  const id = wsId ?? ''
-  const ids = useSyncExternalStore(
-    (onChange) => subscribe(id, onChange),
-    () => getSnapshot(id),
-    () => EMPTY
-  )
-
-  const toggle = (entryId: string) => {
-    if (!wsId) return
-    const next = ids.includes(entryId)
-      ? ids.filter((entry) => entry !== entryId)
-      : [...ids, entryId]
-
-    cache.set(id, next)
-    try {
-      window.localStorage.setItem(storageKey(id), JSON.stringify(next))
-    } catch {
-      // Quota or a locked-down browser: keep the in-memory view usable.
-    }
-    listeners.get(id)?.forEach((listener) => listener())
+export function workspaceStars(wsId: string) {
+  return {
+    subscribe: (onChange: () => void) => subscribe(wsId, onChange),
+    getSnapshot: () => (wsId ? getSnapshot(wsId) : EMPTY),
+    toggle(entryId: string) {
+      if (!wsId) return
+      const ids = getSnapshot(wsId)
+      const next = ids.includes(entryId)
+        ? ids.filter((entry) => entry !== entryId)
+        : [...ids, entryId]
+      save(wsId, next)
+    },
   }
+}
 
-  return { ids, toggle }
+export function useStarred(wsId: string | undefined) {
+  const store = useMemo(() => workspaceStars(wsId ?? ''), [wsId])
+  const ids = useSyncExternalStore(store.subscribe, store.getSnapshot, () => EMPTY)
+  return { ids, toggle: store.toggle }
+}
+
+function save(id: string, next: string[]) {
+  cache.set(id, next)
+  try {
+    window.localStorage.setItem(storageKey(id), JSON.stringify(next))
+  } catch {
+    // Quota or a locked-down browser: keep the in-memory view usable.
+  }
+  listeners.get(id)?.forEach((listener) => listener())
+}
+
+// Google folder mutations also change the paths of bookmarked descendants.
+// S3 can have both a file and a prefix with the same name.
+export function updatedStars(ids: string[], request: DriveAction) {
+  const { action, account, key } = request
+  if (action === 'download' || action === 'upload' || action === 'folder') return ids
+  const source = starredId(account, key)
+  const split = key.lastIndexOf('/') + 1
+  const target =
+    action === 'rename'
+      ? starredId(account, request.destination, key.slice(0, split))
+      : action === 'move'
+        ? starredId(account, key.slice(split), request.destination)
+        : null
+  const next = ids.flatMap((id) => {
+    if (id !== source && (action === 'delete' || !id.startsWith(source + '/'))) return [id]
+    return target ? [target + id.slice(source.length)] : []
+  })
+  return [...new Set(next)]
+}
+
+export function syncStars(wsId: string, request: DriveAction) {
+  const ids = getSnapshot(wsId)
+  const next = updatedStars(ids, request)
+  if (ids.length !== next.length || ids.some((id, index) => id !== next[index])) save(wsId, next)
 }

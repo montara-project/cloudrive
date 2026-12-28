@@ -164,19 +164,31 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
     [SESSION_QUERY_KEY, SESSION],
     [queries.organizations.list({ limit: 100 }).queryKey, listResponse([ORG])],
     [queries.workspaces.list(ORG.id, { limit: 100 }).queryKey, listResponse(WORKSPACES)],
-    [queries.providers.list().queryKey, listResponse(PROVIDERS)],
+    ...WORKSPACES.slice(1).map(
+      (ws) =>
+        [
+          queries.storageAccounts.summary(ws.id).queryKey,
+          {
+            accounts_total: 0,
+            by_status: {},
+            by_provider: [],
+            quota: { accounts: 0, used_bytes: 0, total_bytes: 0 },
+            used_only: { accounts: 0, used_bytes: 0, partial_accounts: 0 },
+            unknown_accounts: 0,
+          },
+        ] as [readonly unknown[], unknown]
+    ),
+    [queries.providers.list({ offset: 0, limit: 100 }).queryKey, listResponse(PROVIDERS)],
     [
-      queries.storageAccounts.list(WORKSPACES[0].id, { offset: 0, limit: 100 }).queryKey,
-      listResponse(ACCOUNTS),
-    ],
-    [['storage/accounts/quota', ACCOUNTS[0].id], { total_bytes: 700 * GIB, used_bytes: 400 * GIB }],
-    [
-      ['storage/accounts/quota', ACCOUNTS[1].id],
-      { total_bytes: 324 * GIB, used_bytes: 99.3 * GIB },
-    ],
-    [
-      ['storage/accounts/quota', ACCOUNTS[2].id],
-      { total_bytes: 2 * 1024 * GIB, used_bytes: 1.4 * 1024 * GIB },
+      queries.storageAccounts.summary(WORKSPACES[0].id).queryKey,
+      {
+        accounts_total: ACCOUNTS.length,
+        by_status: { active: ACCOUNTS.length },
+        by_provider: [],
+        quota: { accounts: 3, used_bytes: (499.3 + 1.4 * 1024) * GIB, total_bytes: 3072 * GIB },
+        used_only: { accounts: 0, used_bytes: 0, partial_accounts: 0 },
+        unknown_accounts: ACCOUNTS.length - 3,
+      },
     ],
     [
       queries.s3.buckets.list(WORKSPACES[0].id, { limit: 100 }).queryKey,
@@ -288,7 +300,7 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
         ]),
       ] as [readonly unknown[], unknown],
       [
-        queries.storageAccounts.list(ws.id, { offset: 0, limit: 100 }).queryKey,
+        queries.storageAccounts.all(ws.id).queryKey,
         listResponse(ws.id === WORKSPACES[0].id ? ACCOUNTS : []),
       ] as [readonly unknown[], unknown],
     ]),

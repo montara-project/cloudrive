@@ -1,0 +1,114 @@
+import { SimpleAlertDialog } from '@cloudrive/shared/block'
+import { toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@cloudrive/shared/ui'
+import { IconDots, IconPlugConnected, IconPlugOff, IconRefresh } from '@tabler/icons-react'
+import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
+import { toast } from 'sonner'
+
+import type { Models } from '@/lib/api/models'
+
+import { EditStorageAccountForm } from '@/components/block/storage/form'
+import { queries } from '@/lib/api/queries'
+
+import { supportsUsage } from './usage'
+
+type Selection = {
+  account: Models.StorageAccount
+  label: string
+  provider?: Models.Provider
+  action: 'edit' | 'disconnect'
+}
+export function useRowActions(wsId: string, refresh: (id: string) => void) {
+  const [selected, select] = useState<Selection>()
+  const disconnect = useMutation(queries.storageAccounts.disconnect(wsId))
+  const renew = useMutation(queries.storageAccounts.refreshOAuth(wsId))
+  const close = () => select(undefined)
+  const account = selected?.account
+  return {
+    menu: (account: Models.StorageAccount, label: string, provider?: Models.Provider) => (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Account actions"
+            className="core-action flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <IconDots className="size-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem
+            disabled={!provider || provider.connect_restricted}
+            onClick={() => select({ account, label, provider, action: 'edit' })}
+          >
+            <IconPlugConnected /> Edit
+          </DropdownMenuItem>
+          {provider?.auth_type === 'oauth2' && (
+            <DropdownMenuItem
+              onClick={() =>
+                renew.mutate(account.id, {
+                  onSuccess: () => toast.success('Tokens renewed'),
+                  onError: (error) => toastAxiosError(error),
+                })
+              }
+            >
+              <IconRefresh /> Renew tokens
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            disabled={account.status !== 'active' || !supportsUsage(provider)}
+            onClick={() => refresh(account.id)}
+          >
+            <IconRefresh /> Refresh usage
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => select({ account, label, action: 'disconnect' })}
+          >
+            <IconPlugOff /> Disconnect
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ),
+    dialogs: (
+      <>
+        {account && (
+          <SimpleAlertDialog
+            title="Disconnect storage account"
+            description={`Disconnect "${selected?.label}"? Buckets backed by this account will stop working.`}
+            open={selected?.action === 'disconnect'}
+            onOpenChange={close}
+            onConfirm={async () => {
+              try {
+                await disconnect.mutateAsync(account.id)
+                toast.success('Storage account disconnected')
+                close()
+              } catch (error) {
+                toastAxiosError(error)
+              }
+            }}
+            confirmText="Disconnect"
+            variant="destructive"
+          />
+        )}
+        {selected?.action === 'edit' && selected.provider && (
+          <EditStorageAccountForm
+            wsId={wsId}
+            open
+            onOpenChange={close}
+            record={selected.account}
+            provider={selected.provider}
+          />
+        )}
+      </>
+    ),
+  }
+}

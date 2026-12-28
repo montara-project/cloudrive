@@ -88,6 +88,8 @@ providers, with credentials kept encrypted and data left in place.
 
 ## Product Principles
 
+See [Cloudrive Design Core](DESIGN.md) for how these principles apply to the signed-in file manager.
+
 1. **Zero-copy honesty.** Files stay in the provider. Copy, sync, and migration
    implications are off-brand; say "connect", not "move".
 2. **One place beats five tabs.** Every surface should compound the promise of

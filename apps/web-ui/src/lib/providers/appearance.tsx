@@ -1,3 +1,4 @@
+import { useTheme } from 'next-themes'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 export type AppearanceTheme = 'light' | 'dark' | 'system'
@@ -15,20 +16,19 @@ export type AppearancePrefs = {
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   theme: 'system',
-  density: 'comfortable',
+  density: 'compact',
   fontSize: 'medium',
   accent: 'blue',
   reduceMotion: false,
 }
 
-export const ACCENT_VALUES: Record<AppearanceAccent, { hex: string; soft: string; ring: string }> =
-  {
-    blue: { hex: '#0078d4', soft: '#e8f1fd', ring: '#1490df' },
-    teal: { hex: '#0f766e', soft: '#e6f4f1', ring: '#14b8a6' },
-    violet: { hex: '#7c3aed', soft: '#f1eafd', ring: '#8b5cf6' },
-    amber: { hex: '#d97706', soft: '#fdf3e3', ring: '#f59e0b' },
-    red: { hex: '#dc2626', soft: '#fdecec', ring: '#ef4444' },
-  }
+// Blue follows the app tokens. Custom accents need different luminance on dark surfaces.
+const ACCENT_VALUES = {
+  teal: { light: '#00473f', dark: '#7de4d4' },
+  violet: { light: '#492191', dark: '#d6c0ff' },
+  amber: { light: '#643300', dark: '#ffd685' },
+  red: { light: '#85132a', dark: '#ffb7bd' },
+}
 
 const STORAGE_KEY = 'cloudrive-appearance'
 
@@ -42,18 +42,18 @@ function readStored(): AppearancePrefs {
   }
 }
 
-function applyAppearance(prefs: AppearancePrefs) {
+function applyAppearance(prefs: AppearancePrefs, dark: boolean) {
   const root = document.documentElement
-  const accent = ACCENT_VALUES[prefs.accent]
-  root.style.setProperty('--primary', accent.hex)
-  root.style.setProperty('--ring', accent.ring)
-  root.style.setProperty('--sidebar-primary', accent.hex)
-  root.style.setProperty('--sidebar-ring', accent.ring)
+  const accent = prefs.accent === 'blue' ? undefined : ACCENT_VALUES[prefs.accent]
+  for (const token of ['--primary', '--ring', '--sidebar-primary', '--sidebar-ring']) {
+    if (accent) root.style.setProperty(token, dark ? accent.dark : accent.light)
+    else root.style.removeProperty(token)
+  }
   root.dataset.density = prefs.density
   root.dataset.fontSize = prefs.fontSize
   root.classList.toggle('reduce-motion', prefs.reduceMotion)
   root.style.fontSize =
-    prefs.fontSize === 'small' ? '15px' : prefs.fontSize === 'large' ? '17px' : '16px'
+    prefs.fontSize === 'small' ? '93.75%' : prefs.fontSize === 'large' ? '106.25%' : '100%'
 }
 
 const AppearanceContext = createContext<{
@@ -73,12 +73,16 @@ export function useAppearance() {
  * Cancel in the panel restores the previously applied prefs.
  */
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
+  const { resolvedTheme } = useTheme()
   const [prefs, setPrefsState] = useState<AppearancePrefs>(() =>
     typeof window === 'undefined' ? DEFAULT_APPEARANCE : readStored()
   )
 
   useEffect(() => {
-    applyAppearance(prefs)
+    applyAppearance(prefs, resolvedTheme === 'dark')
+  }, [prefs, resolvedTheme])
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
     } catch {

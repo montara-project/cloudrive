@@ -79,15 +79,18 @@ function PasswordForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
     >
       <form.AppField
         name="email"
-        children={(field) => (
-          <field.TextField label="Email" placeholder="type your email" asterisk />
-        )}
+        children={(field) => <field.TextField label="Email" placeholder="Email" asterisk />}
       />
 
       <form.AppField
         name="password"
         children={(field) => (
-          <field.PasswordField label="Password" placeholder="type your password" asterisk />
+          <field.PasswordField
+            label="Password"
+            placeholder="Password"
+            className="ps-2 sm:ps-4"
+            asterisk
+          />
         )}
       />
 
@@ -106,7 +109,7 @@ function PasswordForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
         <Button
           type="submit"
           disabled={isLoading || waitingForTurnstile}
-          className="h-10 w-full text-base"
+          className="h-auto min-h-10 w-full whitespace-normal text-base"
         >
           {isLoading ? 'Signing in...' : 'Sign in'}
         </Button>
@@ -174,9 +177,7 @@ function MagicLinkForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
     >
       <form.AppField
         name="email"
-        children={(field) => (
-          <field.TextField label="Email" placeholder="type your email" asterisk />
-        )}
+        children={(field) => <field.TextField label="Email" placeholder="Email" asterisk />}
       />
 
       {turnstileSiteKey && (
@@ -194,7 +195,7 @@ function MagicLinkForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
         <Button
           type="submit"
           disabled={isLoading || waitingForTurnstile}
-          className="h-10 w-full text-base"
+          className="h-auto min-h-10 w-full whitespace-normal text-base"
         >
           {isLoading ? 'Sending link...' : 'Email me a sign-in link'}
         </Button>
@@ -204,7 +205,7 @@ function MagicLinkForm({ turnstileSiteKey }: { turnstileSiteKey?: string }) {
 }
 
 export default function LoginSection({ className, ...props }: React.ComponentProps<'div'>) {
-  const [mode, setMode] = useState<LoginMode>('magic-link')
+  const [mode, setMode] = useState<LoginMode>('password')
   const reduceMotion = useReducedMotion()
 
   const { data: providers } = useQuery({
@@ -220,12 +221,17 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
   const oidcName = providers?.oidc_name || 'Pocket ID'
   const turnstileSiteKey = providers?.turnstile === false ? undefined : env.VITE_TURNSTILE_SITE_KEY
 
-  const activeMode: LoginMode = passwordAvailable ? mode : 'magic-link'
+  const magicAvailable = providers?.magic_link !== false
+  const activeMode: LoginMode = passwordAvailable
+    ? magicAvailable
+      ? mode
+      : 'password'
+    : 'magic-link'
 
   const alternatives: Array<{ id: LoginMode | 'google' | 'oidc'; label: string }> = []
   if (activeMode === 'magic-link' && passwordAvailable) {
     alternatives.push({ id: 'password', label: MODE_LABEL.password })
-  } else if (activeMode === 'password') {
+  } else if (activeMode === 'password' && magicAvailable) {
     alternatives.push({ id: 'magic-link', label: MODE_LABEL['magic-link'] })
   }
   if (oidcAvailable) {
@@ -256,9 +262,12 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
       }
 
   return (
-    <div className={cn('flex flex-col gap-6', className)} {...props}>
-      <div className="flex flex-col items-center gap-2 text-center">
-        <CloudriveLogo size="lg" />
+    <div className={cn('flex min-w-0 flex-col gap-4 wrap-anywhere', className)} {...props}>
+      <div className="@container flex flex-col items-center gap-2 text-center">
+        <CloudriveLogo
+          size="lg"
+          className="max-w-full @max-[14rem]:flex-col @max-[14rem]:[&>span]:text-xl"
+        />
         <p className="text-sm text-muted-foreground">All your clouds. One drive.</p>
       </div>
 
@@ -269,7 +278,7 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
           <AnimatePresence mode="wait" initial={false}>
             <m.div key={activeMode} transition={transition} {...formMotion}>
               {activeMode === 'magic-link' ? (
-                <MagicLinkForm turnstileSiteKey={turnstileSiteKey} />
+                magicAvailable && <MagicLinkForm turnstileSiteKey={turnstileSiteKey} />
               ) : (
                 <PasswordForm turnstileSiteKey={turnstileSiteKey} />
               )}
@@ -288,7 +297,7 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
                 key={item.id}
                 type="button"
                 variant="outline"
-                className="flex h-10 w-full items-center justify-center text-center text-base"
+                className="flex h-auto min-h-10 w-full whitespace-normal items-center justify-center text-center text-base"
                 aria-pressed={item.id === 'google' || item.id === 'oidc' ? undefined : false}
                 onClick={() => handleAlternative(item.id)}
               >
@@ -301,16 +310,18 @@ export default function LoginSection({ className, ...props }: React.ComponentPro
         </>
       )}
 
-      <FieldDescription className="px-6 text-center">
+      <FieldDescription className="sm:px-6 text-center">
         By clicking continue, you agree to our{' '}
-        <a href={`${env.MAIN_URL}/terms`} target="_blank" rel="noreferrer">
+        <a className="inline-block" href={`${env.MAIN_URL}/terms`} target="_blank" rel="noreferrer">
           Terms of Service
         </a>{' '}
         and{' '}
-        <a href={`${env.MAIN_URL}/privacy`} target="_blank" rel="noreferrer">
-          Privacy Policy
-        </a>
-        .
+        <span className="inline-block">
+          <a href={`${env.MAIN_URL}/privacy`} target="_blank" rel="noreferrer">
+            Privacy Policy
+          </a>
+          .
+        </span>
       </FieldDescription>
     </div>
   )

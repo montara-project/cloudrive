@@ -10,7 +10,7 @@ export function SplitPreview({ resolvedTheme }: { resolvedTheme?: string }) {
   return (
     <div
       ref={splitRef}
-      className="relative mx-auto aspect-[1192/392] w-full max-w-[1192px] touch-none overflow-hidden rounded-xl border border-border shadow-xs select-none"
+      className="relative mx-auto @container aspect-[1192/392] min-h-56 w-full max-w-[1192px] touch-none overflow-hidden rounded-xl border border-border shadow-xs select-none"
       role="slider"
       aria-label="Preview split between light and dark"
       aria-valuemin={0}
@@ -53,21 +53,21 @@ export function SplitPreview({ resolvedTheme }: { resolvedTheme?: string }) {
           draggingRef.current = true
           ;(event.target as HTMLElement).setPointerCapture?.(event.pointerId)
         }}
-        className="absolute top-1/2 left-1/2 flex h-9 w-[92px] -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center gap-1.5 rounded-full border-2 border-primary bg-white shadow-[0_4px_12px_rgba(15,23,43,0.2)]"
+        className="absolute top-1/2 left-1/2 flex h-9 w-[92px] -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center gap-1.5 rounded-full border-2 border-primary bg-card shadow-[0_4px_12px_rgba(15,23,43,0.2)]"
         style={{ left: `${split}%` }}
       >
-        <IconSun className="size-3.5 text-[#f0a90e]" aria-hidden="true" />
+        <IconSun className="size-3.5 text-amber-800 dark:text-amber-200" aria-hidden="true" />
         <span className="flex flex-col gap-[2px]" aria-hidden="true">
           <span className="h-[2px] w-3 rounded-full bg-primary" />
           <span className="h-[2px] w-3 rounded-full bg-primary" />
         </span>
-        <IconMoon className="size-3.5 text-[#475569]" aria-hidden="true" />
+        <IconMoon className="size-3.5 text-muted-foreground" aria-hidden="true" />
       </button>
-      <span className="absolute bottom-4 left-4 inline-flex items-center gap-1.5 rounded-full bg-[#0f172b] px-2.5 py-1 text-[11.5px] font-bold text-white">
+      <span className="absolute bottom-2 left-2 @md:bottom-4 @md:left-4 max-w-[calc(100%-1rem)] inline-flex items-center gap-1.5 rounded-full bg-[#0f172b] px-2.5 py-1 text-xs font-bold text-white">
         <IconCheck className="size-3" aria-hidden="true" />
         {resolvedTheme === 'dark' ? 'Dark · selected' : 'Light · selected'}
       </span>
-      <span className="absolute right-4 bottom-4 inline-flex items-center rounded-full bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#0f172b] shadow-xs">
+      <span className="absolute right-4 bottom-4 hidden @md:inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#0f172b] shadow-xs">
         {resolvedTheme === 'dark' ? 'Light · drag to try' : 'Dark · drag to try'}
       </span>
     </div>

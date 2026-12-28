@@ -47,7 +47,9 @@ func consumeStateOnce(nonce string, now time.Time) bool {
 }
 
 type storageAccountOAuthHandler struct {
-	app *app.Application
+	pending pendingConnections
+	usage   connectors.S3UsageCache
+	app     *app.Application
 }
 
 // Authorize starts the OAuth connect flow: it verifies the caller may manage
@@ -164,7 +166,7 @@ func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 
 	// The state was issued by an owner/admin up to ten minutes ago; re-verify
 	// the user still belongs to the organization before writing anything.
-	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID); err != nil {
+	if _, err := requireOrgMember(c.Context(), h.app, workspace.OrganizationID, userID, "owner", "admin"); err != nil {
 		return redirectErr("forbidden")
 	}
 
@@ -173,6 +175,14 @@ func (h *storageAccountOAuthHandler) Callback(c fiber.Ctx) error {
 		return redirectErr("provider_not_found")
 	}
 
+	candidate := models.StorageAccount{OrganizationID: workspace.OrganizationID, ProviderID: provider.ID, ExternalAccountID: provideroauth.ExternalAccountID(provider.Slug, profile.Identifier)}
+	name, err := h.app.Repositories.StorageAccount.DuplicateSource(c.Context(), candidate, provider.Protocol, nil)
+	if err != nil {
+		return redirectErr("persist_failed")
+	}
+	if name != "" {
+		return h.prompt(c, name, pendingOAuth{workspace: workspace.ID, user: userID, provider: provider, profile: profile}, credentialsMap(creds))
+	}
 	if err := h.upsertConnectedAccount(c.Context(), workspace, provider, userID, credentialsMap(creds), profile); err != nil {
 		h.app.Logger.Error("provider oauth connect failed", "provider", slug, "error", err)
 		return redirectErr("persist_failed")
@@ -206,15 +216,22 @@ func (h *storageAccountOAuthHandler) upsertConnectedAccount(
 	if existing.ID != uuid.Nil {
 		// Reconnect: refresh credentials, quota-driven settings, and flip the
 		// status back to active.
-		if err := h.app.Repositories.StorageAccount.UpdateCredentials(ctx, existing.ID, marshalCredentials(creds)); err != nil {
-			return err
+		var merged map[string]any
+		if json.Unmarshal(existing.Settings, &merged) == nil && merged != nil {
+			for k, v := range profile.Extra {
+				merged[k] = v
+			}
+			settings, err = json.Marshal(merged)
+			if err != nil {
+				return err
+			}
 		}
 		existing.Settings = settings
 		existing.Status = "active"
 		if profile.Email != "" {
 			existing.AccountEmail = &profile.Email
 		}
-		return h.app.Repositories.StorageAccount.Update(ctx, existing)
+		return h.app.Repositories.StorageAccount.Rotate(ctx, existing.ID, marshalCredentials(creds), &existing)
 	}
 
 	account := models.StorageAccount{
@@ -297,7 +314,7 @@ func (h *storageAccountOAuthHandler) Refresh(c fiber.Ctx) error {
 		return err
 	}
 
-	account, slug, err := h.authorizeOAuthAccount(c, accountID, userID, true)
+	account, slug, err := h.authorizeProviderAccount(c, accountID, userID, true)
 	if err != nil {
 		return err
 	}
@@ -322,6 +339,12 @@ func (h *storageAccountOAuthHandler) Refresh(c fiber.Ctx) error {
 	})
 }
 
+func (h *storageAccountOAuthHandler) saveUsage(ctx context.Context, a models.StorageAccount, u models.StorageAccountUsage) {
+	if err := h.app.Repositories.StorageAccount.UpsertUsage(ctx, a, u); err != nil {
+		h.app.Logger.Error("storage usage snapshot failed", "account", a.ID, "error", err)
+	}
+}
+
 // Quota returns the provider-reported storage quota for one account.
 func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 	userID, err := currentUser(c)
@@ -334,40 +357,83 @@ func (h *storageAccountOAuthHandler) Quota(c fiber.Ctx) error {
 		return err
 	}
 
-	account, slug, err := h.authorizeOAuthAccount(c, accountID, userID, false)
+	account, slug, err := h.authorizeProviderAccount(c, accountID, userID, false)
 	if err != nil {
 		return err
 	}
 
+	if slug == "s3_compatible" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID, Settings: account.Settings}, slug, slug)
+		if err != nil {
+			return dtos.OK(c, connectors.S3Usage{Unavailable: true})
+		}
+		result := h.usage.Get(account.ID.String()+account.UpdatedAt.UTC().Format(time.RFC3339Nano), conn)
+		if !result.Pending && !result.Unavailable {
+			h.saveUsage(c.Context(), account, models.StorageAccountUsage{UsedBytes: result.Used, Partial: result.Partial})
+		}
+		return dtos.OK(c, result)
+	}
+	if slug == "local" {
+		conn, err := ConnectorRegistry(h.app).For(c.Context(), connectors.AccountInput{ID: account.ID}, "local", slug)
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Local storage unavailable")
+		}
+		quota, ok := conn.(interface {
+			Quota() (uint64, uint64, string, error)
+		})
+		if !ok {
+			return driveError(connectors.ErrNotSupported)
+		}
+		total, used, group, err := quota.Quota()
+		if err != nil {
+			return apperr.New(apperr.KindBadGateway, "Local quota unavailable")
+		}
+		capacity := int64(total)
+		h.saveUsage(c.Context(), account, models.StorageAccountUsage{UsedBytes: int64(used), TotalBytes: &capacity, QuotaGroup: &group})
+		return dtos.OK(c, fiber.Map{"total_bytes": total, "used_bytes": used, "quota_group": group})
+	}
 	// The manager refreshes just-in-time, so the profile call always runs on
 	// a token that is fresh or impossible to refresh (no configured flow).
 	flow := ConnectorRegistry(h.app).Flow(slug)
 	if flow == nil || !flow.Configured() {
 		return apperr.New(apperr.KindBadRequest, "Provider OAuth is not configured on the server")
 	}
-	creds, err := h.app.OAuth.EnsureFresh(c.Context(), account.ID, slug)
+	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
+	defer cancel()
+	creds, err := h.app.OAuth.EnsureFresh(ctx, account.ID, slug)
 	if err != nil {
 		h.app.Logger.Error("provider quota token refresh failed", "account", account.ID, "error", err)
 		return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
 	}
 
-	profile, err := flow.Profile(c.Context(), creds)
+	// EnsureFresh can rotate credentials and advance updated_at.
+	revision, revisionErr := h.app.Repositories.StorageAccount.Get(ctx, account.ID)
+	profile, err := flow.Profile(ctx, creds)
 	if err != nil {
 		h.app.Logger.Error("provider quota fetch failed", "account", account.ID, "error", err)
 		return apperr.New(apperr.KindBadGateway, "Provider quota fetch failed")
 	}
 
+	if revisionErr != nil {
+		h.app.Logger.Error("storage usage revision unavailable", "account", account.ID, "error", revisionErr)
+	} else if revision.ExternalAccountID == account.ExternalAccountID && revision.ProviderID == account.ProviderID && revision.WorkspaceID == account.WorkspaceID {
+		usage := models.StorageAccountUsage{UsedBytes: profile.UsedBytes}
+		if profile.TotalBytes > 0 {
+			usage.TotalBytes = &profile.TotalBytes
+		}
+		h.saveUsage(c.Context(), revision, usage)
+	}
 	return dtos.OK(c, fiber.Map{
 		"total_bytes": profile.TotalBytes,
 		"used_bytes":  profile.UsedBytes,
 	})
 }
 
-// authorizeOAuthAccount loads the account and enforces membership; manage
-// restricts to owner/admin. Only OAuth provider accounts are eligible.
+// authorizeProviderAccount loads the account and enforces membership; manage
+// restricts to owner/admin. Non-OAuth accounts are eligible only for supported quota reads.
 // Returns the provider slug so no shared handler field carries per-request
 // state (the handler is a singleton).
-func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountID, userID uuid.UUID, manage bool) (models.StorageAccount, string, error) {
+func (h *storageAccountOAuthHandler) authorizeProviderAccount(c fiber.Ctx, accountID, userID uuid.UUID, manage bool) (models.StorageAccount, string, error) {
 	account, err := h.app.Repositories.StorageAccount.Get(c.Context(), accountID)
 	if err != nil {
 		return models.StorageAccount{}, "", err
@@ -384,6 +450,12 @@ func (h *storageAccountOAuthHandler) authorizeOAuthAccount(c fiber.Ctx, accountI
 	_, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(c.Context(), accountID)
 	if err != nil {
 		return models.StorageAccount{}, "", err
+	}
+	if !manage && provider.Protocol == provider.Slug && (provider.Slug == "s3_compatible" || provider.Slug == "local") {
+		if account.Status != "active" || account.DeletedAt != nil || !provider.IsActive || provider.DeletedAt != nil {
+			return models.StorageAccount{}, "", apperr.ErrNotFound
+		}
+		return account, provider.Slug, nil
 	}
 	if provider.Protocol != "oauth2_cloud" {
 		return models.StorageAccount{}, "", apperr.New(apperr.KindBadRequest, "account is not an OAuth provider account")
