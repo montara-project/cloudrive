@@ -153,16 +153,7 @@ func serve(app *app.Application) error {
 	isDev := app.Config.App.Env == config.EnvDevelopment
 	exemptIPs := app.Config.App.RateLimitExemptIPs
 
-	server.Use(limiter.New(limiter.Config{
-		Max:        100,
-		Expiration: 1 * time.Minute,
-		Next:       skipRateLimit(isDev, exemptIPs),
-		LimitReached: func(c fiber.Ctx) error {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"error": "Too many requests",
-			})
-		},
-	}))
+	server.Use(apiLimit(isDev, exemptIPs))
 
 	server.Use(static.New("./public"))
 
@@ -285,4 +276,26 @@ func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 func skipCompression(c fiber.Ctx) bool {
 	path := strings.ToLower(strings.TrimRight(c.Path(), "/"))
 	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/drive/categories/status")
+}
+
+// Many watch channels can notify us through one Google IP. Keep this
+// burst budget separate from interactive requests and still bound it by IP.
+func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
+	watch := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute})
+	regular := limiter.New(limiter.Config{
+		Max:        100,
+		Expiration: 1 * time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
+		LimitReached: func(c fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+				"error": "Too many requests",
+			})
+		},
+	})
+	return func(c fiber.Ctx) error {
+		if c.Method() == fiber.MethodPost && c.Path() == handlers.GoogleWatchPath {
+			return watch(c)
+		}
+		return regular(c)
+	}
 }
