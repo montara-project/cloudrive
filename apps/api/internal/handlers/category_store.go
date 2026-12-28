@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"cloudrive/api/internal/lib/connectors"
+
 	"github.com/google/uuid"
 )
 
@@ -25,6 +27,7 @@ type categoryAccount struct {
 	accountWithProvider
 	epoch   uuid.UUID
 	indexed bool
+	wake    bool
 }
 
 type categoryStore interface {
@@ -34,16 +37,26 @@ type categoryStore interface {
 	Invalidate(context.Context, accountWithProvider, categoryState) error
 }
 type categoryState struct {
-	Failure    string
-	Scope      string
-	Revision   int64
-	Generation uuid.UUID
-	Checkpoint []byte
-	Indexed    bool
-	Partial    bool
-	UpdatedAt  time.Time
+	Discovery, Scheduled bool
+	DriveID              string
+	Members              []string
+	Due                  time.Time
+	Failure              string
+	Scope                string
+	Revision             int64
+	Generation           uuid.UUID
+	Checkpoint           []byte
+	Indexed              bool
+	Partial              bool
+	UpdatedAt            time.Time
 }
 type categoryBatch struct {
+	Drives        []connectors.GoogleDriveSource
+	DrivesChanged bool
+	RemovedDrives []string
+	After         time.Time
+	Watermark     string
+	Restart       bool
 	// A terminal exclusion is safe to sweep. Partial instead blocks a full sweep.
 	Excluded   bool
 	DropPrefix string
@@ -70,8 +83,13 @@ JOIN workspaces w ON w.id=a.workspace_id
 WHERE ` + activeCategoryAccount + ` AND w.deleted_at IS NULL`
 
 func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id,a.workspace_id,a.provider_id,a.external_account_id,a.display_name,a.account_email,
- COALESCE(a.settings,'{}'),p.slug,p.protocol,a.category_epoch,EXISTS(SELECT FROM category_scans s WHERE s.account_id=a.id AND s.indexed) `+categorySources+" ORDER BY a.id")
+	rows, err := s.db.QueryContext(ctx, `WITH wakes AS (DELETE FROM category_watch_wakes RETURNING account_id,drive_id),
+ wake_user AS (UPDATE category_scans s SET next_at=now() FROM wakes w
+ WHERE w.drive_id='' AND w.account_id=s.account_id AND s.failure='' AND s.indexed AND s.page_token<>''),
+ wake_drive AS (UPDATE category_drive_scans d SET next_at=now() FROM wakes w
+ WHERE (d.account_id,d.drive_id)=(w.account_id,w.drive_id) AND d.failure='' AND d.indexed)
+ SELECT a.id,a.workspace_id,a.provider_id,a.external_account_id,a.display_name,a.account_email,
+ COALESCE(a.settings,'{}'),p.slug,p.protocol,a.category_epoch,EXISTS(SELECT FROM category_scans s WHERE s.account_id=a.id AND s.indexed),EXISTS(SELECT FROM wakes WHERE account_id=a.id) `+categorySources+" ORDER BY a.id")
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +98,7 @@ func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, er
 	for rows.Next() {
 		var a categoryAccount
 		var settings []byte
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ProviderID, &a.ExternalAccountID, &a.DisplayName, &a.AccountEmail, &settings, &a.Provider.Slug, &a.Provider.Protocol, &a.epoch, &a.indexed); err != nil {
+		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.ProviderID, &a.ExternalAccountID, &a.DisplayName, &a.AccountEmail, &settings, &a.Provider.Slug, &a.Provider.Protocol, &a.epoch, &a.indexed, &a.wake); err != nil {
 			return nil, err
 		}
 		a.Settings = settings
@@ -139,7 +157,21 @@ func (s postgresCategories) publish(ctx context.Context, a accountWithProvider, 
 }
 
 func (s postgresCategories) Invalidate(ctx context.Context, a accountWithProvider, st categoryState) error {
-	return s.Write(ctx, a, st, categoryBatch{Reset: true, Partial: true, Failure: "denied"})
+	if st.DriveID != "" {
+		return s.publish(ctx, a, st, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "UPDATE category_scans SET revision=revision+1 WHERE account_id=$1", a.ID); err != nil {
+				return err
+			}
+			// Keep a tombstone while drives.list still reports membership.
+			// Re-discovering a denied drive must not restart the user scan.
+			if _, err := tx.ExecContext(ctx, `UPDATE category_drive_scans SET checkpoint=NULL,page_token='',failure='denied',indexed=false,updated_at=now(),next_at=now()+interval '5 minutes' WHERE account_id=$1 AND drive_id=$2`, a.ID, st.DriveID); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND scan_drive=$2`, a.ID, st.DriveID)
+			return err
+		})
+	}
+	return s.Write(ctx, a, st, categoryBatch{Reset: true, Partial: true, Failure: "denied", After: time.Now().Add(time.Minute)})
 }
 
 func categoryObjectKey(id string) string {
@@ -156,11 +188,14 @@ type indexedFile struct {
 // Migration 17 maintains file_count on bulk INSERT and DELETE in this
 // transaction. Upserts never move an existing file between accounts.
 func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st categoryState, b categoryBatch) error {
+	if st.Discovery {
+		return s.publish(ctx, a, st, func(tx *sql.Tx) error { return discoverDrives(ctx, tx, a.ID, st, b) })
+	}
 	if b.Delta && b.Generation == uuid.Nil {
 		b.Generation = st.Generation
 	}
 	if b.Reset {
-		b = categoryBatch{Reset: true, Failure: b.Failure, Partial: b.Partial}
+		b = categoryBatch{Reset: true, Failure: b.Failure, Partial: b.Partial, After: b.After, DrivesChanged: b.DrivesChanged, RemovedDrives: b.RemovedDrives}
 	}
 	failureOnly := b.Partial && !b.Complete && len(b.Files) == 0 && len(b.Removed) == 0
 	if b.Generation == uuid.Nil && failureOnly {
@@ -189,7 +224,7 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 			}
 		}
 		key := categoryObjectKey(id)
-		if f.Type != "file" || f.Shortcut || f.Unlinked || f.Name == "" {
+		if f.Type != "file" || f.Shortcut || f.Name == "" || !categoryEntrySource(&f, a, st) {
 			if b.Delta {
 				removed = append(removed, key)
 			}
@@ -203,44 +238,48 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 		return err
 	}
 	return s.publish(ctx, a, st, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO category_scans(account_id,revision,generation,checkpoint,indexed,partial,failure)
- VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(account_id) DO UPDATE SET revision=excluded.revision,
- generation=excluded.generation,checkpoint=excluded.checkpoint,indexed=excluded.indexed,
- partial=excluded.partial,failure=excluded.failure,updated_at=now()`, a.ID, st.Revision+1, b.Generation, b.Checkpoint, !b.Reset && (st.Indexed || b.Complete), b.Partial || b.Excluded, b.Failure)
-		if err != nil {
+		if err := saveCategoryScan(ctx, tx, a.ID, st, b); err != nil {
 			return err
 		}
 		if b.Reset {
-			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1`, a.ID)
+			if b.Failure == "denied" {
+				if _, err := tx.ExecContext(ctx, "DELETE FROM category_drive_scans WHERE account_id=$1", a.ID); err != nil {
+					return err
+				}
+				_, err := tx.ExecContext(ctx, "DELETE FROM category_files WHERE account_id=$1", a.ID)
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "DELETE FROM category_files WHERE account_id=$1 AND scan_drive=$2", a.ID, st.DriveID)
 			return err
 		}
+		var err error
 		if b.DropPrefix != "" {
 			if !strings.HasSuffix(b.DropPrefix, "/") || !validDrivePath(strings.TrimSuffix(b.DropPrefix, "/")) {
 				return errors.New("invalid category prefix")
 			}
-			if _, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
+			if _, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND scan_drive='' AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
 				return err
 			}
 		}
 		if len(removed) > 0 {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND object_key=ANY($2::text[])`, a.ID, removed); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND object_key=ANY($2::text[]) AND scan_drive=$3`, a.ID, removed, st.DriveID); err != nil {
 				return err
 			}
 		}
 		if len(files) > 0 {
-			_, err = tx.ExecContext(ctx, `INSERT INTO category_files(account_id,object_key,generation,category,search_name,entry)
- SELECT $1,key,$2,value->>'Kind',value->>'Search',value->'Entry' FROM jsonb_each($3::jsonb)
+			_, err = tx.ExecContext(ctx, `INSERT INTO category_files(account_id,object_key,generation,category,search_name,entry,scan_drive)
+ SELECT $1,key,$2,value->>'Kind',value->>'Search',value->'Entry',$4 FROM jsonb_each($3::jsonb)
  ON CONFLICT(account_id,object_key) DO UPDATE SET generation=excluded.generation,category=excluded.category,
- search_name=excluded.search_name,entry=excluded.entry
- WHERE (category_files.generation,category_files.category,category_files.entry) IS DISTINCT FROM (excluded.generation,excluded.category,excluded.entry)`, a.ID, b.Generation, payload)
+ search_name=excluded.search_name,entry=excluded.entry,scan_drive=excluded.scan_drive
+ WHERE (category_files.generation,category_files.category,category_files.entry) IS DISTINCT FROM (excluded.generation,excluded.category,excluded.entry)`, a.ID, b.Generation, payload, st.DriveID)
 			if err != nil {
 				return err
 			}
 		}
 		if single {
-			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND NOT ($2::jsonb ? object_key)`, a.ID, payload)
+			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND NOT ($2::jsonb ? object_key) AND scan_drive=$3`, a.ID, payload, st.DriveID)
 		} else if b.Complete && !b.Delta {
-			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND generation<>$2`, a.ID, b.Generation)
+			_, err = tx.ExecContext(ctx, `DELETE FROM category_files WHERE account_id=$1 AND generation<>$2 AND scan_drive=$3`, a.ID, b.Generation, st.DriveID)
 		}
 		return err
 	})

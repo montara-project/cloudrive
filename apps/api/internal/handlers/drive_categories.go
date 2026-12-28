@@ -149,7 +149,7 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	}
 	kind := c.Query("category")
 	q := strings.ToLower(strings.TrimSpace(c.Query("q")))
-	if !validCategory(kind) || !utf8.ValidString(c.Query("q")) || utf8.RuneCountInString(q) > 200 || c.Query("account") != "" {
+	if (!validCategory(kind) && (kind != "" || c.Query("source") == "")) || !validCategorySource(c.Query("source"), c.Query("drive_id")) || !utf8.ValidString(c.Query("q")) || utf8.RuneCountInString(q) > 200 || c.Query("account") != "" {
 		return apperr.New(apperr.KindBadRequest, "Invalid category or filter")
 	}
 	if h.app.DB != nil {
@@ -157,6 +157,9 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 			user, _ := currentUser(c)
 			return h.indexedCategories(c, categoryOwner{user, ws}, kind, q)
 		}
+	}
+	if c.Query("source") != "" {
+		return apperr.New(apperr.KindBadRequest, "Source requires category index")
 	}
 	accounts, err := h.driveAccounts(c.Context(), ws, c)
 	if err != nil {

@@ -68,7 +68,8 @@ func (h *s3GatewayHandler) DriveCategoryStatus(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if c.Query("account") != "" {
+	source, drive := strings.Clone(c.Query("source")), strings.Clone(c.Query("drive_id"))
+	if c.Query("account") != "" || !validCategorySource(source, drive) {
 		return apperr.New(apperr.KindBadRequest, "Invalid filter")
 	}
 	user, _ := currentUser(c)
@@ -78,7 +79,7 @@ func (h *s3GatewayHandler) DriveCategoryStatus(c fiber.Ctx) error {
 	read := func(parent context.Context) (dtos.Metadata, error) {
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		defer cancel()
-		return h.categoryStatus(ctx, owner, accounts, providers)
+		return h.categoryStatus(ctx, owner, accounts, providers, categorySelection{source, drive})
 	}
 	c.Set("Cache-Control", "private, no-store, no-transform")
 	c.Vary("Accept")

@@ -92,8 +92,8 @@ func (p *scanCheckpoint) repeated(prefix, token string) bool {
 	return false
 }
 
-func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn connectors.Connector, generation uuid.UUID) (categoryBatch, error) {
-	b := categoryBatch{Generation: generation, Delta: p.Delta}
+func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn connectors.Connector, st categoryState) (categoryBatch, error) {
+	b := categoryBatch{Generation: st.Generation, Delta: p.Delta}
 	if len(p.Stack) == 0 && !p.Delta {
 		b.Generation = uuid.New()
 	}
@@ -106,7 +106,35 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 		if len(p.Stack) > 0 {
 			token = p.Stack[0].Token
 		}
-		page, err := source.CategoryGoogle(ctx, token, p.Watermark, p.Delta)
+		var page connectors.GoogleCategoryPage
+		var err error
+		if st.Discovery || st.DriveID != "" {
+			drives, ok := conn.(connectors.GoogleDriveCategorySource)
+			if !ok || !fullGoogleRoot(a) {
+				return b, connectors.ErrNotSupported
+			}
+			if st.Discovery {
+				var next string
+				b.Drives, next, err = drives.CategoryDrives(ctx, token)
+				if err != nil {
+					return b, err
+				}
+				if next == "" {
+					b.Complete = true
+					*p = scanCheckpoint{}
+				} else {
+					if p.repeated("", next) {
+						return b, connectors.ErrCategoryCursor
+					}
+					p.Stack = []scanDir{{Token: next}}
+				}
+				return b, nil
+			}
+			page, err = drives.CategoryDrive(ctx, st.DriveID, token, p.Watermark, p.Delta)
+		} else {
+			page, err = source.CategoryGoogle(connectors.WithCategoryDrives(ctx, st.Members), token, p.Watermark, p.Delta)
+			b.DrivesChanged, b.RemovedDrives = page.DrivesChanged, page.RemovedDrives
+		}
 		if err != nil {
 			return b, err
 		}
@@ -116,12 +144,19 @@ func (p *scanCheckpoint) page(ctx context.Context, a accountWithProvider, conn c
 		p.Incomplete = p.Incomplete || page.Partial
 		for _, id := range page.Removed {
 			if p.ancestor(id, false) {
-				return categoryBatch{Reset: true}, nil
+				b.Reset = true
+				return b, nil
 			}
+		}
+		// Member drive entries carry no path. Renaming a folder cannot
+		// invalidate their paths. Removed ancestors still reset the stream.
+		if st.DriveID != "" {
+			page.ChangedFolders = nil
 		}
 		for _, id := range page.ChangedFolders {
 			if p.ancestor(id, false) {
-				return categoryBatch{Reset: true}, nil
+				b.Reset = true
+				return b, nil
 			}
 		}
 		for _, id := range page.Ancestors {

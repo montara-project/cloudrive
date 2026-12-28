@@ -39,7 +39,7 @@ func categoryScope(c fiber.Ctx, ws uuid.UUID, accounts []accountWithProvider, ve
 	user, _ := currentUser(c) // driveWorkspace already verified membership
 	h := sha256.New()
 	enc := json.NewEncoder(h)
-	_ = enc.Encode([]string{ws.String(), user.String(), c.Query("category"), c.Query("q"), c.Query("providers"), c.Query("accounts")})
+	_ = enc.Encode([]string{ws.String(), user.String(), c.Query("category"), c.Query("q"), c.Query("providers"), c.Query("accounts"), c.Query("source"), c.Query("drive_id")})
 	_ = enc.Encode(version)
 	_ = enc.Encode(epochs)
 	for _, a := range accounts {

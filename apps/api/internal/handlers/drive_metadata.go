@@ -77,7 +77,7 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 			kind = "folder"
 		}
 		entries = append(entries, DriveEntry{
-			ParentID: f.ParentID, ReadOnly: f.Unlinked, Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
+			Source: f.Source, DriveID: f.DriveID, ParentID: f.ParentID, ReadOnly: f.Unlinked || (f.Source != "" && f.Source != "my_drive"), Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
 			Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified,
 			AccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive",
 		})
@@ -89,6 +89,9 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 type DriveEntry struct {
+	Source       string    `json:"source,omitempty"`
+	DriveID      string    `json:"drive_id,omitempty"`
+	DriveName    string    `json:"drive_name,omitempty"`
 	ParentID     string    `json:"parent_id,omitempty"`
 	Shortcut     bool      `json:"shortcut,omitempty"`
 	ReadOnly     bool      `json:"read_only,omitempty"`

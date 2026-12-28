@@ -206,6 +206,9 @@ func (s categoryScanner) run(ctx context.Context, interval time.Duration) {
 					if job == nil || (!job.busy && job.epoch != a.epoch) {
 						job = &categoryJob{epoch: a.epoch}
 					}
+					if a.wake && !job.busy && job.failures == 0 {
+						job.due = time.Time{}
+					}
 					current[a.ID] = job
 				}
 				jobs = current
@@ -256,7 +259,7 @@ func categoryRescan(pages int) time.Duration {
 }
 
 func scanFailure(err error) string {
-	if errors.Is(err, connectors.ErrCategoryQuota) {
+	if errors.Is(err, connectors.ErrCategoryQuota) || errors.Is(err, connectors.ErrGoogleQuota) {
 		return "quota"
 	}
 	return failReason(err)
@@ -273,6 +276,9 @@ func categoryRetry(failures int, err error) time.Duration {
 func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample *categorySample) (time.Duration, error) {
 	dbctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	state, err := s.store.Read(dbctx, a)
+	if pg, ok := s.store.(postgresCategories); ok && err == nil && fullGoogleRoot(a) {
+		state, err = pg.nextGoogle(dbctx, a, state)
+	}
 	cancel()
 	if err != nil {
 		return 0, err
@@ -281,7 +287,9 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 	if err = cp.decode(state.Checkpoint); err != nil {
 		return 0, s.publish(ctx, a, state, categoryBatch{Reset: true})
 	}
-	if state.Failure == "denied" {
+	if state.Scheduled {
+		cp.After = state.Due
+	} else if state.Failure == "denied" {
 		cp.After = state.UpdatedAt.Add(time.Minute)
 	}
 	if wait := time.Until(cp.After); wait > 0 {
@@ -291,10 +299,11 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 	defer stop()
 	started := time.Now()
 	conn, err := s.connect(pagectx, a)
+	connectFailed := err != nil
 	var b categoryBatch
 	if err == nil {
 		pagectx = connectors.WithCategoryScope(pagectx, state.Scope)
-		b, err = cp.page(pagectx, a, conn, state.Generation)
+		b, err = cp.page(pagectx, a, conn, state)
 	}
 	if pagectx.Err() != nil {
 		err = pagectx.Err()
@@ -308,15 +317,28 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 		return 0, ctx.Err()
 	}
 	if err != nil {
-		if failReason(err) == "denied" {
+		// drives.list may be forbidden while files.list remains authorized.
+		// Persist discovery backoff separately and let the user stream run.
+		accountDenied := connectFailed || errors.Is(err, connectors.ErrGoogleAccountDenied)
+		if failReason(err) == "denied" && (!state.Discovery || accountDenied) {
 			dbctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
+			if accountDenied {
+				state.DriveID = ""
+			}
+			state.Discovery = false
 			if e := s.store.Invalidate(dbctx, a, state); e != nil {
 				return 0, e
+			}
+			if state.DriveID != "" {
+				return 0, nil
 			}
 			return 0, err
 		}
 		if errors.Is(err, connectors.ErrCategoryCursor) && cp.Delta {
+			if state.Scheduled {
+				return 0, s.publish(ctx, a, state, categoryBatch{Restart: true, Generation: state.Generation})
+			}
 			return 0, s.publish(ctx, a, state, categoryBatch{Reset: true})
 		}
 		// Retry exactly the same page. A rejected continuation restarts a
@@ -332,6 +354,9 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 		cp.After = time.Time{}
 		if b.Complete {
 			delay := categoryRescan(b.Pages)
+			if state.Discovery {
+				delay = time.Minute
+			}
 			if cp.Delta {
 				delay = time.Minute
 				if !b.Delta {
@@ -346,9 +371,15 @@ func (s categoryScanner) step(ctx context.Context, a accountWithProvider, sample
 	}
 	if !b.Reset {
 		b.Checkpoint = cp.encode()
+		b.After, b.Watermark = cp.After, cp.Watermark
 	}
 	if e := s.publish(ctx, a, state, b); e != nil {
 		return 0, e
+	}
+	// Re-evaluate sibling streams immediately. The persisted next_at
+	// gates only this stream. Quota still backs off the whole provider.
+	if state.Scheduled && scanFailure(err) != "quota" {
+		return 0, nil
 	}
 	return max(0, time.Until(cp.After)), err
 }
