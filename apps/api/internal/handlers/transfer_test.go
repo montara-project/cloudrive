@@ -151,7 +151,13 @@ func TestTransferRestart(t *testing.T) {
 			hit := make(chan struct{})
 			var once atomic.Bool
 			f.m.before = func(op, _ string, file *transferFile) error {
+				if op == "copy" {
+					return file.Save(t.Context(), []byte("proof"), 0)
+				}
 				if op == "trash" { // the copy must already be on record
+					if string(file.Checkpoint) != "proof" {
+						t.Error("missing verification checkpoint")
+					}
 					var created bool
 					if err := f.db.QueryRow("SELECT created FROM storage_transfer_items WHERE item_key=$1", file.Key).Scan(&created); err != nil || !created {
 						t.Error("trash before the copy was recorded", err)
