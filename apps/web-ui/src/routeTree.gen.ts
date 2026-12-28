@@ -363,7 +363,7 @@ declare module '@tanstack/react-router' {
     '/(dashboard)': {
       id: '/(dashboard)'
       path: ''
-      fullPath: '/'
+      fullPath: ''
       preLoaderRoute: typeof dashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
