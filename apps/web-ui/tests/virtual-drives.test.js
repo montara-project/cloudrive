@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { collapseGoogleCopies } from '../src/components/block/drive/drive-display'
+import { collapseGoogleCopies, splitPoolEntries } from '../src/components/block/drive/drive-display'
 
 const file = {
   id: 'g1',
@@ -26,6 +26,45 @@ test('one Google ID across accounts keeps the My Drive row in its first position
     expect(collapseGoogleCopies([bySource, kept])).toEqual([kept])
     expect(collapseGoogleCopies([kept, bySource])).toEqual([kept])
   }
+})
+
+const folder = { ...file, id: 'root1', name: 'Team', type: 'folder' }
+const link = { ...folder, id: 's1', shortcut: true, read_only: true, shortcut_target_id: 'root1' }
+const pool = {
+  id: 'p1',
+  name: 'Team',
+  folder_id: 'root1',
+  health: 'healthy',
+  members: [
+    { account_id: 'a', status: 'ok' },
+    { account_id: 'b', status: 'read_only' },
+    { account_id: 'd', status: 'denied' },
+  ],
+}
+
+test('a virtual drive stands for its root folder and shortcuts in accounts that can open it', () => {
+  const linkB = { ...link, id: 's2', account_id: 'b', name: 'Renamed' }
+  const { rest, shortcuts, hidden } = splitPoolEntries([folder, link, file, linkB], [pool])
+  expect(rest).toEqual([file])
+  expect(hidden).toBe(3)
+  expect([...shortcuts]).toEqual([['p1', 2]])
+})
+
+test('everything a virtual drive does not stand for stays listed', () => {
+  const rows = [
+    { ...folder, id: 'other' },
+    { ...link, shortcut_target_id: 'other' },
+    { ...link, shortcut_target_id: undefined },
+    { ...link, id: 'root1', shortcut_target_id: undefined },
+    { ...folder, account_id: 'c' },
+    { ...link, account_id: 'd' },
+    { ...folder, provider_slug: 'dropbox' },
+    { ...link, type: 'file' },
+    { ...folder, id: '' },
+  ]
+  expect(splitPoolEntries(rows, [pool])).toEqual({ rest: rows, shortcuts: new Map(), hidden: 0 })
+  for (const pools of [[], [{ ...pool, health: 'unavailable' }]])
+    expect(splitPoolEntries([folder, link], pools).rest).toEqual([folder, link])
 })
 
 test('names, missing IDs and other providers never merge', () => {

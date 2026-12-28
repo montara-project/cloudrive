@@ -125,3 +125,42 @@ func TestGoogleBrowseBoundary(t *testing.T) {
 		}
 	}
 }
+
+// The target ID comes with the listing: no resource key and no lookup of the target.
+func TestGoogleShortcutTarget(t *testing.T) {
+	var lists int
+	ctx, c := metadataTest("root", func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/drive/v3/files/root":
+			return driveReply(200, `{"id":"actual"}`)
+		case "/drive/v3/files/shared":
+			return driveReply(200, `{"id":"shared","mimeType":"application/vnd.google-apps.folder","sharedWithMeTime":"2026-01-01T00:00:00Z","trashed":false}`)
+		}
+		if r.URL.Path != "/drive/v3/files" {
+			t.Fatal("extra call", r.URL)
+		}
+		lists++
+		if f := q.Get("fields"); !strings.Contains(f, "shortcutDetails(targetId,targetMimeType)") || strings.Contains(strings.ToLower(f), "resourcekey") {
+			t.Fatal(f)
+		}
+		parent := "actual"
+		if strings.HasPrefix(q.Get("q"), "'shared'") {
+			parent = "shared"
+		}
+		return driveReply(200, fmt.Sprintf(`{"files":[{"id":"link","name":"Team","parents":[%q],"mimeType":"application/vnd.google-apps.shortcut","shortcutDetails":{"targetId":"pool","targetMimeType":"application/vnd.google-apps.folder"}}]}`, parent))
+	})
+	page, err := c.ListObjects(ctx, "", "/", "", 200)
+	if err != nil || len(page.Objects) != 1 || page.Objects[0].ID != "link" || page.Objects[0].ShortcutTarget != "pool" {
+		t.Fatal(page, err)
+	}
+	for view, term := range map[string]string{"search": "Team", "browse": "shared", "shared": ""} {
+		page, err := c.Metadata(ctx, view, term, "")
+		if err != nil || len(page.Items) != 1 || page.Items[0].ID != "link" || page.Items[0].ShortcutTarget != "pool" {
+			t.Fatal(view, page, err)
+		}
+	}
+	if lists != 4 {
+		t.Fatal(lists)
+	}
+}

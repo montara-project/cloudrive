@@ -183,7 +183,7 @@ func (c *gdriveConnector) browse(ctx context.Context, trail, token string) (Meta
 	}
 	p := url.Values{
 		"q":                         {driveQuote(f.ID) + " in parents and trashed = false"},
-		"fields":                    {"nextPageToken,incompleteSearch,files(id,name,parents,mimeType,size,modifiedTime,shortcutDetails(targetMimeType))"},
+		"fields":                    {"nextPageToken,incompleteSearch,files(id,name,parents,mimeType,size,modifiedTime,shortcutDetails(targetId,targetMimeType))"},
 		"pageSize":                  {"100"},
 		"supportsAllDrives":         {"true"},
 		"includeItemsFromAllDrives": {"true"},

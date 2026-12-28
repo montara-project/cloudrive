@@ -18,14 +18,15 @@ var ErrNotSupported = errors.New("operation not supported by this provider")
 
 // Object is the metadata the gateway needs to render S3 responses.
 type Object struct {
-	ShortcutMime string `json:"-"`
-	Starred      bool
-	ID           string `json:"id"`
-	Key          string
-	Size         int64
-	ETag         string
-	ContentType  string
-	LastModified time.Time
+	ShortcutMime   string `json:"-"`
+	ShortcutTarget string `json:"-"`
+	Starred        bool
+	ID             string `json:"id"`
+	Key            string
+	Size           int64
+	ETag           string
+	ContentType    string
+	LastModified   time.Time
 }
 
 // ListPage is one page of ListObjects results.
