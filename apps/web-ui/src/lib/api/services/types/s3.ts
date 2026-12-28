@@ -53,6 +53,7 @@ export type DriveEntry = {
   source?: CategorySource
   parent_id?: string
   shortcut?: boolean
+  shortcut_target_id?: string
   read_only?: boolean
   owner?: string
   starred?: boolean

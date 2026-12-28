@@ -457,7 +457,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	if maxKeys <= 0 {
 		maxKeys = 1000
 	}
-	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,starred,shortcutDetails(targetMimeType))&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
+	endpoint := fmt.Sprintf("%s/files?q=%s&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,starred,shortcutDetails(targetId,targetMimeType))&pageSize=%d", driveAPI, url.QueryEscape(q), maxKeys)
 	if continuationToken != "" {
 		endpoint += "&pageToken=" + url.QueryEscape(continuationToken)
 	}
@@ -500,7 +500,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 			page.CommonPrefixes = append(page.CommonPrefixes, key+"/")
 			continue
 		}
-		page.Objects = append(page.Objects, Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, Starred: f.Starred, ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
+		page.Objects = append(page.Objects, Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, ShortcutTarget: f.ShortcutDetails.TargetID, Starred: f.Starred, ID: f.ID, Key: key, Size: f.Size, ETag: f.ID, ContentType: f.MimeType, LastModified: f.ModTime})
 	}
 
 	return page, nil

@@ -21,31 +21,52 @@ import { poolQueries } from '@/lib/api/queries/pools'
 import { poolLabels, poolViewHref, sortPoolsByName } from '../pools/pool-model'
 import { HealthBadge, isDenied } from '../pools/pool-parts'
 
-const LIMIT = 6
-
-export function useVirtualDrives() {
+export function useVirtualDrives(enabled = true) {
   const { wsId, allowed } = usePoolAccess()
-  const query = useQuery({ ...poolQueries.list(wsId), enabled: allowed })
-  const visible = allowed && !isDenied(query.error)
+  const query = useQuery({ ...poolQueries.list(wsId), enabled: enabled && allowed })
+  const visible = enabled && allowed && !isDenied(query.error)
   return { query, visible, pools: visible && query.data ? sortPoolsByName(query.data) : [] }
 }
 type VirtualDrives = ReturnType<typeof useVirtualDrives>
 
-export function VirtualDrivesSection() {
+export function VirtualDrivesSection({
+  drives: { query, visible, pools },
+  shortcuts,
+  originals,
+  revealed,
+  toggleOriginals,
+}: {
+  drives: VirtualDrives
+  shortcuts: ReadonlyMap<string, number>
+  originals: number
+  revealed: boolean
+  toggleOriginals: () => void
+}) {
   const { orgId, wsId } = useWorkspaceContext()
-  const { query, visible, pools } = useVirtualDrives()
   const labels = poolLabels(pools)
   if (!visible || (!pools.length && !query.isError)) return null
   return (
     <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
       <div className="flex min-h-8 items-center justify-between gap-2 px-1">
         <h2 className="text-sm font-semibold">Virtual Drives</h2>
-        <Link
-          {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
-          className="rounded text-sm text-primary hover:underline focus-visible:ring-2"
-        >
-          {pools.length > LIMIT ? `View all ${pools.length}` : 'Manage'}
-        </Link>
+        <div className="flex flex-wrap items-center justify-end gap-x-3">
+          {originals > 0 && (
+            <button
+              type="button"
+              title="Original folders and shortcuts in the loaded items"
+              className="rounded text-sm text-primary hover:underline focus-visible:ring-2"
+              onClick={toggleOriginals}
+            >
+              {revealed ? 'Hide' : 'Show'} originals ({originals})
+            </button>
+          )}
+          <Link
+            {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
+            className="rounded text-sm text-primary hover:underline focus-visible:ring-2"
+          >
+            Manage
+          </Link>
+        </div>
       </div>
       {query.isError && (
         <div role="alert" className="flex flex-wrap items-center gap-2 px-1 pb-2 text-sm">
@@ -61,7 +82,7 @@ export function VirtualDrivesSection() {
         </div>
       )}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-2">
-        {pools.slice(0, LIMIT).map((pool) => (
+        {pools.map((pool) => (
           <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
             <Link
               {...hrefToLocation(poolViewHref(pool.id, { orgId, wsId }))}
@@ -71,6 +92,11 @@ export function VirtualDrivesSection() {
               <span title={labels.get(pool.id)} className="min-w-0 flex-1 truncate font-medium">
                 {labels.get(pool.id)}
               </span>
+              {!!shortcuts.get(pool.id) && (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {shortcuts.get(pool.id)} {shortcuts.get(pool.id) === 1 ? 'shortcut' : 'shortcuts'}
+                </span>
+              )}
               <HealthBadge health={pool.health} />
             </Link>
           </li>

@@ -85,10 +85,10 @@ func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string
 		"q":        {filter},
 		"pageSize": {"100"},
 		"orderBy":  {"modifiedTime desc"},
-		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred,shortcutDetails(targetMimeType))"},
+		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred,shortcutDetails(targetId,targetMimeType))"},
 	}
 	if view == "shared" {
-		params.Set("fields", "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,owners(displayName),trashed,shortcutDetails(targetMimeType))")
+		params.Set("fields", "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,owners(displayName),trashed,shortcutDetails(targetId,targetMimeType))")
 	}
 	if token != "" {
 		params.Set("pageToken", token)
@@ -218,7 +218,7 @@ func (f driveFile) metadataItem(prefix string, linked bool) MetadataItem {
 		parent = f.Parents[0]
 	}
 	return MetadataItem{ParentID: parent,
-		Object: Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
+		Object: Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, ShortcutTarget: f.ShortcutDetails.TargetID, Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
 		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked,
 	}
 }

@@ -89,26 +89,27 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 type DriveEntry struct {
-	Source       string    `json:"source,omitempty"`
-	DriveID      string    `json:"drive_id,omitempty"`
-	DriveName    string    `json:"drive_name,omitempty"`
-	ParentID     string    `json:"parent_id,omitempty"`
-	Shortcut     bool      `json:"shortcut,omitempty"`
-	ReadOnly     bool      `json:"read_only,omitempty"`
-	Owner        string    `json:"owner,omitempty"`
-	Starred      bool      `json:"starred,omitempty"`
-	ID           string    `json:"id"`
-	Prefix       string    `json:"prefix,omitempty"`
-	Unlinked     bool      `json:"unlinked,omitempty"`
-	Name         string    `json:"name"`
-	Type         string    `json:"type"` // "folder" | "file"
-	Size         int64     `json:"size"`
-	ContentType  string    `json:"content_type,omitempty"`
-	LastModified time.Time `json:"last_modified"`
-	AccountID    string    `json:"account_id"`
-	AccountName  string    `json:"account_name"`
-	ProviderSlug string    `json:"provider_slug,omitempty"`
-	ancestors    []string  // index only, never sent to clients
+	Source           string    `json:"source,omitempty"`
+	DriveID          string    `json:"drive_id,omitempty"`
+	DriveName        string    `json:"drive_name,omitempty"`
+	ParentID         string    `json:"parent_id,omitempty"`
+	Shortcut         bool      `json:"shortcut,omitempty"`
+	ShortcutTargetID string    `json:"shortcut_target_id,omitempty"`
+	ReadOnly         bool      `json:"read_only,omitempty"`
+	Owner            string    `json:"owner,omitempty"`
+	Starred          bool      `json:"starred,omitempty"`
+	ID               string    `json:"id"`
+	Prefix           string    `json:"prefix,omitempty"`
+	Unlinked         bool      `json:"unlinked,omitempty"`
+	Name             string    `json:"name"`
+	Type             string    `json:"type"` // "folder" | "file"
+	Size             int64     `json:"size"`
+	ContentType      string    `json:"content_type,omitempty"`
+	LastModified     time.Time `json:"last_modified"`
+	AccountID        string    `json:"account_id"`
+	AccountName      string    `json:"account_name"`
+	ProviderSlug     string    `json:"provider_slug,omitempty"`
+	ancestors        []string  // index only, never sent to clients
 }
 
 func (e *DriveEntry) markShortcut(obj connectors.Object) {
@@ -116,6 +117,7 @@ func (e *DriveEntry) markShortcut(obj connectors.Object) {
 		return
 	}
 	e.Shortcut = true
+	e.ShortcutTargetID = obj.ShortcutTarget
 	e.ReadOnly = true
 	if obj.ShortcutMime == "application/vnd.google-apps.folder" {
 		e.Type = "folder"

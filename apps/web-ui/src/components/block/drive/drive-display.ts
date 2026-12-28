@@ -1,5 +1,6 @@
 import { subDays } from 'date-fns'
 
+import type { Pool } from '@/lib/api/models/pools'
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
 import { externalSource } from '@/lib/category-sources'
@@ -36,6 +37,38 @@ export function collapseGoogleCopies<T extends DriveEntry>(entries: T[]) {
     if (!kept || (outside(kept) && !outside(entry))) rows.set(key, entry)
   }
   return [...rows.values()]
+}
+
+// Splits off the root folders and shortcuts that a virtual drive already stands for.
+// Only the exact folder ID counts, and only in accounts that can open the drive.
+export function splitPoolEntries<T extends DriveEntry>(entries: T[], pools: Pool[]) {
+  const usable = new Map(
+    pools
+      .filter((pool) => pool.health !== 'unavailable')
+      .map((pool) => [
+        pool.folder_id,
+        {
+          id: pool.id,
+          accounts: new Set(
+            pool.members
+              .filter(({ status }) => status === 'ok' || status === 'read_only')
+              .map((member) => member.account_id)
+          ),
+        },
+      ])
+  )
+  const rest: T[] = []
+  const shortcuts = new Map<string, number>()
+  for (const entry of entries) {
+    const target = entry.shortcut ? entry.shortcut_target_id : entry.id
+    const pool =
+      entry.provider_slug === 'google_drive' && entry.type === 'folder' && target
+        ? usable.get(target)
+        : undefined
+    if (!pool?.accounts.has(entry.account_id)) rest.push(entry)
+    else if (entry.shortcut) shortcuts.set(pool.id, (shortcuts.get(pool.id) ?? 0) + 1)
+  }
+  return { rest, shortcuts, hidden: entries.length - rest.length }
 }
 
 export function matchingEntries(

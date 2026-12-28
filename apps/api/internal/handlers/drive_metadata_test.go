@@ -116,17 +116,17 @@ func TestRecentLookaheadComplete(t *testing.T) {
 }
 
 func TestGoogleShortcutClassification(t *testing.T) {
-	obj := connectors.Object{ID: "alias", Key: "Team's folder", ContentType: "application/vnd.google-apps.shortcut", ShortcutMime: "application/vnd.google-apps.folder"}
+	obj := connectors.Object{ID: "alias", Key: "Team's folder", ContentType: "application/vnd.google-apps.shortcut", ShortcutMime: "application/vnd.google-apps.folder", ShortcutTarget: "target"}
 	account := models.StorageAccount{}
 	page := connectors.ListPage{Objects: []connectors.Object{obj}}
 	root := drivePageEntries(page, account, models.Provider{Slug: "google_drive"}, "")
 	search := metadataEntries(connectors.MetadataPage{Items: []connectors.MetadataItem{{Object: obj, Name: obj.Key}}}, account)
 	for _, items := range [][]DriveEntry{root, search} {
-		if len(items) != 1 || items[0].ID != "alias" || items[0].Name != obj.Key || items[0].Type != "folder" || !items[0].Shortcut || !items[0].ReadOnly {
+		if len(items) != 1 || items[0].ID != "alias" || items[0].ShortcutTargetID != "target" || items[0].Name != obj.Key || items[0].Type != "folder" || !items[0].Shortcut || !items[0].ReadOnly {
 			t.Fatal(items)
 		}
 	}
-	if other := drivePageEntries(page, account, models.Provider{Slug: "other"}, ""); other[0].ReadOnly || other[0].Type != "file" {
+	if other := drivePageEntries(page, account, models.Provider{Slug: "other"}, ""); other[0].ReadOnly || other[0].ShortcutTargetID != "" || other[0].Type != "file" {
 		t.Fatal(other)
 	}
 }
