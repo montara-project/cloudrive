@@ -20,6 +20,8 @@ Multi-context: `CONTEXT-MAP.md` at the root points to per-app `CONTEXT.md` files
 
 ## Frontend conventions (`apps/web-ui`, `apps/admin-ui`)
 
+- **Cloudrive web UI**: Follow [Design Core](DESIGN.md) for file manager layout, interactions, responsive behavior and review checks.
+
 - **Forms**: Always use `useAppForm` from TanStack Form for any form.
 - **API call flow**: Follow `src/lib/api/services` -> `src/lib/api/queries` -> `src/components`:
   - `src/lib/api/dtos/`: Request and response types for each model.
