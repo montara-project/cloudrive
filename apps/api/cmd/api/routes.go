@@ -158,6 +158,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	registerDrive703(v1, app)
 	registerDrive704(v1, app)
 	registerPools(v1, app)
+	registerPoolUploads(v1, app)
 	v1.Get("/workspaces/:wsId/drive", m.Authorization, h.S3Gateway.Drive)
 	v1.Get("/workspaces/:wsId/drive/search", m.Authorization, h.S3Gateway.DriveSearch)
 	v1.Get("/workspaces/:wsId/drive/categories", m.Authorization, h.S3Gateway.DriveCategories)
