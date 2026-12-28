@@ -20,6 +20,7 @@ type MetadataPage struct {
 	Partial     bool
 }
 type MetadataItem struct {
+	Source, DriveID string
 	Object
 	Name, Prefix, Owner, ParentID string
 	Folder, Unlinked              bool

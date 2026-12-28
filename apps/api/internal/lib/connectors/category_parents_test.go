@@ -47,8 +47,8 @@ func TestCategoryGoogleSnapshot(t *testing.T) {
 					case "/drive/v3/changes/startPageToken":
 						return driveReply(200, `{"startPageToken":"start"}`)
 					case "/drive/v3/files":
-						if r.URL.Query().Get("includeItemsFromAllDrives") != "false" {
-							t.Error("unexpected shared drives")
+						if r.URL.Query().Get("includeItemsFromAllDrives") != "true" || r.URL.Query().Get("corpora") != "user" {
+							t.Error("unexpected user corpus")
 						}
 						if second {
 							if r.URL.Query().Get("pageToken") != "two" {
@@ -90,11 +90,11 @@ func TestCategoryGoogleSnapshot(t *testing.T) {
 				})
 				ctx := WithCategoryScope(context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport}), "epoch")
 				first, err := build().CategoryGoogle(ctx, "", "", false)
-				if err != nil || first.Next != "my-drive-v1:two" {
+				if err != nil || first.Next != "user-v2:two" {
 					t.Fatal(first, err)
 				}
 				if mode == "missing" {
-					if len(first.Items) != 0 || first.Partial {
+					if len(first.Items) != 1 || first.Items[0].Source != "unlinked" || first.Partial {
 						t.Fatal(first)
 					}
 				} else if reads != 3 || len(first.Items) != 1 {
@@ -140,7 +140,7 @@ func TestCategoryGoogleSnapshot(t *testing.T) {
 					t.Fatal(err)
 				}
 				if mode == "moved" || mode == "changed root" {
-					if len(page.Items) != 0 || reads == 0 {
+					if len(page.Items) != 1 || page.Items[0].Source != "unlinked" || page.Items[0].Prefix != "" || reads == 0 {
 						t.Fatal(page, reads)
 					}
 					return
@@ -182,7 +182,7 @@ func TestCategoryGoogleParentBounds(t *testing.T) {
 	private := false
 	for i := range parentLimit + 10 {
 		id := fmt.Sprint(i)
-		cache[id] = &categoryLookup{file: categoryFolder{driveFile: driveFile{ID: id, MimeType: folderMime}, OwnedByMe: true, Shared: &private}}
+		cache[id] = &categoryLookup{file: categoryFile{driveFile: driveFile{ID: id, MimeType: folderMime}, OwnedByMe: new(true), Shared: &private}}
 	}
 	snapshot.collect(cache)
 	if len(snapshot.parents) != parentLimit {

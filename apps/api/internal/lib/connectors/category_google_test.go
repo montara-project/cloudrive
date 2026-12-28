@@ -111,7 +111,7 @@ func TestCategoryGoogleRootAndAncestry(t *testing.T) {
 			})
 			ctx = context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Transport: transport})
 			c := &gdriveConnector{rootFolder: "root", tokenSrc: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fake"})}
-			page, err := c.CategoryGoogle(ctx, "my-drive-v1:page", "first", false)
+			page, err := c.CategoryGoogle(ctx, "user-v2:page", "first", false)
 			switch test {
 			case "cancel":
 				if !errors.Is(err, context.Canceled) {
@@ -184,7 +184,7 @@ func TestCategoryGoogleManyParents(t *testing.T) {
 		start := time.Now()
 		page, err := c.CategoryGoogle(ctx, "", "", false)
 		t.Log("simulated elapsed", time.Since(start))
-		if err != nil || page.Partial || page.Next != "my-drive-v1:more" || page.Watermark != "start" || len(page.Items) != 24 || len(page.Ancestors) != 264 || reads.Load() != 241 {
+		if err != nil || page.Partial || page.Next != "user-v2:more" || page.Watermark != "start" || len(page.Items) != 24 || len(page.Ancestors) != 264 || reads.Load() != 241 {
 			t.Fatalf("err=%v next=%q items=%d ancestor reads=%d", err, page.Next, len(page.Items), reads.Load())
 		}
 	})
@@ -220,10 +220,14 @@ func TestCategoryGoogleTerminalAndTransient(t *testing.T) {
 						}
 						return
 					}
-					if err != nil || page.Partial || len(page.Items) != 1 || page.Items[0].ID != "good" {
+					sources := map[string]string{}
+					for _, item := range page.Items {
+						sources[item.ID] = item.Source
+					}
+					if err != nil || page.Partial || len(page.Items) != 2 || sources["good"] != "my_drive" || sources["orphan"] != "unlinked" {
 						t.Fatal(page, err)
 					}
-					if delta && (page.Watermark != "done" || !slices.Contains(page.Removed, "slash") || !slices.Contains(page.Removed, "orphan")) {
+					if delta && (page.Watermark != "done" || !slices.Contains(page.Removed, "slash") || slices.Contains(page.Removed, "orphan")) {
 						t.Fatal(page)
 					}
 				})

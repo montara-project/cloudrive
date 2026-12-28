@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -18,6 +19,8 @@ import (
 // listing. A removed change may not include its type or any parent details.
 type GoogleCategoryPage struct {
 	MetadataPage
+	DrivesChanged                      bool
+	RemovedDrives                      []string
 	Watermark                          string
 	Removed, Ancestors, ChangedFolders []string
 }
@@ -28,7 +31,47 @@ type GoogleCategorySource interface {
 
 var ErrCategoryCursor = errors.New("expired category continuation")
 
+var ErrGoogleAccountDenied = fmt.Errorf("Google account authorization: %w", ErrDenied)
+
+func (c *gdriveConnector) categoryRead(ctx context.Context, client *http.Client, endpoint string, q url.Values, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, driveAPI+endpoint+"?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		var oauthErr *oauth2.RetrieveError
+		if errors.As(err, &oauthErr) && oauthErr.ErrorCode == "invalid_grant" {
+			return ErrGoogleAccountDenied
+		}
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		if q.Has("pageToken") && (resp.StatusCode == 400 || resp.StatusCode == 410) {
+			return ErrCategoryCursor
+		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			return ErrGoogleAccountDenied
+		}
+		err := c.driveError(resp, "category")
+		if errors.Is(err, ErrGoogleQuota) {
+			return errors.Join(err, ErrCategoryQuota)
+		}
+		return err
+	}
+	return json.NewDecoder(resp.Body).Decode(v)
+}
+
 func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark string, delta bool) (GoogleCategoryPage, error) {
+	page, err := c.categoryGoogle(ctx, "", token, watermark, delta)
+	if err != nil {
+		return GoogleCategoryPage{}, err
+	}
+	return page, nil
+}
+
+func (c *gdriveConnector) categoryGoogle(ctx context.Context, driveID, token, watermark string, delta bool) (GoogleCategoryPage, error) {
 	var page GoogleCategoryPage
 	client, err := c.client(ctx)
 	if err != nil {
@@ -46,151 +89,46 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 		case <-pace.C:
 		}
 		q.Set("supportsAllDrives", "true")
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, driveAPI+endpoint+"?"+q.Encode(), nil)
-		if err != nil {
-			return err
+		if driveID != "" {
+			q.Set("driveId", driveID)
 		}
-		resp, err := client.Do(req)
-		if err != nil {
-			var oauthErr *oauth2.RetrieveError
-			if errors.As(err, &oauthErr) && oauthErr.ErrorCode == "invalid_grant" {
-				return ErrDenied
-			}
-			return err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode >= 300 {
-			if q.Has("pageToken") && (resp.StatusCode == 400 || resp.StatusCode == 410) {
-				return ErrCategoryCursor
-			}
-			return c.driveError(resp, "category")
-		}
-		return json.NewDecoder(resp.Body).Decode(v)
+		return c.categoryRead(ctx, client, endpoint, q, v)
 	}
-	folder := func(id string) (categoryFolder, error) {
-		var f categoryFolder
+	folder := func(id string) (categoryFile, error) {
+		var f categoryFile
 		if !googleReadID.MatchString(id) {
 			return f, ErrInvalidPath
 		}
-		err := read("/files/"+url.PathEscape(id), url.Values{"fields": {"id,name,mimeType,parents,trashed,ownedByMe,shared,capabilities(canListChildren)"}}, &f)
+		err := read("/files/"+url.PathEscape(id), url.Values{"fields": {"id,name,mimeType,parents,trashed,ownedByMe,shared,sharedWithMeTime,capabilities(canListChildren)"}}, &f)
 		return f, err
 	}
 	epoch, _ := ctx.Value(scopeKey{}).(string)
-	prior := takeParents(c.accountID)
-	root, err := folder(c.rootFolder)
-	if errors.Is(err, ErrMissing) {
-		return page, ErrDenied
+	var prior parentSnapshot
+	var root categoryFile
+	root.ID = driveID
+	if driveID == "" {
+		prior = takeParents(c.accountID)
+		root, err = folder(c.rootFolder)
+		if errors.Is(err, ErrMissing) {
+			return page, ErrDenied
+		}
+		if err != nil {
+			return page, err
+		}
+		if root.ID == "" || root.Trashed || root.MimeType != folderMime || (c.rootFolder != "root" && root.ID != c.rootFolder) || (root.Capabilities.CanListChildren != nil && !*root.Capabilities.CanListChildren) {
+			return page, ErrDenied
+		}
 	}
+	files, err := page.fetchGoogle(read, root.ID, driveID, c.rootFolder == "root", token, watermark, delta)
 	if err != nil {
 		return page, err
 	}
-	if root.ID == "" || root.Trashed || root.MimeType != folderMime || (c.rootFolder != "root" && root.ID != c.rootFolder) || (root.Capabilities.CanListChildren != nil && !*root.Capabilities.CanListChildren) {
-		return page, ErrDenied
+	watermark = page.Watermark
+	if driveID != "" {
+		page.addDriveFiles(files, driveID, delta)
+		return page, nil
 	}
-	if watermark == "" {
-		if delta || token != "" {
-			return page, ErrCategoryCursor
-		}
-		var start struct{ StartPageToken string }
-		if err := read("/changes/startPageToken", url.Values{}, &start); err != nil {
-			return page, err
-		}
-		if start.StartPageToken == "" {
-			return page, ErrInvalidPath
-		}
-		watermark = start.StartPageToken
-	}
-	page.Watermark = watermark
-	const fields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred"
-	params := url.Values{"pageSize": {"24"}, "includeItemsFromAllDrives": {"true"}}
-	files := map[string]driveFile{}
-	if delta {
-		params.Set("pageToken", watermark)
-		params.Set("includeRemoved", "true")
-		params.Set("fields", "nextPageToken,newStartPageToken,changes(fileId,removed,file("+fields+"))")
-		var changes struct {
-			NextPageToken, NewStartPageToken string
-			Changes                          []struct {
-				FileID  string
-				Removed bool
-				File    driveFile
-			}
-		}
-		if err := read("/changes", params, &changes); err != nil {
-			return page, err
-		}
-		page.Next = changes.NextPageToken
-		page.Watermark = changes.NewStartPageToken
-		if page.Next != "" {
-			if page.Next == watermark {
-				return page, ErrCategoryCursor
-			}
-			page.Watermark = page.Next
-		}
-		if page.Watermark == "" {
-			return page, ErrCategoryCursor
-		}
-		for _, ch := range changes.Changes {
-			if ch.FileID == "" {
-				continue
-			} // shared drive event
-			if ch.FileID == root.ID && (ch.Removed || ch.File.Trashed) {
-				return page, ErrDenied
-			}
-			if ch.Removed {
-				files[ch.FileID] = driveFile{ID: ch.FileID, Trashed: true}
-				continue
-			}
-			if ch.File.ID != ch.FileID || ch.File.MimeType == "" {
-				return page, ErrInvalidPath
-			}
-			files[ch.FileID] = ch.File
-		}
-	} else {
-		// Shared drive hierarchies cannot terminate at the My Drive root.
-		// Keep individually shared My Drive items and all delta removals.
-		const myDriveCursor = "my-drive-v1:"
-		if c.rootFolder == "root" {
-			// Never splice an all-drives continuation into the narrower
-			// query. The worker restarts full scans without losing rows.
-			if token != "" {
-				raw, ok := strings.CutPrefix(token, myDriveCursor)
-				if !ok || raw == "" {
-					return GoogleCategoryPage{}, ErrCategoryCursor
-				}
-				token = raw
-			}
-			params.Set("includeItemsFromAllDrives", "false")
-		}
-		params.Set("fields", "nextPageToken,incompleteSearch,files("+fields+")")
-		params.Set("q", "trashed = false and mimeType != "+driveQuote(folderMime))
-		if token != "" {
-			params.Set("pageToken", token)
-		}
-		var result struct {
-			Files            []driveFile
-			NextPageToken    string
-			IncompleteSearch bool
-		}
-		if err := read("/files", params, &result); err != nil {
-			return page, err
-		}
-		if result.NextPageToken != "" && result.NextPageToken == token {
-			return page, ErrCategoryCursor
-		}
-		page.Next = result.NextPageToken
-		if c.rootFolder == "root" && page.Next != "" {
-			page.Next = myDriveCursor + page.Next
-		}
-		page.Partial = result.IncompleteSearch
-		for _, f := range result.Files {
-			if f.ID == "" || f.MimeType == "" || f.Name == "" {
-				page.Partial = true
-				continue
-			}
-			files[f.ID] = f
-		}
-	}
+	members, _ := ctx.Value(categoryDrivesKey{}).(map[string]bool)
 	// Only one consumer can take the previous page. Failed pages,
 	// fresh scans, delta events and changed scopes discard that snapshot.
 	var reuse sync.Once
@@ -205,12 +143,12 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 	// Coalesce both hits and failures within a page.
 	var mu sync.Mutex
 	cache := map[string]*categoryLookup{}
-	parent := func(id string) (driveFile, error) {
+	parent := func(id string) (categoryFile, error) {
 		mu.Lock()
 		if v := cache[id]; v != nil {
 			mu.Unlock()
 			<-v.ready
-			return v.file.driveFile, v.err
+			return v.file, v.err
 		}
 		v := &categoryLookup{ready: make(chan struct{})}
 		cache[id] = v
@@ -225,22 +163,30 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 			})
 			if reuseErr != nil {
 				v.err = reuseErr
-				return driveFile{}, v.err
+				return categoryFile{}, v.err
 			}
 			if clean && time.Now().Before(prior.until) {
 				v.file = cached
-				return cached.driveFile, nil
+				return cached, nil
 			}
 		}
 		v.file, v.err = folder(id)
 		if allowed := v.file.Capabilities.CanListChildren; v.err == nil && allowed != nil && !*allowed {
 			v.err = ErrDenied
 		}
-		return v.file.driveFile, v.err
+		return v.file, v.err
 	}
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 6)
 	for _, f := range files {
+		if c.rootFolder == "root" && members[f.DriveID] {
+			if delta {
+				mu.Lock()
+				page.Removed = append(page.Removed, f.ID)
+				mu.Unlock()
+			}
+			continue
+		}
 		if f.ID == root.ID {
 			continue
 		}
@@ -255,14 +201,34 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 			var ancestors []string
 			var prefix string
 			var linked bool
+			var source string
+			shared := f.sharedWithMe()
 			var err error
 			if !f.Trashed && f.MimeType != shortcutMime {
-				prefix, linked, err = metadataPrefix(f, root.ID, func(id string) (driveFile, error) {
-					ancestors = append(ancestors, id)
-					return parent(id)
-				})
-				// An unrepresentable name or unreachable parent excludes this
-				// item. A transient failure invalidates the entire page.
+				if f.DriveID != "" && c.rootFolder == "root" {
+					ancestors = append(ancestors, f.Parents...)
+				} else {
+					prefix, linked, err = metadataPrefix(f.driveFile, root.ID, func(id string) (driveFile, error) {
+						ancestors = append(ancestors, id)
+						p, e := parent(id)
+						shared = shared || p.sharedWithMe()
+						if e == nil && (p.ID != id || p.MimeType != folderMime) {
+							e = ErrInvalidPath
+						}
+						return p.driveFile, e
+					})
+				}
+				// A valid file may be visible without access to its parents.
+				// Never infer sharing from a transient lookup failure.
+				if linked {
+					source = "my_drive"
+				} else if c.rootFolder == "root" && (err == nil || err == ErrMissing) {
+					source = "unlinked"
+					if shared {
+						source = "shared_with_me"
+					}
+				}
+
 				if err != nil && !errors.Is(err, ErrMissing) && !errors.Is(err, ErrInvalidPath) {
 					cancel(err)
 					return
@@ -271,7 +237,7 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
-			case !linked:
+			case source == "":
 				switch {
 				case f.MimeType == shortcutMime:
 					shortcuts++
@@ -287,7 +253,7 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 				page.ChangedFolders = append(page.ChangedFolders, f.ID)
 			default:
 				page.Ancestors = append(page.Ancestors, ancestors...)
-				page.Items = append(page.Items, f.metadataItem(prefix, true))
+				page.Items = append(page.Items, f.categoryItem(prefix, source))
 			}
 		})
 	}
@@ -315,4 +281,139 @@ func (c *gdriveConnector) CategoryGoogle(ctx context.Context, token, watermark s
 		}
 	}
 	return page, nil
+}
+
+// fetchGoogle opens a changes window before the first list and preserves
+// that watermark until all pages in this corpus have been processed.
+func (page *GoogleCategoryPage) fetchGoogle(read func(string, url.Values, any) error, rootID, driveID string, fullRoot bool, token, watermark string, delta bool) (map[string]categoryFile, error) {
+	if watermark == "" {
+		if delta || token != "" {
+			return nil, ErrCategoryCursor
+		}
+		var start struct{ StartPageToken string }
+		if err := read("/changes/startPageToken", url.Values{}, &start); err != nil {
+			return nil, err
+		}
+		if start.StartPageToken == "" {
+			return nil, ErrInvalidPath
+		}
+		watermark = start.StartPageToken
+	}
+	page.Watermark = watermark
+	const fields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred,driveId,ownedByMe,sharedWithMeTime"
+	params := url.Values{"pageSize": {"24"}, "includeItemsFromAllDrives": {"true"}}
+	if driveID != "" {
+		params.Set("pageSize", "100")
+	}
+	files := map[string]categoryFile{}
+	if delta {
+		params.Set("pageToken", watermark)
+		params.Set("includeRemoved", "true")
+		params.Set("fields", "nextPageToken,newStartPageToken,changes(changeType,driveId,fileId,removed,file("+fields+"))")
+		var changes struct {
+			NextPageToken, NewStartPageToken string
+			Changes                          []struct {
+				ChangeType, DriveID, FileID string
+				Removed                     bool
+				File                        categoryFile
+			}
+		}
+		if err := read("/changes", params, &changes); err != nil {
+			return nil, err
+		}
+		page.Next = changes.NextPageToken
+		page.Watermark = changes.NewStartPageToken
+		if page.Next != "" {
+			if page.Next == watermark {
+				return nil, ErrCategoryCursor
+			}
+			page.Watermark = page.Next
+		}
+		if page.Watermark == "" {
+			return nil, ErrCategoryCursor
+		}
+		for _, ch := range changes.Changes {
+			if ch.ChangeType == "drive" || (ch.FileID == "" && ch.DriveID != "") {
+				if !googleReadID.MatchString(ch.DriveID) {
+					return nil, ErrInvalidPath
+				}
+				if driveID != "" && ch.DriveID == driveID && ch.Removed {
+					return nil, ErrDenied
+				}
+				if driveID == "" && fullRoot {
+					page.DrivesChanged = true
+					if ch.Removed {
+						page.RemovedDrives = append(page.RemovedDrives, ch.DriveID)
+					}
+				}
+				continue
+			}
+			if ch.FileID == "" {
+				return nil, ErrInvalidPath
+			}
+			if ch.FileID == rootID && (ch.Removed || ch.File.Trashed) {
+				return nil, ErrDenied
+			}
+			if ch.Removed {
+				files[ch.FileID] = categoryFile{driveFile: driveFile{ID: ch.FileID, Trashed: true}}
+				continue
+			}
+			if ch.File.ID != ch.FileID || ch.File.MimeType == "" {
+				return nil, ErrInvalidPath
+			}
+			if ch.File.DriveID == "" {
+				ch.File.DriveID = ch.DriveID
+			}
+			files[ch.FileID] = ch.File
+		}
+	} else {
+		cursor := ""
+		if driveID != "" {
+			params.Set("corpora", "drive")
+			cursor = "drive-v1:" + driveID + ":"
+		} else {
+			params.Set("corpora", "user")
+			if fullRoot {
+				cursor = "user-v2:"
+			}
+		}
+		// Never splice a continuation across corpora or query versions.
+		if token != "" {
+			raw, ok := strings.CutPrefix(token, cursor)
+			if !ok || raw == "" {
+				return nil, ErrCategoryCursor
+			}
+			token = raw
+		}
+		params.Set("fields", "nextPageToken,incompleteSearch,files("+fields+")")
+		params.Set("q", "trashed = false and mimeType != "+driveQuote(folderMime))
+		if token != "" {
+			params.Set("pageToken", token)
+		}
+		var result struct {
+			Files            []categoryFile
+			NextPageToken    string
+			IncompleteSearch bool
+		}
+		if err := read("/files", params, &result); err != nil {
+			return nil, err
+		}
+		if result.NextPageToken != "" && result.NextPageToken == token {
+			return nil, ErrCategoryCursor
+		}
+		page.Next = result.NextPageToken
+		if page.Next != "" {
+			page.Next = cursor + page.Next
+		}
+		page.Partial = result.IncompleteSearch
+		for _, f := range result.Files {
+			if f.ID == "" || f.MimeType == "" || f.Name == "" {
+				page.Partial = true
+				continue
+			}
+			files[f.ID] = f
+		}
+	}
+
+	return files, nil
 }

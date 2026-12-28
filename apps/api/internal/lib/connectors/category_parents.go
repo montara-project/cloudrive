@@ -16,9 +16,10 @@ const (
 	snapshotLimit = 320
 )
 
-type categoryFolder struct {
+type categoryFile struct {
 	driveFile
-	OwnedByMe bool
+	OwnedByMe *bool
+	DriveID   string
 	Shared    *bool
 }
 
@@ -37,7 +38,7 @@ type parentSnapshot struct {
 	epoch, root, watermark string
 	until                  time.Time
 	dirty                  bool // Marker only. Never carries folder metadata.
-	parents                map[string]categoryFolder
+	parents                map[string]categoryFile
 }
 
 var snapshots = struct {
@@ -79,15 +80,15 @@ func WithCategoryScope(ctx context.Context, epoch string) context.Context {
 
 type categoryLookup struct {
 	ready chan struct{}
-	file  categoryFolder
+	file  categoryFile
 	err   error
 }
 
 func (next *parentSnapshot) collect(cache map[string]*categoryLookup) {
-	next.parents = make(map[string]categoryFolder)
+	next.parents = make(map[string]categoryFile)
 	for id, v := range cache {
 		f := v.file
-		if v.err == nil && f.ID == id && f.MimeType == folderMime && !f.Trashed && f.OwnedByMe && f.Shared != nil && !*f.Shared {
+		if v.err == nil && f.ID == id && f.MimeType == folderMime && !f.Trashed && f.OwnedByMe != nil && *f.OwnedByMe && f.Shared != nil && !*f.Shared {
 			next.parents[id] = f
 			if len(next.parents) == parentLimit {
 				break
