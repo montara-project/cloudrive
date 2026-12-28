@@ -5,7 +5,13 @@ import type { SyncAccount } from '@/hooks/use-sync-monitor'
 
 import { sessionQuery } from '@/hooks/use-session'
 
-import { controlSync, syncHistory, type SyncControl } from '../services/sync'
+import {
+  controlSync,
+  indexStorage,
+  measureIndexStorage,
+  syncHistory,
+  type SyncControl,
+} from '../services/sync'
 
 const historyKey = (wsId: string) => ['sync-history', wsId] as const
 
@@ -48,4 +54,26 @@ export function useSyncControl(wsId: string) {
       void client.invalidateQueries({ queryKey: historyKey(wsId) })
     },
   })
+}
+
+export function useIndexStorage(wsId: string) {
+  const client = useQueryClient()
+  const userId = useQuery({ ...sessionQuery(), enabled: false }).data?.user.id
+  const queryKey = ['index-storage', wsId, userId]
+  const storage = useQuery({
+    enabled: !!userId,
+    queryKey,
+    queryFn: ({ signal }) => indexStorage(wsId, signal),
+    retry: false,
+    gcTime: 0,
+  })
+  const measure = useMutation({
+    mutationFn: () => measureIndexStorage(wsId),
+    onSuccess: async (samples) => {
+      // An older read still in flight must not replace the new measurement.
+      await client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, samples)
+    },
+  })
+  return { storage, measure }
 }

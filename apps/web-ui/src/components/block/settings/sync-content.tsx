@@ -8,8 +8,10 @@ import { useSyncMonitor, type SyncMonitor } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { useSyncHistory } from '@/lib/api/queries/sync'
 
+import IndexStorage from './index-storage'
 import { accountPage, filterAccounts, statuses } from './sync-model'
-import { AccountRow, Timestamp } from './sync-row'
+import { AccountRow } from './sync-row'
+import { Timestamp } from './timestamp'
 
 export default function SyncContent() {
   const { wsId, orgId, workspace, isLoading } = useWorkspaceContext()
@@ -90,6 +92,7 @@ function Monitor({
           </div>
         ))}
       </dl>
+      {monitor.data.can_manage && !account && <IndexStorage wsId={wsId} />}
       {account && (
         <div>
           <Button variant="outline" onClick={clear}>

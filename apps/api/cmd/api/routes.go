@@ -168,6 +168,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Get("/workspaces/:wsId/drive/categories/status", m.Authorization, h.S3Gateway.DriveCategoryStatus)
 	v1.Get("/workspaces/:wsId/drive/categories/history", m.Authorization, h.S3Gateway.DriveCategoryHistory)
 	v1.Post("/workspaces/:wsId/drive/categories/control", m.Authorization, h.S3Gateway.DriveCategoryControl)
+	handlers.RegisterCategoryStorage(r, v1, app, m.Authorization)
 	v1.Patch("/workspaces/:wsId/drive/:accountId/restore", m.Authorization, h.S3Gateway.DriveAction("restore"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/star", m.Authorization, h.S3Gateway.DriveStar)
 	v1.Get("/workspaces/:wsId/drive/:accountId/download", m.Authorization, h.S3Gateway.DriveAction("download"))

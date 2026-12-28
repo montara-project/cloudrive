@@ -13,6 +13,7 @@ import { useSyncControl } from '@/lib/api/queries/sync'
 import { originLabel } from '@/lib/category-sources'
 
 import { availableActions, statuses } from './sync-model'
+import { Timestamp } from './timestamp'
 
 const labels = {
   sync: 'Sync now',
@@ -28,14 +29,6 @@ const colors = {
   indexing: 'text-primary',
   queued: 'text-muted-foreground',
   paused: 'text-muted-foreground',
-}
-
-export function Timestamp({ value }: { value?: string }) {
-  return (
-    <time className="text-xs text-muted-foreground" dateTime={value}>
-      {value ? new Date(value).toLocaleString() : 'Never'}
-    </time>
-  )
 }
 
 function fileCount(count: number) {
