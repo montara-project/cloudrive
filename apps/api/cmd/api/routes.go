@@ -19,6 +19,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	m := middlewares.New(app)
 
 	r.Get("/health", h.Health.Check)
+	r.Post(handlers.GoogleWatchPath, handlers.GoogleWatchCallback(app))
 
 	// Public auth capability discovery so the login page renders only the
 	// sign-in methods enabled on this server (email/password, Google, OIDC,
