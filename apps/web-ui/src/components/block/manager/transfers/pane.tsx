@@ -3,6 +3,7 @@ import {
   Button,
   BusyLabel,
   Checkbox,
+  Label,
   LoadingRows,
   Select,
   SelectContent,
@@ -12,67 +13,49 @@ import {
 } from '@cloudrive/shared/ui'
 import { useDroppable } from '@dnd-kit/core'
 import { IconArrowUp, IconRefresh } from '@tabler/icons-react'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 
-import type { CompareEntry, TransferNode } from '@/lib/api/dtos/transfer-center'
+import type { TransferNode } from '@/lib/api/dtos/transfer-center'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
-import { transferQueries } from '@/lib/api/queries/transfer-center'
 
+import type { PaneRows } from './use-pane-rows'
 import type { TransferAccount } from './use-transfer-accounts'
 
-import { compareRows, folderRef, nodeKey, type Location, type Picked, type Side } from './model'
+import { MAX_ITEMS, nodeKey, type Location, type Picked, type Side } from './model'
 import { type DropData, PaneRow } from './pane-row'
 import { Problem } from './parts'
-
-const PAGE = 200
+import { selectable } from './totals'
 
 export function Pane({
-  wsId,
   side,
   title,
   accounts,
   location,
   navigate,
-  selected,
+  view,
   select,
   comparison,
   differences,
   dragFrom,
-  actions,
   pickable = true,
 }: {
-  wsId: string
   side: Side
   title: string
   accounts: TransferAccount[]
   location: Location
   navigate: (location: Location) => void
-  selected: Picked[]
+  view: PaneRows
   select: (nodes: Picked[]) => void
-  comparison?: CompareEntry[]
+  comparison: boolean
   differences: boolean
   dragFrom?: Side
-  actions?: React.ReactNode
   pickable?: boolean
 }) {
   const { account, trail } = location
-  const [shown, setShown] = useState(PAGE)
-  const listing = useInfiniteQuery({
-    ...transferQueries.browse(wsId, folderRef(location)),
-    enabled: !!account && !comparison,
-  })
-  const all = comparison
-    ? compareRows(comparison, side, differences)
-    : (listing.data?.pages ?? []).flatMap((page) =>
-        page.items.map((node) => ({ node, status: undefined }))
-      )
-  // A comparison arrives whole, so limit how many rows are drawn at once.
-  const rows = comparison ? all.slice(0, shown) : all
-  const usable = all.filter((row) => !row.node.unsupported)
+  const { listing, rows, selected } = view
+  const usable = selectable(rows)
   const keys = new Set(selected.map(nodeKey))
-  const chosen = usable.filter((row) => keys.has(nodeKey(row.node))).length
+  const full = selected.length >= usable.length
   const { setNodeRef, isOver } = useDroppable({
     id: `pane:${side}`,
     disabled: !account,
@@ -80,7 +63,6 @@ export function Pane({
   })
   const over = isOver && !!dragFrom && dragFrom !== side
   const go = (trail: Location['trail']) => {
-    setShown(PAGE)
     navigate({ account, trail })
   }
   const toggle = (node: TransferNode) =>
@@ -164,22 +146,18 @@ export function Pane({
         )}
       </div>
       {pickable && usable.length > 0 && (
-        <div
-          className={cn(
-            'sticky top-0 z-10 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b bg-card px-2 py-1.5 text-xs',
-            actions && 'bg-accent'
-          )}
-        >
+        <Label className="flex min-h-11 items-center gap-2 border-b px-2 py-1.5 text-xs font-medium">
           <Checkbox
             aria-label={`Select everything shown in ${title}`}
-            checked={chosen === usable.length ? true : chosen ? 'indeterminate' : false}
-            onCheckedChange={(on) => select(on === true ? usable.map((row) => row.node) : [])}
+            checked={full ? true : selected.length ? 'indeterminate' : false}
+            onCheckedChange={(on) => select(on === true ? usable : [])}
           />
-          <span className="font-medium">
-            {selected.length ? `${selected.length} selected` : 'Select all shown'}
-          </span>
-          {actions}
-        </div>
+          {selected.length
+            ? `${selected.length} selected`
+            : usable.length === MAX_ITEMS
+              ? `Select the first ${MAX_ITEMS} shown`
+              : 'Select all shown'}
+        </Label>
       )}
       <div
         ref={setNodeRef}
@@ -207,6 +185,7 @@ export function Pane({
                     side={side}
                     dragFrom={dragFrom}
                     node={node}
+                    group={keys.has(nodeKey(node)) ? selected : [node]}
                     status={status}
                     pickable={pickable}
                     checked={keys.has(nodeKey(node))}
@@ -223,12 +202,12 @@ export function Pane({
             {!comparison && listing.isError && (
               <Problem error={listing.error} retry={() => void listing.fetchNextPage()} />
             )}
-            {(comparison ? all.length > shown : listing.hasNextPage && !listing.isError) && (
+            {view.more && (
               <Button
                 variant="ghost"
                 className="w-full"
                 disabled={listing.isFetchingNextPage}
-                onClick={() => (comparison ? setShown(shown + PAGE) : void listing.fetchNextPage())}
+                onClick={view.showMore}
               >
                 {listing.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Show more'}
               </Button>

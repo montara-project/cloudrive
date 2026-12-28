@@ -10,7 +10,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { IconArrowsDiff, IconCopy, IconScissors } from '@tabler/icons-react'
+import { IconArrowsDiff } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -21,20 +21,12 @@ import { transferQueries } from '@/lib/api/queries/transfer-center'
 import type { DragData, DropData } from './pane-row'
 import type { TransferAccount } from './use-transfer-accounts'
 
-import {
-  blocked,
-  count,
-  folderRef,
-  nodeKey,
-  pathLabel,
-  type Draft,
-  type Location,
-  type Picked,
-  type Side,
-} from './model'
+import { ActionBar, Actions } from './actions'
+import { count, folderRef, type Draft, type Location, type Picked, type Side } from './model'
 import { Pane } from './pane'
 import { Problem } from './parts'
 import { PrefillPane } from './prefill-pane'
+import { usePaneRows } from './use-pane-rows'
 
 const other = { left: 'right', right: 'left' } as const
 const titles = { left: 'First location', right: 'Second location' }
@@ -77,12 +69,12 @@ export function DualPane({
     setPlaces({ ...places, [side]: location })
     setSelected({ ...selected, [side]: [] })
   }
-  const draft = (side: Side, operation: Draft['operation'], picked = selected[side]): Draft => ({
-    operation,
-    source: places[side].account,
-    items: picked,
-    destination: places[other[side]],
-  })
+  const view = { wsId, differences, comparison: comparison?.entries }
+  // Only rows still on screen count, so a refreshed folder never sends an old pick.
+  const views = {
+    left: usePaneRows({ ...view, side: 'left', location: places.left, picked: selected.left }),
+    right: usePaneRows({ ...view, side: 'right', location: places.right, picked: selected.right }),
+  }
   const name = (id: string) => accounts.find((a) => a.id === id)?.name
 
   function drop({ active, over }: DragEndEvent) {
@@ -90,12 +82,12 @@ export function DualPane({
     const from = active.data.current as DragData | undefined
     const to = over?.data.current as DropData | undefined
     if (!from || !to || from.side === to.side) return
-    const picked = selected[from.side]
-    const group = picked.some((n) => nodeKey(n) === nodeKey(from.node)) ? picked : [from.node]
     const base = places[to.side]
     // Dropping always proposes a copy. The dialog can switch it to a move.
     start({
-      ...draft(from.side, 'copy', group),
+      operation: 'copy',
+      source: places[from.side].account,
+      items: from.group,
       destination: to.folder
         ? {
             ...base,
@@ -105,49 +97,11 @@ export function DualPane({
     })
   }
 
-  const actions = (make: (operation: Draft['operation']) => Draft) => {
-    const copy = make('copy')
-    const reason = { copy: blocked(copy), move: blocked(make('move')) }
-    const target = `${name(copy.destination.account) ?? ''} ${pathLabel(copy.destination.trail)}`
-    return (
-      <>
-        <div className="ml-auto flex items-center gap-1.5">
-          <Button
-            size="sm"
-            variant={prefill?.operation === 'move' ? 'outline' : 'primary'}
-            disabled={!!reason.copy}
-            aria-label={`Copy to ${target}`}
-            onClick={() => start(copy)}
-          >
-            <IconCopy /> Copy
-          </Button>
-          <Button
-            size="sm"
-            variant={prefill?.operation === 'move' ? 'primary' : 'outline'}
-            disabled={!!reason.move}
-            aria-label={`Move to ${target}`}
-            onClick={() => start(make('move'))}
-          >
-            <IconScissors /> Move
-          </Button>
-        </div>
-        <p className="w-full min-w-0 text-xs text-muted-foreground wrap-anywhere" role="status">
-          {reason.copy || reason.move || (
-            <>
-              To <span className="font-medium text-foreground">{target}</span>
-            </>
-          )}
-        </p>
-      </>
-    )
-  }
-
   const pane = (side: Side) => (
     <div className="min-w-0 space-y-3">
       <Pane
         // A new folder starts at the top with its own paging.
         key={JSON.stringify([places[side].account, folderRef(places[side])])}
-        wsId={wsId}
         side={side}
         title={prefill ? 'Destination' : titles[side]}
         accounts={
@@ -155,36 +109,39 @@ export function DualPane({
         }
         location={places[side]}
         navigate={(location) => navigate(side, location)}
-        selected={selected[side]}
+        view={views[side]}
         select={(nodes) => setSelected({ ...selected, [side]: nodes })}
-        comparison={comparison?.entries}
+        comparison={!!comparison}
         differences={differences}
         dragFrom={dragging?.side}
-        actions={!prefill && selected[side].length > 0 && actions((op) => draft(side, op))}
         pickable={!prefill}
       />
     </div>
   )
 
+  const sending = (['left', 'right'] as const).filter((side) => views[side].selected.length)
+
   if (prefill)
     return (
       <DndContext>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="min-w-0 space-y-3">
+        <div className="space-y-3">
+          <div className="grid gap-4 lg:grid-cols-2">
             <PrefillPane
-              actions={actions((operation) => ({
-                operation,
-                source: prefill.account_id,
-                items,
-                destination: places.right,
-              }))}
               account={name(prefill.account_id)}
               items={items}
               change={setItems}
               dismiss={() => onPrefillUsed?.()}
             />
+            {pane('right')}
           </div>
-          {pane('right')}
+          <ActionBar>
+            <Actions
+              draft={{ source: prefill.account_id, items, destination: places.right }}
+              prefer={prefill.operation}
+              name={name}
+              start={start}
+            />
+          </ActionBar>
         </div>
       </DndContext>
     )
@@ -252,13 +209,29 @@ export function DualPane({
           {pane('left')}
           {pane('right')}
         </div>
+        {sending.length > 0 && (
+          <ActionBar>
+            {sending.map((side) => (
+              <Actions
+                key={side}
+                draft={{
+                  source: places[side].account,
+                  items: views[side].selected,
+                  destination: places[other[side]],
+                }}
+                name={name}
+                start={start}
+              />
+            ))}
+          </ActionBar>
+        )}
       </div>
       <DragOverlay dropAnimation={null}>
         {dragging && (
           <span className="inline-flex max-w-60 rounded-lg border bg-background px-3 py-2 text-sm font-medium shadow-lg">
             <span className="truncate">
-              {selected[dragging.side].some((n) => nodeKey(n) === nodeKey(dragging.node))
-                ? count(selected[dragging.side].length, 'item')
+              {dragging.group.length > 1
+                ? count(dragging.group.length, 'item')
                 : dragging.node.name}
             </span>
           </span>

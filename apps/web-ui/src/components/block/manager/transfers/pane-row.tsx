@@ -9,7 +9,8 @@ import FileIcon from '@/components/block/dashboard/file-icon'
 
 import { compareLabels, nodeKey, reasonLabel, type Side } from './model'
 
-export type DragData = { side: Side; node: TransferNode }
+/** `group` is everything the drag carries: the selection, or just this row. */
+export type DragData = { side: Side; node: TransferNode; group: TransferNode[] }
 export type DropData = { side: Side; folder?: TransferNode }
 
 const tones = {
@@ -24,6 +25,7 @@ export function PaneRow({
   side,
   dragFrom,
   node,
+  group,
   status,
   checked,
   pickable,
@@ -33,6 +35,7 @@ export function PaneRow({
   side: Side
   dragFrom?: Side
   node: TransferNode
+  group: TransferNode[]
   status?: CompareStatus
   checked: boolean
   pickable: boolean
@@ -43,7 +46,7 @@ export function PaneRow({
   const drag = useDraggable({
     id,
     disabled: !pickable || !!node.unsupported,
-    data: { side, node } satisfies DragData,
+    data: { side, node, group } satisfies DragData,
   })
   const drop = useDroppable({
     id,

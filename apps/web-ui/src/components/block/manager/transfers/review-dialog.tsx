@@ -21,6 +21,7 @@ import { transferQueries, useTransferMutations } from '@/lib/api/queries/transfe
 import { ItemList } from './item-list'
 import { count, reasonLabel, removal, states } from './model'
 import { Problem } from './parts'
+import { Space } from './space'
 
 export function ReviewDialog({
   wsId,
@@ -106,19 +107,17 @@ function Review({ wsId, job, close }: { wsId: string; job: TransferJob; close: (
         </Footer>
       </>
     )
-  const free = job.destination_free_bytes
   const resolvable = job.actions.includes('resolve')
   const settle = (action: ConflictAction) =>
     resolve.mutate({ job, items: action }, { onError: toastAxiosError })
   const ready = job.actions.includes('approve') && !!job.plan && (!move || agreed === job.plan)
   return (
     <>
-      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-3 gap-3 text-sm">
         {[
           ['Files', job.files_total.toLocaleString()],
           ['Folders', job.folders_total.toLocaleString()],
           ['Size', formatBytes(job.bytes_total)],
-          ['Free at destination', free === null ? 'Not reported' : formatBytes(free)],
         ].map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-lg border p-2">
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -126,14 +125,19 @@ function Review({ wsId, job, close }: { wsId: string; job: TransferJob; close: (
           </div>
         ))}
       </dl>
+      <Space
+        wsId={wsId}
+        source={job.source.account_id}
+        destination={job.destination.account_id}
+        google={job.source.provider === 'google_drive'}
+        move={move}
+        bytes={job.bytes_total}
+        exact
+        scan={{ bytes: job.destination_free_bytes, at: job.created_at }}
+      />
       {(job.message || job.reason) && (
         <p role="alert" className="text-sm">
           {job.message || reasonLabel(job.reason)}
-        </p>
-      )}
-      {free !== null && job.bytes_total > free && (
-        <p role="alert" className="text-sm text-destructive">
-          The destination does not have enough free space.
         </p>
       )}
       {job.conflicts > 0 && (
