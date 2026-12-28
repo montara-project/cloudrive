@@ -282,6 +282,9 @@ func skipCompression(c fiber.Ctx) bool {
 // burst budget separate from interactive requests and still bound it by IP.
 func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	watch := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute})
+	// A single large file can consume the entire interactive budget.
+	chunkPath := regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
+	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute})
 	regular := limiter.New(limiter.Config{
 		Max:        100,
 		Expiration: 1 * time.Minute,
@@ -295,6 +298,9 @@ func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if c.Method() == fiber.MethodPost && c.Path() == handlers.GoogleWatchPath {
 			return watch(c)
+		}
+		if c.Method() == fiber.MethodPut && chunkPath.MatchString(c.Path()) {
+			return chunks(c)
 		}
 		return regular(c)
 	}
