@@ -1,5 +1,6 @@
 import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Checkbox, Label, LoadingRows, Progress } from '@cloudrive/shared/ui'
+import { Checkbox, Label, LoadingRows, Progress } from '@cloudrive/shared/ui'
+import { IconPlayerStop } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -14,7 +15,7 @@ import {
 
 import { ConfirmDialog } from '../confirm-dialog'
 import { count, reasonLabel } from './model'
-import { Problem } from './parts'
+import { IconAction, Problem } from './parts'
 
 const titles = {
   queued: 'Restoring originals',
@@ -49,16 +50,17 @@ export function UndoStatus({ wsId, job }: { wsId: string; job: TransferJob }) {
       )}
       <p className="text-muted-foreground">The copies in {job.destination.name} stay in place.</p>
       {(undo.status === 'queued' || undo.status === 'running') && (
-        <Button
-          size="sm"
+        <IconAction
+          label="Stop restoring"
+          name={job.source.name}
           variant="outline"
           disabled={control.isPending}
           onClick={() =>
             control.mutate({ id: undo.job_id, action: 'cancel' }, { onError: toastAxiosError })
           }
         >
-          Stop restoring
-        </Button>
+          <IconPlayerStop />
+        </IconAction>
       )}
     </div>
   )

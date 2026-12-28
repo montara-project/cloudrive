@@ -25,6 +25,7 @@ type transferNode struct {
 	ModifiedAt               time.Time
 	Unsupported, MoveBlocked string // reason codes, "" when allowed
 	Shared                   bool   // other people or a link can open it
+	Audience                 string // digest of who can, "" when unknown
 }
 
 type transferPage struct {
@@ -45,10 +46,13 @@ type transferFile struct {
 	Parent       transferRef
 	Name         string
 	Move         bool // the source is trashed afterwards
-	Checkpoint   []byte
-	Proof        []byte // last value given to SaveProof
-	Authorize    func(context.Context) error
-	Save         func(context.Context, []byte, int64) error
+	// Force is the reviewed Node.Audience that may lose access. Any other
+	// audience still blocks the move.
+	Force      string
+	Checkpoint []byte
+	Proof      []byte // last value given to SaveProof
+	Authorize  func(context.Context) error
+	Save       func(context.Context, []byte, int64) error
 	// SaveProof stores what a retry and an undo need to know about the trash
 	// request, before it is sent and with its result. Nil: nothing is hidden.
 	SaveProof func(context.Context, []byte) error
@@ -118,6 +122,7 @@ func transferReason(err error) (code string, final bool) {
 		{fs.ErrExist, "collision", true},
 		{connectors.ErrMissing, "missing", true},
 		{fs.ErrNotExist, "missing", true},
+		{connectors.ErrMoverAudience, "sharing_changed", true}, // also an ErrDenied
 		{connectors.ErrDenied, "denied", true},
 		{connectors.ErrGoogleAccountDenied, "denied", true},
 		{fs.ErrPermission, "denied", true},
@@ -142,6 +147,7 @@ var transferMessages = map[string]string{
 	"too_large":        "The file is larger than the supported limit.",
 	"changed":          "The file changed or its copy could not be verified. The source was kept. An unverified copy may remain at the destination.",
 	"shared":           "Other people use this item. Moving it would end their access, so it can only be copied.",
+	"sharing_changed":  "Who can open this file changed after you reviewed it, so the original was kept. Create a new transfer to review it again.",
 	"linked":           "This item has an active public link, so it can only be copied.",
 	"bad_name":         "The destination cannot store this name.",
 	"denied":           "Access was denied.",

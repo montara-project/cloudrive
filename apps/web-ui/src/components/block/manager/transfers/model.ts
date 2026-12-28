@@ -50,6 +50,13 @@ export function blocked({ operation, source, items, destination }: Draft) {
   return ''
 }
 
+/** Whether a reviewed job can start. Each consent names the exact plan it was given for. */
+export function approvable(job: TransferJob, agreed: string, forced: string) {
+  if (!job.plan || !job.actions.includes('approve')) return false
+  if (job.operation === 'move' && agreed !== job.plan) return false
+  return !job.force_move || forced === job.plan
+}
+
 /** Percent done, or null while the total is unknown. */
 export function progress(job: TransferJob) {
   if (job.status === 'scanning') return null

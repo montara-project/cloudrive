@@ -6,9 +6,12 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from '@cloudrive/shared/ui'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
-import { useState, type RefObject } from 'react'
+import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 
 import { isDenied } from '@/components/block/pools/pool-parts'
 
@@ -26,6 +29,28 @@ export function Problem({ error, retry }: { error: unknown; retry: () => void })
         Try again
       </Button>
     </div>
+  )
+}
+
+/** A row action. `name` tells screen readers which row it belongs to. */
+export function IconAction({
+  label,
+  name,
+  ...props
+}: ComponentProps<typeof Button> & { label: string; name: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="icon"
+          variant="outline"
+          className="size-8 max-sm:size-11 pointer-coarse:size-11"
+          aria-label={`${label}, ${name}`}
+          {...props}
+        />
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -96,6 +121,7 @@ export function Choice({
   disabled,
   placeholder,
   className,
+  icon,
 }: {
   label: string
   value: string
@@ -104,12 +130,25 @@ export function Choice({
   disabled?: boolean
   placeholder?: string
   className?: string
+  /** Stands for the label, which then shows as a tooltip. */
+  icon?: ReactNode
 }) {
+  const trigger = (
+    <SelectTrigger size="sm" aria-label={label} className={className ?? 'w-auto min-w-28'}>
+      {icon}
+      <SelectValue placeholder={placeholder} />
+    </SelectTrigger>
+  )
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled} indicatorPosition="right">
-      <SelectTrigger size="sm" aria-label={label} className={className ?? 'w-auto min-w-28'}>
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
+      {icon ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      ) : (
+        trigger
+      )}
       <SelectContent>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>

@@ -1,7 +1,18 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { cn, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
-import { Badge, Button, Progress } from '@cloudrive/shared/ui'
-import { IconArrowRight, IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import { Badge, Progress } from '@cloudrive/shared/ui'
+import {
+  IconArrowBackUp,
+  IconArrowRight,
+  IconChevronDown,
+  IconChevronUp,
+  IconGauge,
+  IconListCheck,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconRefresh,
+  IconX,
+} from '@tabler/icons-react'
 import { Fragment, useState } from 'react'
 
 import type { TransferItemFilter, TransferJob } from '@/lib/api/dtos/transfer-center'
@@ -19,7 +30,7 @@ import {
   states,
   summary,
 } from './model'
-import { Choice } from './parts'
+import { Choice, IconAction } from './parts'
 import { UndoDialog, UndoStatus } from './undo'
 
 const filters: { value: TransferItemFilter; label: string }[] = [
@@ -36,14 +47,14 @@ const undoFilters: typeof filters = [
   { value: 'undo_failed', label: 'Not restored' },
 ]
 const controls = [
-  ['pause', 'Pause'],
-  ['resume', 'Resume'],
-  ['retry', 'Retry failed'],
+  ['pause', 'Pause', IconPlayerPause],
+  ['resume', 'Resume', IconPlayerPlay],
+  ['retry', 'Retry failed', IconRefresh],
 ] as const
 
 /** Shared with the header row, so the columns line up. Narrow screens stack them. */
 export const columns =
-  'flex flex-wrap items-center gap-x-4 gap-y-2 px-3 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_9.5rem_7.5rem_9.5rem_12rem]'
+  'flex flex-wrap items-center gap-x-4 gap-y-2 px-3 @4xl:grid @4xl:grid-cols-[minmax(0,1fr)_9.5rem_7.5rem_9.5rem_9.5rem]'
 
 export function JobCard({
   wsId,
@@ -83,38 +94,38 @@ export function JobCard({
   const buttons = (
     <>
       {job.status === 'review' && (
-        <Button size="sm" variant="primary" onClick={review}>
-          Review
-        </Button>
+        <IconAction label="Review" name={name} variant="primary" onClick={review}>
+          <IconListCheck />
+        </IconAction>
       )}
       {controls.map(
-        ([action, label]) =>
+        ([action, label, Icon]) =>
           job.actions.includes(action) && (
-            <Button
+            <IconAction
               key={action}
-              size="sm"
-              variant="outline"
+              label={label}
+              name={name}
               disabled={control.isPending}
               onClick={() => control.mutate({ id: job.id, action }, { onError: toastAxiosError })}
             >
-              {label}
-            </Button>
+              <Icon />
+            </IconAction>
           )
       )}
       {job.actions.includes('cancel') && (
-        <Button
-          size="sm"
-          variant="outline"
+        <IconAction
+          label="Cancel"
+          name={name}
           disabled={control.isPending}
           onClick={() => setCanceling(true)}
         >
-          Cancel
-        </Button>
+          <IconX />
+        </IconAction>
       )}
       {job.actions.includes('undo') && (
-        <Button size="sm" variant="outline" onClick={() => setUndoing(true)}>
-          Restore originals
-        </Button>
+        <IconAction label="Restore originals" name={name} onClick={() => setUndoing(true)}>
+          <IconArrowBackUp />
+        </IconAction>
       )}
     </>
   )
@@ -171,17 +182,15 @@ export function JobCard({
         </div>
         <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
           {!pending && buttons}
-          <Button
-            size="sm"
+          <IconAction
+            label="Files and details"
+            name={name}
             variant="ghost"
             aria-expanded={open}
-            aria-label={`Files, ${name}`}
-            title="Files and details"
             onClick={() => setOpen(!open)}
           >
-            <span className="@4xl:sr-only">Files</span>{' '}
             {open ? <IconChevronUp /> : <IconChevronDown />}
-          </Button>
+          </IconAction>
         </div>
         {pending && (
           <div className="col-span-full flex basis-full flex-wrap items-center gap-2">
@@ -201,6 +210,8 @@ export function JobCard({
             {buttons}
             <Choice
               label="Speed limit"
+              icon={<IconGauge className="size-4 shrink-0" />}
+              className="w-auto pointer-coarse:h-11"
               value={job.bandwidth_bps === null ? 'none' : String(job.bandwidth_bps)}
               options={speedOptions(job.bandwidth_bps)}
               disabled={bandwidth.isPending}

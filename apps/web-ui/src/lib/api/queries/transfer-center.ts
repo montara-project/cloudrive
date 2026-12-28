@@ -121,7 +121,12 @@ export function useTransferMutations(ws: string) {
     approve: useMutation({
       ...shared,
       mutationFn: (job: TransferJob) =>
-        transferCenter.approve(ws, job.id, job.plan, job.operation === 'move'),
+        transferCenter.approve(ws, job.id, job.plan, job.operation === 'move', !!job.force_move),
+    }),
+    forceMove: useMutation({
+      ...shared,
+      mutationFn: ({ job, on }: { job: TransferJob; on: boolean }) =>
+        transferCenter.forceMove(ws, job.id, job.plan, on),
     }),
     control: useMutation({
       ...shared,

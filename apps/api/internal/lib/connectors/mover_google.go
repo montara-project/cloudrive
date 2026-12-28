@@ -9,13 +9,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
 
 const (
 	moverTagName      = "cloudrive_transfer"
-	moverGoogleFields = "id,name,mimeType,driveId,parents,trashed,ownedByMe,shared,size,md5Checksum,headRevisionId,modifiedTime,appProperties,capabilities(canDownload,canCopy,canTrash,canUntrash,canAddChildren,canListChildren)"
+	moverGoogleFields = "id,name,mimeType,driveId,parents,trashed,ownedByMe,shared,size,md5Checksum,headRevisionId,modifiedTime,permissionIds,appProperties,capabilities(canDownload,canCopy,canTrash,canUntrash,canAddChildren,canListChildren)"
 )
 
 type moverGoogle struct{ g *gdriveConnector }
@@ -23,7 +24,7 @@ type moverGoogle struct{ g *gdriveConnector }
 type moverGoogleFile struct {
 	ID, Name, MimeType, DriveID string
 	MD5Checksum, HeadRevisionID string
-	Parents                     []string
+	Parents, PermissionIDs      []string
 	Trashed                     *bool
 	OwnedByMe, Shared           bool
 	Size                        int64 `json:"size,string"`
@@ -64,6 +65,9 @@ func (f moverGoogleFile) stat(key string) moverStat {
 		n.MoveBlocked = "denied"
 	case f.Shared:
 		n.MoveBlocked = "shared"
+		if len(f.PermissionIDs) > 0 {
+			n.Audience = moverVersion(slices.Sorted(slices.Values(f.PermissionIDs))...)
+		}
 	}
 	return n
 }

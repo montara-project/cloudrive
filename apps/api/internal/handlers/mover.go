@@ -17,21 +17,21 @@ func newMoverEngine(a *app.Application) transferEngine { return moverEngine{a} }
 func moverOut(n transferNode) connectors.MoverNode {
 	return connectors.MoverNode{
 		Ref: connectors.MoverRef(n.Ref), Name: n.Name, Folder: n.Folder, Size: n.Size, Version: n.Version, Checksum: n.Checksum,
-		ModifiedAt: n.ModifiedAt, Unsupported: n.Unsupported, MoveBlocked: n.MoveBlocked, Shared: n.Shared,
+		ModifiedAt: n.ModifiedAt, Unsupported: n.Unsupported, MoveBlocked: n.MoveBlocked, Shared: n.Shared, Audience: n.Audience,
 	}
 }
 
 func moverIn(n connectors.MoverNode) transferNode {
 	return transferNode{
 		Ref: transferRef(n.Ref), Name: n.Name, Folder: n.Folder, Size: n.Size, Version: n.Version, Checksum: n.Checksum,
-		ModifiedAt: n.ModifiedAt, Unsupported: n.Unsupported, MoveBlocked: n.MoveBlocked, Shared: n.Shared,
+		ModifiedAt: n.ModifiedAt, Unsupported: n.Unsupported, MoveBlocked: n.MoveBlocked, Shared: n.Shared, Audience: n.Audience,
 	}
 }
 
 func moverFile(f transferFile) connectors.MoverFile {
 	return connectors.MoverFile{
 		Key: f.Key.String(), Source: f.Source.Conn, Dest: f.Dest.Conn, Node: moverOut(f.Node), Parent: connectors.MoverRef(f.Parent),
-		Name: f.Name, Move: f.Move, Checkpoint: f.Checkpoint, Authorize: f.Authorize, Save: f.Save, Proof: f.Proof, SaveProof: f.SaveProof, Throttle: f.Throttle,
+		Name: f.Name, Move: f.Move, Force: f.Force, Checkpoint: f.Checkpoint, Authorize: f.Authorize, Save: f.Save, Proof: f.Proof, SaveProof: f.SaveProof, Throttle: f.Throttle,
 	}
 }
 

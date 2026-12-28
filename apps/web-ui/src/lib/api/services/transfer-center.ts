@@ -64,11 +64,14 @@ export const transferCenter = {
     ).data.data,
   resolve: async (ws: string, id: string, plan: string, items: Resolution[]) =>
     (await api.post<Data<TransferJob>>(job(ws, id, '/resolve'), { plan, items })).data.data,
-  approve: async (ws: string, id: string, plan: string, move: boolean) =>
+  forceMove: async (ws: string, id: string, plan: string, force_move: boolean) =>
+    (await api.post<Data<TransferJob>>(job(ws, id, '/force-move'), { plan, force_move })).data.data,
+  approve: async (ws: string, id: string, plan: string, move: boolean, force: boolean) =>
     (
       await api.post<Data<TransferJob>>(job(ws, id, '/approve'), {
         plan,
         confirm_move: move || undefined,
+        confirm_force_move: force || undefined,
       })
     ).data.data,
   control: async (ws: string, id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') =>

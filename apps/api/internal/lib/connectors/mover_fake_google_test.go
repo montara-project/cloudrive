@@ -74,6 +74,11 @@ func (f *fakeDriveFile) view() map[string]any {
 	folder := f.Mime == folderMime
 	v := map[string]any{"id": f.ID, "name": f.Name, "mimeType": f.Mime, "trashed": f.Trashed, "ownedByMe": !f.Foreign, "shared": len(f.Perms) > 1, "appProperties": f.Props,
 		"capabilities": map[string]bool{"canDownload": !f.NoDownload, "canCopy": !f.NoDownload, "canTrash": !f.Foreign, "canUntrash": !f.Foreign, "canAddChildren": folder, "canListChildren": folder}}
+	ids := []string{}
+	for _, p := range f.Perms {
+		ids = append([]string{p["id"]}, ids...) // Google promises no order
+	}
+	v["permissionIds"] = ids
 	if f.Parent != "" {
 		v["parents"] = []string{f.Parent}
 	}

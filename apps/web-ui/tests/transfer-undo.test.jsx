@@ -82,7 +82,9 @@ test('a row keeps its hook, review button and both timestamps', () => {
   const html = card({})
   expect(html).toContain('data-job="j"')
   expect(html.match(/<time /g)).toHaveLength(2)
-  expect(card({ status: 'review', finished_at: null })).toContain('Review</button>')
+  expect(card({ status: 'review', finished_at: null })).toContain(
+    'aria-label="Review, Move 3 files"'
+  )
 })
 
 test('one history page is one request, and only live work polls fast', async () => {

@@ -113,6 +113,7 @@ type transferPlaced struct {
 	transferNode
 	conflict, action, target string
 	exist                    transferRef
+	sharedWith               string // the audience Force Move would cut off
 }
 
 // place compares nodes with the destination and stores them below f.
@@ -140,6 +141,12 @@ func (t *transferCenter) place(ctx context.Context, j *TransferJob, src, dst tra
 					return err
 				}
 			}
+			if p.MoveBlocked == "shared" && !p.Folder && p.Audience != "" {
+				p.sharedWith = p.Audience
+				if j.ForceMove {
+					continue
+				}
+			}
 			p.Unsupported = p.MoveBlocked
 		}
 	}
@@ -160,8 +167,8 @@ func (t *transferCenter) place(ctx context.Context, j *TransferJob, src, dst tra
 			return err
 		}
 	}
-	insert, err := tx.PrepareContext(ctx, `INSERT INTO storage_transfer_items(job_id,parent_id,depth,path,source_id,source_key,name,folder,size,version,checksum,modified_at,unsupported,conflict,exist_id,exist_key,action,target_name)
- VALUES($1,NULLIF($2,0::bigint),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) ON CONFLICT (job_id,source_id,source_key) DO NOTHING`)
+	insert, err := tx.PrepareContext(ctx, `INSERT INTO storage_transfer_items(job_id,parent_id,depth,path,source_id,source_key,name,folder,size,version,checksum,modified_at,unsupported,conflict,exist_id,exist_key,action,target_name,shared_with)
+ VALUES($1,NULLIF($2,0::bigint),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) ON CONFLICT (job_id,source_id,source_key) DO NOTHING`)
 	if err != nil {
 		return err
 	}
@@ -172,7 +179,7 @@ func (t *transferCenter) place(ctx context.Context, j *TransferJob, src, dst tra
 			full = f.path + "/" + p.Name
 		}
 		if _, err = insert.ExecContext(ctx, j.ID, f.id, f.depth+1, full, p.Ref.ID, p.Ref.Key, p.Name, p.Folder, p.Size, p.Version, p.Checksum,
-			sql.NullTime{Time: p.ModifiedAt, Valid: !p.ModifiedAt.IsZero()}, p.Unsupported, p.conflict, p.exist.ID, p.exist.Key, p.action, p.target); err != nil {
+			sql.NullTime{Time: p.ModifiedAt, Valid: !p.ModifiedAt.IsZero()}, p.Unsupported, p.conflict, p.exist.ID, p.exist.Key, p.action, p.target, p.sharedWith); err != nil {
 			return err
 		}
 	}
@@ -279,7 +286,7 @@ func (t *transferCenter) finishScan(ctx context.Context, j *TransferJob) error {
 	if now.Origin == "balance" && !start {
 		reason = "check_plan"
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE storage_transfer_jobs SET plan=plan+1,status=CASE WHEN $2 THEN 'queued' ELSE 'review' END,
+	if _, err = tx.ExecContext(ctx, `UPDATE storage_transfer_jobs SET plan=abs(plan)+1,status=CASE WHEN $2 THEN 'queued' ELSE 'review' END,
  approved_by=CASE WHEN $2 THEN user_id END,auto_approve=false,reason=$3,attempts=0,updated_at=now() WHERE id=$1`, j.ID, start, reason); err != nil {
 		return err
 	}

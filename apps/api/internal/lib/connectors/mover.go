@@ -18,6 +18,8 @@ import (
 var (
 	// ErrMoverShared: trashing the source would take access away from someone.
 	ErrMoverShared = fmt.Errorf("source is shared: %w", ErrDenied)
+	// ErrMoverAudience: not the people whose loss of access was accepted.
+	ErrMoverAudience = fmt.Errorf("sharing changed after review: %w", ErrMoverShared)
 	// errMoverUnavailable hides provider text, which can quote signed URLs.
 	errMoverUnavailable = errors.New("storage provider did not answer clearly")
 )
@@ -34,6 +36,7 @@ type MoverNode struct {
 	ModifiedAt               time.Time
 	Unsupported, MoveBlocked string
 	Shared                   bool
+	Audience                 string // digest of who can open a shared item, "" when unknown
 }
 
 type MoverPage struct {
@@ -50,6 +53,7 @@ type MoverFile struct {
 	Parent       MoverRef
 	Name         string
 	Move         bool
+	Force        string // the Audience a person agreed to cut off, "" for none
 	Checkpoint   []byte
 	Authorize    func(context.Context) error
 	Save         func(context.Context, []byte, int64) error
@@ -210,6 +214,12 @@ func (f *MoverFile) movable(ctx context.Context, n moverStat, to string) error {
 	case "":
 		return nil
 	case "shared":
+		if f.Force != "" {
+			if n.Audience != f.Force {
+				return ErrMoverAudience
+			}
+			return nil
+		}
 		src, a := f.Source.(*gdriveConnector)
 		dst, b := f.Dest.(*gdriveConnector)
 		if !a || !b {

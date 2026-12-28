@@ -57,6 +57,7 @@ func (h *s3GatewayHandler) RegisterTransfer(v1 fiber.Router, auth fiber.Handler)
 	v1.Patch(base+"/:jobId", auth, handle(limitTransfer))
 	v1.Post(base+"/:jobId/resolve", auth, handle(resolveTransfer))
 	v1.Post(base+"/:jobId/approve", auth, handle(approveTransfer))
+	v1.Post(base+"/:jobId/force-move", auth, handle(forceTransfer))
 	v1.Post(base+"/:jobId/undo", auth, handle(undoTransfer))
 	for _, action := range []string{"pause", "resume", "cancel", "retry"} {
 		v1.Post(base+"/:jobId/"+action, auth, handle(func(c fiber.Ctx, t transferCall) error {
@@ -245,6 +246,7 @@ func approveTransfer(c fiber.Ctx, t transferCall) error {
 	var in struct {
 		Plan    string `json:"plan"`
 		Confirm bool   `json:"confirm_move"`
+		Force   bool   `json:"confirm_force_move"`
 	}
 	if err := transferBody(c, 1024, &in); err != nil {
 		return err
@@ -256,7 +258,46 @@ func approveTransfer(c fiber.Ctx, t transferCall) error {
 		if j.move() && !in.Confirm {
 			return apperr.New(apperr.KindBadRequest, "Confirm that the source files go to Trash after they are verified.")
 		}
-		_, err := tx.ExecContext(t.ctx, `UPDATE storage_transfer_jobs SET status='queued',reason='',user_id=$2,approved_by=$2,attempts=0,next_at='-infinity',updated_at=now() WHERE id=$1`, j.ID, t.user)
+		if j.ForceMove && !in.Force {
+			return apperr.New(apperr.KindBadRequest, "Confirm that other people and sharing links lose access to the shared files.")
+		}
+		_, err := tx.ExecContext(t.ctx, `UPDATE storage_transfer_jobs SET status='queued',reason='',user_id=$2,approved_by=$2,attempts=0,next_at='-infinity',updated_at=now(),
+ force_confirmed_by=CASE WHEN force_move THEN $2::uuid END,force_confirmed_at=CASE WHEN force_move THEN now() END,force_confirmed_plan=CASE WHEN force_move THEN plan END WHERE id=$1`, j.ID, t.user)
+		return err
+	})
+}
+
+// forceTransfer includes or excludes owned shared files. It only rescans: the
+// new plan still needs an approval that confirms the loss of access.
+func forceTransfer(c fiber.Ctx, t transferCall) error {
+	var in struct {
+		Plan  string `json:"plan"`
+		Force *bool  `json:"force_move"`
+	}
+	if err := transferBody(c, 1024, &in); err != nil {
+		return err
+	}
+	if in.Force == nil {
+		return apperr.New(apperr.KindBadRequest, "Invalid transfer request")
+	}
+	return t.change(c, "", func(tx *sql.Tx, j *TransferJob) error {
+		switch {
+		case j.Status != "review" || !j.move() || j.Origin != "manual":
+			return apperr.New(apperr.KindConflict, "This transfer cannot do that in its current state.")
+		case in.Plan != j.Plan:
+			return errTransferPlan
+		case *in.Force == j.ForceMove:
+			return nil
+		case *in.Force && j.ForceEligible == 0:
+			return apperr.New(apperr.KindConflict, "This transfer has no shared files that you own.")
+		}
+		if _, err := tx.ExecContext(t.ctx, `DELETE FROM storage_transfer_items WHERE job_id=$1`, j.ID); err != nil {
+			return err
+		}
+		// A negative plan keeps its number, so an old plan name never returns.
+		// Without its lease, the scan that just ended cannot settle the new one.
+		_, err := tx.ExecContext(t.ctx, `UPDATE storage_transfer_jobs SET force_move=$2,status='scanning',plan=-plan,user_id=$3,auto_approve=false,
+ reason='',attempts=0,next_at='-infinity',lease=NULL,lease_until='-infinity',updated_at=now() WHERE id=$1`, j.ID, *in.Force, t.user)
 		return err
 	})
 }
@@ -274,12 +315,13 @@ func (t transferCall) act(tx *sql.Tx, j *TransferJob, action string) error {
 		return exec(`UPDATE storage_transfer_jobs SET status='canceled',reason='',next_at='-infinity' WHERE id=$1`)
 	}
 	// The person who continues the job is the one whose role is rechecked.
-	if err := exec(`UPDATE storage_transfer_jobs SET status=CASE WHEN plan=0 THEN 'scanning' ELSE 'queued' END,reason='',user_id=$2,
- approved_by=CASE WHEN plan=0 THEN NULL ELSE $2::uuid END,auto_approve=auto_approve AND user_id=$2,attempts=0,next_at='-infinity',finished_at=NULL WHERE id=$1`, t.user); err != nil || action == "resume" {
+	if err := exec(`UPDATE storage_transfer_jobs SET status=CASE WHEN plan<=0 THEN 'scanning' ELSE 'queued' END,reason='',user_id=$2,
+ approved_by=CASE WHEN plan<=0 THEN NULL ELSE $2::uuid END,auto_approve=auto_approve AND user_id=$2,attempts=0,next_at='-infinity',finished_at=NULL WHERE id=$1`, t.user); err != nil || action == "resume" {
 		return err
 	}
+	// Consent to cut people off covers the reviewed version only.
 	if err := exec(`UPDATE storage_transfer_items SET status=CASE WHEN created THEN 'verified' ELSE 'pending' END,reason='',attempts=0,next_at='-infinity',
- version=CASE WHEN created OR folder THEN version ELSE '' END WHERE job_id=$1 AND status='failed'`); err != nil {
+ version=CASE WHEN created OR folder OR shared_with<>'' THEN version ELSE '' END WHERE job_id=$1 AND status='failed'`); err != nil {
 		return err
 	}
 	return exec(`UPDATE storage_transfer_items SET status='verified',reason='' WHERE job_id=$1 AND folder AND created AND reason='not_empty'`)

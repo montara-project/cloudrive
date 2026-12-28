@@ -38,6 +38,7 @@ type fakeObject struct {
 	data           string
 	key            uuid.UUID
 	blocked, wrong string
+	audience       string
 }
 
 func (m *fakeMover) add(account uuid.UUID, parent, name, data string, folder bool) string {
@@ -50,7 +51,7 @@ func (m *fakeMover) add(account uuid.UUID, parent, name, data string, folder boo
 }
 
 func (m *fakeMover) node(id string, f *fakeObject) transferNode {
-	n := transferNode{Ref: transferRef{ID: id}, Name: f.name, Folder: f.folder, Size: int64(len(f.data)), Version: f.data, Checksum: "md5:" + f.data, MoveBlocked: f.blocked, Unsupported: f.wrong}
+	n := transferNode{Ref: transferRef{ID: id}, Name: f.name, Folder: f.folder, Size: int64(len(f.data)), Version: f.data, Checksum: "md5:" + f.data, MoveBlocked: f.blocked, Unsupported: f.wrong, Audience: f.audience}
 	if f.folder {
 		n.Size = -1
 	}
@@ -123,6 +124,19 @@ func (m *fakeMover) EnsureFolder(_ context.Context, ep transferEndpoint, parent 
 	return m.put(ep, parent, name, key, "", true)
 }
 
+// movable blocks a live source like the engine does.
+func movable(f transferFile, n transferNode) error {
+	switch {
+	case !f.Move || n.MoveBlocked == "":
+		return nil
+	case n.MoveBlocked != "shared" || f.Force == "":
+		return connectors.ErrMoverShared
+	case f.Force != n.Audience:
+		return connectors.ErrMoverAudience
+	}
+	return nil
+}
+
 func (m *fakeMover) CopyFile(ctx context.Context, f transferFile) (transferNode, error) {
 	if err := f.Throttle(ctx, len(f.Node.Version)); err != nil {
 		return transferNode{}, err
@@ -132,6 +146,8 @@ func (m *fakeMover) CopyFile(ctx context.Context, f transferFile) (transferNode,
 	}
 	if n, err := m.Stat(ctx, f.Source, f.Node.Ref); err != nil || n.Version != f.Node.Version {
 		return n, connectors.ErrTransferChanged
+	} else if err = movable(f, n); err != nil {
+		return n, err
 	}
 	if err := f.Save(ctx, []byte("sum:"+f.Node.Version), f.Node.Size); err != nil {
 		return transferNode{}, err
@@ -170,6 +186,8 @@ func (m *fakeMover) TrashSource(ctx context.Context, f transferFile, copied tran
 	}
 	if n, err := m.Stat(ctx, f.Source, f.Node.Ref); err != nil || n.Version != f.Node.Version {
 		return connectors.ErrTransferChanged
+	} else if err = movable(f, n); err != nil {
+		return err
 	}
 	return m.hide(ctx, f)
 }

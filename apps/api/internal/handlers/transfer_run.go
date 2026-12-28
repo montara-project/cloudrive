@@ -219,6 +219,9 @@ func (r *transferRun) named(ctx context.Context, i *transferItem, policy string,
 func (r *transferRun) file(i *transferItem) (transferFile, error) {
 	f := transferFile{Key: i.key, Source: r.src, Dest: r.dst, Node: i.node, Parent: i.into, Name: i.TargetName, Move: r.job.move(),
 		Authorize: func(ctx context.Context) error { return r.authorize(ctx, r.job) }, Throttle: r.limit.wait}
+	if r.job.ForceMove { // the database runs such a job only with a recorded consent
+		f.Force = i.sharedWith
+	}
 	if i.checkpoint != "" {
 		var err error
 		if f.Checkpoint, err = r.app.Repositories.StorageAccount.Box.Decrypt(i.checkpoint); err != nil {

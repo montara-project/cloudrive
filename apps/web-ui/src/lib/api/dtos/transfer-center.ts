@@ -88,6 +88,10 @@ export type TransferJob = {
   folder_conflict: FolderConflict
   bandwidth_bps: number | null
   plan: string
+  /** The owner chose to move shared files too. Changing it starts a new check. */
+  force_move?: boolean
+  /** Shared files the source account owns, which only a forced move can take. */
+  force_eligible?: number
   files_total: number
   files_done: number
   folders_total: number

@@ -18,8 +18,9 @@ import type { ConflictAction, TransferJob } from '@/lib/api/dtos/transfer-center
 
 import { transferQueries, useTransferMutations } from '@/lib/api/queries/transfer-center'
 
+import { ForceMove } from './force-move'
 import { ItemList } from './item-list'
-import { count, reasonLabel, removal, states } from './model'
+import { approvable, count, reasonLabel, removal, states } from './model'
 import { Problem } from './parts'
 import { Space } from './space'
 
@@ -60,12 +61,21 @@ export function ReviewDialog({
   )
 }
 
-function Review({ wsId, job, close }: { wsId: string; job: TransferJob; close: () => void }) {
-  const { approve, control, resolve } = useTransferMutations(wsId)
+export function Review({
+  wsId,
+  job,
+  close,
+}: {
+  wsId: string
+  job: TransferJob
+  close: () => void
+}) {
+  const { approve, control, forceMove, resolve } = useTransferMutations(wsId)
   // Consent covers one exact plan. A changed plan needs a new tick.
   const [agreed, setAgreed] = useState('')
+  const [forced, setForced] = useState('')
   const move = job.operation === 'move'
-  const busy = approve.isPending || control.isPending || resolve.isPending
+  const busy = approve.isPending || control.isPending || forceMove.isPending || resolve.isPending
   const cancel = job.actions.includes('cancel') && (
     <Button
       variant="outline"
@@ -110,7 +120,7 @@ function Review({ wsId, job, close }: { wsId: string; job: TransferJob; close: (
   const resolvable = job.actions.includes('resolve')
   const settle = (action: ConflictAction) =>
     resolve.mutate({ job, items: action }, { onError: toastAxiosError })
-  const ready = job.actions.includes('approve') && !!job.plan && (!move || agreed === job.plan)
+  const ready = approvable(job, agreed, forced)
   return (
     <>
       <dl className="grid grid-cols-3 gap-3 text-sm">
@@ -182,6 +192,18 @@ function Review({ wsId, job, close }: { wsId: string; job: TransferJob; close: (
           </div>
         </section>
       )}
+      <ForceMove
+        job={job}
+        busy={busy}
+        checking={forceMove.isPending}
+        agreed={!!job.plan && forced === job.plan}
+        agree={(on) => setForced(on ? job.plan : '')}
+        change={(on) => {
+          setAgreed('')
+          setForced('')
+          forceMove.mutate({ job, on }, { onError: toastAxiosError })
+        }}
+      />
       {move && (
         <Label className="flex items-start gap-3 rounded-lg border p-3 text-sm font-normal">
           <Checkbox
