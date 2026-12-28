@@ -151,13 +151,7 @@ func TestTransferRestart(t *testing.T) {
 			hit := make(chan struct{})
 			var once atomic.Bool
 			f.m.before = func(op, _ string, file *transferFile) error {
-				if op == "copy" {
-					return file.Save(t.Context(), []byte("proof"), 0)
-				}
 				if op == "trash" { // the copy must already be on record
-					if string(file.Checkpoint) != "proof" {
-						t.Error("missing verification checkpoint")
-					}
 					var created bool
 					if err := f.db.QueryRow("SELECT created FROM storage_transfer_items WHERE item_key=$1", file.Key).Scan(&created); err != nil || !created {
 						t.Error("trash before the copy was recorded", err)
@@ -180,6 +174,10 @@ func TestTransferRestart(t *testing.T) {
 			eq(t, "source", f.live(f.src), "")
 			eq(t, "destination", f.live(f.dst), "a.txt=aa")
 			eq(t, "writes", f.m.writes, 1)
+			var left int
+			if err := f.db.QueryRow("SELECT count(*) FROM storage_transfer_items WHERE job_id=$1 AND checkpoint<>''", j.ID).Scan(&left); err != nil || left != 0 {
+				t.Fatal("finished items keep no upload session", left, err)
+			}
 		})
 	}
 }

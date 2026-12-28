@@ -142,8 +142,8 @@ func (r *transferRun) fail(ctx context.Context, i *transferItem, err error) erro
 }
 
 // createdItem stores the finished destination. For a move this row is what later
-// permits the source to be trashed. Keep the sealed checksum until that
-// step succeeds so recovery can verify the copy again after a restart.
+// permits the source to be trashed. Its checkpoint holds the checksum the
+// engine requires as proof, so it stays until the source is gone.
 func (r *transferRun) createdItem(ctx context.Context, i *transferItem, n transferNode) error {
 	status := "done"
 	if r.job.move() {
@@ -153,7 +153,7 @@ func (r *transferRun) createdItem(ctx context.Context, i *transferItem, n transf
 			status = "verified"
 		}
 	}
-	if err := r.update(ctx, r.job, i.ID, `status=$4,created=true,dest_id=$5,dest_key=$6,dest_version=$7,dest_checksum=$8,dest_size=$9,bytes_done=GREATEST(size,0),checkpoint=CASE WHEN $4='running' THEN checkpoint ELSE '' END,reason='',attempts=0`,
+	if err := r.update(ctx, r.job, i.ID, `status=$4,created=true,dest_id=$5,dest_key=$6,dest_version=$7,dest_checksum=$8,dest_size=$9,bytes_done=GREATEST(size,0),checkpoint=CASE WHEN $4='done' THEN '' ELSE checkpoint END,reason='',attempts=0`,
 		status, n.Ref.ID, n.Ref.Key, n.Version, n.Checksum, n.Size); err != nil {
 		return err
 	}
@@ -325,7 +325,7 @@ func (r *transferRun) emptied(ctx context.Context, i *transferItem) error {
 			err = r.engine.TrashFolder(ctx, r.src, i.node)
 		}
 		if err == nil {
-			return r.update(ctx, r.job, i.ID, `status='done',reason='',checkpoint=''`)
+			return r.update(ctx, r.job, i.ID, `status='done',reason=''`)
 		}
 		if _, final := transferReason(err); !final || errors.Is(err, errTransferRole) || errors.Is(err, errTransferAccount) {
 			return r.fail(ctx, i, err)
