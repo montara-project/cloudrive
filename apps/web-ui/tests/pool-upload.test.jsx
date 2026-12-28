@@ -1,7 +1,11 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { poolOptionLabel, poolUploadTarget } from '../src/components/block/pools/pool-model'
+import {
+  poolLabels,
+  poolOptionLabel,
+  poolUploadTarget,
+} from '../src/components/block/pools/pool-model'
 import { PoolQueue, visibleJobs } from '../src/components/block/pools/pool-queue'
 
 let role
@@ -132,4 +136,18 @@ test('jobs are visible and cleared only in their workspace, and never without ac
   await done
   queue.clear('b')
   expect(jobs.map((job) => [job.wsId, job.state])).toEqual([['a', 'completed']])
+})
+
+test('same-name virtual drives distinguish even the same owner', () => {
+  const team = { name: 'Team', folder_owner: { email: 'a@example.test' } }
+  const pools = [
+    { ...team, id: 'a', folder_id: 'folder-123' },
+    { ...team, id: 'b', folder_id: 'folder-456' },
+  ]
+  for (const showOwner of [true, false]) {
+    const labels = poolLabels(pools, showOwner)
+    expect(labels.get('a')).not.toEqual(labels.get('b'))
+    expect(labels.get('a')).toContain('a@example.test')
+  }
+  expect(poolLabels(pools.slice(0, 1)).get('a')).toBe('Team')
 })

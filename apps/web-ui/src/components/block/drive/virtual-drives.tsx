@@ -18,7 +18,7 @@ import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { poolQueries } from '@/lib/api/queries/pools'
 
-import { poolViewHref, sortPoolsByName } from '../pools/pool-model'
+import { poolLabels, poolViewHref, sortPoolsByName } from '../pools/pool-model'
 import { HealthBadge, isDenied } from '../pools/pool-parts'
 
 const LIMIT = 6
@@ -34,6 +34,7 @@ type VirtualDrives = ReturnType<typeof useVirtualDrives>
 export function VirtualDrivesSection() {
   const { orgId, wsId } = useWorkspaceContext()
   const { query, visible, pools } = useVirtualDrives()
+  const labels = poolLabels(pools)
   if (!visible || (!pools.length && !query.isError)) return null
   return (
     <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
@@ -67,8 +68,8 @@ export function VirtualDrivesSection() {
               className="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 hover:bg-primary/5 focus-visible:ring-2"
             >
               <IconDatabase aria-hidden className="size-5 shrink-0 text-primary" />
-              <span title={pool.name} className="min-w-0 flex-1 truncate font-medium">
-                {pool.name}
+              <span title={labels.get(pool.id)} className="min-w-0 flex-1 truncate font-medium">
+                {labels.get(pool.id)}
               </span>
               <HealthBadge health={pool.health} />
             </Link>
@@ -88,6 +89,7 @@ export function PoolFilter({
   value?: string
   change: (id: string | null) => void
 }) {
+  const labels = poolLabels(pools)
   if (!visible || (!pools.length && !value)) return null
   return (
     <Select value={value ?? 'all'} onValueChange={(id) => change(id === 'all' ? null : id)}>
@@ -108,7 +110,7 @@ export function PoolFilter({
         )}
         {pools.map((pool) => (
           <SelectItem key={pool.id} value={pool.id}>
-            <span className="wrap-anywhere">{pool.name}</span>
+            <span className="wrap-anywhere">{labels.get(pool.id)}</span>
           </SelectItem>
         ))}
       </SelectContent>

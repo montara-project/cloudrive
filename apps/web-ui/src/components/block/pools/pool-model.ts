@@ -179,6 +179,19 @@ export const poolOptionLabel = (pool: Pick<Pool, 'name' | 'folder_owner'>) =>
     ? `${pool.name} · ${pool.folder_owner.email || pool.folder_owner.name}`
     : pool.name
 
+// A folder name is not unique, even for the same owner.
+export function poolLabels(pools: Pool[], showOwner = false) {
+  const counts = new Map<string, number>()
+  for (const { name } of pools) counts.set(name, (counts.get(name) ?? 0) + 1)
+  return new Map(
+    pools.map((pool) => {
+      const duplicate = (counts.get(pool.name) ?? 0) > 1
+      const label = duplicate || showOwner ? poolOptionLabel(pool) : pool.name
+      return [pool.id, duplicate ? `${label} · …${pool.folder_id.slice(-8)}` : label] as const
+    })
+  )
+}
+
 export const poolUploadTarget = (
   wsId: string,
   pool: Pick<Pool, 'id' | 'name' | 'folder_id'>,

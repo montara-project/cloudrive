@@ -21,7 +21,7 @@ import { poolQueries } from '@/lib/api/queries/pools'
 import type { PoolTarget } from './pool-queue'
 
 import { PoolFolderBrowser, usePoolFolder } from './pool-folder-browser'
-import { poolOptionLabel, poolUploadTarget, sortPoolsByName } from './pool-model'
+import { poolLabels, poolUploadTarget, sortPoolsByName } from './pool-model'
 import { isDenied, isGone, Notice } from './pool-parts'
 
 type Props = {
@@ -37,6 +37,7 @@ export function PoolUploadDialog({ wsId, files, upload, close }: Props) {
   const list = useQuery({ ...poolQueries.list(wsId), refetchOnWindowFocus: false })
   const denied = isDenied(list.error)
   const pools = denied ? [] : sortPoolsByName(list.data ?? [])
+  const labels = poolLabels(pools, true)
   const selected = pools.find((pool) => pool.id === poolId)
   return (
     <SimpleDialog
@@ -62,7 +63,7 @@ export function PoolUploadDialog({ wsId, files, upload, close }: Props) {
             <SelectContent className="max-w-[calc(100vw-16px)]">
               {pools.map((pool) => (
                 <SelectItem key={pool.id} value={pool.id} className="wrap-anywhere">
-                  {poolOptionLabel(pool)}
+                  {labels.get(pool.id)}
                 </SelectItem>
               ))}
             </SelectContent>
