@@ -22,7 +22,15 @@ import type { DragData, DropData } from './pane-row'
 import type { TransferAccount } from './use-transfer-accounts'
 
 import { ActionBar, Actions } from './actions'
-import { count, folderRef, type Draft, type Location, type Picked, type Side } from './model'
+import {
+  count,
+  folderRef,
+  nodeKey,
+  type Draft,
+  type Location,
+  type Picked,
+  type Side,
+} from './model'
 import { Pane } from './pane'
 import { Problem } from './parts'
 import { PrefillPane } from './prefill-pane'
@@ -36,13 +44,13 @@ export function DualPane({
   accounts,
   prefill,
   onPrefillUsed,
-  start,
+  start: openDraft,
 }: {
   wsId: string
   accounts: TransferAccount[]
   prefill?: TransferPrefill
   onPrefillUsed?: () => void
-  start: (draft: Draft) => void
+  start: (draft: Draft & { clearSubmitted: () => void }) => void
 }) {
   const [places, setPlaces] = useState<Record<Side, Location>>({
     left: { account: '', trail: [] },
@@ -76,6 +84,19 @@ export function DualPane({
     right: usePaneRows({ ...view, side: 'right', location: places.right, picked: selected.right }),
   }
   const name = (id: string) => accounts.find((a) => a.id === id)?.name
+
+  function start(draft: Draft) {
+    const side = draft.source === places.left.account ? 'left' : 'right'
+    const keys = new Set(draft.items.map(nodeKey))
+    openDraft({
+      ...draft,
+      clearSubmitted: () =>
+        setSelected((current) => ({
+          ...current,
+          [side]: current[side].filter((item) => !keys.has(nodeKey(item))),
+        })),
+    })
+  }
 
   function drop({ active, over }: DragEndEvent) {
     setDragging(undefined)

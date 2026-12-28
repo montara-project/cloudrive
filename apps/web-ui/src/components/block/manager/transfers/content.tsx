@@ -29,7 +29,7 @@ export default function Transfers(props: Props) {
 function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string }) {
   const { accounts, loading, error, retry } = useTransferAccounts(wsId)
   const [view, setView] = useState('browse')
-  const [draft, setDraft] = useState<Draft>()
+  const [draft, setDraft] = useState<Draft & { clearSubmitted: () => void }>()
   const [reviewing, setReviewing] = useState('')
   const active = useFinishedRefresh(wsId)
   // New files from another screen replace the old ones, selection included.
@@ -81,6 +81,7 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
           google={accounts.find((a) => a.id === draft.source)?.slug === 'google_drive'}
           close={() => setDraft(undefined)}
           created={(job) => {
+            draft.clearSubmitted()
             setDraft(undefined)
             setView('queue')
             setReviewing(job.id)
