@@ -279,6 +279,15 @@ func (h *poolHandler) path(ctx context.Context, pool poolView, checks []poolChec
 	if failure != nil {
 		return nil, driveError(failure)
 	}
+	// An unavailable member may be the only one with access to this child.
+	for _, m := range pool.Members {
+		if m.Status == "quota" {
+			return nil, driveError(connectors.ErrGoogleQuota)
+		}
+	}
+	if slices.ContainsFunc(pool.Members, poolMemberUnclear) {
+		return nil, apperr.New(apperr.KindBadGateway, "Folder access could not be checked. Try again later.")
+	}
 	return nil, apperr.New(apperr.KindNotFound, "Folder not found in this pool")
 }
 

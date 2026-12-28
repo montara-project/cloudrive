@@ -166,6 +166,9 @@ func TestPoolFilesPostgres(t *testing.T) {
 			t.Fatalf("quota %+v", p)
 		}
 	}
+	f.drive.files["sub"].access = nil
+	f.call("GET", path+"?folder_id=sub", nil, 429, nil)
+	f.drive.files["sub"].access = map[string]string{"editor": "writer"}
 	f.drive.users[f.editor].err = connectors.ErrPoolUnavailable
 	if p := f.files(pool.ID, ""); p.Metadata.Total != 0 || !p.Metadata.Partial {
 		t.Fatalf("outage %+v", p)

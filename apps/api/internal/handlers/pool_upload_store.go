@@ -28,6 +28,7 @@ type poolUploadEvent struct {
 }
 
 type poolUpload struct {
+	cancelActor                  uuid.UUID
 	ID, Pool, User               uuid.UUID
 	Key                          uuid.UUID
 	Hash                         []byte
@@ -126,7 +127,11 @@ func savePoolUpload(ctx context.Context, tx *sql.Tx, u *poolUpload) error {
 }
 
 func (u *poolUpload) event(action, reason string) *poolUploadEvent {
-	return &poolUploadEvent{Workspace: u.workspace, Pool: u.Pool, User: u.User, Account: u.Account.UUID, Upload: u.ID,
+	actor := u.User
+	if action == "upload_canceled" && u.cancelActor != uuid.Nil {
+		actor = u.cancelActor
+	}
+	return &poolUploadEvent{Workspace: u.workspace, Pool: u.Pool, User: actor, Account: u.Account.UUID, Upload: u.ID,
 		Action: action, Reason: reason, FileID: u.publicFile(), FileName: u.Name, Size: u.Size}
 }
 

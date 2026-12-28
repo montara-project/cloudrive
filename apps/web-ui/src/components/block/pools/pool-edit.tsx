@@ -18,6 +18,10 @@ export function PoolEdit({ wsId, pool, close }: { wsId: string; pool: Pool; clos
   const found = useQuery(poolQueries.discover(wsId, pool.folder_id))
   const current = pool.members.filter((m) => m.role === 'member')
   const known = new Set(pool.members.map((m) => m.account_id))
+  // Discovery can choose a different connection for an existing member.
+  for (const account of found.data?.accounts ?? []) {
+    if (account.duplicate_of && known.has(account.account_id)) known.add(account.duplicate_of)
+  }
   const options = [
     ...current.map((m) => ({
       value: m.account_id,

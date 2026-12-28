@@ -354,6 +354,13 @@ func (h *poolUploads) Cancel(c fiber.Ctx) error {
 		next, err := h.claim(ctx, u)
 		if err == nil {
 			defer h.release(ctx, next)
+			// Recheck after waiting for the lease and attribute cancellation
+			// to the current administrator, preserving the original uploader.
+			_, actor, _, err := h.gate.Scope(c)
+			if err != nil {
+				return err
+			}
+			next.cancelActor = actor
 			return h.respond(c, next, 200, h.stop(ctx, next))
 		}
 		if !errors.Is(err, errPoolUploadBusy) || waited >= 30*time.Second {
