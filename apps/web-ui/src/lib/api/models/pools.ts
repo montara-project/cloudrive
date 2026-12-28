@@ -1,0 +1,114 @@
+export type PoolMemberStatus =
+  | 'ok'
+  | 'read_only'
+  | 'denied'
+  | 'missing'
+  | 'quota'
+  | 'unavailable'
+  | 'timeout'
+  | 'identity_changed'
+  | 'owner_changed'
+  | 'disconnected'
+  | 'unchecked'
+
+// null means Google did not report a value. It never means zero.
+export type PoolCapacity = {
+  total_bytes: number | null
+  used_bytes: number | null
+  free_bytes: number | null
+}
+type Person = { name: string; email: string }
+
+export type PoolMember = PoolCapacity & {
+  account_id: string
+  display_name: string
+  email: string | null
+  role: 'owner' | 'member'
+  status: PoolMemberStatus
+  can_upload: boolean
+  checked_at: string | null
+}
+
+export type Pool = {
+  id: string
+  name: string
+  folder_id: string
+  folder_name: string
+  folder_owner: Person | null
+  owner_account_id: string
+  health: 'healthy' | 'degraded' | 'unavailable' | 'unchecked'
+  capacity: PoolCapacity & { known_accounts: number; unknown_accounts: number }
+  members: PoolMember[]
+}
+
+export type PoolFolder = {
+  folder_id: string
+  name: string
+  owner: Person | null
+  owned_by_me: boolean
+}
+
+export type PoolCandidate = PoolCapacity & {
+  account_id: string
+  display_name: string
+  email: string | null
+  status: PoolMemberStatus
+  eligible_owner: boolean
+  eligible_member: boolean
+}
+
+export type PoolDiscovery = {
+  folder_id: string
+  folder_name: string
+  accounts: PoolCandidate[]
+}
+
+export type PoolFile = {
+  id: string
+  name: string
+  mime_type: string
+  is_folder: boolean
+  size_bytes: number | null
+  modified_at: string | null
+  owner: (Person & { account_id: string | null }) | null
+  account_ids: string[]
+}
+
+export type PoolFiles = {
+  data: PoolFile[]
+  metadata: {
+    total: number
+    offset: number
+    limit: number
+    partial: boolean
+    breadcrumbs: { id: string; name: string }[]
+    accounts: { account_id: string; status: PoolMemberStatus }[]
+  }
+}
+
+export type PoolEvent = {
+  id: number
+  pool_id: string
+  pool_name: string
+  account_id: string | null
+  account_name: string | null
+  action: string
+  reason: string | null
+  file_name: string | null
+  size_bytes: number | null
+  created_at: string
+}
+
+export type PoolUpload = {
+  id: string
+  pool_id: string
+  size: number
+  state: 'uploading' | 'completed' | 'canceled' | 'failed'
+  offset: number
+  chunk_size: number
+  account_name: string
+  account_email: string
+  failovers: number
+  file_id: string | null
+  reason: string
+}

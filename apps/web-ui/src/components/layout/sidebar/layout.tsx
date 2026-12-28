@@ -42,7 +42,8 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const drive = pathname.replace(/\/$/, '') === '/drive'
   const segment = pathname.split('/')[1] ?? ''
-  const title = segment.charAt(0).toUpperCase() + segment.slice(1)
+  const title =
+    segment === 'pools' ? 'Storage Pools' : segment.charAt(0).toUpperCase() + segment.slice(1)
 
   return (
     <SidebarProvider
