@@ -11,7 +11,14 @@ export type TransferState =
   | 'completed_with_errors'
   | 'failed'
   | 'canceled'
-export type TransferAction = 'approve' | 'resolve' | 'pause' | 'resume' | 'cancel' | 'retry'
+export type TransferAction =
+  | 'approve'
+  | 'resolve'
+  | 'pause'
+  | 'resume'
+  | 'cancel'
+  | 'retry'
+  | 'undo'
 export type FileConflict = 'ask' | 'skip' | 'rename'
 export type FolderConflict = FileConflict | 'merge'
 export type ConflictAction = 'skip' | 'rename' | 'merge'
@@ -54,6 +61,19 @@ export type CreateTransfer = {
   bandwidth_bps: number | null
 }
 
+/** Puts moved originals back. The copies at the destination always stay. */
+export type TransferUndo = {
+  /** The restore's own job. Only canceling it uses this ID. */
+  job_id: string
+  status: 'queued' | 'running' | 'completed' | 'completed_with_errors' | 'failed' | 'canceled'
+  total: number
+  done: number
+  failed: number
+  reason: string
+  message: string
+  finished_at: string | null
+}
+
 type TransferParty = { account_id: string; name: string; provider: string }
 export type TransferJob = {
   id: string
@@ -84,13 +104,26 @@ export type TransferJob = {
   attempts: number
   retry_at: string | null
   actions: TransferAction[]
+  undo?: TransferUndo | null
+  /** Moved items whose original can, or cannot, be restored. */
+  undo_available?: number
+  undo_blocked?: number
   created_at: string
   started_at: string | null
   finished_at: string | null
 }
 export type TransferJobs = { jobs: TransferJob[]; next: string }
 
-export type TransferItemFilter = 'all' | 'conflicts' | 'unsupported' | 'failed' | 'skipped' | 'done'
+export type TransferItemFilter =
+  | 'all'
+  | 'conflicts'
+  | 'unsupported'
+  | 'failed'
+  | 'skipped'
+  | 'done'
+  | 'undo_available'
+  | 'restored'
+  | 'undo_failed'
 export type TransferItem = {
   id: number
   path: string
@@ -105,6 +138,9 @@ export type TransferItem = {
   message: string
   bytes_done: number
   target_name: string
+  undo?: '' | 'available' | 'pending' | 'restored' | 'blocked' | 'failed'
+  undo_reason?: string
+  undo_message?: string
 }
 export type TransferItems = { items: TransferItem[]; next: string }
 
