@@ -13,11 +13,12 @@ import (
 )
 
 // poolUploadAccount is one live-verified upload target. Free is nil when
-// Google reports no limit.
+// Google reports no limit. Reserve is the part of it that stays free.
 type poolUploadAccount struct {
 	ID, Epoch             uuid.UUID
 	Name, Email, Identity string
 	Free                  *int64
+	Reserve               int64
 	Source                connectors.PoolUploadSource
 }
 
@@ -47,6 +48,8 @@ type poolUpload struct {
 	CreatedAt, UpdatedAt         time.Time
 	FinishedAt                   sql.NullTime
 	lease, workspace             uuid.UUID
+	// resumed after so long that its space may have been promised again
+	resumed bool
 }
 
 const poolUploadColumns = `id,pool_id,user_id,idempotency_key,request_hash,folder_id,name,mime_type,size,state,reason,
@@ -78,6 +81,7 @@ func (h *poolUploads) claim(ctx context.Context, u *poolUpload) (*poolUpload, er
 		return nil, err
 	}
 	next.lease, next.workspace = lease, u.workspace
+	next.resumed = next.UpdatedAt.Sub(u.UpdatedAt) >= time.Hour
 	return next, nil
 }
 
@@ -154,23 +158,8 @@ func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, list []poolUpl
 	if err = lockPoolUploads(ctx, tx); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT identity,sum(size)::bigint FROM storage_pool_uploads
- WHERE id<>$1 AND identity<>'' AND (state='uploading' AND updated_at>now()-interval '1 hour' OR state IN ('completed','failed') AND finished_at>$2)
- GROUP BY identity`, u.ID, checked)
+	reserved, err := capacityHeld(ctx, tx, u.ID, checked, false)
 	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	reserved := map[string]int64{}
-	for rows.Next() {
-		var identity string
-		var size int64
-		if err = rows.Scan(&identity, &size); err != nil {
-			return nil, err
-		}
-		reserved[identity] = size
-	}
-	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	best := pickPoolAccount(list, u.Tried, reserved, u.Size)
@@ -184,6 +173,36 @@ func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, list []poolUpl
 		return nil, err
 	}
 	return best, tx.Commit()
+}
+
+// recheck proves that the upload still fits its account above the reserve.
+// commit, if set, stores the state that announces the last byte, under the
+// same lock, so that no other upload can count on this space.
+func (h *poolUploads) recheck(ctx context.Context, u *poolUpload, a *poolUploadAccount, checked time.Time, commit func()) error {
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = lockPoolUploads(ctx, tx); err != nil {
+		return err
+	}
+	if a.Free != nil {
+		held, err := capacityHeld(ctx, tx, u.ID, checked, !u.resumed)
+		if err != nil {
+			return err
+		}
+		if !capacityFits(*a.Free-a.Reserve-held[a.Identity], u.Size) {
+			return connectors.ErrPoolStorageFull
+		}
+	}
+	if commit != nil {
+		commit()
+		if err = savePoolUpload(ctx, tx, u); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func pickPoolAccount(list []poolUploadAccount, tried []uuid.UUID, reserved map[string]int64, size int64) *poolUploadAccount {
@@ -207,8 +226,8 @@ func pickPoolAccount(list []poolUploadAccount, tried []uuid.UUID, reserved map[s
 			}
 			continue
 		}
-		free := *a.Free - reserved[a.Identity]
-		if free > 0 && free >= size && (best == nil || free > room) {
+		free := *a.Free - a.Reserve - reserved[a.Identity]
+		if capacityFits(free, size) && (best == nil || free > room) {
 			best, room = a, free
 		}
 	}

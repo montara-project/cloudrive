@@ -154,22 +154,28 @@ func (h *poolUploads) advance(ctx context.Context, u *poolUpload, chunk []byte) 
 			return h.accept(ctx, u, src, session, p, chunk)
 		}
 	}
-	if u.Sent+int64(len(chunk)) == u.Size {
+	last := u.Sent+int64(len(chunk)) == u.Size
+	if last || u.resumed {
 		// The last byte creates the file, so prove the target live once more.
-		if err := h.confirm(ctx, u); errors.Is(err, errPoolIneligible) {
+		var commit func()
+		if last {
+			sum, err := u.digest(chunk)
+			if err != nil {
+				return err
+			}
+			commit = func() { u.FinalMD5, u.Pending = hex.EncodeToString(sum.Sum(nil)), true }
+		}
+		if err := h.confirm(ctx, u, commit); errors.Is(err, errPoolIneligible) || errors.Is(err, connectors.ErrPoolStorageFull) {
 			return h.rejected(ctx, u, src, session, err)
 		} else if err != nil {
 			return err
 		}
-		sum, err := u.digest(chunk)
-		if err != nil {
+	}
+	if !last {
+		u.Pending = true
+		if err = h.save(ctx, u, nil); err != nil {
 			return err
 		}
-		u.FinalMD5 = hex.EncodeToString(sum.Sum(nil))
-	}
-	u.Pending = true
-	if err = h.save(ctx, u, nil); err != nil {
-		return err
 	}
 	p, err := src.PoolUploadSend(ctx, session, u.Sent, u.Size, chunk)
 	if err != nil {
@@ -178,9 +184,13 @@ func (h *poolUploads) advance(ctx context.Context, u *poolUpload, chunk []byte) 
 	return h.accept(ctx, u, src, session, p, chunk)
 }
 
-// confirm checks with Google that the folder is still inside the pool and
-// that the same Google user may still add files to it.
-func (h *poolUploads) confirm(ctx context.Context, u *poolUpload) error {
+// confirm checks with Google that the folder is still inside the pool, that
+// the same Google user may still add files to it and that the file still fits.
+func (h *poolUploads) confirm(ctx context.Context, u *poolUpload, commit func()) error {
+	checked, err := h.now(ctx)
+	if err != nil {
+		return err
+	}
 	targets, err := h.gate.Candidates(ctx, u.workspace, u.User, u.Pool, u.Folder)
 	if isNotFound(err) {
 		return errPoolIneligible
@@ -188,10 +198,10 @@ func (h *poolUploads) confirm(ctx context.Context, u *poolUpload) error {
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(targets.Accounts, func(a poolUploadAccount) bool {
+	if i := slices.IndexFunc(targets.Accounts, func(a poolUploadAccount) bool {
 		return a.ID == u.Account.UUID && a.Epoch == u.Epoch.UUID && a.Identity == u.Identity
-	}) {
-		return nil
+	}); i >= 0 {
+		return h.recheck(ctx, u, &targets.Accounts[i], checked, commit)
 	}
 	if targets.Partial {
 		return connectors.ErrGoogleQuota
