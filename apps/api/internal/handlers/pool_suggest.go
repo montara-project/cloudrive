@@ -466,7 +466,9 @@ func (h *poolHandler) discoverPoolCandidates(reqCtx, ctx context.Context, ws, us
 
 	candidates, aggPartial := aggregatePoolCandidates(all, states, existing)
 	total := len(candidates)
-	truncated := total > poolSuggestMaxResults
+	// Auto filters disabled folders before applying its own verification budget.
+	// Applying the UI cap here could hide all remaining eligible folders.
+	truncated := !loadDisabled && total > poolSuggestMaxResults
 	if truncated {
 		candidates = candidates[:poolSuggestMaxResults]
 	}
