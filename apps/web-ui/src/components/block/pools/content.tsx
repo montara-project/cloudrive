@@ -128,11 +128,13 @@ function Pools({ wsId }: { wsId: string }) {
 
   return (
     <>
-      <PageHeader
-        title="Storage Pools"
-        description="Use one shared Google Drive folder across several accounts."
-        actions={actions}
-      />
+      {!pool && (
+        <PageHeader
+          title="Storage Pools"
+          description="Use one shared Google Drive folder across several accounts."
+          actions={actions}
+        />
+      )}
       <PoolUploads jobs={jobs} queue={queue} />
       {!pool && list.isSuccess && !denied && (autoSync.isPending || autoNotice) && (
         <div

@@ -56,38 +56,39 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
           )}
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-1 wrap-anywhere">
-              <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+              <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
                 {pool.name} <HealthBadge health={pool.health} />
-              </h2>
-              <p className="text-muted-foreground">
-                Google Drive folder “{pool.folder_name}”
-                {pool.folder_owner &&
-                  `, owned by ${pool.folder_owner.email || pool.folder_owner.name}`}
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Google Drive{pool.name !== pool.folder_name && ` · ${pool.folder_name}`}
+                {pool.folder_owner && ` · ${pool.folder_owner.email || pool.folder_owner.name}`}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={refresh.isPending}
-                onClick={() => refresh.mutate(undefined, { onError: toastAxiosError })}
-              >
-                <IconRefresh className={refresh.isPending ? 'animate-spin' : undefined} />
-                Refresh status
-              </Button>
-              <Button variant="outline" onClick={() => setDialog('edit')}>
-                <IconPencil />
-                Edit pool
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy || remove.isPending}
-                title={busy ? 'Finish or cancel uploads first' : undefined}
-                onClick={() => setDialog('delete')}
-              >
-                <IconTrash />
-                Disable pool
-              </Button>
-            </div>
+            {view === 'overview' && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={refresh.isPending}
+                  onClick={() => refresh.mutate(undefined, { onError: toastAxiosError })}
+                >
+                  <IconRefresh className={refresh.isPending ? 'animate-spin' : undefined} />
+                  Refresh status
+                </Button>
+                <Button variant="outline" onClick={() => setDialog('edit')}>
+                  <IconPencil />
+                  Edit pool
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={busy || remove.isPending}
+                  title={busy ? 'Finish or cancel uploads first' : undefined}
+                  onClick={() => setDialog('delete')}
+                >
+                  <IconTrash />
+                  Disable pool
+                </Button>
+              </div>
+            )}
           </header>
           <Tabs
             value={view}
