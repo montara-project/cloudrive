@@ -150,7 +150,7 @@ var transferMessages = map[string]string{
 	"quota":            "The provider limit was reached. The transfer continues later.",
 	"storage_full":     "The destination has no space above its reserve.",
 	"verification":     "The copy could not be verified. The source was kept.",
-	"unconfirmed":      "The copy is safe, but the provider did not confirm what happened to the original. Check the source: it may be in Trash.",
+	"unconfirmed":      "The copy is safe, but the provider did not confirm what happened to the original. Check Trash or the source bucket’s version history for hidden files.",
 	"unavailable":      "The storage provider did not complete the request.",
 	"limit":            "The selection exceeds the transfer limits.",
 	"not_empty":        "The source folder was kept because it still has content.",

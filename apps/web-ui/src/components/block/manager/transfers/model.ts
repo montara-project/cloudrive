@@ -87,7 +87,7 @@ const reasons: Record<string, string> = {
   too_large: 'It is larger than the limit.',
   linked: 'It has an active public link.',
   bad_name: 'Its name cannot be used here.',
-  unconfirmed: 'The provider did not confirm the removal, so the original may still be in place.',
+  unconfirmed: 'Removal unconfirmed. Check Trash or the source bucket’s version history for hidden files.',
 }
 export const reasonLabel = (code: string) =>
   code ? (reasons[code] ?? 'It cannot be transferred.') : ''
