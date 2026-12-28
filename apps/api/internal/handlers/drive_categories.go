@@ -226,7 +226,7 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 			partial = true
 		}
 		for _, f := range page.files {
-			if f.Type != "file" || f.Shortcut || f.Unlinked || !strings.Contains(strings.ToLower(f.Name), q) {
+			if f.Type != "file" || f.Shortcut || f.Unlinked || connectors.IsVirtualBlob(f.Prefix+f.Name) || !strings.Contains(strings.ToLower(f.Name), q) {
 				continue
 			}
 			category := fileCategory(f.Name, f.ContentType)

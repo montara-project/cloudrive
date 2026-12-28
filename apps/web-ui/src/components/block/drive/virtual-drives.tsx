@@ -1,4 +1,4 @@
-import { hrefToLocation } from '@cloudrive/shared/lib'
+import { formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
 import {
   Badge,
   Button,
@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconDatabase, IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react'
+import { IconDatabase, IconEye, IconEyeOff, IconSettings, IconStack2 } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
@@ -17,9 +17,11 @@ import type { CategoryEntry } from '@/lib/api/services/types/s3'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { poolQueries } from '@/lib/api/queries/pools'
+import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
 import { poolLabels, poolViewHref, sortPoolsByName } from '../pools/pool-model'
 import { HealthBadge, isDenied } from '../pools/pool-parts'
+import { offlineMembers, poolBytes, virtualPoolHref } from '../virtual-pools/model'
 
 export function useVirtualDrives(enabled = true) {
   const { wsId, allowed } = usePoolAccess()
@@ -44,7 +46,13 @@ export function VirtualDrivesSection({
 }) {
   const { orgId, wsId } = useWorkspaceContext()
   const labels = poolLabels(pools)
-  if (!visible || (!pools.length && !query.isError)) return null
+  // Every member may read cross-provider pools. Shared pools stay limited to `visible`.
+  const virtual = useQuery(virtualPoolQueries.list(wsId))
+  const virtualPools = virtual.isError ? [] : sortPoolsByName(virtual.data ?? [])
+  const failed = [visible && query.isError && query, virtual.isError && virtual].filter(
+    (list) => !!list
+  )
+  if (!pools.length && !virtualPools.length && !failed.length) return null
   return (
     <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">
@@ -79,20 +87,47 @@ export function VirtualDrivesSection({
           </Link>
         </div>
       </div>
-      {query.isError && (
+      {failed.length > 0 && (
         <div role="alert" className="flex flex-wrap items-center gap-2 px-1 pb-2 text-sm">
-          Could not load virtual drives.
+          Could not load {pools.length || virtualPools.length ? 'all virtual' : 'virtual'} drives.
           <Button
             size="sm"
             variant="outline"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
+            disabled={failed.some((list) => list.isFetching)}
+            onClick={() => failed.forEach((list) => void list.refetch())}
           >
             Retry
           </Button>
         </div>
       )}
       <ul className="grid max-h-56 grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2 overflow-y-auto">
+        {virtualPools.map((pool) => {
+          const offline = offlineMembers(pool)
+          return (
+            <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
+              <Link
+                {...hrefToLocation(virtualPoolHref(pool.id, orgId, wsId))}
+                className="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 hover:bg-primary/5 focus-visible:ring-2"
+              >
+                <IconStack2 aria-hidden className="size-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">
+                  <span title={pool.name} className="block truncate font-medium">
+                    {pool.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {pool.members.length} {pool.members.length === 1 ? 'account' : 'accounts'} ·{' '}
+                    {formatBytes(poolBytes(pool))} stored
+                  </span>
+                </span>
+                {offline > 0 && (
+                  <Badge appearance="light" variant="warning" size="md">
+                    {offline} offline
+                  </Badge>
+                )}
+              </Link>
+            </li>
+          )
+        })}
         {pools.map((pool) => (
           <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
             <Link

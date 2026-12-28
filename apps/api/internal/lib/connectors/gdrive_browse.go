@@ -69,6 +69,9 @@ func (c *gdriveConnector) walkReadPath(ctx context.Context, client *http.Client,
 		if f.ID != id || f.Deleted == nil || *f.Deleted || f.MimeType == "" {
 			return empty, ErrMissing
 		}
+		if err = refuseBlob(f.Name); err != nil {
+			return empty, err
+		}
 		if f.ResourceKey != "" {
 			tr.keys[id] = f.ResourceKey
 		}

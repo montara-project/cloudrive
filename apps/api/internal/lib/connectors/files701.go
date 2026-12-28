@@ -161,6 +161,9 @@ func (s *files701Session) children(parent, token string) (MetadataPage, error) {
 		return page, ErrInvalidPath
 	}
 	for _, f := range result.Files {
+		if IsVirtualBlob(f.Name) {
+			continue
+		}
 		if len(f.Parents) != 1 || f.Parents[0] != parent || f.Trashed || !googleReadID.MatchString(f.ID) || !file701Name(f.Name) || f.MimeType == "" {
 			page.Partial = true
 			continue

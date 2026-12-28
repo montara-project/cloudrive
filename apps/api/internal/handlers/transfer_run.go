@@ -306,15 +306,17 @@ func (r *transferRun) copy(ctx context.Context, i *transferItem) (stop bool, err
 		}
 		i.node = n
 	}
-	if err = r.holds.Reserve(ctx, i.key, r.job.workspace, r.dst.Account.ID, max(i.node.Size, 0)); err != nil {
-		return true, r.fail(ctx, i, err)
-	}
-	r.holding.Store(i.key, true)
 	written := false
-	defer func() {
-		r.holding.Delete(i.key)
-		r.finishHold(ctx, i.key, written)
-	}()
+	if !r.dst.Pool {
+		if err = r.holds.Reserve(ctx, i.key, r.job.workspace, r.dst.Account.ID, max(i.node.Size, 0)); err != nil {
+			return true, r.fail(ctx, i, err)
+		}
+		r.holding.Store(i.key, true)
+		defer func() {
+			r.holding.Delete(i.key)
+			r.finishHold(ctx, i.key, written)
+		}()
+	}
 	n, err := r.named(ctx, i, r.job.FileConflict, func(name string) (transferNode, error) {
 		f, err := r.file(i)
 		if err != nil {
@@ -322,7 +324,7 @@ func (r *transferRun) copy(ctx context.Context, i *transferItem) (stop bool, err
 		}
 		f.Name = name
 		f.Authorize = func(ctx context.Context) error {
-			if err := r.authorize(ctx, r.job); err != nil {
+			if err := r.authorize(ctx, r.job); err != nil || r.dst.Pool {
 				return err
 			}
 			return r.holds.Confirm(ctx, i.key)
@@ -356,9 +358,12 @@ func transferProof(i *transferItem, err error) error {
 
 // emptied trashes a source folder only after everything below it was moved.
 func (r *transferRun) emptied(ctx context.Context, i *transferItem) error {
-	var kept bool
-	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM storage_transfer_items WHERE parent_id=$1 AND (status<>'done' OR reason<>''))`, i.ID).Scan(&kept); err != nil {
+	var kept, empty bool
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE status<>'done' OR reason<>'')>0,count(*)=0 FROM storage_transfer_items WHERE parent_id=$1`, i.ID).Scan(&kept, &empty); err != nil {
 		return err
+	}
+	if empty && r.dst.Pool { // its copy is only a prefix, so nothing would be left of it
+		return r.update(ctx, r.job, i.ID, `status='done',reason='empty_folder'`)
 	}
 	if !kept {
 		f, err := r.file(i)

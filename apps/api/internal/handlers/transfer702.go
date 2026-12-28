@@ -65,6 +65,8 @@ func transfer702Result(err error) (string, string) {
 		return "failed", "Identity or content could not be verified."
 	case errors.Is(err, connectors.ErrTransferLimit):
 		return "failed", "Unsupported path or transfer limit exceeded (500 entries, 32 levels, 64 MiB per Local file)."
+	case errors.Is(err, connectors.ErrVirtualBlob):
+		return "failed", transferMessages["pool_file"]
 	case errors.Is(err, connectors.ErrDenied):
 		return "failed", "Access denied or account changed."
 	case errors.Is(err, connectors.ErrNotSupported):

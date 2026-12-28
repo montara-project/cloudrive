@@ -91,7 +91,7 @@ func (t *transferCenter) claim(ctx context.Context) (*TransferJob, error) {
  AND (j.status IN ('scanning','queued','running') AND j.next_at<=now() OR j.status='canceled' AND j.finished_at IS NULL)
  AND (j.status='canceled' OR (SELECT count(*) FROM storage_transfer_jobs o WHERE o.workspace_id=j.workspace_id AND o.lease_until>now())<$2
   AND (j.status='scanning' OR NOT EXISTS(SELECT FROM storage_transfer_jobs o WHERE o.lease_until>now() AND o.status<>'scanning'
-   AND (o.dest_account_id=j.dest_account_id OR o.dest_id<>'' AND o.dest_id=j.dest_id
+   AND (o.dest_account_id=j.dest_account_id OR o.dest_virtual_pool_id=j.dest_virtual_pool_id OR o.dest_shared_pool_id=j.dest_shared_pool_id OR o.dest_id<>'' AND o.dest_id=j.dest_id
     OR 'restore' IN (o.operation,j.operation) AND ARRAY[o.source_account_id,o.dest_account_id] && ARRAY[j.source_account_id,j.dest_account_id]))))
  ORDER BY j.updated_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id`, transferLease.Seconds(), transferPerSpace).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -144,7 +144,7 @@ func (t *transferCenter) runJob(parent context.Context, j *TransferJob) {
 		if j.Operation == "restore" { // the copy stays as it is, even if its account is gone
 			return r.transfer(ctx)
 		}
-		if r.dst, err = t.endpoint(ctx, j.workspace, j.Destination.AccountID, j.destEpoch); err != nil {
+		if r.dst, err = t.target(ctx, j.workspace, j.user.UUID, j.place(), j.destEpoch); err != nil {
 			return err
 		}
 		if j.Status == "scanning" {
@@ -270,7 +270,7 @@ func (r *transferRun) heartbeat(ctx context.Context, stop context.CancelCauseFun
 // not moved. When that fails its proof stays, so the user can still undo it.
 func (r *transferRun) abandon(ctx context.Context) error {
 	src, srcErr := r.endpoint(ctx, r.job.workspace, r.job.Source.AccountID, r.job.sourceEpoch)
-	dst, dstErr := r.endpoint(ctx, r.job.workspace, r.job.Destination.AccountID, r.job.destEpoch)
+	dst, dstErr := r.target(ctx, r.job.workspace, r.job.user.UUID, r.job.place(), r.job.destEpoch)
 	if srcErr == nil && dstErr == nil {
 		r.src, r.dst = src, dst
 		rows, err := r.db.QueryContext(ctx, transferItemSelect+`WHERE i.job_id=$1 AND (i.checkpoint<>'' AND NOT i.created OR i.proof<>'' AND i.status IN ('running','verified')) ORDER BY i.depth,i.id`, r.job.ID)

@@ -15,6 +15,7 @@ import type {
 } from '../dtos/transfer-center'
 
 import { ClientFetchApi } from '../client-fetch'
+import { poolField } from '../pool-ref'
 
 const api = new ClientFetchApi({
   baseURL: String(env.API_URL),
@@ -26,19 +27,31 @@ const base = (ws: string, path = '') =>
   `/v1/workspaces/${encodeURIComponent(ws)}/manager/transfers${path}`
 const job = (ws: string, id: string, path = '') => base(ws, `/${encodeURIComponent(id)}${path}`)
 
+/** A pool goes in its own field and is addressed by path only. */
+const wire = (ref: TransferRef) => {
+  const pool = poolField(ref.account_id)
+  return pool ? { ...pool, id: '', key: ref.key } : ref
+}
+
 export const transferCenter = {
   browse: async (ws: string, ref: TransferRef, cursor: string, signal: AbortSignal) =>
     (
       await api.get<Data<TransferFolder>>(base(ws, '/browse'), {
-        params: { ...ref, cursor: cursor || undefined },
+        params: { ...wire(ref), cursor: cursor || undefined },
         signal,
       })
     ).data.data,
   compare: async (ws: string, left: TransferRef, right: TransferRef, signal: AbortSignal) =>
-    (await api.post<Data<TransferComparison>>(base(ws, '/compare'), { left, right }, { signal }))
-      .data.data,
+    (
+      await api.post<Data<TransferComparison>>(
+        base(ws, '/compare'),
+        { left: wire(left), right: wire(right) },
+        { signal }
+      )
+    ).data.data,
   create: async (ws: string, body: CreateTransfer) =>
-    (await api.post<Data<TransferJob>>(base(ws), body)).data.data,
+    (await api.post<Data<TransferJob>>(base(ws), { ...body, destination: wire(body.destination) }))
+      .data.data,
   list: async (ws: string, status: string, cursor: string, signal: AbortSignal, q = '') =>
     (
       await api.get<Data<TransferJobs>>(base(ws), {

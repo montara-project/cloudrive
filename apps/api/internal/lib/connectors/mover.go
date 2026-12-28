@@ -116,6 +116,8 @@ func moverFor(c Connector) (moverEnd, error) {
 		return moverGoogle{v}, nil
 	case *s3Connector:
 		return moverS3{v}, nil
+	case MoverPool:
+		return moverPool{v}, nil
 	}
 	return nil, ErrNotSupported
 }
@@ -134,6 +136,7 @@ func MoverStat(ctx context.Context, c Connector, ref MoverRef) (MoverNode, error
 		return MoverNode{}, err
 	}
 	n, err := end.stat(ctx, ref)
+	n.refusePoolFile()
 	return n.MoverNode, err
 }
 
@@ -142,7 +145,11 @@ func MoverList(ctx context.Context, c Connector, folder MoverRef, cursor string)
 	if err != nil {
 		return MoverPage{}, err
 	}
-	return end.list(ctx, folder, cursor)
+	page, err := end.list(ctx, folder, cursor)
+	for i := range page.Items {
+		page.Items[i].refusePoolFile()
+	}
+	return page, err
 }
 
 // MoverFolder creates a folder, or returns the one it created earlier for key.
@@ -192,8 +199,11 @@ func (f *MoverFile) current(ctx context.Context, src moverEnd) (moverStat, error
 	if err != nil {
 		return n, err
 	}
+	n.refusePoolFile()
 	switch n.Unsupported {
 	case "":
+	case "pool_file":
+		return n, ErrVirtualBlob
 	case "native_file", "shortcut":
 		return n, ErrTransferNative
 	case "bad_name":
@@ -233,6 +243,9 @@ func (f *MoverFile) movable(ctx context.Context, n moverStat, to string) error {
 }
 
 func (f *MoverFile) parentID(ctx context.Context, dst moverEnd) (string, error) {
+	if _, ok := dst.(moverPool); ok {
+		return "", nil // no ID, and a new folder is not visible yet
+	}
 	p, err := dst.stat(ctx, f.Parent)
 	return p.Ref.ID, err
 }

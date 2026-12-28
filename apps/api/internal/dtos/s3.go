@@ -33,13 +33,18 @@ type S3CredentialResponse struct {
 }
 
 type CreateS3BucketRequest struct {
-	Name             string `json:"name"`
+	Name string `json:"name"`
+	// Exactly one destination is set.
 	StorageAccountID string `json:"storage_account_id"`
+	VirtualPoolID    string `json:"virtual_pool_id"`
+	SharedPoolID     string `json:"shared_pool_id"`
 	RootPrefix       string `json:"root_prefix"`
 }
 
 func (dto CreateS3BucketRequest) Validate(v *validator.MapValidator) {
 	v.Field("name").Required().Match(bucketNamePattern)
-	v.Field("storage_account_id").Required().UUID()
+	v.Field("storage_account_id").UUID()
+	v.Field("virtual_pool_id").UUID()
+	v.Field("shared_pool_id").UUID()
 	v.Field("root_prefix").String()
 }

@@ -9,10 +9,14 @@ export type Destination = {
   brand?: string
   slug?: string
   provider?: string
+  /** Set for queues that outlive a workspace switch, so each one shows only its own files. */
+  workspace?: string
 }
-type Send = (request: Extract<DriveAction, { action: 'upload' }>) => Promise<void>
+export type Send = (request: Extract<DriveAction, { action: 'upload' }>) => Promise<void>
 
 export type Job = {
+  /** Kept over retries, so a destination can recognize a file whose reply was lost. */
+  id: string
   file: File
   target: Destination
   key: string
@@ -41,8 +45,10 @@ export class UploadQueue {
   private jobs: Job[] = []
   private tail = Promise.resolve()
   private notify: (jobs: Job[]) => void
-  constructor(notify: (jobs: Job[]) => void) {
+  private describe: (error: unknown) => string
+  constructor(notify: (jobs: Job[]) => void, describe = uploadFailure) {
     this.notify = notify
+    this.describe = describe
   }
 
   private update() {
@@ -68,6 +74,7 @@ export class UploadQueue {
   add(files: File[], target: Destination, prefix: string, send: Send) {
     for (const file of files) {
       const job: Job = {
+        id: crypto.randomUUID(),
         file,
         target: { ...target },
         key: prefix + file.name,
@@ -129,6 +136,7 @@ export class UploadQueue {
     try {
       await send({
         action: 'upload',
+        uploadId: job.id,
         key,
         account: target.id,
         file,
@@ -153,7 +161,7 @@ export class UploadQueue {
       job.state =
         response?.status === 413 ? 'oversize' : response?.status === 409 ? 'conflict' : 'failed'
       job.canReplace = job.state === 'conflict' && response?.data?.canReplace === true
-      job.reason = uploadFailure(error)
+      job.reason = this.describe(error)
     }
     this.update()
   }
@@ -168,8 +176,8 @@ export class UploadQueue {
     if (controller) this.update()
   }
 
-  clear() {
-    this.jobs = this.jobs.filter(pending)
+  clear(workspace?: string) {
+    this.jobs = this.jobs.filter((job) => pending(job) || job.target.workspace !== workspace)
     this.update()
   }
 }

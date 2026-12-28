@@ -208,26 +208,46 @@ func (h *s3GatewayHandler) CreateBucket(c fiber.Ctx) error {
 		return err
 	}
 
-	accountID, err := uuid.Parse(req.StorageAccountID)
-	if err != nil {
-		return apperr.New(apperr.KindBadRequest, "Invalid storage_account_id")
-	}
-
-	account, err := h.app.Repositories.StorageAccount.Get(c.Context(), accountID)
-	if err != nil {
-		return err
-	}
-	if account.WorkspaceID != wsID {
-		return apperr.New(apperr.KindForbidden, "Storage account belongs to a different workspace")
-	}
-
 	bucket := models.S3Bucket{
-		OrganizationID:   workspace.OrganizationID,
-		WorkspaceID:      workspace.ID,
-		Name:             req.Name,
-		StorageAccountID: accountID,
-		RootPrefix:       req.RootPrefix,
-		CreatedBy:        userID,
+		OrganizationID: workspace.OrganizationID,
+		WorkspaceID:    workspace.ID,
+		Name:           req.Name,
+		RootPrefix:     req.RootPrefix,
+		CreatedBy:      userID,
+	}
+	targets := 0
+	for _, t := range []struct {
+		raw string
+		id  *uuid.NullUUID
+	}{{req.StorageAccountID, &bucket.StorageAccountID}, {req.VirtualPoolID, &bucket.VirtualPoolID}, {req.SharedPoolID, &bucket.SharedPoolID}} {
+		if t.raw == "" {
+			continue
+		}
+		targets++
+		if t.id.UUID, err = uuid.Parse(t.raw); err != nil {
+			return apperr.New(apperr.KindBadRequest, "Invalid storage account or pool id")
+		}
+		t.id.Valid = true
+	}
+	if targets != 1 {
+		return apperr.New(apperr.KindBadRequest, "Choose exactly one storage account, virtual pool or shared folder pool")
+	}
+	if bucket.Pooled() {
+		ok, err := h.repo().PoolInWorkspace(c.Context(), bucket)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return apperr.New(apperr.KindNotFound, "Pool not found in this workspace")
+		}
+	} else {
+		account, err := h.app.Repositories.StorageAccount.Get(c.Context(), bucket.StorageAccountID.UUID)
+		if err != nil {
+			return err
+		}
+		if account.WorkspaceID != wsID {
+			return apperr.New(apperr.KindForbidden, "Storage account belongs to a different workspace")
+		}
 	}
 	if bucket.ID, err = uuid.NewV7(); err != nil {
 		return err
@@ -467,7 +487,10 @@ func (r recentListing) page(q dtos.ListQuery) ([]RecentFile, dtos.Metadata) {
 func (h *s3GatewayHandler) recentFilesForBucket(
 	ctx context.Context, bucket models.S3Bucket, q dtos.ListQuery,
 ) (recentListing, error) {
-	account, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, bucket.StorageAccountID)
+	if bucket.Pooled() { // pools have their own file pages
+		return recentListing{}, nil
+	}
+	account, provider, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, bucket.StorageAccountID.UUID)
 	if err != nil {
 		return recentListing{}, err
 	}
@@ -493,6 +516,7 @@ func (h *s3GatewayHandler) recentFilesForBucket(
 const recentPageLimit = 5
 
 func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3Bucket, slug string, q dtos.ListQuery) (recentListing, error) {
+	conn = connectors.WithoutVirtualBlobs(conn)
 	scope := strings.TrimPrefix(bucket.RootPrefix, "/")
 	if scope != "" && !strings.HasSuffix(scope, "/") {
 		scope += "/"
@@ -513,7 +537,7 @@ func listRecent(ctx context.Context, conn connectors.Connector, bucket models.S3
 			result.files = append(result.files, RecentFile{
 				Key: key, Bucket: bucket.Name, Size: object.Size,
 				ContentType: object.ContentType, LastModified: object.LastModified,
-				StorageAccountID: bucket.StorageAccountID.String(), ProviderSlug: slug,
+				StorageAccountID: bucket.StorageAccountID.UUID.String(), ProviderSlug: slug,
 			})
 		}
 		result.keepNewest(q)
@@ -631,6 +655,7 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 }
 
 func driveEntriesForAccount(ctx context.Context, a accountWithProvider, conn connectors.Connector, prefix string, scoped bool) (driveResult, error) {
+	conn = connectors.WithoutVirtualBlobs(conn)
 	var err error
 	var page connectors.ListPage
 	if scoped {

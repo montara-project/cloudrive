@@ -5,6 +5,7 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
 import { getQueryClient } from '@/lib/providers/query-client'
 
+import type { CreateS3BucketDto } from '../dtos/s3/schema'
 import type { DriveEntry } from '../services/types/s3'
 
 import { services } from '../services'
@@ -75,11 +76,7 @@ const starredFolder = (wsId: string, account: string, prefix: string) =>
 
 const create = (wsId: string) =>
   mutationOptions({
-    mutationFn: async (reqBody: {
-      name: string
-      storage_account_id: string
-      root_prefix?: string
-    }) => {
+    mutationFn: async (reqBody: CreateS3BucketDto) => {
       const res = await services.s3.buckets.create(wsId, reqBody)
       return res.data
     },

@@ -95,7 +95,7 @@ listener accepts request bodies up to 2 MB. Auth endpoints under `/v1/auth` are 
 | POST   | `/v1/workspaces/:wsId/s3/credentials`               | admin  | `label?`; the response includes `secret_key` once   |
 | GET    | `/v1/workspaces/:wsId/s3/credentials`               | member |                                                     |
 | DELETE | `/v1/workspaces/:wsId/s3/credentials/:credentialId` | admin  | Revoke                                              |
-| POST   | `/v1/workspaces/:wsId/s3/buckets`                   | admin  | `name`, `storage_account_id`, `root_prefix?`        |
+| POST   | `/v1/workspaces/:wsId/s3/buckets`                   | admin  | `name`, one of `storage_account_id`, `virtual_pool_id`, `shared_pool_id`, `root_prefix?` |
 | GET    | `/v1/workspaces/:wsId/s3/buckets`                   | member |                                                     |
 | DELETE | `/v1/workspaces/:wsId/s3/buckets/:bucketId`         | admin  | Removes the mapping only                            |
 | GET    | `/v1/workspaces/:wsId/s3/recent-files`              | member | `limit` (default 10, max 50)                        |

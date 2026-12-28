@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
 import { usePoolAccess } from '@/hooks/use-pool-access'
+import { parsePoolRef } from '@/lib/api/pool-ref'
 
 import { DualPane } from './dual-pane'
 import { nodeKey, type Draft } from './model'
@@ -66,9 +67,10 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
             <BusyLabel>Loading accounts…</BusyLabel>
           ) : error && !accounts.length ? (
             <Problem error={error} retry={retry} />
-          ) : accounts.length < 2 ? (
+          ) : accounts.length < 2 || !accounts.some((a) => !parsePoolRef(a.id)) ? (
             <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
-              Connect at least two Google Drive or S3-compatible accounts to transfer files.
+              Connect at least two Google Drive or S3-compatible accounts, or one and a storage
+              pool, to transfer files.
             </p>
           ) : (
             <DualPane

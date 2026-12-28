@@ -80,6 +80,12 @@ type postgresCategories struct{ db *sql.DB }
 
 func newCategoryStore(db *sql.DB) categoryStore { return postgresCategories{db} }
 
+// notVirtualBlob hides rows stored under a managed pool file name. It must
+// match connectors.IsVirtualBlob. The substring test spares other rows the regex.
+func notVirtualBlob(name string) string {
+	return ` (strpos(lower(` + name + `),'cloudrive-')=0 OR ` + name + ` !~* '(^|[/\\])cloudrive-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[. ]*([/\\]|$)') `
+}
+
 const activeCategoryAccount = `a.status='active' AND a.deleted_at IS NULL AND p.is_active AND p.deleted_at IS NULL`
 
 const categorySources = `
@@ -287,8 +293,9 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 			}
 		}
 		key := categoryObjectKey(id)
-		if f.Type != "file" || f.Shortcut || f.Name == "" || !categoryEntrySource(&f, a, st) {
-			if b.Delta {
+		managed := connectors.IsVirtualBlob(f.Prefix + f.Name)
+		if managed || f.Type != "file" || f.Shortcut || f.Name == "" || !categoryEntrySource(&f, a, st) {
+			if b.Delta || managed {
 				removed = append(removed, key)
 			}
 			continue

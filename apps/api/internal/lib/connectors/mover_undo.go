@@ -74,6 +74,9 @@ func MoverTrashFolder(ctx context.Context, f MoverFile) error {
 		return err
 	}
 	n, err := end.stat(ctx, folder.Ref)
+	if n.refusePoolFile(); n.Unsupported == "pool_file" || IsVirtualBlob(folder.Ref.Key) {
+		return ErrVirtualBlob
+	}
 	if errors.Is(err, ErrMissing) && folder.Ref.ID == "" {
 		return f.saveProof(ctx, moverProof{None: true}) // it only existed through its files
 	}

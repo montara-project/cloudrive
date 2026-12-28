@@ -323,14 +323,14 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
  FROM category_objects o JOIN category_access x ON x.object_id=o.id
  WHERE $3::uuid='00000000-0000-0000-0000-000000000000' AND o.workspace_id=$9 AND x.account_id=ANY($1::uuid[])
  AND o.object_key>$4 AND ($2::text[] IS NULL OR o.category=ANY($2))
- AND ($5::text='' OR strpos(o.search_name,$5)>0)
+ AND ($5::text='' OR strpos(o.search_name,$5)>0) AND`+notVirtualBlob("o.search_name")+`
  AND ($6::text='' OR COALESCE(x.entry->>'source','my_drive')=$6)
  AND ($7::text='' OR x.scan_drive=$7)`+inPool+`
  ORDER BY o.object_key,(x.scan_drive<>'') DESC,(COALESCE(x.entry->>'source','my_drive')='my_drive') DESC,x.account_id LIMIT 101)
  UNION ALL
  (SELECT account_id,object_key,account_id,NULL FROM category_local_files
  WHERE account_id=ANY($8::uuid[]) AND category=ANY($2)
- AND (account_id,object_key)>($3,$4) AND ($5='' OR strpos(search_name,$5)>0)
+ AND (account_id,object_key)>($3,$4) AND ($5='' OR strpos(search_name,$5)>0) AND`+notVirtualBlob("concat(entry->>'prefix',entry->>'name')")+`
  ORDER BY account_id,object_key LIMIT 101)
  )
  SELECT w.account_id,w.object_key,COALESCE(o.category,f.category),COALESCE(o.entry||x.entry,f.entry),w.identity_account,COALESCE(d.drive_name,'')

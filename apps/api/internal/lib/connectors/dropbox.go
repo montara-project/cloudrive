@@ -430,15 +430,28 @@ func (c *dropboxConnector) StatObject(ctx context.Context, key string) (Object, 
 func (c *dropboxConnector) DeleteObject(ctx context.Context, key string) error {
 	client := c.client(ctx)
 
-	entry, ok, err := c.lookup(ctx, client, key)
+	// Never trust the cache: the path may hold something else by now.
+	entry, ok, err := c.lookupFresh(ctx, client, key)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	// Dropbox paths ignore case, S3 keys do not.
+	if !ok || entry.Name != baseName(key) && strings.EqualFold(entry.Name, baseName(key)) {
+		c.forget(key)
 		return errNotFound(key)
 	}
+	if !strings.HasPrefix(entry.ID, "id:") {
+		return errors.New("dropbox returned no file id")
+	}
+	if entry.isFolder() {
+		if err = c.refuseBlobFolder(ctx, client, entry.ID); err != nil {
+			return err
+		}
+	} else if entry.Tag != "file" {
+		return errors.New("dropbox returned an unknown file type")
+	}
 
-	payload, _ := json.Marshal(map[string]any{"path": c.dropboxFull(key)})
+	payload, _ := json.Marshal(map[string]any{"path": entry.ID})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxAPI+"/files/delete_v2", strings.NewReader(string(payload)))
 	if err != nil {
 		return (err)
@@ -456,7 +469,6 @@ func (c *dropboxConnector) DeleteObject(ctx context.Context, key string) error {
 	}
 
 	c.forget(key)
-	_ = entry
 	return nil
 }
 

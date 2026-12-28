@@ -148,8 +148,10 @@ func (t *transferCenter) authorize(ctx context.Context, j *TransferJob) error {
 	err := t.db.QueryRowContext(ctx, `SELECT j.status=$3 AND j.lease=$2 AND j.lease_until>now(),
  EXISTS(SELECT FROM workspaces w JOIN organization_members m ON m.organization_id=w.organization_id
   WHERE w.id=j.workspace_id AND w.deleted_at IS NULL AND m.user_id=j.user_id AND m.role IN ('owner','admin')),
- (SELECT count(*) `+categorySources+` AND a.workspace_id=j.workspace_id AND (a.id=j.source_account_id AND a.category_epoch=j.source_epoch
-  OR j.operation<>'restore' AND a.id=j.dest_account_id AND a.category_epoch=j.dest_epoch))=CASE WHEN j.operation='restore' THEN 1 ELSE 2 END
+ EXISTS(SELECT `+categorySources+` AND a.workspace_id=j.workspace_id AND a.id=j.source_account_id AND a.category_epoch=j.source_epoch)
+ AND (j.operation='restore' OR EXISTS(SELECT `+categorySources+` AND a.workspace_id=j.workspace_id AND a.id=j.dest_account_id AND a.category_epoch=j.dest_epoch)
+  OR EXISTS(SELECT FROM virtual_pools p WHERE p.id=j.dest_virtual_pool_id AND p.workspace_id=j.workspace_id)
+  OR EXISTS(SELECT FROM storage_pools p WHERE p.id=j.dest_shared_pool_id AND p.workspace_id=j.workspace_id))
  FROM storage_transfer_jobs j WHERE j.id=$1`, j.ID, j.lease, j.Status).Scan(&held, &role, &accounts)
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && !held:

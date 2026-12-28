@@ -86,9 +86,9 @@ func undoTransfer(c fiber.Ctx, t transferCall) error {
 func startTransferUndo(ctx context.Context, tx *sql.Tx, job, user, key uuid.UUID, hash []byte) error {
 	var id uuid.UUID
 	err := tx.QueryRowContext(ctx, `INSERT INTO storage_transfer_jobs(workspace_id,user_id,created_by,approved_by,idempotency_key,request_hash,origin,operation,status,plan,undo_of,
- file_conflict,folder_conflict,source_account_id,source_epoch,source_name,source_provider,dest_account_id,dest_epoch,dest_name,dest_provider,selection)
+ file_conflict,folder_conflict,source_account_id,source_epoch,source_name,source_provider,dest_account_id,dest_virtual_pool_id,dest_shared_pool_id,dest_epoch,dest_name,dest_provider,selection)
  SELECT workspace_id,$2,$2,$2,$3,$4,origin,'restore','queued',1,id,
- 'skip','skip',source_account_id,source_epoch,source_name,source_provider,dest_account_id,dest_epoch,dest_name,dest_provider,'[]'
+ 'skip','skip',source_account_id,source_epoch,source_name,source_provider,dest_account_id,dest_virtual_pool_id,dest_shared_pool_id,dest_epoch,dest_name,dest_provider,'[]'
  FROM storage_transfer_jobs WHERE id=$1 RETURNING id`, job, user, key, hash).Scan(&id)
 	if err != nil {
 		return err

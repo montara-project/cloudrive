@@ -51,7 +51,7 @@ func (c *gdriveConnector) readMetadata(ctx context.Context, client *http.Client,
 	return json.NewDecoder(resp.Body).Decode(dst)
 }
 
-func (c *gdriveConnector) Metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
+func (c *gdriveConnector) metadata(ctx context.Context, view, term, token string) (MetadataPage, error) {
 	if view == "browse" {
 		return c.browse(ctx, term, token)
 	}

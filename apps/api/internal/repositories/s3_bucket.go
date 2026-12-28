@@ -10,19 +10,19 @@ import (
 )
 
 // S3BucketRepository owns the s3_buckets rows — the mapping from an S3 bucket
-// name (global namespace) to a connected storage account and a root prefix.
+// name (global namespace) to an account or pool and a root prefix.
 type S3BucketRepository struct {
 	BaseRepository
 }
 
 const s3BucketColumns = `
 	id, organization_id, workspace_id, name, storage_account_id,
-	root_prefix, created_by, created_at, updated_at`
+	virtual_pool_id, shared_pool_id, root_prefix, created_by, created_at, updated_at`
 
 func scanS3Bucket(row rowScanner) (models.S3Bucket, error) {
 	var b models.S3Bucket
 	err := row.Scan(&b.ID, &b.OrganizationID, &b.WorkspaceID, &b.Name, &b.StorageAccountID,
-		&b.RootPrefix, &b.CreatedBy, &b.CreatedAt, &b.UpdatedAt)
+		&b.VirtualPoolID, &b.SharedPoolID, &b.RootPrefix, &b.CreatedBy, &b.CreatedAt, &b.UpdatedAt)
 	return b, translateNotFound("s3_buckets", err)
 }
 
@@ -39,12 +39,21 @@ var s3BucketSortColumns = map[string]string{
 func (r *S3BucketRepository) Create(ctx context.Context, bucket models.S3Bucket) error {
 	_, err := r.execContext(ctx, `
 		INSERT INTO s3_buckets
-			(id, organization_id, workspace_id, name, storage_account_id, root_prefix, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			(id, organization_id, workspace_id, name, storage_account_id, virtual_pool_id, shared_pool_id, root_prefix, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		bucket.ID, bucket.OrganizationID, bucket.WorkspaceID, bucket.Name,
-		bucket.StorageAccountID, bucket.RootPrefix, bucket.CreatedBy,
+		bucket.StorageAccountID, bucket.VirtualPoolID, bucket.SharedPoolID, bucket.RootPrefix, bucket.CreatedBy,
 	)
+	err = translateForeignKey(err, "the storage account or pool no longer exists")
 	return translateDuplicate(err, "an S3 bucket with this name already exists")
+}
+
+// PoolInWorkspace reports whether the bucket's pool belongs to its workspace.
+func (r *S3BucketRepository) PoolInWorkspace(ctx context.Context, b models.S3Bucket) (bool, error) {
+	var ok bool
+	err := r.queryRowContext(ctx, `SELECT EXISTS(SELECT FROM virtual_pools WHERE id=$1 AND workspace_id=$3)
+		OR EXISTS(SELECT FROM storage_pools WHERE id=$2 AND workspace_id=$3)`, b.VirtualPoolID, b.SharedPoolID, b.WorkspaceID).Scan(&ok)
+	return ok, err
 }
 
 // Get returns one bucket mapping by id.

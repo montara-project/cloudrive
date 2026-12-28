@@ -144,7 +144,7 @@ func (c *gdriveConnector) BalanceAccess(ctx context.Context, id, permission stri
 }
 
 func (c *gdriveConnector) BalanceOffer(ctx context.Context, f BalanceFile, to PoolIdentity, access BalanceAccess, direct bool) error {
-	if !f.OwnedByMe || !f.CanShare || access.Pending || access.Role == "owner" || !access703ID(to.PermissionID) || !strings.Contains(to.Email, "@") {
+	if IsVirtualBlob(f.Name) || !f.OwnedByMe || !f.CanShare || access.Pending || access.Role == "owner" || !access703ID(to.PermissionID) || !strings.Contains(to.Email, "@") {
 		return ErrDenied
 	}
 	body, q := map[string]any{"role": "writer", "pendingOwner": true}, url.Values{}
@@ -161,7 +161,7 @@ func (c *gdriveConnector) BalanceOffer(ctx context.Context, f BalanceFile, to Po
 }
 
 func (c *gdriveConnector) BalanceAccept(ctx context.Context, f BalanceFile, self string) error {
-	if f.OwnedByMe || !access703ID(self) {
+	if IsVirtualBlob(f.Name) || f.OwnedByMe || !access703ID(self) {
 		return ErrDenied
 	}
 	return c.balanceWrite(ctx, "PATCH", "files/"+f.ID+"/permissions/"+self, url.Values{"transferOwnership": {"true"}}, map[string]any{"role": "owner"})

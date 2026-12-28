@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -148,7 +149,7 @@ func (a access703Client) file(id string) (access703File, error) {
 	if f.ID != id || f.Trashed == nil || *f.Trashed || f.Type == "" || len(f.Parents) > 1 {
 		return f, ErrDenied
 	}
-	return f, nil
+	return f, refuseBlob(f.Name)
 }
 func (a access703Client) scope(id string) (access703File, error) {
 	f, err := a.file(id)
@@ -241,5 +242,6 @@ func (a access703Client) children(f access703File, page string) (access703Page, 
 			return p, ErrDenied
 		}
 	}
+	p.Files = slices.DeleteFunc(p.Files, func(f access703File) bool { return IsVirtualBlob(f.Name) })
 	return p, nil
 }

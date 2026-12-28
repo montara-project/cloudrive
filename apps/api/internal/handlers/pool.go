@@ -428,6 +428,14 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
 		if uploading {
 			return apperr.New(apperr.KindConflict, "Finish or cancel the active uploads in this pool first")
 		}
+		var bucket string
+		err := tx.QueryRowContext(ctx, `SELECT name FROM s3_buckets WHERE shared_pool_id=$1 LIMIT 1`, id).Scan(&bucket)
+		if err == nil {
+			return apperr.New(apperr.KindConflict, "The S3 bucket %s still uses this pool. Remove that bucket first.", bucket)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		var lockedFolderID, name string
 		if err := tx.QueryRowContext(ctx, `SELECT folder_id,name FROM storage_pools WHERE id=$1 AND workspace_id=$2`, id, ws).Scan(&lockedFolderID, &name); err != nil {
 			return err
@@ -444,7 +452,7 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
 		if err := recordPoolEvent(ctx, tx, poolEvent{Workspace: ws, Pool: id, Actor: user, Action: "deleted"}); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DELETE FROM storage_pools WHERE id=$1`, id)
+		_, err = tx.ExecContext(ctx, `DELETE FROM storage_pools WHERE id=$1`, id)
 		return err
 	})
 	if err != nil {

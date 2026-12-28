@@ -67,6 +67,14 @@ func (c *gdriveConnector) Change701(ctx context.Context, settings json.RawMessag
 	if f.ID == s.root.ID || (!legacyRestore && key != op.Key) || (op.Parent != "" && op.Parent != f.Parents[0]) {
 		return ErrMissing
 	}
+	if err = refuseBlob(key, op.Name, op.Destination); err != nil {
+		return err
+	}
+	if f.MimeType == folderMime && (op.Action == "trash" || op.Action == "delete") {
+		if err = c.refuseBlobFolder(ctx, s.client, f.ID); err != nil {
+			return err
+		}
+	}
 	if op.Action != "star" && op.Action != "unstar" && op.Action != "shortcut" && s.reserved(key, f.Parents[0], f.ID) {
 		return ErrCollision
 	}
