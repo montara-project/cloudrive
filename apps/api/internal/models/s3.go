@@ -25,17 +25,22 @@ type S3Credential struct {
 	UpdatedAt          time.Time  `db:"updated_at" json:"updated_at"`
 }
 
-// S3Bucket maps an S3 bucket name (global namespace) to one connected storage
-// account and a root prefix inside it. Objects written through the gateway to
-// this bucket live under the prefix in the backing account.
+// S3Bucket maps an S3 bucket name (global namespace) to one destination and a
+// root prefix inside it. Exactly one of the account, virtual pool and shared
+// folder pool is set. Objects written to the bucket live under the prefix.
 type S3Bucket struct {
-	ID               uuid.UUID `db:"id" json:"id"`
-	OrganizationID   uuid.UUID `db:"organization_id" json:"organization_id"`
-	WorkspaceID      uuid.UUID `db:"workspace_id" json:"workspace_id"`
-	Name             string    `db:"name" json:"name"`
-	StorageAccountID uuid.UUID `db:"storage_account_id" json:"storage_account_id"`
-	RootPrefix       string    `db:"root_prefix" json:"root_prefix"`
-	CreatedBy        uuid.UUID `db:"created_by" json:"created_by"`
-	CreatedAt        time.Time `db:"created_at" json:"created_at"`
-	UpdatedAt        time.Time `db:"updated_at" json:"updated_at"`
+	ID               uuid.UUID     `db:"id" json:"id"`
+	OrganizationID   uuid.UUID     `db:"organization_id" json:"organization_id"`
+	WorkspaceID      uuid.UUID     `db:"workspace_id" json:"workspace_id"`
+	Name             string        `db:"name" json:"name"`
+	StorageAccountID uuid.NullUUID `db:"storage_account_id" json:"storage_account_id"`
+	VirtualPoolID    uuid.NullUUID `db:"virtual_pool_id" json:"virtual_pool_id"`
+	SharedPoolID     uuid.NullUUID `db:"shared_pool_id" json:"shared_pool_id"`
+	RootPrefix       string        `db:"root_prefix" json:"root_prefix"`
+	CreatedBy        uuid.UUID     `db:"created_by" json:"created_by"`
+	CreatedAt        time.Time     `db:"created_at" json:"created_at"`
+	UpdatedAt        time.Time     `db:"updated_at" json:"updated_at"`
 }
+
+// Pooled reports whether the bucket points at a virtual or shared folder pool.
+func (b S3Bucket) Pooled() bool { return b.VirtualPoolID.Valid || b.SharedPoolID.Valid }

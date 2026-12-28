@@ -14,6 +14,8 @@ func init() {
 	newTransferHolds = func(a *app.Application) transferHolds {
 		return capacityTransferHolds{&s3GatewayHandler{app: a}}
 	}
+	transferPools[transferSharedPool] = SharedPoolConnector
+	transferPools[transferVirtualPool] = VirtualConnector
 }
 
 type capacityTransferHolds struct{ h *s3GatewayHandler }

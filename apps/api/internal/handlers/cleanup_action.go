@@ -202,7 +202,8 @@ func (h *s3GatewayHandler) cleanupKeep(ctx context.Context, o cleanupOwner, src 
 		if errors.Is(err, connectors.ErrGoogleQuota) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
-		if err != nil || copy.ID == target.ID || copy.Trashed || copy.Size == nil || *copy.Size != *target.Size || copy.MD5 != target.MD5 || copy.SHA256 != target.SHA256 {
+		// A pool may delete its own file at any time.
+		if err != nil || connectors.IsVirtualBlob(copy.Name) || copy.ID == target.ID || copy.Trashed || copy.Size == nil || *copy.Size != *target.Size || copy.MD5 != target.MD5 || copy.SHA256 != target.SHA256 {
 			return errCleanupKeep
 		}
 		return nil

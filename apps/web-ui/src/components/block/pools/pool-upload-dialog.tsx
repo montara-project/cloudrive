@@ -5,7 +5,9 @@ import {
   Button,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
@@ -16,13 +18,18 @@ import { useRef, useState } from 'react'
 
 import type { Pool } from '@/lib/api/models/pools'
 
+import { AccountIdentity } from '@/components/layout/account-identity'
+import { parsePoolRef } from '@/lib/api/pool-ref'
 import { poolQueries } from '@/lib/api/queries/pools'
 
 import type { PoolTarget } from './pool-queue'
 
+import { VirtualFolderStep } from '../virtual-pools/folder-step'
+import { usePoolDestinations } from '../virtual-pools/use-pool-destinations'
 import { PoolFolderBrowser, usePoolFolder } from './pool-folder-browser'
-import { poolLabels, poolUploadTarget, sortPoolsByName } from './pool-model'
-import { isDenied, isGone, Notice } from './pool-parts'
+import { poolUploadTarget } from './pool-model'
+import { isGone, Notice } from './pool-parts'
+import { usePoolUploads } from './pool-upload-context'
 
 type Props = {
   wsId: string
@@ -32,45 +39,60 @@ type Props = {
   close: () => void
 }
 
-export function PoolUploadDialog({ wsId, files, upload, close }: Props) {
-  const [poolId, setPoolId] = useState('')
-  const list = useQuery({ ...poolQueries.list(wsId), refetchOnWindowFocus: false })
-  const denied = isDenied(list.error)
-  const pools = denied ? [] : sortPoolsByName(list.data ?? [])
-  const labels = poolLabels(pools, true)
-  const selected = pools.find((pool) => pool.id === poolId)
+export function PoolUploadDialog({
+  wsId,
+  files,
+  destination = '',
+  upload,
+  close,
+}: Props & { destination?: string }) {
+  const [value, setValue] = useState(destination)
+  const { virtual } = usePoolUploads()
+  const { pools, loading, error, retry } = usePoolDestinations(wsId)
+  const selected = pools.find((pool) => pool.id === value)
+  const picked = selected && parsePoolRef(selected.id)
+  const groups = [
+    { label: 'Virtual pools', items: pools.filter((pool) => pool.kind === 'virtual') },
+    { label: 'Google shared pools', items: pools.filter((pool) => pool.kind === 'shared') },
+  ].filter((group) => group.items.length)
   return (
     <SimpleDialog
       open
       onOpenChange={(open) => !open && close()}
-      title="Upload to Virtual Drive"
+      title="Upload to a storage pool"
       description={
         files.length
           ? `${files.length} ${files.length === 1 ? 'file' : 'files'} · ${formatBytes(files.reduce((sum, file) => sum + file.size, 0))}`
-          : 'Choose a virtual drive and folder. Smart upload uses the account with the most free space.'
+          : 'Choose a pool and a folder. The pool picks the account for each file.'
       }
     >
       <div className="space-y-3">
-        {list.isPending ? (
-          <BusyLabel>Loading virtual drives…</BusyLabel>
-        ) : denied || !list.data ? (
-          <Notice error={list.error} retry={() => void list.refetch()} />
+        {loading ? (
+          <BusyLabel>Loading storage pools…</BusyLabel>
         ) : pools.length ? (
-          <Select value={selected?.id ?? ''} onValueChange={setPoolId}>
-            <SelectTrigger aria-label="Virtual drive" className="w-full min-w-0 text-left">
-              <SelectValue placeholder="Select a virtual drive" />
+          <Select value={selected?.id ?? ''} onValueChange={setValue}>
+            <SelectTrigger
+              aria-label="Storage pool"
+              className="w-full min-w-0 text-left [&>span]:min-w-0 [&>span]:flex-1"
+            >
+              <SelectValue placeholder="Select a storage pool" />
             </SelectTrigger>
             <SelectContent className="max-w-[calc(100vw-16px)]">
-              {pools.map((pool) => (
-                <SelectItem key={pool.id} value={pool.id} className="wrap-anywhere">
-                  {labels.get(pool.id)}
-                </SelectItem>
+              {groups.map((group) => (
+                <SelectGroup key={group.label}>
+                  <SelectLabel>{group.label}</SelectLabel>
+                  {group.items.map(({ id, name, slug, provider }) => (
+                    <SelectItem key={id} value={id} textValue={name} className="wrap-anywhere">
+                      <AccountIdentity wrap name={name} slug={slug} provider={provider} />
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               ))}
             </SelectContent>
           </Select>
-        ) : (
+        ) : error ? null : (
           <p>
-            No virtual drives yet.{' '}
+            No storage pools yet.{' '}
             <Link
               {...hrefToLocation(`/pools?${new URLSearchParams({ ws: wsId })}`)}
               onClick={close}
@@ -80,11 +102,23 @@ export function PoolUploadDialog({ wsId, files, upload, close }: Props) {
             </Link>
           </p>
         )}
-        {selected ? (
-          <Destination
-            key={selected.id}
+        {!loading && !!error && <Notice error={error} retry={retry} />}
+        {picked?.kind === 'virtual' && virtual ? (
+          <VirtualFolderStep
+            key={picked.id}
             wsId={wsId}
-            poolId={selected.id}
+            poolId={picked.id}
+            files={files}
+            upload={(chosen, prefix) =>
+              virtual.upload({ id: picked.id, name: selected!.name }, chosen, prefix)
+            }
+            close={close}
+          />
+        ) : picked ? (
+          <Destination
+            key={picked.id}
+            wsId={wsId}
+            poolId={picked.id}
             files={files}
             upload={upload}
             close={close}

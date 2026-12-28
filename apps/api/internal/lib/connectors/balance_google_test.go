@@ -57,12 +57,15 @@ func TestBalanceOwnershipWrites(t *testing.T) {
 		t.Errorf("unexpected request %s", r.URL)
 		return driveReply(200, `{}`)
 	})
+	const blob = "cloudrive-0b0ea2d4-6a3c-4f6e-9d53-2f0c8a7f1e11"
 	for _, err := range []error{
 		c.BalanceOffer(ctx, BalanceFile{ID: "doc", CanShare: true}, to, BalanceAccess{}, false),
 		c.BalanceOffer(ctx, BalanceFile{ID: "doc", OwnedByMe: true}, to, BalanceAccess{}, false),
 		c.BalanceOffer(ctx, owned, to, BalanceAccess{Role: "writer", Pending: true}, false),
 		c.BalanceOffer(ctx, owned, to, BalanceAccess{Role: "owner"}, true),
 		c.BalanceAccept(ctx, owned, "p"),
+		c.BalanceOffer(ctx, BalanceFile{ID: "doc", Name: blob, OwnedByMe: true, CanShare: true}, to, BalanceAccess{}, false),
+		c.BalanceAccept(ctx, BalanceFile{ID: "doc", Name: blob}, "p"),
 		c.BalanceWithdraw(ctx, BalanceFile{ID: "doc"}, "p", ""),
 		c.BalanceWithdraw(ctx, owned, "p", "owner"),
 	} {

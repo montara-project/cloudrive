@@ -13,14 +13,17 @@ import { toast } from 'sonner'
 import type { Models } from '@/lib/api/models'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
+import { providerTitle } from '@/components/layout/account-name'
 import PageHeader from '@/components/layout/page-header'
 import { useAccountLinks } from '@/components/layout/use-account-links'
-import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
+import { CreateS3BucketSchema, s3BucketBody } from '@/lib/api/dtos/s3/schema'
+import { rowPoolRef } from '@/lib/api/pool-ref'
 import { queries } from '@/lib/api/queries'
 
 import RowDeleteMenu from '../common/row-delete-menu'
 import TableLimitNote from '../common/table-limit-note'
 import TableSkeleton from '../common/table-skeleton'
+import { usePoolDestinations } from '../virtual-pools/use-pool-destinations'
 
 type ColumnType = ColumnDef<typeof features, Models.S3Bucket, unknown>
 
@@ -34,17 +37,29 @@ function BucketDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { links, loading } = useAccountLinks(wsId)
+  const { pools, loading: loadingPools } = usePoolDestinations(wsId, open)
   const create = useMutation(queries.s3.buckets.create(wsId))
   const [isLoading, setIsLoading] = useState(false)
 
-  const accountOptions = links
-    .filter((a) => a.status === 'active')
-    .map((a) => ({ label: a.label, value: a.id, original: a }))
+  const options = [
+    ...links
+      .filter((a) => a.status === 'active')
+      .map(({ id, label, slug, brand, providerName }) => ({
+        label,
+        value: id,
+        original: { slug, brand, provider: providerName, kind: '' },
+      })),
+    ...pools.map(({ id, name, slug, provider }) => ({
+      label: name,
+      value: id,
+      original: { slug, brand: undefined, provider, kind: provider },
+    })),
+  ]
 
   const form = useAppForm({
     defaultValues: {
       name: '',
-      storage_account_id: '',
+      destination: '',
       root_prefix: '',
     },
     validators: {
@@ -53,11 +68,7 @@ function BucketDialog({
     onSubmit: async ({ value }) => {
       setIsLoading(true)
       try {
-        await create.mutateAsync({
-          name: value.name,
-          storage_account_id: value.storage_account_id,
-          ...(value.root_prefix ? { root_prefix: value.root_prefix } : {}),
-        })
+        await create.mutateAsync(s3BucketBody(value))
         toast.success('Bucket created')
         onOpenChange(false)
       } catch (error) {
@@ -71,7 +82,7 @@ function BucketDialog({
   return (
     <SimpleDialog
       title="Create S3 bucket"
-      description="Expose a prefix on a connected storage account through the S3 gateway."
+      description="Expose an account or a storage pool, or a folder in it, through the S3 gateway."
       open={open}
       onOpenChange={onOpenChange}
     >
@@ -89,21 +100,26 @@ function BucketDialog({
           )}
         />
         <form.AppField
-          name="storage_account_id"
+          name="destination"
           children={(field) => (
             <field.SelectField
-              label="Storage account"
-              placeholder="Select account"
-              options={accountOptions}
-              loading={loading}
+              label="Destination"
+              placeholder="Select an account or pool"
+              options={options}
+              loading={loading || loadingPools}
               itemRender={({ label, original }) => (
-                <AccountIdentity
-                  wrap
-                  name={label}
-                  brand={original?.brand}
-                  slug={original?.slug}
-                  provider={original?.providerName}
-                />
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <AccountIdentity
+                    wrap
+                    name={label}
+                    brand={original?.brand}
+                    slug={original?.slug}
+                    provider={original?.provider}
+                  />
+                  {original?.kind && (
+                    <span className="text-xs text-muted-foreground">{original.kind}</span>
+                  )}
+                </span>
               )}
               asterisk
             />
@@ -131,6 +147,10 @@ function BucketDialog({
 export default function BucketsTab({ wsId, description }: { wsId: string; description?: string }) {
   const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
   const { links } = useAccountLinks(wsId)
+  const { pools } = usePoolDestinations(
+    wsId,
+    !!buckets.data?.data.some((b) => b.virtual_pool_id || b.shared_pool_id)
+  )
   const del = useMutation(queries.s3.buckets.delete(wsId))
 
   const [creating, setCreating] = useState(false)
@@ -150,10 +170,17 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
         },
       },
       {
-        accessorKey: 'storage_account_id',
-        header: 'Storage account',
+        id: 'destination',
+        header: 'Destination',
         cell: ({ row }) => {
           const b = row.original
+          const ref = rowPoolRef(b)
+          if (ref) {
+            // Only admins can list shared pools, so others see the kind without a name.
+            const pool = pools.find((p) => p.id === ref)
+            const slug = b.virtual_pool_id ? 'virtual_pool' : 'shared_pool'
+            return <AccountIdentity wrap name={pool?.name ?? providerTitle(slug)!} slug={slug} />
+          }
           const account = links.find((a) => a.id === b.storage_account_id)
           return account ? (
             <AccountIdentity
@@ -198,7 +225,7 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
         ),
       },
     ]
-  }, [links])
+  }, [links, pools])
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -253,7 +280,7 @@ export default function BucketsTab({ wsId, description }: { wsId: string; descri
           open={!!deleting}
           onOpenChange={(open) => !open && setDeleting(null)}
           title="Delete bucket"
-          description={`Delete bucket "${deleting?.name}"? Data in the underlying storage account is not removed.`}
+          description={`Delete bucket "${deleting?.name}"? Data in the underlying storage is not removed.`}
           confirmText="Delete"
           onConfirm={async () => {
             if (!deleting) return

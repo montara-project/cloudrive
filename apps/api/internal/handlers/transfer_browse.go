@@ -36,17 +36,11 @@ func viewTransferNode(n transferNode) *transferNodeView {
 	return v
 }
 
-type transferPlace struct {
-	Account uuid.UUID `json:"account_id"`
-	ID      string    `json:"id"`
-	Key     string    `json:"key"`
-}
-
 func (t transferCall) open(p transferPlace) (transferEndpoint, transferNode, error) {
-	if p.Account == uuid.Nil || !(TransferItem{ID: p.ID, Key: p.Key}).valid(true) {
+	if !p.valid() {
 		return transferEndpoint{}, transferNode{}, apperr.New(apperr.KindBadRequest, "Invalid folder")
 	}
-	ep, err := t.endpoint(t.ctx, t.ws, &p.Account, uuid.Nil)
+	ep, err := t.target(t.ctx, t.ws, t.user, p, uuid.Nil)
 	if err != nil {
 		return ep, transferNode{}, transferHTTPError(err)
 	}
@@ -61,12 +55,22 @@ func (t transferCall) open(p transferPlace) (transferEndpoint, transferNode, err
 }
 
 func browseTransfer(c fiber.Ctx, t transferCall) error {
-	account, err := uuid.Parse(c.Query("account_id"))
-	cursor := c.Query("cursor")
-	if err != nil || len(cursor) > 4096 {
-		return apperr.New(apperr.KindBadRequest, "Invalid account or cursor")
+	p := transferPlace{ID: c.Query("id"), Key: c.Query("key")}
+	for name, id := range map[string]*uuid.UUID{"account_id": &p.Account, "virtual_pool_id": &p.VirtualPool, "shared_pool_id": &p.SharedPool} {
+		raw := c.Query(name)
+		if raw == "" {
+			continue
+		}
+		var err error
+		if *id, err = uuid.Parse(raw); err != nil {
+			return apperr.New(apperr.KindBadRequest, "Invalid account or pool")
+		}
 	}
-	ep, folder, err := t.open(transferPlace{account, c.Query("id"), c.Query("key")})
+	cursor := c.Query("cursor")
+	if len(cursor) > 4096 {
+		return apperr.New(apperr.KindBadRequest, "Invalid cursor")
+	}
+	ep, folder, err := t.open(p)
 	if err != nil {
 		return err
 	}

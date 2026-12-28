@@ -13,6 +13,15 @@ const sample = (day, entries, unique_files) => ({
 test('shows the latest sample as an estimate with derived duplicates', () => {
   const html = renderToStaticMarkup(<StorageView samples={[sample(27, 4, 4), sample(28, 10, 7)]} />)
   const values = [...html.matchAll(/<dd[^>]*>([^<]*)</g)].map((m) => m[1])
+  for (const label of [
+    'Files across accounts',
+    'Unique files',
+    'Shared across accounts',
+    'Estimated index size',
+  ]) {
+    expect(html).toContain(`aria-label="About ${label}"`)
+  }
+  expect(html).not.toContain('Duplicate entries')
   expect(values.slice(0, 3)).toEqual(['10', '7', '3'])
   expect(values[3]).toStartWith('≈ 1.5')
   expect(html).toContain('Trend over 2 measured days')

@@ -174,7 +174,7 @@ func addS3BucketMapping(t *testing.T, repos *fakeRepos, wsID uuid.UUID, name, ba
 		`{"endpoint": %q, "access_key_id": "minioadmin", "secret_access_key": "minioadmin", "bucket": %q, "secure": false}`,
 		endpoint, backingBucket,
 	)
-	bucket := &models.S3Bucket{ID: uuid.Must(uuid.NewV7()), WorkspaceID: wsID, Name: name, StorageAccountID: accountID}
+	bucket := &models.S3Bucket{ID: uuid.Must(uuid.NewV7()), WorkspaceID: wsID, Name: name, StorageAccountID: uuid.NullUUID{UUID: accountID, Valid: true}}
 	repos.buckets[name] = bucket
 	repos.mu.Unlock()
 

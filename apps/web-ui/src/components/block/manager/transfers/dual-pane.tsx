@@ -16,6 +16,7 @@ import { useState } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { parsePoolRef } from '@/lib/api/pool-ref'
 import { transferQueries } from '@/lib/api/queries/transfer-center'
 
 import type { DragData, DropData } from './pane-row'
@@ -135,7 +136,8 @@ export function DualPane({
         comparison={!!comparison}
         differences={differences}
         dragFrom={dragging?.side}
-        pickable={!prefill}
+        // Files can only be sent to a pool.
+        pickable={!prefill && !parsePoolRef(places[side].account)}
       />
     </div>
   )
@@ -219,7 +221,7 @@ export function DualPane({
             ) : both ? (
               'Select items, or drag them to the other location.'
             ) : (
-              'Choose an account on each side.'
+              'Choose a location on each side.'
             )}
           </p>
         </div>

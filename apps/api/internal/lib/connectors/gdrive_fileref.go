@@ -71,7 +71,7 @@ func (c *gdriveConnector) referenceMetadata(ctx context.Context, client *http.Cl
 	if f.ID == "" || (id != "root" && id != f.ID) || f.Trashed == nil || *f.Trashed || f.MimeType == "" {
 		return f, ErrMissing
 	}
-	return f, nil
+	return f, refuseBlob(f.Name)
 }
 
 func (c *gdriveConnector) ReadFile(ctx context.Context, id string, download bool) (io.ReadCloser, Object, error) {

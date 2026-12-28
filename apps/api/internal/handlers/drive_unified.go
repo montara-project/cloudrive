@@ -297,6 +297,7 @@ const searchDirectoryLimit = 500 // includes the account root
 // Flat storage search returns files only. Local and SMB list one directory
 // at a time, each with its own page budget. Bound the queue as well as visits.
 func searchObjects(ctx context.Context, a accountWithProvider, conn connectors.Connector, term string, progress *driveProgress) (driveResult, error) {
+	conn = connectors.WithoutVirtualBlobs(conn)
 	var r driveResult
 	dirs := []string{""}
 	for i := 0; i < len(dirs); i++ {

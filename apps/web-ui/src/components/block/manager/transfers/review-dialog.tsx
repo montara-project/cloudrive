@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 
 import type { ConflictAction, TransferJob } from '@/lib/api/dtos/transfer-center'
 
+import { rowPoolRef } from '@/lib/api/pool-ref'
 import { transferQueries, useTransferMutations } from '@/lib/api/queries/transfer-center'
 
 import { ForceMove } from './force-move'
@@ -138,7 +139,7 @@ export function Review({
       <Space
         wsId={wsId}
         source={job.source.account_id}
-        destination={job.destination.account_id}
+        destination={rowPoolRef(job.destination) ?? job.destination.account_id ?? ''}
         google={job.source.provider === 'google_drive'}
         move={move}
         bytes={job.bytes_total}

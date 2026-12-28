@@ -235,6 +235,8 @@ func TestAccess703Incoming(t *testing.T) {
 			return driveReply(200, "{}")
 		}
 		switch r.URL.Path {
+		case "/drive/v3/files": // no pool files anywhere
+			return driveReply(200, `{"files":[]}`)
 		case "/drive/v3/files/root":
 			return driveReply(200, `{"id":"actual"}`)
 		case "/drive/v3/files/child":

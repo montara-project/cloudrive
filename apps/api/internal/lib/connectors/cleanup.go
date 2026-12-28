@@ -198,7 +198,9 @@ func (c *gdriveConnector) CleanupPage(ctx context.Context, token string) (Cleanu
 			page.Partial = true
 			continue
 		}
-		page.Files = append(page.Files, f.item())
+		if !IsVirtualBlob(f.Name) {
+			page.Files = append(page.Files, f.item())
+		}
 	}
 	return page, nil
 }
@@ -300,6 +302,9 @@ func (c *gdriveConnector) CleanupChange(ctx context.Context, op CleanupChange) (
 		return CleanupFile{}, err
 	}
 	f := live.item()
+	if IsVirtualBlob(f.Name) {
+		return f, ErrVirtualBlob
+	}
 	// An upload into this folder is in flight, or its folder is still unknown.
 	for _, r := range c.uploads {
 		if r.parent == "" || r.parent == f.ID || r.ids[f.ID] {

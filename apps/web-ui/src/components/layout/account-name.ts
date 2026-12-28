@@ -7,6 +7,8 @@ const providers: Record<string, string> = {
   s3: 'S3 Compatible',
   s3_compatible: 'S3 Compatible',
   b2: 'Backblaze B2',
+  virtual_pool: 'Virtual pool',
+  shared_pool: 'Google shared pool',
 }
 const s3 = ['S3 Compatible', 'S3', 'Backblaze B2', 'B2']
 const local = ['Local Storage', 'Local']

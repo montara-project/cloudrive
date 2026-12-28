@@ -3,12 +3,15 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"cloudrive/api/internal/lib"
+	"cloudrive/api/migrations"
 	"github.com/google/uuid"
 )
 
@@ -49,7 +52,7 @@ func (f *poolCategoryFixture) objects() int64 {
 
 func (f *poolCategoryFixture) collect() {
 	f.t.Helper()
-	f.exec("SELECT collect_category_objects(10000)")
+	f.exec("SELECT collect_category_objects(10000),collect_category_paths(10000)")
 }
 
 // Every mapping resolves once per account, no object lacks a mapping and the
@@ -60,6 +63,9 @@ func (f *poolCategoryFixture) consistent() {
 		"duplicate key":  `SELECT count(*) FROM (SELECT FROM category_files GROUP BY account_id,object_key HAVING count(*)>1) x`,
 		"orphan object":  `SELECT count(*) FROM category_objects o WHERE NOT EXISTS(SELECT FROM category_access WHERE object_id=o.id)`,
 		"queue":          `SELECT count(*) FROM category_orphans`,
+		"orphan path":    `SELECT count(*) FROM category_paths p WHERE NOT EXISTS(SELECT FROM category_access WHERE path_id=p.id)`,
+		"path queue":     `SELECT count(*) FROM category_path_orphans`,
+		"foreign path":   `SELECT count(*) FROM category_access x JOIN category_paths p ON p.id=x.path_id JOIN storage_accounts a ON a.id=x.account_id WHERE a.workspace_id<>p.workspace_id`,
 		"file counter":   `SELECT count(*) FROM category_scans s WHERE file_count<>(SELECT count(*) FROM category_files WHERE account_id=s.account_id)`,
 		"source counter": `SELECT count(*) FROM category_source_counts c WHERE files<>(SELECT count(*) FROM category_files f WHERE f.account_id=c.account_id AND f.scan_drive=c.scan_drive AND COALESCE(entry->>'source','my_drive')=c.source)`,
 	} {
@@ -187,7 +193,7 @@ func TestCategoryDedupeConcurrent(t *testing.T) {
 				files := []DriveEntry{}
 				for i := range 60 {
 					if (i+round+n)%5 > 0 {
-						files = append(files, dedupeFile(fmt.Sprint("f", i), fmt.Sprintf("v%d-%d.pdf", (round+n)%3, i)))
+						files = append(files, dedupeFile(fmt.Sprint("f", i), fmt.Sprintf("v%d-%d.pdf", (round+n)%3, i), fmt.Sprint("d", (round+n+i)%7), "root1"))
 					}
 				}
 				if n%2 == 1 {
@@ -212,7 +218,7 @@ func TestCategoryDedupeConcurrent(t *testing.T) {
 				done <- nil
 				return
 			default:
-				if _, err := f.db.Exec("SELECT collect_category_objects(50)"); err != nil {
+				if _, err := f.db.Exec("SELECT collect_category_objects(50),collect_category_paths(5)"); err != nil {
 					done <- err
 					return
 				}
@@ -280,16 +286,31 @@ func TestCategoryDedupeMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
-	// The schema is applied by psql in some harnesses, without a version row.
-	if err = m.Force(25); err != nil {
+	names, err := fs.Glob(migrations.FS, "*.up.sql")
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range []int{-1, 1, -1, 1} {
-		if err = m.Steps(step); err != nil {
-			t.Fatal(err)
+	latest, err := strconv.Atoi(names[len(names)-1][:6])
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Migrations 26 to 36 leave these tables alone, so skip over them. Forcing
+	// also covers harnesses that apply the schema by psql, without a version row.
+	for i, step := range []func() error{
+		func() error { return errors.Join(m.Force(latest), m.Migrate(36)) },
+		func() error { return errors.Join(m.Force(25), m.Steps(-1)) },
+		func() error { return m.Steps(1) },
+		func() error { return m.Steps(-1) },
+		func() error { return m.Steps(1) },
+		func() error { return errors.Join(m.Force(36), m.Up()) },
+		func() error { return m.Migrate(36) },
+		func() error { return m.Up() },
+	} {
+		if err = step(); err != nil {
+			t.Fatal(i, err)
 		}
 		if got := snapshot(); got != before {
-			t.Fatalf("step %d changed data\n%s\n%s", step, before, got)
+			t.Fatalf("step %d changed data\n%s\n%s", i, before, got)
 		}
 	}
 	if f.objects() != files {

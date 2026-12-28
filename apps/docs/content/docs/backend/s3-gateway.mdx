@@ -40,6 +40,7 @@ S3 client ──SigV4──▶ gateway (:9000, path-style, XML)
    ```http
    POST /v1/workspaces/:wsId/s3/buckets
    { "name": "my-bucket", "storage_account_id": "…", "root_prefix": "s3/" }
+   // or "virtual_pool_id" or "shared_pool_id" instead of "storage_account_id"
    ```
 
    An empty `root_prefix` means the account root; otherwise it must end with `/`.
@@ -87,3 +88,73 @@ aws-cli and minio-go) are decoded by the gateway before they reach the connector
 cd apps/api
 go test ./internal/lib/sigv4/ ./internal/services/s3/   # integration test starts MinIO via testcontainers (needs Docker)
 ```
+
+## Buckets on pools
+
+A bucket can also point at a virtual pool (`virtual_pool_id`) or a shared Google folder pool
+(`shared_pool_id`). Exactly one destination is allowed, and a pool cannot be deleted while a
+bucket uses it.
+
+- GetObject accepts one byte range (`bytes=2-4`, `bytes=7-`, `bytes=-3`) and answers `206`. A range outside
+  the object answers `416`. Dropbox and OneDrive are read from the start, so late ranges are slower there.
+- PutObject replaces a key only after the new file is stored and verified. `If-None-Match: *` creates only;
+  other write conditions answer `501`.
+- `404` always means that the key does not exist. A storage account that cannot be reached answers `503`,
+  a full pool `507`, and two files with the same name in a shared folder `409`.
+- Shared folder pools: the owner of the access key must still be an organization owner or admin.
+  Replaced and deleted files go to the Drive trash. Multipart parts wait in `S3_STAGING_DIR`, so
+  replicas need a shared directory.
+
+### Choosing where files go
+
+In **Storage Pools → New virtual pool**, add connected accounts in the same workspace.
+In **Buckets → New bucket**, select the pool and optionally a prefix such as `backups/`.
+The prefix is part of the stored key. A client writing `report.pdf` sees that name in S3,
+while the pool browser shows `backups/report.pdf`. Existing single-account mappings keep
+their destination. Deleting a mapping leaves its files in place.
+
+- **Priority** tries accounts in order. **Most free** favors the account with the most
+  usable space. **Round robin** rotates between eligible accounts.
+- **Rules** checks the key prefix, extension and size together. Put specific rules first.
+  If no rule matches an available account, priority order applies.
+- Set a per-account limit for storage with no reported quota. It caps bytes used by this
+  pool on that account. A reserve protects free space when capacity is known.
+- The browser accepts up to 64 MiB per file. S3 multipart uploads use the large-file
+  rule because the final size is unknown. Parts can span accounts. The pool is not a
+  replica or a backup.
+
+Keep the database and all member storage together when backing up or migrating.
+PostgreSQL maps keys to provider objects named `cloudrive-<uuid>`. Leave those objects
+in place at the provider. Renaming or deleting them outside Cloudrive can break reads.
+Changing the policy affects future writes and does not redistribute existing data.
+
+### Configuring the gateway on dypod
+
+In Dokploy, open **Personal → cloudrive → Environment**, save the variables below
+and redeploy. The API and web proxy read the same endpoints at startup.
+Replace the example hosts with your own.
+
+```dotenv
+S3_GATEWAY_MODE=public
+S3_PUBLIC_ENDPOINT=https://s3.example.org
+S3_INTERNAL_ENDPOINT=http://storage-api:9000
+S3_REGION=us-east-1
+S3_API_PORT=9000
+S3_PROXY_LISTEN_PORT=9001
+S3_TUNNEL_PORT=18092
+S3_STAGING_DIR=/app/tmp/s3-staging
+```
+
+- **internal** (default) advertises the internal endpoint and rejects external requests.
+  **public** advertises the HTTPS endpoint and accepts signed requests. Internal
+  access stays available. Switching modes preserves keys, buckets and files.
+- Use path-style addressing. Both endpoints must be origins without paths or
+  credentials. Choose a unique internal DNS name on shared Docker networks and
+  match the internal endpoint port to `S3_API_PORT`.
+- Point the Cloudflare HTTPS tunnel for the public hostname to
+  `http://127.0.0.1:<S3_TUNNEL_PORT>`. Compose forwards this loopback port to
+  `S3_PROXY_LISTEN_PORT` in the web container. Keep the API port private.
+  Changing the domain or tunnel port also requires updating the external DNS
+  and tunnel configuration. Re-sign URLs when the hostname changes.
+- Keep the staging directory on the mounted volume under `/app/tmp`. Finish
+  multipart uploads before changing that directory.

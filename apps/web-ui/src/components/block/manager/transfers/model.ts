@@ -11,6 +11,8 @@ import type {
   TransferState,
 } from '@/lib/api/dtos/transfer-center'
 
+import { parsePoolRef } from '@/lib/api/pool-ref'
+
 export const MAX_ITEMS = 200
 
 export type Side = 'left' | 'right'
@@ -39,8 +41,9 @@ export const pathLabel = (trail: Crumb[]) => '/' + trail.map((c) => c.name).join
 /** Why a transfer cannot start, or '' when it can. The server checks everything again. */
 export function blocked({ operation, source, items, destination }: Draft) {
   if (!items.length) return 'Select files or folders first.'
+  if (parsePoolRef(source)) return 'Files can be sent to a pool, but not from one.'
   if (items.length > MAX_ITEMS) return `Select at most ${MAX_ITEMS} items at a time.`
-  if (!destination.account) return 'Choose a destination account.'
+  if (!destination.account) return 'Choose a destination.'
   if (destination.account === source) return 'Choose a different account as the destination.'
   if (operation === 'move') {
     // The scan can still allow a shared item when the destination keeps everyone's access.
@@ -133,6 +136,8 @@ const reasons: Record<string, string> = {
   too_large: 'It is larger than the limit.',
   linked: 'It has an active public link.',
   bad_name: 'Its name cannot be used here.',
+  pool_file: 'It belongs to a virtual pool. Open the pool to use it.',
+  empty_folder: 'Pools do not store empty folders, so it stays at the source.',
   unconfirmed:
     'Removal unconfirmed. Check Trash or the source bucket’s version history for hidden files.',
 }

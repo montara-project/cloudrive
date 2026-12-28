@@ -115,12 +115,17 @@ func (c *onedriveConnector) client(ctx context.Context) *http.Client {
 }
 
 // itemPath builds a Graph item path address for a key under the root item.
-// Graph supports addressing by path: /drives/{id}/root:/path/to/item
+// Graph supports addressing by path: /drives/{id}/root:/path/to/item, also
+// below a folder: /drives/{id}/items/{folder}:/path/to/item
 func (c *onedriveConnector) itemPath(key string) string {
-	if key == "" {
-		return fmt.Sprintf("%s/drives/%s/root", graphAPI, c.driveID)
+	root := fmt.Sprintf("%s/drives/%s/root", graphAPI, c.driveID)
+	if c.rootItem != "root" {
+		root = fmt.Sprintf("%s/drives/%s/items/%s", graphAPI, c.driveID, url.PathEscape(c.rootItem))
 	}
-	return fmt.Sprintf("%s/drives/%s/root:/%s", graphAPI, c.driveID, encodeGraphPath(key))
+	if key == "" {
+		return root
+	}
+	return root + ":/" + encodeGraphPath(key)
 }
 
 // encodeGraphPath escapes each path segment for the :/ URL syntax while
@@ -134,6 +139,9 @@ func encodeGraphPath(key string) string {
 }
 
 func (c *onedriveConnector) graphError(resp *http.Response, op string) error {
+	if op == "metadata" && resp.StatusCode == http.StatusNotFound {
+		return ErrMissing
+	}
 	if op == "children" {
 		switch resp.StatusCode {
 		case 401, 403:
@@ -200,9 +208,6 @@ func (c *onedriveConnector) children(ctx context.Context, client *http.Client, d
 	}
 
 	endpoint := fmt.Sprintf("%s/drives/%s/items/%s/children?$select=id,name,size,file,folder,lastModifiedDateTime,parentReference&$top=200", graphAPI, c.driveID, folder.ID)
-	if dir == "" {
-		endpoint = fmt.Sprintf("%s/drives/%s/root/children?$select=id,name,size,file,folder,lastModifiedDateTime,parentReference&$top=200", graphAPI, c.driveID)
-	}
 
 	var objects []Object
 	for endpoint != "" {
@@ -369,7 +374,7 @@ func (c *onedriveConnector) GetObject(ctx context.Context, key string) (io.ReadC
 
 	// Download via the path-addressed content endpoint; Graph 302s to the
 	// pre-authenticated CDN URL and the http client follows it.
-	endpoint := fmt.Sprintf("%s/drives/%s/root:/%s:/content", graphAPI, c.driveID, encodeGraphPath(key))
+	endpoint := c.itemPath(key) + ":/content"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, Object{}, (err)
@@ -405,12 +410,27 @@ func (c *onedriveConnector) StatObject(ctx context.Context, key string) (Object,
 func (c *onedriveConnector) DeleteObject(ctx context.Context, key string) error {
 	client := c.client(ctx)
 
-	item, ok, err := c.lookup(ctx, client, key)
-	if err != nil {
+	// Never trust the cache: the path may hold something else by now. Unlike
+	// lookup, report an outage as an error and not as a missing file.
+	var item graphItem
+	if err := c.get(ctx, client, c.itemPath(key), "metadata", &item); err != nil {
+		if errors.Is(err, ErrMissing) {
+			c.forget(key)
+			return errNotFound(key)
+		}
 		return err
 	}
-	if !ok {
-		return errNotFound(key)
+	if item.ID == "" {
+		return errors.New("onedrive returned no item id")
+	}
+	// "blob:" and "/" are path syntax to Graph and can name another item.
+	if item.ID == c.rootItem || IsVirtualBlob(item.Name) && !IsVirtualBlob(key) {
+		return ErrVirtualBlob
+	}
+	if item.isFolder() {
+		if err := c.refuseBlobFolder(ctx, client, item.ID); err != nil {
+			return err
+		}
 	}
 
 	endpoint := fmt.Sprintf("%s/drives/%s/items/%s", graphAPI, c.driveID, item.ID)

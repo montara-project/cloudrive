@@ -213,6 +213,9 @@ func (s *toolSession) verify(f toolFile) error {
 	if !toolID.MatchString(f.ID) || f.ID == s.root || f.Trashed == nil || *f.Trashed || f.Mime == "" {
 		return ErrDenied
 	}
+	if err := refuseBlob(f.Name); err != nil {
+		return err
+	}
 	seen := map[string]bool{}
 	original := f.ID
 	for len(f.Parents) == 1 && len(seen) <= 50 {

@@ -13,12 +13,13 @@ import {
   SelectTrigger,
   SelectValue,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
 } from '@cloudrive/shared/ui'
 import {
   IconArrowUp,
   IconChevronRight,
-  IconDatabase,
   IconFolderOpen,
   IconFolder,
   IconFolderPlus,
@@ -33,6 +34,7 @@ import { queries } from '@/lib/api/queries'
 import type { Destination } from './upload-queue'
 
 import { usePoolUploads } from '../pools/pool-upload-context'
+import { usePoolDestinations } from '../virtual-pools/use-pool-destinations'
 import { isDestinationFolder } from './destination-folder'
 
 type Target = Destination & { kind: string; slug: string; provider: string }
@@ -102,11 +104,13 @@ export function DriveDestinationPicker({
   initial?: Location
   confirm: (target: Target, prefix: string) => void
   close: () => void
-  toPool?: () => void
+  /** Hands over to the pool dialog. Missing when a pool cannot be the destination. */
+  toPool?: (pool: string) => void
 }) {
   const [suggested] = useState(() => initial ?? suggestion(wsId, targets))
   const [{ account, prefix }, select] = useState(suggested)
   const target = targets.find((t) => t.id === account)
+  const { pools } = usePoolDestinations(wsId, !!toPool)
   // A missing Local folder lists as empty, just like a valid empty directory.
   // Verify stored paths against their parent before offering a write.
   const fromSuggestion =
@@ -165,7 +169,11 @@ export function DriveDestinationPicker({
         <div className="flex shrink-0 flex-col gap-1.5">
           <Select
             value={target?.id ?? ''}
-            onValueChange={(account) => select({ account, prefix: '' })}
+            onValueChange={(value) =>
+              pools.some((pool) => pool.id === value)
+                ? toPool?.(value)
+                : select({ account: value, prefix: '' })
+            }
           >
             <SelectTrigger
               title={target?.name}
@@ -191,14 +199,24 @@ export function DriveDestinationPicker({
                   />
                 </SelectItem>
               ))}
+              {pools.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Storage pools</SelectLabel>
+                  {pools.map(({ id, name, slug, provider }) => (
+                    <SelectItem
+                      key={id}
+                      textValue={name}
+                      value={id}
+                      className="py-[6px] ps-[32px] pe-[8px] wrap-anywhere"
+                    >
+                      <AccountIdentity wrap name={name} slug={slug} provider={provider} />
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              )}
             </SelectContent>
           </Select>
           {target && <DriveQuota account={account} />}
-          {toPool && (
-            <Button variant="outline" className="h-auto min-h-9 whitespace-normal" onClick={toPool}>
-              <IconDatabase /> Use a Virtual Drive instead
-            </Button>
-          )}
         </div>
         {target && (
           <div className="flex min-h-[max(130px,6rem)] flex-col overflow-y-auto @max-[18rem]:shrink-0 rounded-lg border">
@@ -487,9 +505,9 @@ export function DriveDestination({
           close={() => setPending(undefined)}
           toPool={
             openUpload && pending !== 'folder'
-              ? () => {
+              ? (pool) => {
                   setPending(undefined)
-                  openUpload(Array.isArray(pending) ? pending : [])
+                  openUpload(Array.isArray(pending) ? pending : [], pool)
                 }
               : undefined
           }

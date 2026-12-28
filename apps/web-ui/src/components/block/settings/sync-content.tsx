@@ -33,7 +33,7 @@ export default function SyncContent() {
         title="Sync & Indexing"
         description={
           available
-            ? `File counts include every indexed entry across active accounts in ${workspace?.name}, including duplicates.`
+            ? `In ${workspace?.name}, each active account counts the files it can see. A shared file can appear in several accounts.`
             : undefined
         }
       />

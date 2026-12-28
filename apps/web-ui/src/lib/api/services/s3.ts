@@ -47,7 +47,7 @@ const s3BucketResources = (): S3BucketResources => {
 
 // Axios uses the fetch adapter for a ReadableStream. Stage on disk so even
 // browsers without showSaveFilePicker can save an authenticated download.
-async function download(
+export async function download(
   url: string,
   key: string,
   filename: string,

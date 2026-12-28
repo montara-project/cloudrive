@@ -20,6 +20,9 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { poolDisabledKey, poolQueries } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
 
+import { VirtualPoolDetail } from '../virtual-pools/detail'
+import { VirtualPoolList } from '../virtual-pools/list'
+import { safePrefix } from '../virtual-pools/model'
 import { PoolCreate } from './pool-create'
 import { PoolDetail } from './pool-detail'
 import { PoolDisabledList } from './pool-disabled'
@@ -31,10 +34,25 @@ import { usePoolUploads } from './pool-upload-context'
 
 export default function PoolsContent() {
   const { wsId, isLoading } = useWorkspaceContext()
+  const [{ vpool, prefix }, navigate] = useQueryStates(
+    { vpool: parseAsString, prefix: parseAsString },
+    { history: 'push' }
+  )
+  const showVirtual = (id: string | null, folder = '') =>
+    void navigate({ vpool: id, prefix: folder || null })
   return (
     <div className="@container flex min-w-0 flex-col gap-4 text-sm">
-      {wsId ? (
-        <Pools key={wsId} wsId={wsId} />
+      {wsId && vpool ? (
+        <VirtualPoolDetail
+          key={`${wsId}:${vpool}`}
+          wsId={wsId}
+          poolId={vpool}
+          prefix={safePrefix(prefix)}
+          open={(folder) => showVirtual(vpool, folder)}
+          back={() => showVirtual(null)}
+        />
+      ) : wsId ? (
+        <Pools key={wsId} wsId={wsId} openVirtual={(id) => showVirtual(id)} />
       ) : (
         <>
           <PageHeader title="Storage Pools" />
@@ -45,7 +63,7 @@ export default function PoolsContent() {
   )
 }
 
-function Pools({ wsId }: { wsId: string }) {
+function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) => void }) {
   const client = useQueryClient()
   const session = useSession()
   const userId = session.data?.user.id ?? ''
@@ -115,13 +133,19 @@ function Pools({ wsId }: { wsId: string }) {
 
   const actions = !pool && list.isSuccess && !denied && (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" disabled={autoSync.isPending} onClick={rescan}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={autoSync.isPending}
+        onClick={rescan}
+      >
         <IconRefresh className={autoSync.isPending ? 'animate-spin' : undefined} />
         Rescan
       </Button>
-      <Button variant="primary" onClick={() => setCreating({})}>
+      <Button variant="outline" size="sm" onClick={() => setCreating({})}>
         <IconPlus />
-        New pool
+        New shared pool
       </Button>
     </div>
   )
@@ -131,9 +155,20 @@ function Pools({ wsId }: { wsId: string }) {
       {!pool && (
         <PageHeader
           title="Storage Pools"
-          description="Use one shared Google Drive folder across several accounts."
-          actions={actions}
+          description="Combine accounts from any provider, or use one shared Google Drive folder across accounts."
         />
+      )}
+      {!pool && <VirtualPoolList wsId={wsId} open={openVirtual} />}
+      {!pool && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">Google shared pools</h2>
+            <p className="text-xs text-muted-foreground">
+              One shared Google Drive folder, used by several accounts.
+            </p>
+          </div>
+          {actions}
+        </div>
       )}
       {!pool && list.isSuccess && !denied && (autoSync.isPending || autoNotice) && (
         <div
@@ -219,8 +254,8 @@ function Pools({ wsId }: { wsId: string }) {
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">
-          No virtual drives yet. Share a Google Drive folder as Editor or use New pool to add one
-          manually.
+          No shared pools yet. Share a Google Drive folder as Editor or use New shared pool to add
+          one manually.
         </p>
       )}
       {!pool && list.isSuccess && !denied && (

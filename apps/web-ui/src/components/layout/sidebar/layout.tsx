@@ -6,6 +6,7 @@ import React from 'react'
 
 import { PoolUploadProvider } from '@/components/block/pools/pool-upload-provider'
 import { PoolUploads } from '@/components/block/pools/pool-uploads'
+import { VirtualPoolUploads } from '@/components/block/virtual-pools/uploads'
 import GlobalSearch from '@/components/layout/global-search'
 import HeaderActions from '@/components/layout/header-actions'
 import { useSession } from '@/hooks/use-session'
@@ -103,6 +104,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
             </div>
           </div>
           <PoolUploads />
+          <VirtualPoolUploads />
         </SidebarInset>
       </SidebarProvider>
     </PoolUploadProvider>

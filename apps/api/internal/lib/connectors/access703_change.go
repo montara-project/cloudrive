@@ -73,6 +73,9 @@ func (a access703Client) change(f access703File, r Access703Request) error {
 			return ErrDenied
 		}
 	}
+	if err := refuseBlob(r.Name); err != nil {
+		return err
+	}
 	path := "files/" + f.ID
 	q := url.Values{}
 	switch r.Action {
@@ -103,6 +106,11 @@ func (a access703Client) change(f access703File, r Access703Request) error {
 	case "trash":
 		if f.driveRoot() || !f.Caps.Trash || len(f.Parents) != 1 {
 			return ErrDenied
+		}
+		if f.Type == folderMime && f.Drive == "" { // pools never write to shared drives
+			if err := a.g.refuseBlobFolder(a.ctx, a.http, f.ID); err != nil {
+				return err
+			}
 		}
 		return a.call("PATCH", path, q, map[string]bool{"trashed": true}, nil)
 	case "folder":
