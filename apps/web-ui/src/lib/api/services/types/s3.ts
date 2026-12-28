@@ -50,6 +50,7 @@ export type S3RecentFile = {
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 export type DriveEntry = {
+  source?: CategorySource
   parent_id?: string
   shortcut?: boolean
   read_only?: boolean
@@ -108,6 +109,7 @@ export type SourceProgress = {
 }
 
 export type CategoryFilters = {
+  pool_id?: string
   source?: CategorySource
   drive_id?: string
   category?: FileCategory | 'gallery' | 'documents'
@@ -117,8 +119,8 @@ export type CategoryFilters = {
 }
 export type CategoryEntry = DriveEntry & {
   prefix: string
+  pools?: { id: string; name: string }[]
   category: FileCategory
-  source?: CategorySource
   drive_id?: string
   drive_name?: string
 }

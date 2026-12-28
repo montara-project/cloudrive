@@ -16,7 +16,7 @@ import { entryKey } from '@/lib/api/services/types/s3'
 
 import { DriveMenu, DriveToolbar, useDriveActions } from './drive-actions'
 import { DriveQuota } from './drive-destination'
-import { matchingEntries } from './drive-display'
+import { collapseGoogleCopies, matchingEntries } from './drive-display'
 import { DriveFilters, useDriveFilters, writeAccount } from './drive-filters'
 import { groupEntries } from './drive-group'
 import { DriveNavigation } from './drive-navigation'
@@ -24,6 +24,7 @@ import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 import { Files701Toolbar, uniqueEntries701 } from './files701'
 import { Transfer702 } from './transfer702'
+import { VirtualDrivesSection } from './virtual-drives'
 
 export default function DriveContent() {
   const { wsId } = useWorkspaceContext()
@@ -103,7 +104,9 @@ export default function DriveContent() {
     actions.prefix
   )
   const names = listingLabels(actions.names, listing)
-  const entries = listing.map((entry) => ({ ...entry, account_name: names.get(entry.account_id)! }))
+  const named = listing.map((entry) => ({ ...entry, account_name: names.get(entry.account_id)! }))
+  // Account views, including grouping by account, list everything each account holds.
+  const entries = account || group === 'account' ? named : collapseGoogleCopies(named)
   const failures = new Map<string, FailedAccount>()
   const truncated = new Set<string>()
   for (const page of pages) {
@@ -240,6 +243,12 @@ export default function DriveContent() {
           key={context}
           className="@container min-h-[min(27dvh,120px)] flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
         >
+          {!account &&
+            !searching &&
+            !accounts &&
+            !providers &&
+            type === 'all' &&
+            time === 'all' && <VirtualDrivesSection />}
           {searching && (
             <p className="break-words pb-2 text-sm text-muted-foreground">
               Searching {account ? accountName(account) : 'selected storage'} across folders.{' '}
@@ -349,7 +358,9 @@ export default function DriveContent() {
               </button>
             )}
             {filtered.length}{' '}
-            {!searching ? ' of ' + (pages[0].metadata.total ?? entries.length) : ' results'}
+            {!searching
+              ? ' of ' + ((pages[0].metadata.total ?? named.length) - named.length + entries.length)
+              : ' results'}
             {!searching && ' items'}
             {writeAccount(filters[0]) && actions.targets.some((t) => t.id === account) && (
               <DriveQuota account={account} />

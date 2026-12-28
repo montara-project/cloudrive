@@ -1,0 +1,141 @@
+import { hrefToLocation } from '@cloudrive/shared/lib'
+import {
+  Badge,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
+import { IconDatabase } from '@tabler/icons-react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+
+import type { CategoryEntry } from '@/lib/api/services/types/s3'
+
+import { usePoolAccess } from '@/hooks/use-pool-access'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { poolQueries } from '@/lib/api/queries/pools'
+
+import { poolViewHref, sortPoolsByName } from '../pools/pool-model'
+import { HealthBadge, isDenied } from '../pools/pool-parts'
+
+const LIMIT = 6
+
+export function useVirtualDrives() {
+  const { wsId, allowed } = usePoolAccess()
+  const query = useQuery({ ...poolQueries.list(wsId), enabled: allowed })
+  const visible = allowed && !isDenied(query.error)
+  return { query, visible, pools: visible && query.data ? sortPoolsByName(query.data) : [] }
+}
+type VirtualDrives = ReturnType<typeof useVirtualDrives>
+
+export function VirtualDrivesSection() {
+  const { orgId, wsId } = useWorkspaceContext()
+  const { query, visible, pools } = useVirtualDrives()
+  if (!visible || (!pools.length && !query.isError)) return null
+  return (
+    <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
+      <div className="flex min-h-8 items-center justify-between gap-2 px-1">
+        <h2 className="text-sm font-semibold">Virtual Drives</h2>
+        <Link
+          {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
+          className="rounded text-sm text-primary hover:underline focus-visible:ring-2"
+        >
+          {pools.length > LIMIT ? `View all ${pools.length}` : 'Manage'}
+        </Link>
+      </div>
+      {query.isError && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 px-1 pb-2 text-sm">
+          Could not load virtual drives.
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-2">
+        {pools.slice(0, LIMIT).map((pool) => (
+          <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
+            <Link
+              {...hrefToLocation(poolViewHref(pool.id, { orgId, wsId }))}
+              className="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 hover:bg-primary/5 focus-visible:ring-2"
+            >
+              <IconDatabase aria-hidden className="size-5 shrink-0 text-primary" />
+              <span title={pool.name} className="min-w-0 flex-1 truncate font-medium">
+                {pool.name}
+              </span>
+              <HealthBadge health={pool.health} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function PoolFilter({
+  drives: { query, visible, pools },
+  value,
+  change,
+}: {
+  drives: VirtualDrives
+  value?: string
+  change: (id: string | null) => void
+}) {
+  if (!visible || (!pools.length && !value)) return null
+  return (
+    <Select value={value ?? 'all'} onValueChange={(id) => change(id === 'all' ? null : id)}>
+      <SelectTrigger
+        aria-label="Virtual drive"
+        className="col-span-full h-10 w-full min-w-0 text-sm @2xl:col-span-1"
+      >
+        <span className="min-w-0 truncate">
+          <SelectValue />
+        </span>
+      </SelectTrigger>
+      <SelectContent className="max-w-[min(26rem,90vw)]">
+        <SelectItem value="all">All virtual drives</SelectItem>
+        {value && !pools.some((pool) => pool.id === value) && (
+          <SelectItem value={value}>
+            {query.isPending ? 'Loading…' : 'Virtual drive unavailable'}
+          </SelectItem>
+        )}
+        {pools.map((pool) => (
+          <SelectItem key={pool.id} value={pool.id}>
+            <span className="wrap-anywhere">{pool.name}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+export function PoolBadges({ file }: { file: CategoryEntry }) {
+  const { orgId, wsId } = useWorkspaceContext()
+  if (!file.pools?.length) return null
+  return (
+    <ul aria-label={'Virtual drives containing ' + file.name} className="mt-1 flex flex-wrap gap-1">
+      {file.pools.map(({ id, name }) => (
+        <li key={id} className="min-w-0 max-w-full">
+          <Badge asChild appearance="light" variant="secondary" size="md" className="max-w-full">
+            <Link
+              {...hrefToLocation(poolViewHref(id, { orgId, wsId }))}
+              title={name}
+              aria-label={'Open virtual drive ' + name}
+              className="hover:underline focus-visible:ring-2"
+            >
+              <IconDatabase aria-hidden className="size-3.5 shrink-0" />
+              <span className="truncate">{name}</span>
+            </Link>
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  )
+}

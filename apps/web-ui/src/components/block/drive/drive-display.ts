@@ -2,6 +2,8 @@ import { subDays } from 'date-fns'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
+import { externalSource } from '@/lib/category-sources'
+
 import { fileCategory } from '../dashboard/file-category'
 
 export type SortField = 'name' | 'size' | 'modified'
@@ -20,6 +22,20 @@ export function sortEntries(entries: DriveEntry[], { field, direction }: SortOrd
           : Date.parse(a.last_modified) - Date.parse(b.last_modified)
     return (direction === 'asc' ? value : -value) || name
   })
+}
+
+const outside = (entry: DriveEntry) => entry.read_only || entry.unlinked || externalSource(entry)
+
+// Several accounts can list the same Google file. Keep one row per Google ID,
+// from an account that holds it in My Drive when there is one.
+export function collapseGoogleCopies<T extends DriveEntry>(entries: T[]) {
+  const rows = new Map<string | T, T>()
+  for (const entry of entries) {
+    const key = entry.provider_slug === 'google_drive' && entry.id ? entry.id : entry
+    const kept = rows.get(key)
+    if (!kept || (outside(kept) && !outside(entry))) rows.set(key, entry)
+  }
+  return [...rows.values()]
 }
 
 export function matchingEntries(

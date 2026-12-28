@@ -1,4 +1,9 @@
-import type { CategoryEntry, CategorySource, SourceProgress } from './api/services/types/s3'
+import type {
+  CategoryEntry,
+  CategorySource,
+  DriveEntry,
+  SourceProgress,
+} from './api/services/types/s3'
 
 export const sourceLabels = {
   my_drive: 'My Drive',
@@ -36,7 +41,7 @@ export function sharedDrives(sources?: SourceProgress[]) {
   return drives
 }
 
-export function externalSource(file: CategoryEntry) {
+export function externalSource(file: DriveEntry) {
   return file.source && file.source !== 'my_drive' ? file.source : undefined
 }
 

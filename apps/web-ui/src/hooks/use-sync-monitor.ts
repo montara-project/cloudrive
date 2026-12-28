@@ -149,16 +149,16 @@ export function useSyncFeed(ws: string) {
 // come from the scoped endpoint, never from the workspace-wide snapshot.
 export function useMonitoredCategories(
   ws: string,
-  { category, q, accounts, providers, source, drive_id }: CategoryFilters,
+  { category, q, accounts, providers, source, drive_id, pool_id }: CategoryFilters,
   enabled: boolean
 ) {
   const client = useQueryClient()
   const { user } = useMonitorQuery(ws)
   useEffect(() => {
     if (!enabled || !user) return
-    const params = { accounts, providers, source, drive_id }
+    const params = { accounts, providers, source, drive_id, pool_id }
     const { queryKey } = driveQueries.categories(ws, { category, q, ...params })
-    const scoped = !!(accounts || providers || source || drive_id)
+    const scoped = !!(accounts || providers || source || drive_id || pool_id)
     const listing = categoryRefresh(client, queryKey)
     const controller = new AbortController()
     const { signal } = controller
@@ -228,5 +228,5 @@ export function useMonitoredCategories(
       clearTimeout(timer)
       listing.cancel()
     }
-  }, [client, user, ws, category, q, accounts, providers, source, drive_id, enabled])
+  }, [client, user, ws, category, q, accounts, providers, source, drive_id, pool_id, enabled])
 }

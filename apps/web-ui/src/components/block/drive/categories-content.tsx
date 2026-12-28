@@ -48,6 +48,7 @@ import { CategoryThumbnail } from './category-thumbnail'
 import { useDriveActions } from './drive-actions'
 import { SourceFilters, useDriveFilters } from './drive-filters'
 import { uniqueEntries701 } from './files701'
+import { PoolBadges, PoolFilter, useVirtualDrives } from './virtual-drives'
 
 const DrivePreview = lazy(() =>
   import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
@@ -96,13 +97,15 @@ export default function CategoriesContent() {
     {
       source: parseAsStringLiteral(categorySources),
       drive_id: parseAsString,
+      pool_id: parseAsString,
       category: parseAsStringLiteral(options),
     },
     { history: 'push' }
   )
   const source = selection.source ?? undefined
   const drive_id = source === 'shared_drive' && selection.drive_id ? selection.drive_id : undefined
-  const category = selection.category ?? (source ? undefined : 'gallery')
+  const pool_id = selection.pool_id || undefined
+  const category = selection.category ?? (source || pool_id ? undefined : 'gallery')
   const choose = (value: string) => {
     const match = sections.find(([key]) => key === value)
     void navigate({ category: match?.[0] ?? null })
@@ -110,8 +113,10 @@ export default function CategoriesContent() {
   const photos = category && Object.hasOwn(gallery, category)
   const docs = category && Object.hasOwn(documents, category)
   const section = photos ? 'gallery' : docs ? 'documents' : category
-  const tabs = source ? [['all', 'All types', IconLayoutGrid] as const, ...sections] : sections
+  const tabs =
+    source || pool_id ? [['all', 'All types', IconLayoutGrid] as const, ...sections] : sections
   const actions = useDriveActions(wsId)
+  const virtualDrives = useVirtualDrives()
   const term = q.trim()
   const [debounced, debounce] = useState(term)
   useEffect(() => {
@@ -124,6 +129,7 @@ export default function CategoriesContent() {
     category,
     source,
     drive_id,
+    pool_id,
     accounts: accounts || undefined,
     providers: providers || undefined,
     q: term || undefined,
@@ -136,9 +142,13 @@ export default function CategoriesContent() {
     refetchOnReconnect: true,
   })
   const responseStatus = isAxiosError(query.error) ? query.error.response?.status : undefined
-  const denied = responseStatus === 401 || responseStatus === 403
   const expired = query.isFetchNextPageError && responseStatus === 400
-  const pages = waiting || denied ? [] : (query.data?.pages ?? [])
+  const poolGone =
+    !!pool_id &&
+    !expired &&
+    (responseStatus === 403 || responseStatus === 404 || (responseStatus === 400 && !query.data))
+  const denied = !poolGone && (responseStatus === 401 || responseStatus === 403)
+  const pages = waiting || denied || poolGone ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
   const drives = sharedDrives(progress?.sources)
   useMonitoredCategories(wsId, categoryFilters, !!progress?.indexing && !query.isError)
@@ -156,7 +166,16 @@ export default function CategoriesContent() {
     )
   )
   const partial = failures.size > 0 || pages.some((p) => p.metadata.partial)
-  const context = JSON.stringify([wsId, category, source, drive_id, q, accounts, providers])
+  const context = JSON.stringify([
+    wsId,
+    category,
+    source,
+    drive_id,
+    pool_id,
+    q,
+    accounts,
+    providers,
+  ])
   const [preview, select] = useState<{ context: string; id: string }>()
   const canOpen = (file: CategoryEntry) =>
     actions.byAccount.has(file.account_id) &&
@@ -220,6 +239,7 @@ export default function CategoriesContent() {
             brand={actions.byAccount.get(file.account_id)?.brand}
             wrap
           />
+          {virtualDrives.visible && <PoolBadges file={file} />}
         </div>
         {origin ? (
           <div className="min-w-0 text-xs wrap-anywhere">
@@ -365,7 +385,7 @@ export default function CategoriesContent() {
               </button>
             ))}
           </nav>
-          <div className="grid min-w-0 grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 @2xl:grid-cols-[2fr_1fr_1fr]">
+          <div className="grid min-w-0 grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 @2xl:grid-cols-[2fr_1fr_1fr] @2xl:has-[>:nth-child(4)]:grid-cols-[2fr_1fr_1fr_1fr]">
             <div className="relative col-span-full @2xl:col-span-1">
               <IconSearch
                 aria-hidden
@@ -382,6 +402,11 @@ export default function CategoriesContent() {
               />
             </div>
             <SourceFilters filters={filters} readable={actions.readable} />
+            <PoolFilter
+              drives={virtualDrives}
+              value={pool_id}
+              change={(id) => void navigate({ pool_id: id })}
+            />
           </div>
           {(photos || docs) && (
             <div
@@ -408,6 +433,11 @@ export default function CategoriesContent() {
               Results may be incomplete. {[...failures].join(', ')}
             </p>
           )}
+          {pool_id && progress?.indexing && (
+            <p className="text-sm text-muted-foreground">
+              Still indexing. Some files in this virtual drive may not be listed yet.
+            </p>
+          )}
           {photos ? (
             [...timeline].map(([label, items]) => (
               <section key={label}>
@@ -426,6 +456,13 @@ export default function CategoriesContent() {
           >
             {waiting ? (
               <BusyLabel>Loading files…</BusyLabel>
+            ) : poolGone ? (
+              <>
+                <p>This virtual drive is unavailable or you no longer have access.</p>
+                <Button variant="outline" onClick={() => void navigate({ pool_id: null })}>
+                  Show all files
+                </Button>
+              </>
             ) : (
               <CategoryLoading
                 key={context}
