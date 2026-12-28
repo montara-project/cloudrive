@@ -15,6 +15,7 @@ import S3GatewayContent from './s3-content'
 import SecurityContent from './security-content'
 import SharingContent from './sharing-content'
 import StorageSettingsPanel from './storage-panel'
+import SyncContent from './sync-content'
 import WorkspacesBoard from './workspaces-board'
 
 const DEFAULT_TAB = 'profile'
@@ -25,6 +26,7 @@ const IMPLEMENTED_TABS: Record<string, true> = {
   general: true,
   appearance: true,
   storage: true,
+  sync: true,
   s3: true,
   organizations: true,
   workspaces: true,
@@ -72,6 +74,9 @@ export default function SettingContent() {
       </TabsContent>
       <TabsContent value="storage" className="mt-0">
         <StorageSettingsPanel />
+      </TabsContent>
+      <TabsContent value="sync" className="mt-0 min-w-0">
+        <SyncContent />
       </TabsContent>
       <TabsContent value="s3" className="mt-0">
         {view === 'buckets' ? <S3Content /> : <S3GatewayContent />}

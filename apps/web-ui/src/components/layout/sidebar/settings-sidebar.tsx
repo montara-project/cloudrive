@@ -20,6 +20,7 @@ import {
   IconCloud,
   IconEye,
   IconPalette,
+  IconRefresh,
   IconSearch,
   IconSettings,
   IconShield,
@@ -63,6 +64,7 @@ const GROUPS: Array<{ label: string; items: SettingsNav[] }> = [
     label: 'STORAGE & WORKSPACE',
     items: [
       { tab: 'storage', label: 'Storage', icon: IconCloud, badge: '' },
+      { tab: 'sync', label: 'Sync & Indexing', icon: IconRefresh },
       { tab: 's3', label: 'S3 Gateway', icon: IconBucket },
       { tab: 'organizations', label: 'Organizations', icon: IconBuildingCommunity },
       { tab: 'workspaces', label: 'Workspaces', icon: IconStack2 },
@@ -85,6 +87,7 @@ const IMPLEMENTED: Record<string, true> = {
   general: true,
   appearance: true,
   storage: true,
+  sync: true,
   s3: true,
   organizations: true,
   workspaces: true,
@@ -134,6 +137,7 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
   }, [])
   const [, setTabParam] = useQueryState('tab')
   const [, setViewParam] = useQueryState('view')
+  const [, setAccountParam] = useQueryState('account')
 
   const wsBadge = workspace
     ? (workspace.slug?.toUpperCase() ?? workspace.name.toUpperCase())
@@ -143,6 +147,7 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
 
   const goTab = (tab: string) => {
     setViewParam(null)
+    void setAccountParam(null)
     void setTabParam(tab === 'profile' ? null : tab)
     if (!IMPLEMENTED[tab]) {
       navigate({ to: '/settings', search: { tab, org: orgId || undefined, ws: wsId || undefined } })
