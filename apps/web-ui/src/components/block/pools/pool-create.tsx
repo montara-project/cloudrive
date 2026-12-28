@@ -10,7 +10,7 @@ import { CreatePoolSchema, type CreatePoolDto } from '@/lib/api/dtos/pools'
 import { poolQueries, usePoolMutations } from '@/lib/api/queries/pools'
 
 import { PoolFolderPicker } from './pool-folder-picker'
-import { accountLabel, memberStatus } from './pool-model'
+import { accountLabel, canJoin, memberStatus } from './pool-model'
 import { Notice } from './pool-parts'
 
 const space = (a: PoolCandidate) =>
@@ -58,8 +58,8 @@ export function PoolCreate({ wsId, close, created }: Props) {
   }
   const found = check.data
   const owners = found?.accounts.filter((a) => a.eligible_owner) ?? []
-  const members = found?.accounts.filter((a) => a.eligible_member) ?? []
-  const others = found?.accounts.filter((a) => !a.eligible_owner && !a.eligible_member) ?? []
+  const members = found?.accounts.filter(canJoin) ?? []
+  const others = found?.accounts.filter((a) => !a.eligible_owner && !canJoin(a)) ?? []
   return (
     <SimpleAlertScrollableDialogForm
       open
@@ -158,7 +158,12 @@ export function PoolCreate({ wsId, close, created }: Props) {
           <ul className="mt-1 space-y-1 text-muted-foreground">
             {others.map((a) => (
               <li key={a.account_id} className="wrap-anywhere">
-                {accountLabel(a)} · {a.status === 'ok' ? 'Not eligible' : memberStatus[a.status]}
+                {accountLabel(a)} ·{' '}
+                {a.duplicate_of
+                  ? 'Same Google account as another one here'
+                  : a.status === 'ok'
+                    ? 'Not eligible'
+                    : memberStatus[a.status]}
               </li>
             ))}
           </ul>

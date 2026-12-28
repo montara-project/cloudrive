@@ -10,7 +10,7 @@ import { UpdatePoolSchema } from '@/lib/api/dtos/pools'
 import { poolQueries, usePoolMutations } from '@/lib/api/queries/pools'
 
 import { memberOption } from './pool-create'
-import { accountLabel, memberStatus } from './pool-model'
+import { accountLabel, canJoin, memberStatus } from './pool-model'
 import { Notice } from './pool-parts'
 
 export function PoolEdit({ wsId, pool, close }: { wsId: string; pool: Pool; close: () => void }) {
@@ -25,7 +25,7 @@ export function PoolEdit({ wsId, pool, close }: { wsId: string; pool: Pool; clos
       description: memberStatus[m.status],
     })),
     ...(found.data?.accounts ?? [])
-      .filter((a) => a.eligible_member && !known.has(a.account_id))
+      .filter((a) => canJoin(a) && !known.has(a.account_id))
       .map(memberOption),
   ]
   const form = useAppForm({

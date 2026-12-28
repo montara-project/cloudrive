@@ -55,6 +55,8 @@ export type PoolCandidate = PoolCapacity & {
   status: PoolMemberStatus
   eligible_owner: boolean
   eligible_member: boolean
+  /** Another listed account of the same Google user; only one can join. */
+  duplicate_of: string | null
 }
 
 export type PoolDiscovery = {

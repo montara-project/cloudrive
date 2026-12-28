@@ -1,4 +1,4 @@
-import type { Pool, PoolMemberStatus } from '@/lib/api/models/pools'
+import type { Pool, PoolCandidate, PoolMemberStatus } from '@/lib/api/models/pools'
 
 export const memberStatus: Record<PoolMemberStatus, string> = {
   ok: 'Ready',
@@ -65,6 +65,8 @@ export const accountLabel = (account: { display_name: string; email: string | nu
   account.email && account.email !== account.display_name
     ? `${account.display_name} · ${account.email}`
     : account.display_name
+
+export const canJoin = (a: PoolCandidate) => a.eligible_member && !a.duplicate_of
 
 export const percent = (used: number | null, total: number | null) =>
   used !== null && total ? Math.min(100, Math.round((used / total) * 100)) : null
