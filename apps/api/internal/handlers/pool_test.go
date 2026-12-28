@@ -108,7 +108,9 @@ func TestPoolConfigPostgres(t *testing.T) {
 
 	f.exec(`INSERT INTO storage_pool_uploads(pool_id,user_id,idempotency_key,request_hash,folder_id,name,size,mime_type) VALUES($1,$2,$2,'x','root1','n',1,'t')`, pool.ID, f.uid)
 	f.call("DELETE", id, nil, 409, nil)
-	f.exec(`UPDATE storage_pool_uploads SET state='canceled' WHERE pool_id=$1`, pool.ID)
+	f.exec(`UPDATE storage_pool_uploads SET updated_at=now()-interval '30 days',lease_until=now()+interval '1 minute' WHERE pool_id=$1`, pool.ID)
+	f.call("DELETE", id, nil, 409, nil)
+	f.exec(`UPDATE storage_pool_uploads SET lease_until=now()-interval '1 minute' WHERE pool_id=$1`, pool.ID)
 	f.call("DELETE", id, nil, 200, nil)
 	f.call("GET", id, nil, 404, nil)
 	var history []struct {
@@ -121,7 +123,7 @@ func TestPoolConfigPostgres(t *testing.T) {
 	for _, e := range history {
 		actions = append(actions, e.Action)
 	}
-	if got := strings.Join(actions, " "); got != "deleted member_removed updated member_added member_added created" || history[0].Pool != "Renamed" || history[0].Actor != "Test" {
+	if got := strings.Join(actions, " "); got != "deleted upload_failed member_removed updated member_added member_added created" || history[0].Pool != "Renamed" || history[0].Actor != "Test" {
 		t.Fatal(got, history)
 	}
 	if f.callIn(f.other, "GET", "/history", nil, 200, &history); len(history) != 0 {
@@ -274,7 +276,7 @@ func TestPoolCandidatesPostgres(t *testing.T) {
 		t.Fatalf("unknown last %+v", l)
 	}
 	f.drive.users[f.owner].q = known(100, 0)
-	if l := get(""); len(l) != 1 {
+	if l := get(""); len(l) != 2 || !l[0].LimitKnown || l[0].Free != 0 {
 		t.Fatalf("full account %+v", l)
 	}
 

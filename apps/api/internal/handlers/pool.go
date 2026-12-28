@@ -387,6 +387,18 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
 		if err := lockPool(ctx, tx, ws, id); err != nil {
 			return err
 		}
+		// Retire abandoned sessions even if no subsequent upload triggers cleanup.
+		// Updating first locks out a concurrent resume. A live lease always wins.
+		if _, err := tx.ExecContext(ctx, `WITH expired AS (
+ UPDATE storage_pool_uploads SET state='failed',reason=CASE WHEN final_md5='' THEN 'expired' ELSE 'unconfirmed' END
+ WHERE pool_id=$1 AND state='uploading' AND lease_until<now() AND updated_at<now()-interval '24 hours'
+ RETURNING id,pool_id,user_id,account_id,reason,name,size
+)
+ INSERT INTO storage_pool_history(workspace_id,pool_id,pool_name,account_id,actor_id,action,reason,upload_id,file_name,size_bytes)
+ SELECT p.workspace_id,p.id,p.name,e.account_id,e.user_id,'upload_failed',e.reason,e.id,e.name,e.size
+ FROM expired e JOIN storage_pools p ON p.id=e.pool_id`, id); err != nil {
+			return err
+		}
 		// Google could still finish these files after their session row is gone.
 		var uploading bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM storage_pool_uploads WHERE pool_id=$1 AND state='uploading')`, id).Scan(&uploading); err != nil {

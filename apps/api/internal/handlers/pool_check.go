@@ -327,7 +327,7 @@ func (h *poolHandler) candidates(ctx context.Context, ws, user, id uuid.UUID, fo
 	out := []poolCandidate{}
 	for _, c := range checks {
 		f := c.folder
-		if c.err != nil || !f.CanAddChildren || f.Quota.LimitKnown && f.Quota.Free <= 0 {
+		if c.err != nil || !f.CanAddChildren {
 			continue
 		}
 		out = append(out, poolCandidate{Account: c.account.accountWithProvider, Source: c.source, PermissionID: f.Account.PermissionID,
