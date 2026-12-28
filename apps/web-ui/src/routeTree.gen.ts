@@ -30,6 +30,7 @@ import { Route as dashboardS3IndexRouteImport } from './routes/(dashboard)/s3/in
 import { Route as dashboardSettingsIndexRouteImport } from './routes/(dashboard)/settings/index'
 import { Route as dashboardSharedIndexRouteImport } from './routes/(dashboard)/shared/index'
 import { Route as dashboardStarredIndexRouteImport } from './routes/(dashboard)/starred/index'
+import { Route as dashboardStorageManagerIndexRouteImport } from './routes/(dashboard)/storage-manager/index'
 import { Route as dashboardStorageIndexRouteImport } from './routes/(dashboard)/storage/index'
 import { Route as dashboardTrashIndexRouteImport } from './routes/(dashboard)/trash/index'
 import { Route as dashboardWorkspacesIndexRouteImport } from './routes/(dashboard)/workspaces/index'
@@ -142,6 +143,12 @@ const dashboardStarredIndexRoute = dashboardStarredIndexRouteImport.update({
   path: '/starred/',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
+const dashboardStorageManagerIndexRoute =
+  dashboardStorageManagerIndexRouteImport.update({
+    id: '/storage-manager/',
+    path: '/storage-manager/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
 const dashboardStorageIndexRoute = dashboardStorageIndexRouteImport.update({
   id: '/storage/',
   path: '/storage/',
@@ -186,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof dashboardSettingsIndexRoute
   '/shared/': typeof dashboardSharedIndexRoute
   '/starred/': typeof dashboardStarredIndexRoute
+  '/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/storage/': typeof dashboardStorageIndexRoute
   '/trash/': typeof dashboardTrashIndexRoute
   '/workspaces/': typeof dashboardWorkspacesIndexRoute
@@ -212,6 +220,7 @@ export interface FileRoutesByTo {
   '/settings': typeof dashboardSettingsIndexRoute
   '/shared': typeof dashboardSharedIndexRoute
   '/starred': typeof dashboardStarredIndexRoute
+  '/storage-manager': typeof dashboardStorageManagerIndexRoute
   '/storage': typeof dashboardStorageIndexRoute
   '/trash': typeof dashboardTrashIndexRoute
   '/workspaces': typeof dashboardWorkspacesIndexRoute
@@ -240,6 +249,7 @@ export interface FileRoutesById {
   '/(dashboard)/settings/': typeof dashboardSettingsIndexRoute
   '/(dashboard)/shared/': typeof dashboardSharedIndexRoute
   '/(dashboard)/starred/': typeof dashboardStarredIndexRoute
+  '/(dashboard)/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/(dashboard)/storage/': typeof dashboardStorageIndexRoute
   '/(dashboard)/trash/': typeof dashboardTrashIndexRoute
   '/(dashboard)/workspaces/': typeof dashboardWorkspacesIndexRoute
@@ -268,6 +278,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/shared/'
     | '/starred/'
+    | '/storage-manager/'
     | '/storage/'
     | '/trash/'
     | '/workspaces/'
@@ -294,6 +305,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/shared'
     | '/starred'
+    | '/storage-manager'
     | '/storage'
     | '/trash'
     | '/workspaces'
@@ -321,6 +333,7 @@ export interface FileRouteTypes {
     | '/(dashboard)/settings/'
     | '/(dashboard)/shared/'
     | '/(dashboard)/starred/'
+    | '/(dashboard)/storage-manager/'
     | '/(dashboard)/storage/'
     | '/(dashboard)/trash/'
     | '/(dashboard)/workspaces/'
@@ -350,7 +363,7 @@ declare module '@tanstack/react-router' {
     '/(dashboard)': {
       id: '/(dashboard)'
       path: ''
-      fullPath: ''
+      fullPath: '/'
       preLoaderRoute: typeof dashboardRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -487,6 +500,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardStarredIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/storage-manager/': {
+      id: '/(dashboard)/storage-manager/'
+      path: '/storage-manager'
+      fullPath: '/storage-manager/'
+      preLoaderRoute: typeof dashboardStorageManagerIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/storage/': {
       id: '/(dashboard)/storage/'
       path: '/storage'
@@ -532,6 +552,7 @@ interface dashboardRouteRouteChildren {
   dashboardSettingsIndexRoute: typeof dashboardSettingsIndexRoute
   dashboardSharedIndexRoute: typeof dashboardSharedIndexRoute
   dashboardStarredIndexRoute: typeof dashboardStarredIndexRoute
+  dashboardStorageManagerIndexRoute: typeof dashboardStorageManagerIndexRoute
   dashboardStorageIndexRoute: typeof dashboardStorageIndexRoute
   dashboardTrashIndexRoute: typeof dashboardTrashIndexRoute
   dashboardWorkspacesIndexRoute: typeof dashboardWorkspacesIndexRoute
@@ -551,6 +572,7 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardSettingsIndexRoute: dashboardSettingsIndexRoute,
   dashboardSharedIndexRoute: dashboardSharedIndexRoute,
   dashboardStarredIndexRoute: dashboardStarredIndexRoute,
+  dashboardStorageManagerIndexRoute: dashboardStorageManagerIndexRoute,
   dashboardStorageIndexRoute: dashboardStorageIndexRoute,
   dashboardTrashIndexRoute: dashboardTrashIndexRoute,
   dashboardWorkspacesIndexRoute: dashboardWorkspacesIndexRoute,

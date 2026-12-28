@@ -47,7 +47,11 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const drive = pathname.replace(/\/$/, '') === '/drive'
   const segment = pathname.split('/')[1] ?? ''
   const title =
-    segment === 'pools' ? 'Storage Pools' : segment.charAt(0).toUpperCase() + segment.slice(1)
+    segment === 'storage-manager'
+      ? 'Storage Manager'
+      : segment === 'pools'
+        ? 'Storage Pools'
+        : segment.charAt(0).toUpperCase() + segment.slice(1)
 
   return (
     // A different user must never inherit files queued by the previous one.

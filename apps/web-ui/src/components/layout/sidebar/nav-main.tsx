@@ -16,6 +16,7 @@ import { useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 
+import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { categorySources, sourceLabels } from '@/lib/category-sources'
 
@@ -31,6 +32,7 @@ type NavMainProps = {
  * own URL is not a destination the user can land on.
  */
 export default function NavMain({ title, items, compact }: NavMainProps) {
+  const { allowed } = usePoolAccess()
   const [account] = useQueryState('account')
   const [source] = useQueryState('source')
   const [accounts] = useQueryState('accounts')
@@ -54,6 +56,7 @@ export default function NavMain({ title, items, compact }: NavMainProps) {
     !(url === '/drive' && account) && (pathname === url || pathname.startsWith(`${url}/`))
 
   const renderSidebarMenu = (item: NavMainItem) => {
+    if (item.url === '/storage-manager' && !allowed) return null
     if (item.items.length === 0) {
       const categories = item.url === '/categories'
       const active = item.isActive || (isActive(item.url) && !(categories && source))
