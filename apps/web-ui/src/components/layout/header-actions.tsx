@@ -7,11 +7,10 @@ import UserMenu from './user-menu'
 
 export default function HeaderActions({
   showMobileTheme = false,
-  slot,
-}: { showMobileTheme?: boolean; slot?: React.Ref<HTMLDivElement> } = {}) {
+}: { showMobileTheme?: boolean } = {}) {
   return (
     <div className="ml-auto flex items-center gap-[8px] max-[380px]:gap-0 [&_button]:max-w-[40px] [&_button]:max-h-[40px] [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
-      {slot ? <div ref={slot} className="flex empty:hidden" /> : <WorkspaceIndexing />}
+      <WorkspaceIndexing />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="icon" asChild>

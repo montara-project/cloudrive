@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 
 import { AccountIcon, AccountIdentity } from '@/components/layout/account-identity'
 
+import { AccountSync } from '../indexing-status'
 import AccountTree from './account-tree'
 import { type DesktopAccount, visibleAccounts } from './desktop-account-data'
 
@@ -136,6 +137,7 @@ export default function ProviderGroup({
                     </>
                   )}
                 </Link>
+                {!a.issue && <AccountSync org={org} ws={ws} account={a.id} name={a.name} />}
                 {action}
               </li>
             )

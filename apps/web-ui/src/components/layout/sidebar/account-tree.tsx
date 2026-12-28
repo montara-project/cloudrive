@@ -10,6 +10,8 @@ import { AccountIdentity } from '@/components/layout/account-identity'
 import { queries } from '@/lib/api/queries'
 import { childrenQuery701 } from '@/lib/api/queries/files701'
 
+import { AccountSync } from '../indexing-status'
+
 type Branch = {
   org: string
   ws: string
@@ -94,6 +96,7 @@ export default function AccountTree({
             <Check className="ml-auto size-5 shrink-0 text-primary" />
           )}
         </Link>
+        {!depth && <AccountSync org={org} ws={ws} account={account} name={name} />}
         {action}
       </div>
       {open && <ChildrenList {...branch} />}

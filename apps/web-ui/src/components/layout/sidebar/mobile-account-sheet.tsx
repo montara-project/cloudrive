@@ -8,6 +8,8 @@ import { AccountIcon } from '@/components/layout/account-identity'
 
 import type { MobileAccount } from './mobile-account-data'
 
+import { AccountSync } from '../indexing-status'
+
 type Props = {
   accounts: MobileAccount[]
   selected: string
@@ -176,6 +178,9 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
                           </span>
                           {active && <Check className="size-4 shrink-0 text-primary" />}
                         </Link>
+                        {!a.inactive && (
+                          <AccountSync org={org} ws={ws} account={a.id} name={a.name} />
+                        )}
                         <button
                           type="button"
                           aria-label={(pin ? 'Unpin ' : 'Pin ') + a.name}
