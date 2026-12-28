@@ -161,7 +161,8 @@ func (t *transferCenter) submit(ctx context.Context, s TransferSubmission) (id u
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM storage_transfer_jobs WHERE workspace_id=$1 AND finished_at IS NOT NULL AND (finished_at<now()-interval '90 days'
- OR id IN (SELECT id FROM storage_transfer_jobs WHERE workspace_id=$1 AND finished_at IS NOT NULL ORDER BY id DESC OFFSET $2))`, s.Workspace, transferHistory); err != nil {
+ OR id IN (SELECT id FROM storage_transfer_jobs WHERE workspace_id=$1 AND finished_at IS NOT NULL ORDER BY id DESC OFFSET $2))
+ AND NOT EXISTS(SELECT FROM storage_transfer_jobs u WHERE u.undo_of=storage_transfer_jobs.id AND u.finished_at IS NULL)`, s.Workspace, transferHistory); err != nil {
 			return err
 		}
 		var open int

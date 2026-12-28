@@ -46,9 +46,13 @@ type transferFile struct {
 	Name         string
 	Move         bool // the source is trashed afterwards
 	Checkpoint   []byte
+	Proof        []byte // last value given to SaveProof
 	Authorize    func(context.Context) error
 	Save         func(context.Context, []byte, int64) error
-	Throttle     func(context.Context, int) error
+	// SaveProof stores what a retry and an undo need to know about the trash
+	// request, before it is sent and with its result. Nil: nothing is hidden.
+	SaveProof func(context.Context, []byte) error
+	Throttle  func(context.Context, int) error
 }
 
 // transferEngine does the provider work. The queue owns order, state and
@@ -59,7 +63,10 @@ type transferEngine interface {
 	EnsureFolder(ctx context.Context, ep transferEndpoint, parent transferRef, name string, key uuid.UUID) (transferNode, error)
 	CopyFile(context.Context, transferFile) (transferNode, error)
 	TrashSource(ctx context.Context, f transferFile, copied transferNode) error
-	TrashFolder(ctx context.Context, ep transferEndpoint, folder transferNode) error
+	TrashFolder(ctx context.Context, f transferFile) error
+	// RestoreSource takes f.Node out of Trash as recorded in f.Proof. It never
+	// overwrites, and f.Dest is empty: the copy is not involved.
+	RestoreSource(ctx context.Context, f transferFile) error
 	Compare(a, b transferNode) string
 	// CheckMove clears a node blocked as "shared" when everyone keeps access
 	// in the existing destination folder f.Parent.
@@ -102,6 +109,7 @@ func transferReason(err error) (code string, final bool) {
 		{errTransferAccount, "account_changed", true},
 		{errTransferRole, "denied", true},
 		{errTransferFull, "storage_full", true},
+		{connectors.ErrMoverUnconfirmed, "unconfirmed", true}, // also an ErrTransferChanged
 		{connectors.ErrTransferNative, "native_file", true},
 		{connectors.ErrTransferChanged, "changed", true},
 		{connectors.ErrTransferLimit, "limit", true},
@@ -142,6 +150,7 @@ var transferMessages = map[string]string{
 	"quota":            "The provider limit was reached. The transfer continues later.",
 	"storage_full":     "The destination has no space above its reserve.",
 	"verification":     "The copy could not be verified. The source was kept.",
+	"unconfirmed":      "The copy is safe, but the provider did not confirm what happened to the original. Check the source: it may be in Trash.",
 	"unavailable":      "The storage provider did not complete the request.",
 	"limit":            "The selection exceeds the transfer limits.",
 	"not_empty":        "The source folder was kept because it still has content.",

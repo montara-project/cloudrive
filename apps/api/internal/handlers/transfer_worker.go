@@ -70,7 +70,8 @@ func (t *transferCenter) work(ctx context.Context, interval time.Duration) {
 }
 
 // claim leases one due job. Jobs into the same destination run one at a time,
-// so that they cannot both create a name Google would accept twice.
+// so that they cannot both create a name Google would accept twice. A restore
+// writes to the source, so it runs alone on both of its accounts.
 // shortcut: a nested shared folder reached through two accounts is not
 // detected, add a per-folder lock if duplicate names appear there.
 func (t *transferCenter) claim(ctx context.Context) (*TransferJob, error) {
@@ -90,7 +91,8 @@ func (t *transferCenter) claim(ctx context.Context) (*TransferJob, error) {
  AND (j.status IN ('scanning','queued','running') AND j.next_at<=now() OR j.status='canceled' AND j.finished_at IS NULL)
  AND (j.status='canceled' OR (SELECT count(*) FROM storage_transfer_jobs o WHERE o.workspace_id=j.workspace_id AND o.lease_until>now())<$2
   AND (j.status='scanning' OR NOT EXISTS(SELECT FROM storage_transfer_jobs o WHERE o.lease_until>now() AND o.status<>'scanning'
-   AND (o.dest_account_id=j.dest_account_id OR o.dest_id<>'' AND o.dest_id=j.dest_id))))
+   AND (o.dest_account_id=j.dest_account_id OR o.dest_id<>'' AND o.dest_id=j.dest_id
+    OR 'restore' IN (o.operation,j.operation) AND ARRAY[o.source_account_id,o.dest_account_id] && ARRAY[j.source_account_id,j.dest_account_id]))))
  ORDER BY j.updated_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id`, transferLease.Seconds(), transferPerSpace).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -138,6 +140,9 @@ func (t *transferCenter) runJob(parent context.Context, j *TransferJob) {
 		}
 		if r.src, err = t.endpoint(ctx, j.workspace, j.Source.AccountID, j.sourceEpoch); err != nil {
 			return err
+		}
+		if j.Operation == "restore" { // the copy stays as it is, even if its account is gone
+			return r.transfer(ctx)
 		}
 		if r.dst, err = t.endpoint(ctx, j.workspace, j.Destination.AccountID, j.destEpoch); err != nil {
 			return err
@@ -260,25 +265,33 @@ func (r *transferRun) heartbeat(ctx context.Context, stop context.CancelCauseFun
 	}
 }
 
-// abandon closes open upload sessions of a canceled job. Finished copies and
-// every source stay where they are.
+// abandon closes open upload sessions of a canceled job. Finished copies stay.
+// A source whose trash step was interrupted is put back, because the item was
+// not moved. When that fails its proof stays, so the user can still undo it.
 func (r *transferRun) abandon(ctx context.Context) error {
 	src, srcErr := r.endpoint(ctx, r.job.workspace, r.job.Source.AccountID, r.job.sourceEpoch)
 	dst, dstErr := r.endpoint(ctx, r.job.workspace, r.job.Destination.AccountID, r.job.destEpoch)
 	if srcErr == nil && dstErr == nil {
 		r.src, r.dst = src, dst
-		rows, err := r.db.QueryContext(ctx, transferItemSelect+`WHERE i.job_id=$1 AND i.checkpoint<>'' AND NOT i.created`, r.job.ID)
+		rows, err := r.db.QueryContext(ctx, transferItemSelect+`WHERE i.job_id=$1 AND (i.checkpoint<>'' AND NOT i.created OR i.proof<>'' AND i.status IN ('running','verified')) ORDER BY i.depth,i.id`, r.job.ID)
 		open, err := collectTransfers(rows, err, scanTransferItem)
 		if err != nil {
 			return err
 		}
 		for _, i := range open {
 			f, err := r.file(i)
-			if err == nil {
+			switch {
+			case err != nil:
+			case !i.created:
 				err = r.engine.Abandon(ctx, f)
+			default:
+				f.Dest = transferEndpoint{}
+				if err = r.engine.RestoreSource(ctx, f); err == nil {
+					err = f.SaveProof(ctx, nil)
+				}
 			}
-			if err != nil { // the provider expires the session by itself
-				r.app.Logger.Warn("cannot close upload session", "job", r.job.ID)
+			if err != nil { // the provider expires a session by itself
+				r.app.Logger.Warn("cannot close transfer step", "job", r.job.ID)
 			}
 		}
 	}

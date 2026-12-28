@@ -57,6 +57,7 @@ func (h *s3GatewayHandler) RegisterTransfer(v1 fiber.Router, auth fiber.Handler)
 	v1.Patch(base+"/:jobId", auth, handle(limitTransfer))
 	v1.Post(base+"/:jobId/resolve", auth, handle(resolveTransfer))
 	v1.Post(base+"/:jobId/approve", auth, handle(approveTransfer))
+	v1.Post(base+"/:jobId/undo", auth, handle(undoTransfer))
 	for _, action := range []string{"pause", "resume", "cancel", "retry"} {
 		v1.Post(base+"/:jobId/"+action, auth, handle(func(c fiber.Ctx, t transferCall) error {
 			return t.change(c, action, func(tx *sql.Tx, j *TransferJob) error { return t.act(tx, j, action) })
@@ -145,7 +146,7 @@ func listTransfers(c fiber.Ctx, t transferCall) error {
 			return apperr.New(apperr.KindBadRequest, "Invalid cursor")
 		}
 	}
-	rows, err := t.db.QueryContext(t.ctx, transferJobSelect+`WHERE j.workspace_id=$1 AND j.id<$2
+	rows, err := t.db.QueryContext(t.ctx, transferJobSelect+`WHERE j.workspace_id=$1 AND j.id<$2 AND j.operation<>'restore'
  AND ($3='' OR $3='active' AND j.finished_at IS NULL OR $3='finished' AND j.finished_at IS NOT NULL OR j.status=$3) ORDER BY j.id DESC LIMIT $4`, t.ws, before, c.Query("status"), limit+1)
 	jobs, err := collectTransfers(rows, err, scanTransferJob)
 	if err != nil {
@@ -162,6 +163,7 @@ func listTransfers(c fiber.Ctx, t transferCall) error {
 var transferFilters = map[string]string{
 	"": "true", "all": "true", "conflicts": "i.conflict<>'' AND (NOT i.moot OR i.conflict='duplicate')", "unsupported": "i.unsupported<>''",
 	"failed": "i.status='failed'", "skipped": "i.status='skipped'", "done": "i.status='done'",
+	"undo_available": "j.operation='move' AND i.proof<>''", "restored": "i.restored_at IS NOT NULL", "undo_failed": "i.restored_at IS NULL AND u.status='failed'",
 }
 
 func listTransferItems(c fiber.Ctx, t transferCall) error {

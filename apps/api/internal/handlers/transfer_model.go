@@ -54,6 +54,9 @@ type TransferJob struct {
 	CreatedAt      time.Time      `json:"created_at"`
 	StartedAt      *time.Time     `json:"started_at"`
 	FinishedAt     *time.Time     `json:"finished_at"`
+	UndoAvailable  int64          `json:"undo_available"`
+	UndoBlocked    int64          `json:"undo_blocked"`
+	Undo           *TransferUndo  `json:"undo"`
 
 	workspace, sourceEpoch, destEpoch uuid.UUID
 	user                              uuid.NullUUID
@@ -62,6 +65,8 @@ type TransferJob struct {
 	maxBytes, retryable               int64
 	selection                         []byte
 	lease                             uuid.NullUUID
+	restored                          int64
+	sourceCurrent                     bool
 }
 
 func (j *TransferJob) move() bool          { return j.Operation == "move" }
@@ -74,7 +79,10 @@ const transferJobSelect = `SELECT j.id,j.workspace_id,j.user_id,j.created_by,j.r
  CASE WHEN j.status IN ('scanning','running') AND j.lease_until>now() THEN j.bytes_per_second ELSE 0 END,
  j.attempts,CASE WHEN j.status IN ('scanning','queued','running') AND j.next_at>now() THEN j.next_at END,j.lease,
  j.created_at,j.started_at,j.finished_at,
- t.files,t.done,t.folders,t.bytes,t.moved,t.conflicts,t.open,t.unsupported,t.skipped,t.failed,t.retryable,COALESCE(t.current,'')
+ t.files,t.done,t.folders,t.bytes,t.moved,t.conflicts,t.open,t.unsupported,t.skipped,t.failed,t.retryable,COALESCE(t.current,''),
+ CASE WHEN j.operation='move' THEN t.proven ELSE 0 END,CASE WHEN j.operation='move' THEN t.unproven ELSE 0 END,t.restored,
+ EXISTS(SELECT 1 ` + categorySources + ` AND a.workspace_id=j.workspace_id AND a.id=j.source_account_id AND a.category_epoch=j.source_epoch),
+ u.id,COALESCE(u.status,''),COALESCE(u.reason,''),u.finished_at,COALESCE(u.total,0),COALESCE(u.done,0),COALESCE(u.failed,0)
  FROM storage_transfer_jobs j CROSS JOIN LATERAL (SELECT
   count(*) FILTER (WHERE NOT folder AND status<>'skipped') files,
   count(*) FILTER (WHERE NOT folder AND status='done') done,
@@ -87,21 +95,26 @@ const transferJobSelect = `SELECT j.id,j.workspace_id,j.user_id,j.created_by,j.r
   count(*) FILTER (WHERE status='skipped' AND unsupported='') skipped,
   count(*) FILTER (WHERE status='failed') failed,
   count(*) FILTER (WHERE status IN ('failed','pending','running','verified')) retryable,
+  count(*) FILTER (WHERE proof<>'') proven,
+  count(*) FILTER (WHERE status='done' AND reason='' AND proof='' AND restored_at IS NULL) unproven,
+  count(*) FILTER (WHERE restored_at IS NOT NULL) restored,
   min(path) FILTER (WHERE status='running') current
-  FROM storage_transfer_items WHERE job_id=j.id) t `
+  FROM storage_transfer_items WHERE job_id=j.id) t` + transferUndoJoin
 
 type rowScan interface{ Scan(...any) error }
 
 func scanTransferJob(row rowScan) (*TransferJob, error) {
 	var j TransferJob
-	var source, dest, approved uuid.NullUUID
-	var retry, started, finished sql.NullTime
+	var source, dest, approved, undo uuid.NullUUID
+	var retry, started, finished, undone sql.NullTime
+	var u TransferUndo
 	err := row.Scan(&j.ID, &j.workspace, &j.user, &j.CreatedBy, &j.hash, &j.Origin, &j.Operation, &j.Status, &j.Reason,
 		&j.FileConflict, &j.FolderConflict, &j.BandwidthBPS, &source, &j.sourceEpoch, &j.Source.Name, &j.Source.Provider,
 		&dest, &j.destEpoch, &j.Destination.Name, &j.Destination.Provider, &j.Destination.ID, &j.Destination.Key, &j.DestFree, &j.selection,
 		&j.Plan, &j.auto, &j.maxBytes, &approved, &j.BytesPerSecond, &j.Attempts, &retry, &j.lease, &j.CreatedAt, &started, &finished,
 		&j.FilesTotal, &j.FilesDone, &j.FoldersTotal, &j.BytesTotal, &j.BytesDone, &j.Conflicts, &j.OpenConflicts,
-		&j.Unsupported, &j.Skipped, &j.Failed, &j.retryable, &j.Current)
+		&j.Unsupported, &j.Skipped, &j.Failed, &j.retryable, &j.Current,
+		&j.UndoAvailable, &j.UndoBlocked, &j.restored, &j.sourceCurrent, &undo, &u.Status, &u.Reason, &undone, &u.Total, &u.Done, &u.Failed)
 	if err != nil {
 		return nil, err
 	}
@@ -117,10 +130,14 @@ func scanTransferJob(row rowScan) (*TransferJob, error) {
 	for _, t := range []struct {
 		from sql.NullTime
 		to   **time.Time
-	}{{retry, &j.RetryAt}, {started, &j.StartedAt}, {finished, &j.FinishedAt}} {
+	}{{retry, &j.RetryAt}, {started, &j.StartedAt}, {finished, &j.FinishedAt}, {undone, &u.FinishedAt}} {
 		if t.from.Valid {
 			*t.to = &t.from.Time
 		}
+	}
+	if undo.Valid {
+		u.JobID, u.Message = undo.UUID, transferUndoMessage(u.Reason)
+		j.Undo = &u
 	}
 	j.Message = transferMessages[j.Reason]
 	j.Actions = j.actions()
@@ -128,6 +145,20 @@ func scanTransferJob(row rowScan) (*TransferJob, error) {
 }
 
 func (j *TransferJob) actions() []string {
+	if j.Operation == "restore" { // undo again starts a new one for what is left
+		if j.FinishedAt == nil && j.Status != "canceled" {
+			return []string{"cancel"}
+		}
+		return []string{}
+	}
+	out := j.stateActions()
+	if j.undoable() {
+		out = append(out, "undo")
+	}
+	return out
+}
+
+func (j *TransferJob) stateActions() []string {
 	switch j.Status {
 	case "scanning", "queued", "running":
 		return []string{"pause", "cancel"}
@@ -143,7 +174,8 @@ func (j *TransferJob) actions() []string {
 		}
 		return out
 	case "failed", "completed_with_errors":
-		if j.Reason != "account_changed" && (j.retryable > 0 || j.Plan == "") {
+		// Running a move again would trash what an undo has restored.
+		if j.Reason != "account_changed" && j.restored == 0 && (j.Undo == nil || j.Undo.FinishedAt != nil) && (j.retryable > 0 || j.Plan == "") {
 			return []string{"retry"}
 		}
 	}
@@ -163,6 +195,9 @@ type transferItem struct {
 	Message    string `json:"message"`
 	BytesDone  int64  `json:"bytes_done"`
 	TargetName string `json:"target_name"`
+	Undo       string `json:"undo"`
+	UndoReason string `json:"undo_reason"`
+	UndoText   string `json:"undo_message"`
 
 	parent     sql.NullInt64
 	key        uuid.UUID
@@ -172,6 +207,7 @@ type transferItem struct {
 	created    bool
 	dest       transferNode
 	checkpoint string
+	proof      string // sealed
 	attempts   int
 	// Where the item goes: its parent's destination, or the job's.
 	into transferRef
@@ -184,15 +220,19 @@ const transferItemSelect = `SELECT i.id,i.parent_id,i.item_key,i.depth,i.path,i.
  CASE WHEN i.moot AND i.conflict<>'duplicate' THEN 'copy' ELSE i.action END,
  CASE WHEN i.action='rename' AND (NOT i.moot OR i.conflict='duplicate') THEN i.target_name ELSE i.name END,
  i.exist_id,i.exist_key,i.status,i.reason,i.created,i.dest_id,i.dest_key,i.dest_version,i.dest_checksum,i.dest_size,i.bytes_done,i.checkpoint,i.attempts,
- COALESCE(p.dest_id,j.dest_id),COALESCE(p.dest_key,j.dest_key)
- FROM storage_transfer_items i JOIN storage_transfer_jobs j ON j.id=i.job_id LEFT JOIN storage_transfer_items p ON p.id=i.parent_id `
+ COALESCE(p.dest_id,j.dest_id),COALESCE(p.dest_key,j.dest_key),i.proof,
+ CASE WHEN j.operation<>'move' THEN '' WHEN i.restored_at IS NOT NULL THEN 'restored' WHEN u.status IN ('pending','running') THEN 'pending' WHEN u.status='failed' THEN 'failed'
+  WHEN i.proof<>'' THEN 'available' WHEN i.status='done' AND i.reason='' THEN 'blocked' ELSE '' END,
+ CASE WHEN i.restored_at IS NULL AND u.status='failed' THEN u.reason ELSE '' END
+ FROM storage_transfer_items i JOIN storage_transfer_jobs j ON j.id=i.job_id LEFT JOIN storage_transfer_items p ON p.id=i.parent_id
+ LEFT JOIN LATERAL (SELECT status,reason FROM storage_transfer_items WHERE undo_of=i.id ORDER BY id DESC LIMIT 1) u ON true `
 
 func scanTransferItem(row rowScan) (*transferItem, error) {
 	var i transferItem
 	var modified sql.NullTime
 	err := row.Scan(&i.ID, &i.parent, &i.key, &i.depth, &i.Path, &i.node.Ref.ID, &i.node.Ref.Key, &i.Name, &i.Folder, &i.node.Size, &i.node.Version, &i.node.Checksum, &modified,
 		&i.Conflict, &i.Action, &i.TargetName, &i.exist.ID, &i.exist.Key, &i.Status, &i.Reason, &i.created,
-		&i.dest.Ref.ID, &i.dest.Ref.Key, &i.dest.Version, &i.dest.Checksum, &i.dest.Size, &i.BytesDone, &i.checkpoint, &i.attempts, &i.into.ID, &i.into.Key)
+		&i.dest.Ref.ID, &i.dest.Ref.Key, &i.dest.Version, &i.dest.Checksum, &i.dest.Size, &i.BytesDone, &i.checkpoint, &i.attempts, &i.into.ID, &i.into.Key, &i.proof, &i.Undo, &i.UndoReason)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +241,7 @@ func scanTransferItem(row rowScan) (*transferItem, error) {
 	if !i.Folder && i.node.Size >= 0 {
 		i.Bytes = &i.node.Size
 	}
-	i.Message = transferMessages[i.Reason]
+	i.Message, i.UndoText = transferMessages[i.Reason], transferUndoMessage(i.UndoReason)
 	return &i, nil
 }
 

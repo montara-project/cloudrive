@@ -159,6 +159,9 @@ func (m *fakeMover) TrashSource(ctx context.Context, f transferFile, copied tran
 	if err := m.hook("trash", f.Node.Name, &f); err != nil {
 		return err
 	}
+	if m.trashed(f.Node.Ref) {
+		return nil // the queue must not believe this without a proof
+	}
 	if string(f.Checkpoint) != "sum:"+f.Node.Version {
 		return connectors.ErrTransferChanged // no proof of what was copied
 	}
@@ -168,16 +171,66 @@ func (m *fakeMover) TrashSource(ctx context.Context, f transferFile, copied tran
 	if n, err := m.Stat(ctx, f.Source, f.Node.Ref); err != nil || n.Version != f.Node.Version {
 		return connectors.ErrTransferChanged
 	}
-	m.trash(f.Node.Ref)
-	return nil
+	return m.hide(ctx, f)
 }
 
-func (m *fakeMover) TrashFolder(ctx context.Context, ep transferEndpoint, folder transferNode) error {
-	if p, err := m.List(ctx, ep, folder.Ref, ""); err != nil || len(p.Items) > 0 {
+// hide stores the proof before and after, as the engine promises.
+func (m *fakeMover) hide(ctx context.Context, f transferFile) error {
+	if err := f.SaveProof(ctx, []byte("intent:"+f.Node.Ref.ID)); err != nil {
+		return err
+	}
+	m.trash(f.Node.Ref)
+	if err := m.hook("trashed", f.Node.Name, &f); err != nil {
+		return err
+	}
+	return f.SaveProof(ctx, []byte("done:"+f.Node.Ref.ID))
+}
+
+func (m *fakeMover) trashed(ref transferRef) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.files[ref.ID] != nil && m.files[ref.ID].trash
+}
+
+func (m *fakeMover) TrashFolder(ctx context.Context, f transferFile) error {
+	if m.trashed(f.Node.Ref) {
+		return nil
+	}
+	if p, err := m.List(ctx, f.Source, f.Node.Ref, ""); err != nil || len(p.Items) > 0 {
 		return connectors.ErrTransferChanged
 	}
-	m.trash(folder.Ref)
-	return nil
+	return m.hide(ctx, f)
+}
+
+func (m *fakeMover) RestoreSource(ctx context.Context, f transferFile) error {
+	if err := m.hook("restore", f.Node.Name, &f); err != nil {
+		return err
+	}
+	if f.Dest.Conn != nil || !strings.HasSuffix(string(f.Proof), ":"+f.Node.Ref.ID) {
+		return fmt.Errorf("restore got a destination or no proof: %q", f.Proof)
+	}
+	if err := f.Authorize(ctx); err != nil {
+		return err
+	}
+	err := func() error {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		o := m.files[f.Node.Ref.ID]
+		if o == nil || o.account != f.Source.Account.ID || o.parent != "" && m.files[o.parent].trash {
+			return connectors.ErrMissing
+		}
+		for _, other := range m.files {
+			if o.trash && other != o && !other.trash && other.account == o.account && other.parent == o.parent && other.name == o.name {
+				return connectors.ErrCollision
+			}
+		}
+		o.trash = false
+		return nil
+	}()
+	if err != nil {
+		return err
+	}
+	return m.hook("restored", f.Node.Name, &f)
 }
 
 func (m *fakeMover) Compare(a, b transferNode) string {

@@ -31,7 +31,7 @@ func moverIn(n connectors.MoverNode) transferNode {
 func moverFile(f transferFile) connectors.MoverFile {
 	return connectors.MoverFile{
 		Key: f.Key.String(), Source: f.Source.Conn, Dest: f.Dest.Conn, Node: moverOut(f.Node), Parent: connectors.MoverRef(f.Parent),
-		Name: f.Name, Move: f.Move, Checkpoint: f.Checkpoint, Authorize: f.Authorize, Save: f.Save, Throttle: f.Throttle,
+		Name: f.Name, Move: f.Move, Checkpoint: f.Checkpoint, Authorize: f.Authorize, Save: f.Save, Proof: f.Proof, SaveProof: f.SaveProof, Throttle: f.Throttle,
 	}
 }
 
@@ -128,8 +128,12 @@ func (e moverEngine) TrashSource(ctx context.Context, f transferFile, copied tra
 	return connectors.MoverTrash(ctx, file, moverOut(copied))
 }
 
-func (moverEngine) TrashFolder(ctx context.Context, ep transferEndpoint, folder transferNode) error {
-	return connectors.MoverTrashFolder(ctx, ep.Conn, moverOut(folder))
+func (moverEngine) TrashFolder(ctx context.Context, f transferFile) error {
+	return connectors.MoverTrashFolder(ctx, moverFile(f))
+}
+
+func (moverEngine) RestoreSource(ctx context.Context, f transferFile) error {
+	return connectors.MoverRestore(ctx, moverFile(f))
 }
 
 func (moverEngine) Compare(a, b transferNode) string {

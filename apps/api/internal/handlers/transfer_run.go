@@ -11,17 +11,22 @@ import (
 )
 
 // transfer runs an approved job: folders from the top, then files, then for
-// a move the emptied source folders from the bottom.
+// a move the emptied source folders from the bottom. A restore puts folders
+// and then files back in the same order.
 func (r *transferRun) transfer(ctx context.Context) error {
+	folder, file := r.folder, r.item
+	if r.job.Operation == "restore" {
+		folder, file = r.restore, r.restore
+	}
 	for {
-		i, err := r.next(ctx, `i.folder AND i.status='pending' ORDER BY i.depth,i.id`)
+		i, err := r.next(ctx, `i.folder AND i.status='pending' AND (p.id IS NULL OR p.status IN ('verified','done')) ORDER BY i.depth,i.id`)
 		if err != nil {
 			return err
 		}
 		if i == nil {
 			break
 		}
-		if err = r.folder(ctx, i); err != nil {
+		if err = folder(ctx, i); err != nil {
 			return err
 		}
 	}
@@ -33,7 +38,7 @@ func (r *transferRun) transfer(ctx context.Context) error {
 	if waiting {
 		return errTransferLater
 	}
-	if err := r.files(ctx); err != nil {
+	if err := r.files(ctx, file); err != nil {
 		return err
 	}
 	for r.job.move() {
@@ -83,7 +88,7 @@ func (r *transferRun) next(ctx context.Context, where string) (*transferItem, er
 	return i, tx.Commit()
 }
 
-func (r *transferRun) files(ctx context.Context) error {
+func (r *transferRun) files(ctx context.Context, run func(context.Context, *transferItem) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var workers sync.WaitGroup
@@ -97,7 +102,7 @@ func (r *transferRun) files(ctx context.Context) error {
 			for {
 				i, err := r.next(ctx, `NOT i.folder AND i.status IN ('pending','verified') ORDER BY i.id`)
 				if err == nil && i != nil {
-					err = r.item(ctx, i)
+					err = run(ctx, i)
 				}
 				if err != nil {
 					cancel(err)
@@ -130,6 +135,9 @@ func (r *transferRun) fail(ctx context.Context, i *transferItem, err error) erro
 		status = "verified"
 	}
 	if final || i.attempts+1 >= transferAttempts {
+		if i.proof != "" && r.job.move() && !final {
+			code = "unconfirmed" // the trash request may have been carried out
+		}
 		if err = r.update(ctx, r.job, i.ID, `status='failed',reason=$4,attempts=attempts+1`, code); err != nil || !i.Folder || i.created {
 			return err
 		}
@@ -143,7 +151,7 @@ func (r *transferRun) fail(ctx context.Context, i *transferItem, err error) erro
 
 // createdItem stores the finished destination. For a move this row is what later
 // permits the source to be trashed. Its checkpoint holds the checksum the
-// engine requires as proof, so it stays until the source is gone.
+// engine requires, so it stays until the source is gone.
 func (r *transferRun) createdItem(ctx context.Context, i *transferItem, n transferNode) error {
 	status := "done"
 	if r.job.move() {
@@ -217,6 +225,26 @@ func (r *transferRun) file(i *transferItem) (transferFile, error) {
 			return f, err
 		}
 	}
+	if i.proof != "" {
+		var err error
+		if f.Proof, err = r.app.Repositories.StorageAccount.Box.Decrypt(i.proof); err != nil {
+			return f, err
+		}
+	}
+	f.SaveProof = func(ctx context.Context, proof []byte) error {
+		sealed := ""
+		if len(proof) > 0 {
+			var err error
+			if sealed, err = r.app.Repositories.StorageAccount.Box.Encrypt(proof); err != nil {
+				return err
+			}
+		}
+		if err := r.update(ctx, r.job, i.ID, `proof=$4`, sealed); err != nil {
+			return err
+		}
+		i.proof = sealed
+		return nil
+	}
 	f.Save = func(ctx context.Context, checkpoint []byte, bytes int64) error {
 		sealed, err := r.app.Repositories.StorageAccount.Box.Encrypt(checkpoint)
 		if err != nil {
@@ -248,6 +276,7 @@ func (r *transferRun) item(ctx context.Context, i *transferItem) error {
 	if err == nil {
 		err = r.engine.TrashSource(ctx, f, i.dest)
 	}
+	err = transferProof(i, err)
 	if err != nil {
 		return r.fail(ctx, i, err)
 	}
@@ -313,6 +342,15 @@ func (r *transferRun) finishHold(ctx context.Context, key uuid.UUID, written boo
 	}
 }
 
+// transferProof reports a trash step as done only when this transfer recorded
+// it. A source that is merely gone may have been replaced or removed by others.
+func transferProof(i *transferItem, err error) error {
+	if err == nil && i.proof == "" || errors.Is(err, connectors.ErrMissing) {
+		return connectors.ErrMoverUnconfirmed
+	}
+	return err
+}
+
 // emptied trashes a source folder only after everything below it was moved.
 func (r *transferRun) emptied(ctx context.Context, i *transferItem) error {
 	var kept bool
@@ -320,14 +358,18 @@ func (r *transferRun) emptied(ctx context.Context, i *transferItem) error {
 		return err
 	}
 	if !kept {
-		err := r.authorize(ctx, r.job)
+		f, err := r.file(i)
 		if err == nil {
-			err = r.engine.TrashFolder(ctx, r.src, i.node)
+			err = r.authorize(ctx, r.job)
 		}
+		if err == nil {
+			err = r.engine.TrashFolder(ctx, f)
+		}
+		err = transferProof(i, err)
 		if err == nil {
 			return r.update(ctx, r.job, i.ID, `status='done',reason=''`)
 		}
-		if _, final := transferReason(err); !final || errors.Is(err, errTransferRole) || errors.Is(err, errTransferAccount) {
+		if code, final := transferReason(err); !final || code == "unconfirmed" || errors.Is(err, errTransferRole) || errors.Is(err, errTransferAccount) {
 			return r.fail(ctx, i, err)
 		}
 	}
