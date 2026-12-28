@@ -171,6 +171,8 @@ func serve(app *app.Application) error {
 	defer stopCategories()
 	stopWatches := handlers.StartGoogleWatches(ctx, app)
 	defer stopWatches()
+	stopTransfers := handlers.StartTransferWorker(ctx, app)
+	defer stopTransfers()
 
 	// S3-compatible gateway: a separate Fiber app with its own listener —
 	// different dialect (XML, path-style, SigV4) from the JSON REST API, so

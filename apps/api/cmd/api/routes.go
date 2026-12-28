@@ -162,6 +162,13 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	registerPoolStats(v1, app)
 	registerPools(v1, app)
 	registerPoolUploads(v1, app)
+	h.S3Gateway.RegisterCapacity(v1, m.Authorization)
+	h.S3Gateway.RegisterCleanup(v1, m.Authorization)
+	h.S3Gateway.RegisterTransfer(v1, m.Authorization)
+	h.S3Gateway.RegisterBalance(v1, m.Authorization)
+	handlers.RegisterCapacitySampler(r, app)
+	handlers.StartBalance(r, app)
+
 	v1.Get("/workspaces/:wsId/drive", m.Authorization, h.S3Gateway.Drive)
 	v1.Get("/workspaces/:wsId/drive/search", m.Authorization, h.S3Gateway.DriveSearch)
 	v1.Get("/workspaces/:wsId/drive/categories", m.Authorization, h.S3Gateway.DriveCategories)
