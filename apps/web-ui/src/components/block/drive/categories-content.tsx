@@ -1,6 +1,18 @@
-import { Button, Input, BusyLabel } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Input,
+  BusyLabel,
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@cloudrive/shared/ui'
 import {
   IconFolderOpen,
+  IconSearch,
+  IconStack2,
+  IconLayoutGrid,
   IconPhoto,
   IconFiles,
   IconMusic,
@@ -17,7 +29,6 @@ import type { CategoryEntry, CategoryFilters } from '@/lib/api/services/types/s3
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
-import PageHeader from '@/components/layout/page-header'
 import { useMonitoredCategories } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -92,10 +103,14 @@ export default function CategoriesContent() {
   const source = selection.source ?? undefined
   const drive_id = source === 'shared_drive' && selection.drive_id ? selection.drive_id : undefined
   const category = selection.category ?? (source ? undefined : 'gallery')
-  const choose = (value: Category | null) => navigate({ category: value })
+  const choose = (value: string) => {
+    const match = sections.find(([key]) => key === value)
+    void navigate({ category: match?.[0] ?? null })
+  }
   const photos = category && Object.hasOwn(gallery, category)
   const docs = category && Object.hasOwn(documents, category)
   const section = photos ? 'gallery' : docs ? 'documents' : category
+  const tabs = source ? [['all', 'All types', IconLayoutGrid] as const, ...sections] : sections
   const actions = useDriveActions(wsId)
   const term = q.trim()
   const [debounced, debounce] = useState(term)
@@ -248,99 +263,140 @@ export default function CategoriesContent() {
     }
   return (
     <div className="@container flex min-w-0 flex-col gap-4">
-      <PageHeader
-        title={<span className="@max-[17rem]:text-xl">Categories</span>}
-        description="Browse files by source and type across accounts."
-      />
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight @max-[17rem]:text-xl">Categories</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Browse file types across accounts.</p>
+        </div>
+        {wsId && (
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @max-[18rem]:flex-col @max-[18rem]:items-stretch @max-[18rem]:[&>button]:flex-none @min-[46rem]:w-auto">
+            <Select
+              value={source ?? 'all'}
+              onValueChange={(value) => {
+                const next = categorySources.find((key) => key === value)
+                void navigate({ source: next ?? null, drive_id: null })
+              }}
+            >
+              <SelectTrigger
+                aria-label="File source"
+                className="h-10 min-w-0 flex-1 gap-2 text-sm @max-[23rem]:gap-1 @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @min-[46rem]:w-48 @min-[46rem]:flex-none"
+              >
+                <IconStack2 className="size-4 shrink-0 text-muted-foreground @max-[23rem]:hidden" />
+                <span className="min-w-0 flex-1 truncate text-left">
+                  <SelectValue />
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sources</SelectItem>
+                {categorySources.map((key) => (
+                  <SelectItem key={key} value={key}>
+                    {sourceLabels[key]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={section ?? 'all'} onValueChange={choose}>
+              <SelectTrigger
+                aria-label="File category"
+                className="h-10 min-w-0 flex-1 text-sm @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @max-[23rem]:[&_span_svg]:hidden @min-[46rem]:hidden"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {tabs.map(([key, title, Icon]) => (
+                  <SelectItem key={key} value={key}>
+                    <span className="flex items-center gap-2">
+                      <Icon className="size-4 shrink-0 text-primary" />
+                      {title}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {source === 'shared_drive' && (
+              <Select
+                value={drive_id ?? '*'}
+                onValueChange={(value) => void navigate({ drive_id: value === '*' ? null : value })}
+              >
+                <SelectTrigger
+                  aria-label="Shared Drive"
+                  className="h-10 w-full min-w-0 text-sm @2xl:flex-1 @min-[46rem]:w-52 @min-[46rem]:flex-none"
+                >
+                  <span className="min-w-0 truncate">
+                    <SelectValue />
+                  </span>
+                </SelectTrigger>
+                <SelectContent className="max-w-[min(26rem,90vw)]">
+                  <SelectItem value="*">All shared drives</SelectItem>
+                  {drive_id && !drives.has(drive_id) && (
+                    <SelectItem value={drive_id}>
+                      {progress ? 'Drive unavailable' : 'Loading…'}
+                    </SelectItem>
+                  )}
+                  {[...drives].map(([id, name]) => (
+                    <SelectItem key={id} value={id}>
+                      <span className="wrap-anywhere">{name}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
+      </header>
       {!wsId ? (
         <p>Select a workspace to browse files.</p>
       ) : (
         <>
-          <nav aria-label="File sources" className="flex flex-wrap gap-1">
-            <Button
-              size="sm"
-              variant={!source ? 'secondary' : 'ghost'}
-              aria-pressed={!source}
-              onClick={() => void navigate({ source: null, drive_id: null })}
-            >
-              All sources
-            </Button>
-            {categorySources.map((key) => (
-              <Button
+          <nav
+            aria-label="Categories"
+            className="hidden flex-wrap gap-x-2 border-b @min-[46rem]:flex"
+          >
+            {tabs.map(([key, title, Icon]) => (
+              <button
+                type="button"
                 key={key}
-                size="sm"
-                variant={source === key ? 'secondary' : 'ghost'}
-                aria-pressed={source === key}
-                onClick={() => void navigate({ source: key, drive_id: null, category: null })}
+                aria-pressed={(section ?? 'all') === key}
+                className="-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:text-primary @max-[50rem]:px-2"
+                onClick={() => choose(key)}
               >
-                {sourceLabels[key]}
-              </Button>
-            ))}
-          </nav>
-          {source === 'shared_drive' && (
-            <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
-              Shared Drive
-              <select
-                className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-sm"
-                value={drive_id ?? ''}
-                onChange={(e) => void navigate({ drive_id: e.target.value || null })}
-              >
-                <option value="">All shared drives</option>
-                {drive_id && !drives.has(drive_id) && (
-                  <option value={drive_id}>{progress ? 'Drive unavailable' : 'Loading…'}</option>
-                )}
-                {[...drives].map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <nav aria-label="Categories" className="flex flex-wrap gap-1">
-            {source && (
-              <Button
-                variant={!category ? 'primary' : 'ghost'}
-                aria-pressed={!category}
-                onClick={() => void choose(null)}
-              >
-                All types
-              </Button>
-            )}
-            {sections.map(([key, title, Icon]) => (
-              <Button
-                key={key}
-                variant={section === key ? 'primary' : 'ghost'}
-                className="max-w-full @max-[24rem]:px-2"
-                aria-pressed={section === key}
-                onClick={() => void choose(key as Category)}
-              >
-                <Icon />
+                <Icon className="size-4.5" />
                 {title}
-              </Button>
+              </button>
             ))}
           </nav>
-          <div className="grid min-w-0 grid-cols-1 gap-2 @2xl:grid-cols-[2fr_1fr_1fr]">
-            <Input
-              type="search"
-              aria-label="Filter by name"
-              placeholder="Filter by name"
-              value={q}
-              maxLength={200}
-              onChange={(e) => void set({ q: e.target.value })}
-            />
+          <div className="grid min-w-0 grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 @2xl:grid-cols-[2fr_1fr_1fr]">
+            <div className="relative col-span-full @2xl:col-span-1">
+              <IconSearch
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                aria-label="Filter by name"
+                placeholder="Filter by name"
+                className="pl-10"
+                value={q}
+                maxLength={200}
+                onChange={(e) => void set({ q: e.target.value })}
+              />
+            </div>
             <SourceFilters filters={filters} readable={actions.readable} />
           </div>
           {(photos || docs) && (
-            <div role="group" aria-label="File type" className="flex flex-wrap gap-1">
+            <div
+              role="group"
+              aria-label="File type"
+              className="flex max-w-full w-fit flex-wrap gap-1 rounded-xl bg-muted/70 p-1"
+            >
               {Object.entries(photos ? gallery : documents).map(([key, label]) => (
                 <Button
                   key={key}
                   size="sm"
-                  className="rounded-full @max-[24rem]:px-2"
-                  variant={category === key ? 'secondary' : 'outline'}
+                  className="rounded-lg px-3 @max-[22rem]:px-2 @max-[22rem]:text-[0.8125rem] text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+                  variant="ghost"
                   aria-pressed={category === key}
-                  onClick={() => void choose(key as Category)}
+                  onClick={() => void navigate({ category: key as Category })}
                 >
                   {label}
                 </Button>
