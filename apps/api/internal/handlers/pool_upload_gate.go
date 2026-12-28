@@ -50,6 +50,9 @@ func (g poolGate) Candidates(ctx context.Context, ws, user, pool uuid.UUID, fold
 		if c.LimitKnown {
 			a.Free = &c.Free
 		}
+		if a.Reserve, err = capacityReserve(ctx, g.pools.app.DB, a.ID, a.Identity); err != nil {
+			return out, err
+		}
 		out.Accounts = append(out.Accounts, a)
 	}
 	// shortcut: a rate limit seen only on a subfolder is not stored by

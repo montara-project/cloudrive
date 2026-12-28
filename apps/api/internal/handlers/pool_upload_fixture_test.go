@@ -210,6 +210,8 @@ func setupUploads(t *testing.T) *uploadFixture {
 	f.api.Get(p+"/:uploadId", h.Get)
 	f.api.Put(p+"/:uploadId/chunk", h.Chunk)
 	f.api.Post(p+"/:uploadId/cancel", h.Cancel)
+	// These accounts are far smaller than the default reserve.
+	f.exec("INSERT INTO storage_capacity_accounts(account_id,reserve_bytes) SELECT id,0 FROM storage_accounts WHERE workspace_id=$1", f.ws)
 	f.pool = f.create(f.editor).ID
 	return f
 }
