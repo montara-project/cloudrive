@@ -138,7 +138,8 @@ func retireDrives(ctx context.Context, tx *sql.Tx, id uuid.UUID, ids []string) e
 	if len(ids) == 0 {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM category_access WHERE account_id=$1 AND (scan_drive=ANY($2::text[]) OR entry->>'drive_id'=ANY($2))`, id, ids); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM category_access x USING category_paths h
+ WHERE x.account_id=$1 AND h.id=x.path_id AND (x.scan_drive=ANY($2::text[]) OR h.entry->>'drive_id'=ANY($2))`, id, ids); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `DELETE FROM category_drive_scans WHERE account_id=$1 AND drive_id<>'' AND drive_id=ANY($2::text[])`, id, ids)
@@ -183,7 +184,8 @@ func discoverDrives(ctx context.Context, tx *sql.Tx, id uuid.UUID, st categorySt
 			return err
 		}
 		if added {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM category_access WHERE account_id=$1 AND scan_drive='' AND $2::jsonb ? (entry->>'drive_id')`, id, payload); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM category_access x USING category_paths h
+ WHERE x.account_id=$1 AND x.scan_drive='' AND h.id=x.path_id AND $2::jsonb ? (h.entry->>'drive_id')`, id, payload); err != nil {
 				return err
 			}
 			if err := restartUser(ctx, tx, id); err != nil {

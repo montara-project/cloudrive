@@ -64,7 +64,7 @@ type categoryBatch struct {
 	Restart       bool
 	// A terminal exclusion is safe to sweep. Partial instead blocks a full sweep.
 	Excluded   bool
-	DropPrefix string
+	DropPrefix string // path listings only, never set for Google
 	Pages      int
 
 	Failure                  string
@@ -94,9 +94,9 @@ JOIN workspaces w ON w.id=a.workspace_id
 WHERE ` + activeCategoryAccount + ` AND w.deleted_at IS NULL`
 
 func (s postgresCategories) Accounts(ctx context.Context) ([]categoryAccount, error) {
-	// Unmapped objects are unreadable, so a failed cleanup can wait for the
+	// Unmapped rows are unreadable, so a failed cleanup can wait for the
 	// next poll and must not stop scanning.
-	if _, err := s.db.ExecContext(ctx, "SELECT collect_category_objects(10000)"); err != nil {
+	if _, err := s.db.ExecContext(ctx, "SELECT collect_category_objects(10000),collect_category_paths(10000)"); err != nil {
 		slog.Warn("category cleanup failed", "error", err)
 	}
 	rows, err := s.db.QueryContext(ctx, `WITH wakes AS (DELETE FROM category_watch_wakes RETURNING account_id,drive_id),
@@ -225,14 +225,15 @@ const categoryPlan = pgx.QueryExecModeCacheDescribe
 
 const incomingObjects = `WITH incoming AS MATERIALIZED (
  SELECT key,value->>'Kind' AS category,value->>'Search' AS search_name,common,category_private(value->'Entry') AS entry,
- ARRAY(SELECT jsonb_array_elements_text(value->'Ancestors')) AS ancestors,
+ ancestors,category_path_digest($2,ancestors,category_private(value->'Entry')) AS path,
  category_digest($2,key,value->>'Kind',value->>'Search',common) AS digest
- FROM jsonb_each($3::jsonb) CROSS JOIN LATERAL category_common(value->'Entry') common)`
+ FROM jsonb_each($3::jsonb) CROSS JOIN LATERAL category_common(value->'Entry') common
+ CROSS JOIN LATERAL (SELECT ARRAY(SELECT jsonb_array_elements_text(value->'Ancestors')) AS ancestors) chain)`
 
-// The caller holds the account lock, so an object this account already maps
-// cannot be collected. The conflict clause locks every other object until
-// commit without changing it. Digest order keeps concurrent accounts that
-// publish the same files from deadlocking.
+// The caller holds the account lock, so an object or path this account already
+// maps cannot be collected. The conflict clause locks every other one until
+// commit without changing it. Objects before paths, each in digest order,
+// keeps concurrent accounts that publish the same files from deadlocking.
 func upsertGoogleFiles(ctx context.Context, tx *sql.Tx, a accountWithProvider, generation uuid.UUID, drive string, payload []byte) error {
 	if _, err := tx.ExecContext(ctx, incomingObjects+`
  INSERT INTO category_objects(workspace_id,object_key,category,search_name,entry,digest)
@@ -241,16 +242,24 @@ func upsertGoogleFiles(ctx context.Context, tx *sql.Tx, a accountWithProvider, g
  ORDER BY digest ON CONFLICT(digest) DO UPDATE SET entry=excluded.entry WHERE false`, categoryPlan, a.ID, a.WorkspaceID, payload); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, incomingObjects+`
+ INSERT INTO category_paths(workspace_id,ancestors,entry,digest)
+ SELECT DISTINCT ON (path) $2,ancestors,entry,path FROM incoming i
+ WHERE NOT EXISTS(SELECT FROM category_paths p JOIN category_access x ON x.path_id=p.id AND x.account_id=$1 WHERE p.digest=i.path)
+ ORDER BY path ON CONFLICT(digest) DO UPDATE SET ancestors=excluded.ancestors WHERE false`, categoryPlan, a.ID, a.WorkspaceID, payload); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, incomingObjects+`
  MERGE INTO category_access x USING (
- SELECT i.*,o.id AS object_id,mine.object_id AS old_id FROM incoming i LEFT JOIN category_objects o ON o.digest=i.digest
+ SELECT i.*,COALESCE(i.entry->>'source','my_drive') AS source,o.id AS object_id,p.id AS path_id,mine.object_id AS old_id FROM incoming i LEFT JOIN category_objects o ON o.digest=i.digest
+ LEFT JOIN category_paths p ON p.digest=i.path
  LEFT JOIN (SELECT o.object_key,x.object_id FROM category_objects o JOIN category_access x ON x.object_id=o.id AND x.account_id=$1
  WHERE o.workspace_id=$2 AND o.object_key=ANY(ARRAY(SELECT key FROM incoming))) mine ON mine.object_key=i.key
  ) n ON x.account_id=$1 AND x.object_id=n.old_id
- WHEN MATCHED AND (x.object_id,x.generation,x.scan_drive,x.ancestors,x.entry) IS DISTINCT FROM (n.object_id,$4::uuid,$5::text,n.ancestors,n.entry)
- THEN UPDATE SET object_id=n.object_id,generation=$4,scan_drive=$5,ancestors=n.ancestors,entry=n.entry
- WHEN NOT MATCHED THEN INSERT(object_id,account_id,generation,scan_drive,ancestors,entry)
- VALUES(n.object_id,$1,$4,$5,n.ancestors,n.entry)`, categoryPlan, a.ID, a.WorkspaceID, payload, generation, drive)
+ WHEN MATCHED AND (x.object_id,x.generation,x.scan_drive,x.path_id) IS DISTINCT FROM (n.object_id,$4::uuid,$5::text,n.path_id)
+ THEN UPDATE SET object_id=n.object_id,generation=$4,scan_drive=$5,path_id=n.path_id,source=n.source
+ WHEN NOT MATCHED THEN INSERT(object_id,account_id,generation,scan_drive,path_id,source)
+ VALUES(n.object_id,$1,$4,$5,n.path_id,n.source)`, categoryPlan, a.ID, a.WorkspaceID, payload, generation, drive)
 	return err
 }
 
@@ -328,7 +337,7 @@ func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st
 			if !strings.HasSuffix(b.DropPrefix, "/") || !validDrivePath(strings.TrimSuffix(b.DropPrefix, "/")) {
 				return errors.New("invalid category prefix")
 			}
-			if _, err = tx.ExecContext(ctx, "DELETE FROM "+table+` WHERE account_id=$1 AND scan_drive='' AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
+			if _, err = tx.ExecContext(ctx, `DELETE FROM category_local_files WHERE account_id=$1 AND starts_with(entry->>'prefix',$2)`, a.ID, b.DropPrefix); err != nil {
 				return err
 			}
 		}

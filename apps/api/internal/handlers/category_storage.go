@@ -23,10 +23,10 @@ const (
 
 var errCategoryStorageBusy = apperr.New(apperr.KindConflict, "Measurement already running")
 
-// Migration 25 splits category_files into tables behind a view, which itself
+// Migrations 25 and 37 split category_files into tables behind a view, which itself
 // has no size. Names missing from the schema are skipped.
 const categoryStorageSize = `(SELECT coalesce(sum(pg_total_relation_size(to_regclass(name))),0) FROM unnest(ARRAY[
- 'category_files','category_objects','category_access','category_local_files','category_orphans']) name)`
+ 'category_files','category_objects','category_access','category_local_files','category_orphans','category_paths','category_path_orphans']) name)`
 
 // Entries come from the counters kept by migration 17. Only Google IDs name
 // the same file across accounts; other providers use a path, so equal paths in
