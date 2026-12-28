@@ -48,6 +48,38 @@ export type PoolFolder = {
   owned_by_me: boolean
 }
 
+export type PoolSuggestion = {
+  folder_id: string
+  name: string
+  owner: Person | null
+  owner_account_count: number
+  member_account_count: number
+  eligible_account_count: number
+}
+
+export type PoolSuggestionAccountStatus = PoolMemberStatus | 'partial'
+
+export type PoolSuggestionAccount = {
+  account_id: string
+  display_name: string
+  email: string | null
+  status: PoolSuggestionAccountStatus
+}
+
+export type PoolSuggestions = {
+  data: PoolSuggestion[]
+  metadata: {
+    total: number
+    partial: boolean
+    truncated: boolean
+    scanned_accounts: number
+    total_accounts: number
+    failed_accounts: number
+    partial_accounts: number
+    accounts: PoolSuggestionAccount[]
+  }
+}
+
 export type PoolCandidate = PoolCapacity & {
   account_id: string
   display_name: string

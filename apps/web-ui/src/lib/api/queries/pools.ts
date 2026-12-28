@@ -11,8 +11,10 @@ import type { Pool } from '../models/pools'
 import { poolServices } from '../services/pools'
 
 const PAGE = 50
+const SUGGESTIONS_STALE_MS = 5 * 60 * 1000
 export const poolKey = (wsId: string, id?: string) =>
   id ? (['pools', wsId, id] as const) : (['pools', wsId] as const)
+export const poolSuggestionsKey = (wsId: string) => ['pool-suggestions', wsId] as const
 
 // Access can be revoked at any time, so pool data is refetched on every visit
 // and never kept after the view closes.
@@ -68,6 +70,18 @@ export const poolQueries = {
       queryKey: ['pool-discover', wsId, folder],
       queryFn: ({ signal }) => poolServices.discover(wsId, folder, signal),
     }),
+  suggestions: (wsId: string, userId: string) =>
+    queryOptions({
+      retry: false,
+      staleTime: SUGGESTIONS_STALE_MS,
+      gcTime: SUGGESTIONS_STALE_MS * 2,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      refetchInterval: false as const,
+      enabled: !!wsId && !!userId,
+      queryKey: [...poolSuggestionsKey(wsId), userId],
+      queryFn: ({ signal }) => poolServices.suggestions(wsId, signal),
+    }),
 }
 
 export function usePoolMutations(wsId: string, id = '') {
@@ -93,7 +107,10 @@ export function usePoolMutations(wsId: string, id = '') {
     }),
     remove: useMutation({
       mutationFn: () => poolServices.delete(wsId, id),
-      onSuccess: () => client.invalidateQueries({ queryKey: poolQueries.list(wsId).queryKey }),
+      onSuccess: () => {
+        client.removeQueries({ queryKey: poolSuggestionsKey(wsId) })
+        return client.invalidateQueries({ queryKey: poolQueries.list(wsId).queryKey })
+      },
     }),
   }
 }

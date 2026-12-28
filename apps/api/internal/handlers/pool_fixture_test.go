@@ -145,6 +145,7 @@ func setupPools(t *testing.T) *poolFixture {
 	f.api.Post(p, f.h.Create)
 	f.api.Get(p+"/folders", f.h.Folders)
 	f.api.Get(p+"/discover", f.h.Discover)
+	f.api.Get(p+"/suggestions", f.h.Suggestions)
 	f.api.Get(p+"/history", f.h.History)
 	f.api.Get(p+"/:poolId", f.h.Get)
 	f.api.Patch(p+"/:poolId", f.h.Update)

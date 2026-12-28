@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
 
-import { actionLabel, percent, reasonLabel } from '../src/components/block/pools/pool-model'
+import {
+  actionLabel,
+  filterPoolSuggestions,
+  formatOwnerLabel,
+  paginateItems,
+  percent,
+  reasonLabel,
+  summarizeSuggestionIssues,
+} from '../src/components/block/pools/pool-model'
 import { canRetryJob, PoolQueue } from '../src/components/block/pools/pool-queue'
 import { transfer } from '../src/components/block/pools/pool-transfer'
 
@@ -215,4 +223,92 @@ test('unknown codes stay readable and unknown capacity stays unknown', () => {
   expect(percent(null, 10)).toBeNull()
   expect(percent(0, null)).toBeNull()
   expect(percent(5, 10)).toBe(50)
+})
+
+test('pool suggestion helpers keep same names distinct and exclude existing or duplicate IDs', () => {
+  const input = [
+    {
+      folder_id: 'f1',
+      name: 'Shared',
+      owner: { name: 'Alice', email: 'alice@example.com' },
+      owner_account_count: 1,
+      member_account_count: 1,
+      eligible_account_count: 2,
+    },
+    {
+      folder_id: 'f1',
+      name: 'Shared',
+      owner: { name: 'Alice', email: 'alice@example.com' },
+      owner_account_count: 1,
+      member_account_count: 1,
+      eligible_account_count: 2,
+    },
+    {
+      folder_id: 'f2',
+      name: 'Shared',
+      owner: { name: 'Alice', email: '' },
+      owner_account_count: 1,
+      member_account_count: 2,
+      eligible_account_count: 3,
+    },
+    {
+      folder_id: 'existing',
+      name: 'Already Pooled',
+      owner: null,
+      owner_account_count: 1,
+      member_account_count: 1,
+      eligible_account_count: 2,
+    },
+  ]
+  const filtered = filterPoolSuggestions(input, new Set(['existing']))
+  expect(filtered.map((item) => item.folder_id)).toEqual(['f1', 'f2'])
+  expect(formatOwnerLabel(filtered[0].owner)).toBe('alice@example.com')
+  expect(formatOwnerLabel(filtered[1].owner)).toBe('Alice')
+  expect(formatOwnerLabel(null)).toBe('Unknown owner')
+})
+
+test('pool suggestion pagination clamps pages and reports partial or failed accounts safely', () => {
+  const page = paginateItems([1, 2, 3, 4, 5], 9, 2)
+  expect(page).toEqual({ page: 3, totalPages: 3, items: [5] })
+  expect(paginateItems([], 1, 10)).toEqual({ page: 1, totalPages: 1, items: [] })
+
+  const notes = summarizeSuggestionIssues({
+    total: 105,
+    partial: true,
+    truncated: true,
+    scanned_accounts: 4,
+    total_accounts: 4,
+    failed_accounts: 1,
+    partial_accounts: 1,
+    accounts: [
+      { account_id: 'secret-uuid', display_name: 'Drive B', email: null, status: 'denied' },
+      { account_id: 'secret-uuid-2', display_name: 'Drive C', email: null, status: 'partial' },
+    ],
+  })
+  expect(notes).toEqual([
+    'Could not scan 1 account: Drive B (No access).',
+    'Showing the first 100 of 105 matching folders. Use New pool to enter another folder directly.',
+  ])
+  expect(notes.join(' ')).not.toContain('secret-uuid')
+})
+
+test('pool suggestions query scopes by workspace and user without polling or focus refetch', async () => {
+  const prevWindow = globalThis.window
+  globalThis.window = { __ENV__: {}, location: { origin: 'http://localhost' } }
+  try {
+    const { poolQueries } = await import('../src/lib/api/queries/pools')
+    const wsAUser1 = poolQueries.suggestions('ws-a', 'u-1')
+    const wsBUser1 = poolQueries.suggestions('ws-b', 'u-1')
+    const wsAUser2 = poolQueries.suggestions('ws-a', 'u-2')
+    expect(wsAUser1.queryKey).not.toEqual(wsBUser1.queryKey)
+    expect(wsAUser1.queryKey).not.toEqual(wsAUser2.queryKey)
+    expect(wsAUser1.refetchOnWindowFocus).toBe(false)
+    expect(wsAUser1.refetchOnReconnect).toBe(false)
+    expect(wsAUser1.refetchInterval).toBe(false)
+    expect(wsAUser1.retry).toBe(false)
+    expect(poolQueries.suggestions('ws-a', '').enabled).toBe(false)
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window
+    else globalThis.window = prevWindow
+  }
 })

@@ -9,6 +9,7 @@ import type {
   PoolEvent,
   PoolFiles,
   PoolFolder,
+  PoolSuggestions,
   PoolUpload,
 } from '../models/pools'
 
@@ -46,6 +47,8 @@ export const poolServices = {
   discover: async (wsId: string, folder: string, signal: AbortSignal) =>
     (await api.get<Data<PoolDiscovery>>(base(wsId, '/discover'), { params: { folder }, signal }))
       .data.data,
+  suggestions: async (wsId: string, signal: AbortSignal) =>
+    (await api.get<PoolSuggestions>(base(wsId, '/suggestions'), { signal })).data,
   files: async (
     wsId: string,
     id: string,

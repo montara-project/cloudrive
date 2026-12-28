@@ -1,16 +1,17 @@
 import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Spinner } from '@cloudrive/shared/ui'
+import { BusyLabel, Button, Spinner } from '@cloudrive/shared/ui'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 
-import type { Pool, PoolCandidate } from '@/lib/api/models/pools'
+import type { Pool, PoolCandidate, PoolSuggestion } from '@/lib/api/models/pools'
 
 import { CreatePoolSchema, type CreatePoolDto } from '@/lib/api/dtos/pools'
 import { poolQueries, usePoolMutations } from '@/lib/api/queries/pools'
 
 import { PoolFolderPicker } from './pool-folder-picker'
-import { accountLabel, canJoin, memberStatus } from './pool-model'
+import { accountLabel, canJoin, formatOwnerLabel, memberStatus } from './pool-model'
 import { Notice } from './pool-parts'
 
 const space = (a: PoolCandidate) =>
@@ -22,15 +23,22 @@ export const memberOption = (a: PoolCandidate) => ({
   description: space(a),
 })
 
-type Props = { wsId: string; close: () => void; created: (pool: Pool) => void }
+type Props = {
+  wsId: string
+  initialCandidate?: Pick<PoolSuggestion, 'folder_id' | 'name' | 'owner'>
+  close: () => void
+  created: (pool: Pool) => void
+}
 
-export function PoolCreate({ wsId, close, created }: Props) {
+export function PoolCreate({ wsId, initialCandidate, close, created }: Props) {
   const client = useQueryClient()
   const { create } = usePoolMutations(wsId)
+  const [manual, setManual] = useState(!initialCandidate)
+  const autoChecked = useRef(false)
   const form = useAppForm({
     defaultValues: {
-      folder: '',
-      name: '',
+      folder: initialCandidate?.folder_id ?? '',
+      name: initialCandidate?.name ?? '',
       owner_account_id: '',
       member_account_ids: [],
     } as CreatePoolDto,
@@ -52,9 +60,23 @@ export function PoolCreate({ wsId, close, created }: Props) {
       form.setFieldValue('member_account_ids', [])
     },
   })
+  const mutateCheck = check.mutate
+  useEffect(() => {
+    if (!initialCandidate || autoChecked.current) return
+    autoChecked.current = true
+    mutateCheck(initialCandidate.folder_id)
+  }, [initialCandidate, mutateCheck])
   const pick = (folder: string) => {
     form.setFieldValue('folder', folder)
     check.mutate(folder)
+  }
+  const switchToManual = () => {
+    setManual(true)
+    check.reset()
+    form.setFieldValue('folder', '')
+    form.setFieldValue('name', '')
+    form.setFieldValue('owner_account_id', '')
+    form.setFieldValue('member_account_ids', [])
   }
   const found = check.data
   const owners = found?.accounts.filter((a) => a.eligible_owner) ?? []
@@ -68,41 +90,60 @@ export function PoolCreate({ wsId, close, created }: Props) {
         e.preventDefault()
         void form.handleSubmit()
       }}
-      title="New storage pool"
+      title={initialCandidate && !manual ? 'Review storage pool' : 'New storage pool'}
       description="Choose a Google Drive folder that one account owns and shares with your other accounts as Editor. Cloudrive never changes sharing or existing files."
       confirmText="Create pool"
       loading={create.isPending}
       disabled={!owners.length}
       size="lg"
     >
-      <form.AppField
-        name="folder"
-        children={(field) => (
-          <field.TextField
-            label="Google Drive folder link or ID"
-            placeholder="https://drive.google.com/drive/folders/…"
-            asterisk
-            autoComplete="off"
-            disabled={check.isPending}
-            onChange={() => check.reset()}
+      {!manual && initialCandidate ? (
+        <div className="space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-medium wrap-anywhere">{found?.folder_name || initialCandidate.name}</p>
+              <p className="text-xs text-muted-foreground wrap-anywhere">
+                Owned by {formatOwnerLabel(initialCandidate.owner)}
+              </p>
+            </div>
+            <Button type="button" variant="ghost" size="sm" onClick={switchToManual}>
+              Use a different folder
+            </Button>
+          </div>
+          {check.isPending && <BusyLabel>Checking live access across accounts…</BusyLabel>}
+        </div>
+      ) : (
+        <>
+          <form.AppField
+            name="folder"
+            children={(field) => (
+              <field.TextField
+                label="Google Drive folder link or ID"
+                placeholder="https://drive.google.com/drive/folders/…"
+                asterisk
+                autoComplete="off"
+                disabled={check.isPending}
+                onChange={() => check.reset()}
+              />
+            )}
           />
-        )}
-      />
-      <form.Subscribe
-        selector={(state) => state.values.folder.trim()}
-        children={(folder) => (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!folder || check.isPending}
-            onClick={() => pick(folder)}
-          >
-            {check.isPending && <Spinner />}
-            Check folder
-          </Button>
-        )}
-      />
-      {!found && <PoolFolderPicker wsId={wsId} disabled={check.isPending} pick={pick} />}
+          <form.Subscribe
+            selector={(state) => state.values.folder.trim()}
+            children={(folder) => (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!folder || check.isPending}
+                onClick={() => pick(folder)}
+              >
+                {check.isPending && <Spinner />}
+                Check folder
+              </Button>
+            )}
+          />
+          {!found && <PoolFolderPicker wsId={wsId} disabled={check.isPending} pick={pick} />}
+        </>
+      )}
       {check.isError && (
         <Notice error={check.error} retry={() => check.mutate(form.state.values.folder.trim())} />
       )}

@@ -9,19 +9,23 @@ import {
   EmptyTitle,
 } from '@cloudrive/shared/ui'
 import { IconDatabase, IconPlus } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { parseAsString, useQueryStates } from 'nuqs'
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+
+import type { PoolSuggestion } from '@/lib/api/models/pools'
 
 import PageHeader from '@/components/layout/page-header'
+import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
-import { poolQueries } from '@/lib/api/queries/pools'
+import { poolQueries, poolSuggestionsKey } from '@/lib/api/queries/pools'
 
 import { PoolCreate } from './pool-create'
 import { PoolDetail } from './pool-detail'
 import { PoolHistory } from './pool-history'
 import { Capacity, HealthBadge, isDenied, Notice } from './pool-parts'
 import { isPending } from './pool-queue'
+import { PoolSuggestions } from './pool-suggestions'
 import { PoolUploads, usePoolUploads } from './pool-uploads'
 
 export default function PoolsContent() {
@@ -41,17 +45,34 @@ export default function PoolsContent() {
 }
 
 function Pools({ wsId }: { wsId: string }) {
+  const client = useQueryClient()
+  const session = useSession()
+  const userId = session.data?.user.id ?? ''
   const [{ pool }, navigate] = useQueryStates(
     { pool: parseAsString, view: parseAsString, folder: parseAsString },
     { history: 'push' }
   )
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<{ candidate?: PoolSuggestion }>()
+  const [suggestionsDenied, setSuggestionsDenied] = useState(false)
   const { jobs, queue } = usePoolUploads(wsId)
   const show = (id: string | null) => void navigate({ pool: id, view: null, folder: null })
   const list = useQuery({ ...poolQueries.list(wsId), enabled: !pool })
+  const refetchList = list.refetch
   const denied = isDenied(list.error)
+  useEffect(() => {
+    if (denied) client.removeQueries({ queryKey: poolSuggestionsKey(wsId) })
+  }, [client, denied, wsId])
+  const handleSuggestionsDenied = useCallback(() => {
+    setSuggestionsDenied(true)
+    client.removeQueries({ queryKey: poolSuggestionsKey(wsId) })
+    void refetchList()
+  }, [client, refetchList, wsId])
+  const existingFolderIds = useMemo(
+    () => new Set((list.data ?? []).map((item) => item.folder_id)),
+    [list.data]
+  )
   const add = (
-    <Button variant="primary" onClick={() => setCreating(true)}>
+    <Button variant="primary" onClick={() => setCreating({})}>
       <IconPlus />
       New pool
     </Button>
@@ -116,6 +137,21 @@ function Pools({ wsId }: { wsId: string }) {
           <EmptyContent>{add}</EmptyContent>
         </Empty>
       )}
+      {!pool && list.isSuccess && !denied && userId && (
+        suggestionsDenied ? (
+          <p role="alert" className="text-xs text-muted-foreground">
+            Only organization owners and admins can scan for shared folders.
+          </p>
+        ) : (
+          <PoolSuggestions
+            wsId={wsId}
+            userId={userId}
+            existingFolderIds={existingFolderIds}
+            onReview={(candidate) => setCreating({ candidate })}
+            onDenied={handleSuggestionsDenied}
+          />
+        )
+      )}
       {!pool && list.isSuccess && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">Recent activity</h2>
@@ -124,10 +160,12 @@ function Pools({ wsId }: { wsId: string }) {
       )}
       {creating && (
         <PoolCreate
+          key={creating.candidate?.folder_id ?? 'manual'}
           wsId={wsId}
-          close={() => setCreating(false)}
+          initialCandidate={creating.candidate}
+          close={() => setCreating(undefined)}
           created={(created) => {
-            setCreating(false)
+            setCreating(undefined)
             show(created.id)
           }}
         />

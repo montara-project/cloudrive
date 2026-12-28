@@ -1,4 +1,10 @@
-import type { Pool, PoolCandidate, PoolMemberStatus } from '@/lib/api/models/pools'
+import type {
+  Pool,
+  PoolCandidate,
+  PoolMemberStatus,
+  PoolSuggestion,
+  PoolSuggestions,
+} from '@/lib/api/models/pools'
 
 export const memberStatus: Record<PoolMemberStatus, string> = {
   ok: 'Ready',
@@ -70,3 +76,59 @@ export const canJoin = (a: PoolCandidate) => a.eligible_member && !a.duplicate_o
 
 export const percent = (used: number | null, total: number | null) =>
   used !== null && total ? Math.min(100, Math.round((used / total) * 100)) : null
+
+export const formatOwnerLabel = (owner: PoolSuggestion['owner']) =>
+  owner?.email || owner?.name || 'Unknown owner'
+
+export function filterPoolSuggestions(
+  suggestions: PoolSuggestion[],
+  existingFolderIds: ReadonlySet<string>
+) {
+  const seen = new Set<string>()
+  const out: PoolSuggestion[] = []
+  for (const s of suggestions) {
+    if (!s.folder_id || existingFolderIds.has(s.folder_id) || seen.has(s.folder_id)) continue
+    seen.add(s.folder_id)
+    out.push(s)
+  }
+  return out
+}
+
+export function paginateItems<T>(items: T[], page: number, pageSize: number) {
+  const safeSize = Math.max(1, pageSize)
+  const totalPages = Math.max(1, Math.ceil(items.length / safeSize))
+  const current = Math.min(Math.max(1, page), totalPages)
+  const start = (current - 1) * safeSize
+  return {
+    page: current,
+    totalPages,
+    items: items.slice(start, start + safeSize),
+  }
+}
+
+export function summarizeSuggestionIssues(metadata: PoolSuggestions['metadata']) {
+  const failed = metadata.accounts.filter((a) => a.status !== 'ok' && a.status !== 'partial')
+  const unlistedFailed = Math.max(0, metadata.failed_accounts - failed.length)
+  const notes: string[] = []
+  if (metadata.failed_accounts > 0) {
+    const details = failed.slice(0, 5).map((a) => {
+      const reason = memberStatus[a.status as PoolMemberStatus] ?? words(a.status)
+      return `${accountLabel(a)} (${reason})`
+    })
+    const more = unlistedFailed + Math.max(0, failed.length - 5)
+    const suffix = more > 0 ? `, and ${more} more` : ''
+    notes.push(
+      `Could not scan ${metadata.failed_accounts} ${metadata.failed_accounts === 1 ? 'account' : 'accounts'}${details.length ? `: ${details.join(', ')}${suffix}` : ''}.`
+    )
+  }
+  if (metadata.truncated) {
+    notes.push(
+      `Showing the first ${Math.min(metadata.total, 100)} of ${metadata.total} matching folders. Use New pool to enter another folder directly.`
+    )
+  } else if (metadata.partial_accounts > 0 || (metadata.partial && !metadata.failed_accounts)) {
+    notes.push(
+      'Results may be incomplete because some accounts have more folders or reached the scan limit.'
+    )
+  }
+  return notes
+}

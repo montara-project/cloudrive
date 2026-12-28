@@ -14,6 +14,7 @@ func registerPools(v1 fiber.Router, app *app.Application) {
 	v1.Post(path, m.Authorization, h.Create)
 	v1.Get(path+"/folders", m.Authorization, h.Folders)
 	v1.Get(path+"/discover", m.Authorization, h.Discover)
+	v1.Get(path+"/suggestions", m.Authorization, h.Suggestions)
 	v1.Get(path+"/history", m.Authorization, h.History)
 	v1.Get(path+"/:poolId", m.Authorization, h.Get)
 	v1.Patch(path+"/:poolId", m.Authorization, h.Update)
