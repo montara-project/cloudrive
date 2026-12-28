@@ -208,10 +208,15 @@ func (c *gdriveConnector) poolInMyDrive(ctx context.Context, client *http.Client
 	if folder.ID == root.ID {
 		return false, ErrInvalidPath
 	}
+	seen := map[string]bool{folder.ID: true}
 	for id, depth := folder.ParentID, 0; id != "" && depth < 100; depth++ {
 		if id == root.ID {
 			return true, nil
 		}
+		if seen[id] {
+			return false, nil
+		}
+		seen[id] = true
 		parent, err := c.poolFolder(ctx, client, id)
 		// An unreadable parent belongs to someone else. Account errors propagate.
 		if err == ErrMissing || err == ErrDenied {
