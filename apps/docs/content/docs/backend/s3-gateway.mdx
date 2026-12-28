@@ -127,3 +127,18 @@ Keep the database and all member storage together when backing up or migrating.
 PostgreSQL maps keys to provider objects named `cloudrive-<uuid>`. Leave those objects
 in place at the provider. Renaming or deleting them outside Cloudrive can break reads.
 Changing the policy affects future writes and does not redistribute existing data.
+
+### Switching gateway access on dypod
+
+In Dokploy, open **Personal → cloudrive → Environment**, set `S3_GATEWAY_MODE`, save and redeploy.
+
+| Mode | Client endpoint | External requests |
+| --- | --- | --- |
+| `internal` (default) | `http://api:9000` on the private Compose network | Denied |
+| `public` | `https://s3-cloudrive.nimb.us.ci` | Signed requests only |
+
+The internal endpoint stays available in both modes. Use path-style addressing and region
+`us-east-1` unless you set `S3_REGION`. Switching modes preserves buckets, keys and files.
+A URL signed for one endpoint must be signed again for the other host. Public mode
+requires the HTTPS tunnel to the web proxy on `127.0.0.1:18092`. Never expose port
+9000 to the internet. Use multipart uploads for large files through the proxy.

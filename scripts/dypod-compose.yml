@@ -37,6 +37,10 @@ services:
       MIGRATE_ON_BOOT: "true"
       SEED_ON_BOOT: "false"
       S3_STAGING_DIR: /app/tmp/s3-staging
+      S3_GATEWAY_MODE: ${S3_GATEWAY_MODE:-internal}
+      S3_PUBLIC_ENDPOINT: https://s3-cloudrive.nimb.us.ci
+      S3_INTERNAL_ENDPOINT: http://api:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
       LOCAL_STORAGE_ROOT: /data/local
     volumes:
       - s3-staging:/app/tmp
@@ -54,8 +58,10 @@ services:
     environment:
       API_URL: ${API_URL:?}
       MAIN_URL: ${MAIN_URL:-}
+      S3_GATEWAY_MODE: ${S3_GATEWAY_MODE:-internal}
     ports:
       - 127.0.0.1:18090:3000
+      - 127.0.0.1:18092:9001
     depends_on:
       - api
 

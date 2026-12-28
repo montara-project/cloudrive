@@ -15,3 +15,10 @@ done
 
 printf 'window.__ENV__ = { API_URL: "%s", MAIN_URL: "%s" }\n' "${API_URL:-}" "${MAIN_URL:-}" \
   > /usr/share/nginx/html/env.js
+
+# Rewrite on every start, including a switch back to internal mode.
+if [ "${S3_GATEWAY_MODE:-internal}" = public ]; then
+  cp /etc/nginx/s3.conf /etc/nginx/conf.d/s3.conf
+else
+  printf '%s\n' 'server { listen 9001; access_log off; return 403; }' > /etc/nginx/conf.d/s3.conf
+fi
