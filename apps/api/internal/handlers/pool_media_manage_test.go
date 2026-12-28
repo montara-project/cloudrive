@@ -98,3 +98,15 @@ func TestPoolMediaManageAndNoRetry(t *testing.T) {
 		t.Fatalf("mkdir no retry: st=%d writes=%d", st, md.writeCalls)
 	}
 }
+
+func TestPoolMediaRejectDowngradedWriter(t *testing.T) {
+	f, md := setupPoolMediaTest(t)
+	pool := f.create(f.editor)
+	// The editor still owns b, but now has read-only access at the pool root.
+	f.drive.files["root1"].access = map[string]string{"editor": "reader"}
+	f.drive.files["b"].access = map[string]string{"owner": "reader"}
+	route := "/" + f.ws.String() + "/pools/" + pool.ID.String() + "/files/b/trash"
+	if _, status, _ := mediaReq(t, f.api, "POST", route, fiber.Map{"folder_id": "root1", "confirm": "b"}, nil); status != 403 || md.writeCalls != 0 {
+		t.Fatalf("downgraded member: status=%d writes=%d", status, md.writeCalls)
+	}
+}

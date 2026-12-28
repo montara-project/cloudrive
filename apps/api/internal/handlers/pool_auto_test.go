@@ -471,4 +471,3 @@ func TestPoolAutoDisableRaceAndManualReenablePostgres(t *testing.T) {
 		t.Fatalf("manual pool lost or overwritten: %q err=%v", gotName, err)
 	}
 }
-
