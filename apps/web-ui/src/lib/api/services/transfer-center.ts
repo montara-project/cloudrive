@@ -73,6 +73,13 @@ export const transferCenter = {
     ).data.data,
   control: async (ws: string, id: string, action: 'pause' | 'resume' | 'cancel' | 'retry') =>
     (await api.post<Data<TransferJob>>(job(ws, id, `/${action}`), {})).data.data,
+  undo: async (ws: string, id: string, idempotency_key: string) =>
+    (
+      await api.post<Data<TransferJob>>(job(ws, id, '/undo'), {
+        idempotency_key,
+        confirm_restore: true,
+      })
+    ).data.data,
   bandwidth: async (ws: string, id: string, bandwidth_bps: number | null) =>
     (await api.patch<Data<TransferJob>>(job(ws, id), { bandwidth_bps })).data.data,
 }

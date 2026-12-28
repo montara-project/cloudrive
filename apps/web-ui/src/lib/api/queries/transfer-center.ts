@@ -18,9 +18,13 @@ import { transferCenter } from '../services/transfer-center'
 
 const key = (ws: string, ...rest: unknown[]) => ['transfer-center', ws, ...rest]
 const working = new Set(['scanning', 'queued', 'running'])
+export const isRestoring = ({ undo }: Pick<TransferJob, 'undo'>) =>
+  undo?.status === 'queued' ||
+  undo?.status === 'running' ||
+  (undo?.status === 'canceled' && !undo.finished_at)
 // A canceled job ends only after the worker has closed its open uploads.
-export const isWorking = (job: Pick<TransferJob, 'status' | 'finished_at'>) =>
-  working.has(job.status) || (job.status === 'canceled' && !job.finished_at)
+export const isWorking = (job: Pick<TransferJob, 'status' | 'finished_at' | 'undo'>) =>
+  working.has(job.status) || (job.status === 'canceled' && !job.finished_at) || isRestoring(job)
 
 // Roles and provider access can change at any time, so nothing outlives the view.
 const live = { retry: false, staleTime: 0, gcTime: 0 } as const
@@ -129,6 +133,10 @@ export function useTransferMutations(ws: string) {
       mutationFn: (v: { id: string; action: 'pause' | 'resume' | 'cancel' | 'retry' }) =>
         transferCenter.control(ws, v.id, v.action),
     }),
+    undo: useMutation({
+      ...shared,
+      mutationFn: (v: { id: string; key: string }) => transferCenter.undo(ws, v.id, v.key),
+    }),
     bandwidth: useMutation({
       ...shared,
       mutationFn: (v: { id: string; bps: number | null }) =>
@@ -144,6 +152,7 @@ export function useRefreshFolders(ws: string) {
     for (const queryKey of [
       key(ws, 'browse'),
       key(ws, 'compare'),
+      key(ws, 'items'),
       ['drive', ws],
       ['s3/recent-files', ws],
       ['storage/accounts', ws],

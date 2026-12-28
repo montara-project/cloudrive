@@ -87,6 +87,7 @@ const reasons: Record<string, string> = {
   too_large: 'It is larger than the limit.',
   linked: 'It has an active public link.',
   bad_name: 'Its name cannot be used here.',
+  unconfirmed: 'The provider did not confirm the removal, so the original may still be in place.',
 }
 export const reasonLabel = (code: string) =>
   code ? (reasons[code] ?? 'It cannot be transferred.') : ''
@@ -100,6 +101,14 @@ export const conflicts: Record<Exclude<TransferItem['conflict'], ''>, string> = 
   folder: 'A folder with this name exists',
   type: 'A file and a folder share this name',
   duplicate: 'Several selected items share this name',
+}
+
+export const undoItems: Record<Exclude<NonNullable<TransferItem['undo']>, ''>, string> = {
+  available: 'Original can be restored',
+  pending: 'Restoring original',
+  restored: 'Original restored, copy kept',
+  blocked: 'Original cannot be restored',
+  failed: 'Original not restored',
 }
 
 export const compareLabels: Record<CompareStatus, string> = {

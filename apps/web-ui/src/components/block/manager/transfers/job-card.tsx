@@ -11,6 +11,7 @@ import { useTransferMutations } from '@/lib/api/queries/transfer-center'
 import { ItemList } from './item-list'
 import { count, progress, reasonLabel, speedOptions, speedValue, states } from './model'
 import { Choice } from './parts'
+import { UndoDialog, UndoStatus } from './undo'
 
 const filters: { value: TransferItemFilter; label: string }[] = [
   { value: 'all', label: 'All files' },
@@ -19,6 +20,11 @@ const filters: { value: TransferItemFilter; label: string }[] = [
   { value: 'skipped', label: 'Skipped' },
   { value: 'conflicts', label: 'Conflicts' },
   { value: 'unsupported', label: 'Not supported' },
+]
+const undoFilters: typeof filters = [
+  { value: 'undo_available', label: 'Can be restored' },
+  { value: 'restored', label: 'Restored' },
+  { value: 'undo_failed', label: 'Not restored' },
 ]
 const controls = [
   ['pause', 'Pause'],
@@ -38,6 +44,7 @@ export function JobCard({
   const { control, bandwidth } = useTransferMutations(wsId)
   const [open, setOpen] = useState(false)
   const [canceling, setCanceling] = useState(false)
+  const [undoing, setUndoing] = useState(false)
   const [filter, setFilter] = useState<TransferItemFilter>('all')
   const percent = progress(job)
   const running = job.status === 'running'
@@ -100,6 +107,7 @@ export function JobCard({
               ` Next try at ${new Date(job.retry_at).toLocaleTimeString()}.`}
           </p>
         )}
+        <UndoStatus wsId={wsId} job={job} />
         <div className="flex flex-wrap items-center gap-2">
           {job.status === 'review' && (
             <Button size="sm" variant="primary" onClick={review}>
@@ -130,6 +138,11 @@ export function JobCard({
               onClick={() => setCanceling(true)}
             >
               Cancel
+            </Button>
+          )}
+          {job.actions.includes('undo') && (
+            <Button size="sm" variant="outline" onClick={() => setUndoing(true)}>
+              Restore originals
             </Button>
           )}
           {pending && (
@@ -167,7 +180,7 @@ export function JobCard({
             <Choice
               label="Show files"
               value={filter}
-              options={filters}
+              options={job.undo || job.undo_available ? [...filters, ...undoFilters] : filters}
               onChange={(value) => setFilter(value as TransferItemFilter)}
             />
           </div>
@@ -176,6 +189,7 @@ export function JobCard({
           </div>
         </div>
       )}
+      {undoing && <UndoDialog wsId={wsId} jobId={job.id} close={() => setUndoing(false)} />}
       <SimpleAlertDialog
         open={canceling}
         onOpenChange={setCanceling}

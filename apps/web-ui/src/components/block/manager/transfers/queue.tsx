@@ -2,7 +2,7 @@ import { BusyLabel, Button, LoadingRows } from '@cloudrive/shared/ui'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
-import { transferQueries, useRefreshFolders } from '@/lib/api/queries/transfer-center'
+import { isRestoring, transferQueries, useRefreshFolders } from '@/lib/api/queries/transfer-center'
 
 import { JobCard } from './job-card'
 import { Choice, Problem } from './parts'
@@ -20,14 +20,18 @@ export function useFinishedRefresh(wsId: string) {
   const refresh = useRefreshFolders(wsId)
   const seen = useRef<string>(undefined)
   const finished = jobs.data?.pages
-    .flatMap((page) => page.jobs.filter((job) => job.finished_at).map((job) => job.id))
+    .flatMap((page) =>
+      page.jobs
+        .filter((job) => job.finished_at)
+        .map((job) => `${job.id}:${job.undo?.finished_at ?? ''}`)
+    )
     .join()
   useEffect(() => {
     if (finished === undefined || finished === seen.current) return
     if (seen.current !== undefined) refresh()
     seen.current = finished
   })
-  return jobs.data?.pages[0]?.jobs.filter((job) => !job.finished_at).length ?? 0
+  return jobs.data?.pages[0]?.jobs.filter((job) => !job.finished_at || isRestoring(job)).length ?? 0
 }
 
 export function Queue({ wsId, review }: { wsId: string; review: (id: string) => void }) {

@@ -9,9 +9,13 @@ import type {
   TransferJob,
 } from '@/lib/api/dtos/transfer-center'
 
-import { transferQueries, useTransferMutations } from '@/lib/api/queries/transfer-center'
+import {
+  isRestoring,
+  transferQueries,
+  useTransferMutations,
+} from '@/lib/api/queries/transfer-center'
 
-import { conflicts, reasonLabel } from './model'
+import { conflicts, reasonLabel, undoItems } from './model'
 import { Choice, Problem } from './parts'
 
 const statuses: Record<TransferItem['status'], string> = {
@@ -45,7 +49,7 @@ export function ItemList({
   const reviewing = job.status === 'review'
   const list = useInfiniteQuery({
     ...transferQueries.items(wsId, job.id, filter, job.plan),
-    refetchInterval: job.status === 'running' ? 5000 : false,
+    refetchInterval: job.status === 'running' || isRestoring(job) ? 5000 : false,
   })
   if (list.isPending) return <LoadingRows label="Loading files…" count={3} className="px-3" />
   if (!list.data) return <Problem error={list.error} retry={() => void list.refetch()} />
@@ -79,6 +83,19 @@ export function ItemList({
               >
                 {describe(item, reviewing)}
               </p>
+              {item.undo && (
+                <p
+                  className={
+                    item.undo === 'failed'
+                      ? 'text-xs text-destructive'
+                      : 'text-xs text-muted-foreground'
+                  }
+                >
+                  {[undoItems[item.undo], item.undo_message || reasonLabel(item.undo_reason ?? '')]
+                    .filter(Boolean)
+                    .join('. ')}
+                </p>
+              )}
               {item.action === 'rename' && item.target_name && (
                 <p className="text-xs text-muted-foreground">New name: {item.target_name}</p>
               )}
