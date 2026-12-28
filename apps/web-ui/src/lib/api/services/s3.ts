@@ -102,6 +102,13 @@ const driveResources = (): DriveResources => {
     star: async (wsId, { account, ...body }) => {
       await api.patch(`/v1/workspaces/${wsId}/drive/${account}/star`, body)
     },
+    syncMonitor: (wsId, signal) =>
+      api.get(`/v1/workspaces/${wsId}/drive/categories/status`, {
+        params: { monitor: 1 },
+        signal,
+        headers: { Accept: 'application/json' },
+        timeout: 10000,
+      }),
     categoryStream: (wsId, params, signal) =>
       api.get(`/v1/workspaces/${wsId}/drive/categories/status`, {
         params,

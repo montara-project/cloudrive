@@ -152,10 +152,23 @@ export type CategoryStatus = Required<
 > &
   Pick<CategoryPage['metadata'], 'failed_accounts' | 'partial' | 'sources'>
 
+export type SyncAccount = {
+  account_id: string
+  account_name: string
+  provider_slug: string
+  status: 'indexed' | 'indexing' | 'queued' | 'paused' | 'failed' | 'warning'
+  files: number
+  updated_at?: string
+  failure?: string
+}
+
+export type SyncMonitor = CategoryStatus & { can_manage: boolean; accounts: SyncAccount[] }
+
 export type DriveResources = {
+  syncMonitor: (wsId: string, signal: AbortSignal) => Promise<AxiosResponse<SyncMonitor>>
   categoryStream: (
     wsId: string,
-    params: Omit<CategoryFilters, 'category' | 'q'>,
+    params: Omit<CategoryFilters, 'category' | 'q'> & { monitor?: 1 },
     signal: AbortSignal
   ) => Promise<AxiosResponse<ReadableStream<Uint8Array>>>
   categoryStatus: (

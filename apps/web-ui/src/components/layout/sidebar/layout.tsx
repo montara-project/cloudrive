@@ -6,8 +6,10 @@ import React from 'react'
 
 import GlobalSearch from '@/components/layout/global-search'
 import HeaderActions from '@/components/layout/header-actions'
+import { useSyncFeed } from '@/hooks/use-sync-monitor'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-import { IndexingSlot } from '../indexing-status'
+import { SyncStatuses } from '../indexing-status'
 import AppSidebar from './app-sidebar'
 
 interface SidebarLayoutProps {
@@ -30,7 +32,12 @@ const CONTAINER =
  * inside it.
  */
 export default function SidebarLayout({ children }: SidebarLayoutProps) {
-  const [slot, setSlot] = React.useState<HTMLDivElement | null>(null)
+  const { wsId } = useWorkspaceContext()
+  const monitor = useSyncFeed(wsId)
+  const statuses = React.useMemo(
+    () => new Map(monitor?.accounts.map((a) => [a.account_id, a.status])),
+    [monitor]
+  )
   const [searchOpen, setSearchOpen] = React.useState(false)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const drive = pathname.replace(/\/$/, '') === '/drive'
@@ -48,7 +55,9 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
         } as React.CSSProperties
       }
     >
-      <AppSidebar onSearch={() => setSearchOpen(true)} />
+      <SyncStatuses.Provider value={statuses}>
+        <AppSidebar onSearch={() => setSearchOpen(true)} />
+      </SyncStatuses.Provider>
       <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
       {/* min-w-0: the inset is a flex item of the shell row — without it,
           wide fixed-width children (scrollable strips, data grids) block the
@@ -87,10 +96,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
               {title}
             </span>
           )}
-          <HeaderActions
-            showMobileTheme={drive}
-            slot={segment === 'categories' ? setSlot : undefined}
-          />
+          <HeaderActions showMobileTheme={drive} />
         </header>
         {/* main.tsx resets this element on navigation; the id lets the router
             restore its position on back/forward. */}
@@ -102,7 +108,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
           <div
             className={drive ? 'flex min-h-full min-w-0 flex-col gap-3 p-[12px] md:p-4' : CONTAINER}
           >
-            <IndexingSlot.Provider value={slot}>{children}</IndexingSlot.Provider>
+            {children}
           </div>
         </div>
       </SidebarInset>

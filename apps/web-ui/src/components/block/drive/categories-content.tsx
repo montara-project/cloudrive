@@ -12,18 +12,15 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { useContext } from 'react'
-import { createPortal } from 'react-dom'
 
 import type { CategoryEntry, CategoryFilters } from '@/lib/api/services/types/s3'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
-import { IndexingSlot, IndexingStatus } from '@/components/layout/indexing-status'
 import PageHeader from '@/components/layout/page-header'
+import { useMonitoredCategories } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
-import { useCategoryStatus } from '@/lib/api/queries/category-status'
 import { entryKey } from '@/lib/api/services/types/s3'
 import {
   categorySources,
@@ -129,8 +126,7 @@ export default function CategoriesContent() {
   const pages = waiting || denied ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
   const drives = sharedDrives(progress?.sources)
-  useCategoryStatus(wsId, categoryFilters, !!progress?.indexing && !query.isError)
-  const slot = useContext(IndexingSlot)
+  useMonitoredCategories(wsId, categoryFilters, !!progress?.indexing && !query.isError)
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
     ''
@@ -351,17 +347,6 @@ export default function CategoriesContent() {
               ))}
             </div>
           )}
-          {slot &&
-            createPortal(
-              <IndexingStatus
-                key={wsId}
-                progress={progress}
-                filtered={!!(accounts || providers)}
-                label={(id) => names.get(id)}
-                brand={(id) => actions.byAccount.get(id)?.brand}
-              />,
-              slot
-            )}
           {partial && (
             <p role="alert" className="rounded-lg border p-3 text-sm wrap-anywhere">
               Results may be incomplete. {[...failures].join(', ')}

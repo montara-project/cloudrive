@@ -8,6 +8,7 @@ import { AccountIdentity } from '@/components/layout/account-identity'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { AccountSync } from '../indexing-status'
 import { useAccountLinks } from '../use-account-links'
 import AccountTree from './account-tree'
 import {
@@ -105,14 +106,14 @@ function Accounts({
               onVisit={() => visit(a.id)}
             />
           ) : (
-            <li key={a.id}>
+            <li key={a.id} className="flex items-center">
               <Link
                 to={a.inactive ? '/storage' : '/drive'}
                 search={a.inactive ? { org, ws } : { org, ws, account: a.id }}
                 onClick={() => {
                   if (!a.inactive) visit(a.id)
                 }}
-                className="flex items-center gap-3 rounded-lg px-3 text-base font-medium hover:bg-muted"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-base font-medium hover:bg-muted"
               >
                 <AccountIdentity
                   name={a.name}
@@ -122,6 +123,7 @@ function Accounts({
                 />
                 {a.inactive && <span>Inactive</span>}
               </Link>
+              {!a.inactive && <AccountSync org={org} ws={ws} account={a.id} name={a.name} />}
             </li>
           )
         )}
