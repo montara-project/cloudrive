@@ -95,6 +95,8 @@ A bucket can also point at a virtual pool (`virtual_pool_id`) or a shared Google
 (`shared_pool_id`). Exactly one destination is allowed, and a pool cannot be deleted while a
 bucket uses it.
 
+- GetObject accepts one byte range (`bytes=2-4`, `bytes=7-`, `bytes=-3`) and answers `206`. A range outside
+  the object answers `416`. Dropbox and OneDrive are read from the start, so late ranges are slower there.
 - PutObject replaces a key only after the new file is stored and verified. `If-None-Match: *` creates only;
   other write conditions answer `501`.
 - `404` always means that the key does not exist. A storage account that cannot be reached answers `503`,
