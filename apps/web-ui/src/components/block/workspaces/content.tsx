@@ -62,11 +62,7 @@ export default function WorkspaceContent() {
         {!orgId ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             Pick an organization in the sidebar, or{' '}
-            <Link
-              to="/settings"
-              search={{ tab: 'organizations' }}
-              className="text-primary hover:underline"
-            >
+            <Link to="/settings/organizations" className="text-primary hover:underline">
               create your first one
             </Link>
             .

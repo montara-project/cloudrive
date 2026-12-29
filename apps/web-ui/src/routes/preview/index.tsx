@@ -1,6 +1,6 @@
 import type { ApiListResponse, Metadata } from '@cloudrive/shared/types'
 
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 import { useEffect, useState } from 'react'
 
@@ -9,9 +9,9 @@ import type { DriveEntry } from '@/lib/api/services/types/s3'
 
 import SessionLoading from '@/components/block/auth/session-loading'
 import DashboardContent from '@/components/block/dashboard/content'
-import SettingContent from '@/components/block/settings/content'
 import SidebarLayout from '@/components/layout/sidebar/layout'
 import { MOCK_ORG, MOCK_USER, MOCK_WORKSPACES } from '@/data/mock/dashboard'
+import { settingsPathForTab } from '@/data/settings-menu'
 import { SESSION_QUERY_KEY } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
 import { DRIVE_LIST_QUERY_KEY } from '@/lib/api/queries/drive'
@@ -301,10 +301,11 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
       ]),
     ],
     [
-      queries.organizations.members.list(ORG.id, { limit: 100 }).queryKey,
+      queries.organizations.members.all(ORG.id).queryKey,
       listResponse([
         {
           id: 'mem-preview-1',
+          display_name: MOCK_USER.name,
           organization_id: ORG.id,
           user_id: me,
           role: 'owner',
@@ -313,6 +314,7 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
         },
         {
           id: 'mem-preview-2',
+          display_name: 'Joko Santoso',
           organization_id: ORG.id,
           user_id: 'user_joko',
           role: 'admin',
@@ -321,6 +323,7 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
         },
         {
           id: 'mem-preview-3',
+          display_name: 'Sari Utami',
           organization_id: ORG.id,
           user_id: 'user_sari',
           role: 'member',
@@ -330,7 +333,7 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
       ]),
     ],
     [
-      queries.organizations.invitations.list(ORG.id, { limit: 100 }).queryKey,
+      queries.organizations.invitations.all(ORG.id).queryKey,
       listResponse([
         {
           id: 'inv-preview-1',
@@ -347,29 +350,37 @@ function buildSeeds(): Array<[readonly unknown[], unknown]> {
       ]),
     ],
     ...WORKSPACES.flatMap((ws) => [
-      [
-        queries.workspaces.members.list(ws.id, { limit: 100 }).queryKey,
-        listResponse([
-          {
-            id: `wsm-${ws.id}-1`,
-            workspace_id: ws.id,
-            organization_id: ORG.id,
-            user_id: me,
-            role: 'admin',
-            created_at: NOW,
-            updated_at: NOW,
-          },
-          {
-            id: `wsm-${ws.id}-2`,
-            workspace_id: ws.id,
-            organization_id: ORG.id,
-            user_id: 'user_joko',
-            role: 'member',
-            created_at: NOW,
-            updated_at: NOW,
-          },
-        ]),
-      ] as [readonly unknown[], unknown],
+      ...[
+        queries.workspaces.members.list(ws.id, { limit: 100 }),
+        queries.workspaces.members.all(ws.id),
+      ].map(
+        ({ queryKey }) =>
+          [
+            queryKey,
+            listResponse([
+              {
+                id: `wsm-${ws.id}-1`,
+                workspace_id: ws.id,
+                organization_id: ORG.id,
+                user_id: me,
+                display_name: MOCK_USER.name,
+                role: 'admin',
+                created_at: NOW,
+                updated_at: NOW,
+              },
+              {
+                id: `wsm-${ws.id}-2`,
+                workspace_id: ws.id,
+                organization_id: ORG.id,
+                user_id: 'user_joko',
+                display_name: 'Joko Santoso',
+                role: 'member',
+                created_at: NOW,
+                updated_at: NOW,
+              },
+            ]),
+          ] as [readonly unknown[], unknown]
+      ),
       [
         queries.storageAccounts.all(ws.id).queryKey,
         listResponse(ws.id === WORKSPACES[0].id ? ACCOUNTS : []),
@@ -416,8 +427,7 @@ function PreviewPage() {
   }
 
   // `?content=` picks the page under review — defaults to the dashboard.
-  // The settings content reads `?tab=` / `?view=` (nuqs) as usual, so
-  // /preview?content=settings&view=providers deep-links a settings panel.
+  // /preview?content=settings&tab=storage&view=providers deep-links a settings page.
   return (
     <SidebarLayout>
       <PreviewSurface />
@@ -427,10 +437,10 @@ function PreviewPage() {
 
 function PreviewSurface() {
   const [content] = useQueryState('content')
+  const [tab] = useQueryState('tab')
+  const { routesByPath } = useRouter()
+  // Reuse the page the real settings route lazy-loads.
+  const SettingsPage = routesByPath[settingsPathForTab(tab)].options.component
 
-  if (content === 'settings') {
-    return <SettingContent />
-  }
-
-  return <DashboardContent />
+  return content === 'settings' && SettingsPage ? <SettingsPage /> : <DashboardContent />
 }

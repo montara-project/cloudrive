@@ -6,10 +6,12 @@ import {
   Folder,
   KeyRound,
   Loader2,
+  ListFilter,
   Pin,
   Search,
 } from 'lucide-react'
 
+import googleDrive from '@/assets/googleDrive.svg'
 import { s3Guides } from '@/components/block/storage/s3-guides'
 import { AccountIcon } from '@/components/layout/account-identity'
 
@@ -17,12 +19,12 @@ import type { GlobalSearchState, SearchRow } from './use-global-search'
 
 function SectionHeader({ label, count }: { label: string; count?: string | number }) {
   return (
-    <div className="flex items-center justify-between px-3 pb-1.5">
+    <div className="flex items-center gap-2.5 px-3 pb-2.5">
       <span className="font-nunito text-[11px] font-extrabold tracking-[1px] text-[#5B7089] uppercase dark:text-[#8FA3BF]">
         {label}
       </span>
       {count !== undefined && (
-        <span className="rounded-[6px] bg-[#E3ECF7] px-1.5 py-0.5 font-nunito text-[11px] leading-none font-extrabold text-[#405773] tabular-nums dark:bg-[#1E2E47] dark:text-[#CBD5E1]">
+        <span className="font-nunito text-xs font-extrabold text-[#405773] tabular-nums dark:text-[#CBD5E1]">
           {count}
         </span>
       )}
@@ -67,9 +69,17 @@ function AccountRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-[13px] text-left focus-visible:outline-none"
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E2E8F0] bg-white dark:border-[#243248] dark:bg-[#0D131F]">
-          <AccountIcon brand={account.brand} slug={account.slug} provider={account.providerName} />
-        </span>
+        {account.slug === 'google_drive' ? (
+          <img alt="" src={googleDrive} className="size-6 shrink-0" />
+        ) : (
+          <span className="grid size-6 shrink-0 place-items-center">
+            <AccountIcon
+              brand={account.brand}
+              slug={account.slug}
+              provider={account.providerName}
+            />
+          </span>
+        )}
         <span className="min-w-0 flex-1">
           <span className="block truncate font-nunito text-[15px] leading-[1.25] font-extrabold text-[#14243D] dark:text-[#EEF2F7]">
             {account.label}
@@ -102,7 +112,7 @@ function AccountRow({
                 ? 'bg-[#DCEEFF] text-[#0067BB] dark:bg-[#1E3B63] dark:text-[#7EC0FF]'
                 : active
                   ? 'text-[#0067BB] hover:bg-[#DCEEFF] dark:text-[#7EC0FF] dark:hover:bg-[#1E3B63]'
-                  : 'text-[#5B7089] opacity-70 hover:bg-[#EBF2FA] hover:opacity-100 dark:text-[#9FB0C9]'
+                  : 'text-[#5B7089] opacity-70 hover:bg-[#EBF2FA] hover:opacity-100 focus-visible:opacity-100 md:[@media(hover:hover)]:opacity-0 md:[@media(hover:hover)]:focus-visible:opacity-100 dark:text-[#9FB0C9]'
             )}
           >
             <Pin className={cn('size-4', pinned && 'fill-current')} aria-hidden="true" />
@@ -125,7 +135,7 @@ export function AccountResults({ state }: { state: GlobalSearchState }) {
   const more = accountRows.some((r) => r.kind === 'account-more')
 
   return (
-    <section className="mb-3">
+    <section className="mb-3 border-b border-[#dfe8f2] dark:border-border">
       <SectionHeader label="Accounts" count={matchingAccounts.length} />
       <div className="space-y-1">
         {visibleAccounts.map((acc) => {
@@ -150,13 +160,14 @@ export function AccountResults({ state }: { state: GlobalSearchState }) {
             onMouseEnter={() => state.setActiveIndex(state.rowIndex('acc-more'))}
             onClick={() => state.activateRow({ kind: 'account-more', key: 'acc-more' })}
             className={cn(
-              'flex w-full cursor-pointer items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-left font-nunito text-[13px] font-extrabold text-[#0067BB] transition-colors dark:text-[#7EC0FF]',
+              'flex min-h-[46px] w-full cursor-pointer items-center gap-3 rounded-[10px] px-3.5 py-2 text-left font-nunito text-[14px] font-extrabold text-[#0067BB] transition-colors dark:text-[#7EC0FF]',
               state.safeActiveIndex === state.rowIndex('acc-more')
                 ? 'bg-[#E9F4FF] dark:bg-[#14294A]'
                 : 'hover:bg-[#F5F9FF] dark:hover:bg-[#192438]'
             )}
           >
-            <span>
+            <ListFilter className="size-[18px] shrink-0" aria-hidden />
+            <span className="mr-auto">
               View {matchingAccounts.length} {matchingAccounts.length === 1 ? 'match' : 'matches'}{' '}
               in Accounts
             </span>

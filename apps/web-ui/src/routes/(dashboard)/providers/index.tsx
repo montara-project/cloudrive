@@ -5,8 +5,8 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 export const Route = createFileRoute('/(dashboard)/providers/')({
   beforeLoad: () => {
     throw redirect({
-      to: '/settings',
-      search: { tab: 'storage', view: 'providers' },
+      to: '/settings/storage',
+      search: { view: 'providers' },
       replace: true,
     })
   },

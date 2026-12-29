@@ -4,6 +4,7 @@ export interface OrganizationMember {
   id: string
   organization_id: string
   user_id: string
+  display_name?: string
   role: 'owner' | 'admin' | 'member' | string
   created_at: ISO8601DateString
   updated_at: ISO8601DateString

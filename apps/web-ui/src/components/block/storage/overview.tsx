@@ -1,22 +1,13 @@
 import { ReactTable } from '@cloudrive/shared/block'
 import { useIsMobile } from '@cloudrive/shared/hooks'
-import { LoadingRows, Skeleton, Button } from '@cloudrive/shared/ui'
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@cloudrive/shared/ui'
-import { IconCloudUp, IconPlugConnected } from '@tabler/icons-react'
+import { LoadingRows, Skeleton } from '@cloudrive/shared/ui'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 import { useEffect, useRef } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
-import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { columns } from './columns'
@@ -25,7 +16,6 @@ import SummaryStrip from './summary-strip'
 import Toolbar, { statuses } from './toolbar'
 import { useUsageRefresh } from './usage-refresh'
 
-type Props = { onConnect: () => void; syncAt?: number }
 const parsers = {
   page: parseAsString.withDefault('0'),
   pageSize: parseAsString.withDefault('25'),
@@ -40,32 +30,11 @@ const parsers = {
     'free_bytes',
     'checked_at',
     'created_at',
-  ]).withDefault('created_at'),
+  ]).withDefault('used_bytes'),
   dir: parseAsStringLiteral(['asc', 'desc']).withDefault('desc'),
 }
 
-export default function StorageOverview({ onConnect, syncAt }: Props) {
-  const { wsId } = useWorkspaceContext()
-  if (!wsId) {
-    return (
-      <Empty className="rounded-2xl border">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <IconCloudUp />
-          </EmptyMedia>
-          <EmptyTitle>No workspace selected</EmptyTitle>
-          <EmptyDescription>
-            Pick a workspace in the sidebar to manage its storage accounts.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    )
-  }
-
-  return <WorkspaceStorage syncAt={syncAt} key={wsId} wsId={wsId} onConnect={onConnect} />
-}
-
-function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: string }) {
+export default function StorageOverview({ wsId, syncAt }: { wsId: string; syncAt: number }) {
   const accounts = useRef<HTMLElement>(null)
   const [state, set] = useQueryStates(parsers)
   const { q, provider, status, sort, dir } = state
@@ -94,35 +63,17 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
     else if (limit !== +state.pageSize) void set({ pageSize: null, page: null })
   }, [result.isPlaceholderData, total, rows.length, page, limit, set, state.pageSize])
 
-  if (summary.data?.accounts_total === 0) {
-    return (
-      <Empty className="rounded-2xl border border-dashed max-md:p-5">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <IconCloudUp />
-          </EmptyMedia>
-          <EmptyTitle>No accounts connected yet</EmptyTitle>
-          <EmptyDescription>
-            Connect your first cloud provider to see its usage here.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="primary" className="rounded-full" onClick={onConnect}>
-            <IconPlugConnected className="size-4" /> Connect account
-          </Button>
-        </EmptyContent>
-      </Empty>
-    )
-  }
-
   const reset = () =>
     void set({ page: null, q: null, provider: null, status: null, sort: null, dir: null })
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-4">
       {summary.data ? (
         <SummaryStrip
           data={summary.data}
-          onStatus={(s) => void set({ status: statuses.find((v) => v === s), page: null })}
+          wsId={wsId}
+          onStatus={(s) =>
+            void set({ provider: null, q: null, status: statuses.find((v) => v === s), page: null })
+          }
         />
       ) : summary.isError ? (
         <p role="alert">Summary unavailable</p>
@@ -131,6 +82,7 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
       )}
       <Toolbar
         summary={summary.data}
+        total={total}
         providers={providers.data?.data ?? []}
         filters={state}
         change={(filters) =>
@@ -155,7 +107,7 @@ function WorkspaceStorage({ wsId, onConnect, syncAt = 0 }: Props & { wsId: strin
         <section
           ref={accounts}
           aria-busy={result.isFetching}
-          className="min-w-0 overflow-hidden rounded-lg border"
+          className="min-w-0 overflow-hidden rounded-[14px] border [&_tr:has([aria-expanded=true])]:bg-[#f3f8ff] dark:[&_tr:has([aria-expanded=true])]:bg-muted"
         >
           <Accounts
             key={result.isPlaceholderData ? 'loading' : JSON.stringify(params)}
@@ -221,7 +173,12 @@ function Accounts({
 }) {
   const mobile = useIsMobile()
   // On mobile the page owns vertical scrolling, including pagination resets.
-  const resetScroll = mobile ? scrollToAccounts : undefined
+  const [, setPage] = useQueryStates(parsers)
+  const pages = Math.ceil(total / limit)
+  function changePage(next: number, size = limit) {
+    void setPage({ page: String(next), pageSize: String(size) })
+    if (mobile) scrollToAccounts()
+  }
   const refresh = useUsageRefresh(wsId, pending ? [] : rows, providers, syncAt)
   const workspace = useQuery(queries.storageAccounts.all(wsId))
   const { menu, dialogs } = useRowActions(wsId, refresh)
@@ -233,10 +190,8 @@ function Accounts({
         total={total}
         pageIndex={page}
         pageSize={limit}
-        pageSizes={[25, 50, 100]}
+        pagination={false}
         stickyHeader={!mobile}
-        onPageChange={resetScroll}
-        onPageSizeChange={resetScroll}
         tableClassName="table-fixed min-w-[17.5rem] md:min-w-[49rem]"
         columnSort={[{ id: sort, desc: dir === 'desc' }]}
         onSortChange={(next) => {
@@ -251,6 +206,50 @@ function Accounts({
           </div>
         }
       />
+      {total > 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 border-t px-4 py-1.5 text-[13.5px] font-bold text-muted-foreground">
+          <span className="mr-auto">
+            {page * limit + 1}–{Math.min((page + 1) * limit, total)} of {total} account
+            {total === 1 ? '' : 's'}
+          </span>
+          <label className="relative inline-flex items-center">
+            <select
+              className="h-9 cursor-pointer appearance-none pr-6"
+              aria-label="Accounts per page"
+              value={limit}
+              onChange={(e) => changePage(0, Number(e.target.value))}
+            >
+              {[25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n} per page
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-0" size={15} />
+          </label>
+          <div className="flex items-center">
+            <span className="mr-1 border-l pl-3">
+              Page {page + 1} of {pages}
+            </span>
+            <button
+              aria-label="Previous page"
+              className="grid size-9 place-items-center rounded hover:bg-muted disabled:opacity-40"
+              disabled={page === 0 || pending}
+              onClick={() => changePage(page - 1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              aria-label="Next page"
+              className="grid size-9 place-items-center rounded hover:bg-muted disabled:opacity-40"
+              disabled={page + 1 >= pages || pending}
+              onClick={() => changePage(page + 1)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+      )}
       {dialogs}
     </>
   )

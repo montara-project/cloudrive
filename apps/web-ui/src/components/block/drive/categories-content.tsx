@@ -201,8 +201,8 @@ export default function CategoriesContent() {
         )}
         {progress?.indexing ? (
           <Link
-            to="/settings"
-            search={{ tab: 'sync', org: orgId, ws: wsId }}
+            to="/settings/sync"
+            search={{ org: orgId, ws: wsId }}
             className="flex flex-wrap items-center gap-2 rounded font-bold hover:underline"
           >
             <IconRefresh className="size-4 text-primary" />

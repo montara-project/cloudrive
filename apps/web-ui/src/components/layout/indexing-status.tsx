@@ -39,11 +39,11 @@ export function AccountSync({
   const { setOpenMobile } = useSidebar()
   if (!status || status === 'indexed' || !Object.hasOwn(icons, status)) return null
   const [Icon, color] = icons[status]
-  const search = { tab: 'sync', org, ws, account }
+  const search = { org, ws, account }
   const title = `Sync ${status} · ${name} · View sync activity`
   return (
     <Link
-      to="/settings"
+      to="/settings/sync"
       search={search}
       onClick={() => setOpenMobile(false)}
       className="grid size-7 shrink-0 place-items-center rounded hover:bg-primary/10 max-md:size-[44px]"
@@ -144,8 +144,8 @@ function IndexingStatus({ org, ws }: { org: string; ws: string }) {
           </Button>
         )}
         <Link
-          to="/settings"
-          search={{ tab: 'sync', org, ws }}
+          to="/settings/sync"
+          search={{ org, ws }}
           onClick={() => setOpen(false)}
           className="mt-3 flex items-center justify-between border-t pt-3 font-medium text-primary hover:underline"
         >

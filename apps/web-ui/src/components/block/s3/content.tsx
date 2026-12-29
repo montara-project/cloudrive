@@ -1,43 +1,56 @@
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import { LoadingRows } from '@cloudrive/shared/ui'
+import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 
+import { useAccountLinks } from '@/components/layout/use-account-links'
+import { useGatewayAccess } from '@/hooks/use-gateway-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
 import BucketsTab from './buckets-tab'
-import CredentialsTab from './credentials-tab'
+import GatewayHeader from './gateway-header'
 
 export default function S3Content() {
-  const { workspace, wsId } = useWorkspaceContext()
-  // The active tab lives in `?view=` so the Recent / Starred / Shared listings
-  // can link a row straight to the bucket it lives in instead of dropping the
-  // user on the credentials tab.
-  const [view, setView] = useQueryState('view')
-
-  if (!wsId) {
-    return (
-      <p className="py-10 text-center text-sm text-muted-foreground">
-        Pick a workspace in the sidebar to manage the S3 gateway.
-      </p>
-    )
-  }
-
-  const scope = workspace ? `for ${workspace.name}` : 'for the selected workspace'
-
+  const { workspace, wsId, orgId, isLoading } = useWorkspaceContext()
+  const canManage = useGatewayAccess(orgId)
+  const [, setView] = useQueryState('view')
+  const credentials = () => void setView(null)
+  const accounts = useAccountLinks(wsId)
+  const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
+  if (isLoading) return <LoadingRows label="Loading workspace…" count={3} />
+  if (!wsId) return <p>Pick a workspace in the sidebar to manage the S3 gateway.</p>
+  const name = workspace?.name || 'this workspace'
+  const rows = buckets.data?.data ?? []
   return (
-    <Tabs
-      value={view === 'buckets' ? 'buckets' : 'credentials'}
-      onValueChange={(value) => setView(value === 'credentials' ? null : value)}
-    >
-      <TabsList className="mb-4">
-        <TabsTrigger value="credentials">Credentials</TabsTrigger>
-        <TabsTrigger value="buckets">Buckets</TabsTrigger>
-      </TabsList>
-      <TabsContent value="credentials">
-        <CredentialsTab wsId={wsId} description={`S3-compatible credentials ${scope}.`} />
-      </TabsContent>
-      <TabsContent value="buckets">
-        <BucketsTab wsId={wsId} description={`Virtual buckets ${scope}.`} />
-      </TabsContent>
-    </Tabs>
+    <div className="@container font-nunito text-[15px] font-semibold text-[#14243d] [--muted-foreground:#465f7c] [--border:#dfe8f2] [--primary:#006dc5] dark:text-foreground dark:[--muted-foreground:#afc1db] dark:[--border:#304158] dark:[--primary:#9addff]">
+      <div className="mx-auto max-w-[1140px] pt-2 pb-3 wrap-anywhere md:pt-[22px]">
+        <GatewayHeader workspace={name} />
+        {buckets.isError ? (
+          <p role="alert">
+            Could not load bucket mappings.{' '}
+            <button
+              type="button"
+              className="text-primary underline"
+              onClick={() => void buckets.refetch()}
+            >
+              Try again
+            </button>
+          </p>
+        ) : buckets.isPending || accounts.loading ? (
+          <LoadingRows label="Loading bucket mappings…" count={3} />
+        ) : (
+          <BucketsTab
+            key={wsId}
+            wsId={wsId}
+            workspace={name}
+            rows={rows}
+            total={buckets.data.metadata?.total ?? rows.length}
+            accounts={accounts}
+            canManage={canManage}
+            credentials={credentials}
+          />
+        )}
+      </div>
+    </div>
   )
 }

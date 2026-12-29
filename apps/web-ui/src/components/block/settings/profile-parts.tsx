@@ -1,13 +1,7 @@
-import type { MutationStatus } from '@tanstack/react-query'
-
-import { cn } from '@cloudrive/shared/lib'
-import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import {
-  IconAlertCircle,
   IconArrowRight,
   IconBuilding,
   IconCalendar,
-  IconCheck,
   IconShieldCheck,
   IconStack2,
 } from '@tabler/icons-react'
@@ -82,8 +76,8 @@ export function ProfilePreview({ user, value }: { user: User; value: ProfileDraf
         <div>
           <p>Control who can see your profile in the workspace.</p>
           <Link
-            to="/settings"
-            search={{ tab: 'privacy', org: orgId, ws: wsId }}
+            to="/settings/privacy"
+            search={{ org: orgId, ws: wsId }}
             className="mt-1.5 inline-flex items-center gap-1 rounded font-extrabold text-[#0067bb] hover:underline dark:text-sky-300"
           >
             Privacy settings <IconArrowRight className="size-4" />
@@ -91,91 +85,5 @@ export function ProfilePreview({ user, value }: { user: User; value: ProfileDraf
         </div>
       </div>
     </aside>
-  )
-}
-
-const list = new Intl.ListFormat('en', { type: 'conjunction' })
-
-export function ProfileActions({
-  changed,
-  status,
-  valid,
-  cancel,
-}: {
-  changed: string[]
-  status: MutationStatus
-  valid: boolean
-  cancel: () => void
-}) {
-  const busy = status === 'pending'
-  const disabled = busy || !changed.length
-  const failed = status === 'error' && !!changed.length
-  const saved = status === 'success' && !changed.length
-  const summary = list.format(changed.map((label, i) => (i ? label.toLowerCase() : label)))
-
-  return (
-    <footer className="flex flex-wrap items-center justify-between gap-4 border-t pt-6 text-sm">
-      <div role={failed ? 'alert' : 'status'} className="flex min-w-0 items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className={cn(
-            'grid size-[30px] shrink-0 place-items-center rounded-full bg-[#ecf2f8] font-extrabold text-muted-foreground dark:bg-muted',
-            changed.length && 'bg-[#e1f0ff] text-[#0067bb] dark:bg-sky-950 dark:text-sky-300',
-            saved && 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-            failed && 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
-          )}
-        >
-          {failed ? (
-            <IconAlertCircle className="size-[18px]" />
-          ) : saved ? (
-            <IconCheck className="size-[18px]" />
-          ) : (
-            changed.length
-          )}
-        </span>
-        <div>
-          <p
-            className={cn(
-              'font-extrabold',
-              saved && 'text-emerald-800 dark:text-emerald-300',
-              failed && 'text-red-700 dark:text-red-300'
-            )}
-          >
-            {failed
-              ? 'Couldn’t save your profile'
-              : saved
-                ? 'Profile saved'
-                : changed.length
-                  ? 'Unsaved changes'
-                  : 'No changes yet'}
-          </p>
-          {!saved && (
-            <p className="text-[13px] leading-[18px] text-muted-foreground">
-              {failed
-                ? 'Your edits are still here.'
-                : summary || 'Edit a field to update your profile.'}
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="ml-auto flex flex-wrap gap-2.5 [&_button]:h-[42px] [&_button]:rounded-full [&_button]:text-sm [&_button]:shadow-none [&_button]:disabled:opacity-100 max-md:[&_button]:h-11">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={disabled}
-          onClick={cancel}
-          className="border-border px-[18px] font-bold disabled:text-muted-foreground"
-        >
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={disabled || !valid}
-          className="bg-[#0075ce] px-5 font-extrabold text-white hover:bg-[#0067bb] disabled:bg-[#e7eff8] disabled:text-[#526781] dark:disabled:bg-muted dark:disabled:text-muted-foreground"
-        >
-          {busy ? <BusyLabel>Saving…</BusyLabel> : failed ? 'Try again' : 'Save changes'}
-        </Button>
-      </div>
-    </footer>
   )
 }

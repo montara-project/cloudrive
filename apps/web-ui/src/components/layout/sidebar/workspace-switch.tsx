@@ -142,7 +142,7 @@ export default function WorkspaceSelect({ mobile = false }: { mobile?: boolean }
         </DropdownMenuItem>
 
         <DropdownMenuItem className="gap-2 p-2" asChild>
-          <Link to="/settings" search={{ tab: 'workspaces' }}>
+          <Link to="/settings/workspaces">
             <div className="flex size-6 shrink-0 items-center justify-center rounded-md border bg-transparent">
               <LayoutGrid className="size-3.5" />
             </div>

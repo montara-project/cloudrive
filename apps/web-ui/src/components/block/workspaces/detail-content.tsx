@@ -141,10 +141,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         <PageHeader title="Workspace" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Workspace not found or unavailable.</p>
-          <Button
-            variant="outline"
-            onClick={() => navigate({ to: '/settings', search: { tab: 'workspaces' } })}
-          >
+          <Button variant="outline" onClick={() => navigate({ to: '/settings/workspaces' })}>
             <IconArrowLeft className="size-4" /> Back to workspaces
           </Button>
         </div>
@@ -166,7 +163,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
       actions={
         <>
           <Button variant="ghost" size="icon" className="size-8" asChild>
-            <Link aria-label="Back to workspaces" to="/settings" search={{ tab: 'workspaces' }}>
+            <Link aria-label="Back to workspaces" to="/settings/workspaces">
               <IconArrowLeft className="size-4" />
             </Link>
           </Button>
@@ -195,7 +192,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           </Link>
         </Button>
         <Button variant="outline" size="sm" asChild>
-          <Link to="/settings" search={{ tab: 's3', org: ws.organization_id, ws: ws.id }}>
+          <Link to="/settings/s3" search={{ org: ws.organization_id, ws: ws.id }}>
             S3 gateway
           </Link>
         </Button>
@@ -271,7 +268,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           try {
             await del.mutateAsync(wsId)
             toast.success('Workspace deleted')
-            navigate({ to: '/settings', search: { tab: 'workspaces' } })
+            navigate({ to: '/settings/workspaces' })
           } catch (error) {
             toastAxiosError(error)
           }

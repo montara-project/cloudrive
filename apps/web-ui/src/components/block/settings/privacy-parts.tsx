@@ -1,21 +1,34 @@
-import type { Models } from '@/lib/api/models'
+import type { PrivacyPrefs, User } from '@/lib/api/models/user'
 
-export const DEFAULT_PRIVACY_PREFS: Models.PrivacyPrefs = {
-  show_profile: true,
-  appear_in_search: true,
-  share_activity: false,
-  name_on_links: true,
+export function resolvePrivacyPrefs(prefs?: Partial<PrivacyPrefs> | null): PrivacyPrefs {
+  return {
+    show_profile: prefs?.show_profile ?? true,
+    appear_in_search: prefs?.appear_in_search ?? true,
+    share_activity: prefs?.share_activity ?? false,
+    name_on_links: prefs?.name_on_links ?? true,
+  }
 }
 
-export function resolvePrivacyPrefs(prefs?: Models.PrivacyPrefs | null): Models.PrivacyPrefs {
-  return { ...DEFAULT_PRIVACY_PREFS, ...prefs }
+const labels = {
+  show_profile: 'Profile visibility',
+  appear_in_search: 'Member search',
+  share_activity: 'Activity status',
+  name_on_links: 'Name on public links',
 }
 
-export function samePrivacyPrefs(a: Models.PrivacyPrefs, b: Models.PrivacyPrefs): boolean {
-  return (
-    a.show_profile === b.show_profile &&
-    a.appear_in_search === b.appear_in_search &&
-    a.share_activity === b.share_activity &&
-    a.name_on_links === b.name_on_links
-  )
+export function privacyChanges(value: PrivacyPrefs, saved: PrivacyPrefs) {
+  return (Object.keys(labels) as (keyof PrivacyPrefs)[])
+    .filter((key) => value[key] !== saved[key])
+    .map((key) => labels[key])
+}
+
+export function privacyPayload(user: User, prefs: PrivacyPrefs) {
+  return {
+    first_name: user.first_name,
+    last_name: user.last_name ?? '',
+    job_title: user.job_title ?? '',
+    bio: user.bio ?? '',
+    phone: user.phone ?? '',
+    privacy_prefs: prefs,
+  }
 }

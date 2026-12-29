@@ -1,142 +1,233 @@
-import { SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
-import { BusyLabel, Button, Input } from '@cloudrive/shared/ui'
+import { SimpleDialog } from '@cloudrive/shared/block'
+import { useAppForm } from '@cloudrive/shared/hooks'
+import { toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  Button,
+  BusyLabel,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Input,
+  Textarea,
+} from '@cloudrive/shared/ui'
+import { IconPlus } from '@tabler/icons-react'
+import { useMutation } from '@tanstack/react-query'
+import slugify from 'slugify'
+import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
-import { humanizeUserId } from './workspaces-parts'
+import { CreateWorkspaceSchema } from '@/lib/api/dtos/workspace/schema'
+import { queries } from '@/lib/api/queries'
 
-export function WorkspacesDialogs({
-  renaming,
-  onRenamingChange,
-  newName,
-  onNewNameChange,
-  renamePending,
-  onRename,
-  inviting,
-  onInvitingChange,
-  inviteUserId,
-  onInviteUserIdChange,
-  inviteRole,
-  onInviteRoleChange,
-  invitePending,
-  onInvite,
-  removingMember,
-  onRemovingMemberChange,
-  workspaceName,
-  onRemoveConfirm,
+export const primary =
+  'h-[42px] rounded-full bg-[#0078d4] px-5 font-extrabold text-white shadow-none hover:bg-[#0068ba] max-md:h-11'
+const slugFor = (value: string) => slugify(value, { lower: true, strict: true })
+const control =
+  'rounded-[10px] border-[#cddbed] px-3 text-[15px] shadow-none focus-visible:border-[#0078d4] focus-visible:ring-1 focus-visible:ring-[#0078d4] dark:border-border'
+
+export function NewWorkspace({
+  orgId,
+  organization,
+  close,
+  created,
 }: {
-  renaming: boolean
-  onRenamingChange: (open: boolean) => void
-  newName: string
-  onNewNameChange: (name: string) => void
-  renamePending: boolean
-  onRename: () => void
-  inviting: boolean
-  onInvitingChange: (open: boolean) => void
-  inviteUserId: string
-  onInviteUserIdChange: (id: string) => void
-  inviteRole: 'admin' | 'member' | 'viewer'
-  onInviteRoleChange: (role: 'admin' | 'member' | 'viewer') => void
-  invitePending: boolean
-  onInvite: () => void
-  removingMember: Models.WorkspaceMember | null
-  onRemovingMemberChange: (m: Models.WorkspaceMember | null) => void
-  workspaceName?: string
-  onRemoveConfirm: () => void
+  orgId: string
+  organization: string
+  close: () => void
+  created: (id: string) => void
 }) {
+  const mutation = useMutation(queries.workspaces.createWithAdmin(orgId))
+  const form = useAppForm({
+    defaultValues: { name: '', slug: '', description: '' },
+    validators: { onSubmit: CreateWorkspaceSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        const result = await mutation.mutateAsync({
+          ...value,
+          name: value.name.trim(),
+          description: value.description.trim(),
+        })
+        created(result.workspace.id)
+        close()
+        if (!result.added)
+          toast.warning(
+            'Workspace created, but your admin membership could not be added. Use Add member to try again.'
+          )
+      } catch (error) {
+        toastAxiosError(error)
+      }
+    },
+  })
   return (
-    <>
-      <SimpleDialog
-        title="Rename workspace"
-        description="The new name shows everywhere this workspace appears."
-        open={renaming}
-        onOpenChange={onRenamingChange}
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !mutation.isPending) close()
+      }}
+    >
+      <DialogContent
+        showCloseButton={!mutation.isPending}
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[588px] rounded-[20px] border-[#dfe8f2] p-0 font-nunito text-[15px] font-semibold text-[#14243d] shadow-xl sm:rounded-[20px] dark:border-border dark:text-foreground"
       >
-        <div className="flex flex-col gap-3">
-          <label htmlFor="ws-rename" className="flex flex-col gap-1.5 text-sm font-medium">
-            Name
-            <Input
-              id="ws-rename"
-              value={newName}
-              onChange={(e) => onNewNameChange(e.target.value)}
-              autoFocus
-            />
-          </label>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => onRenamingChange(false)}>
-              Cancel
-            </Button>
-            <Button onClick={onRename} disabled={!newName.trim() || renamePending}>
-              {renamePending ? <BusyLabel>Saving…</BusyLabel> : 'Rename'}
-            </Button>
-          </div>
-        </div>
-      </SimpleDialog>
-
-      <SimpleDialog
-        title="Invite member"
-        description="Add an existing user to this workspace by user ID."
-        open={inviting}
-        onOpenChange={onInvitingChange}
-      >
-        <div className="flex flex-col gap-3">
-          <label htmlFor="ws-invite-user" className="flex flex-col gap-1.5 text-sm font-medium">
-            User ID
-            <Input
-              id="ws-invite-user"
-              value={inviteUserId}
-              onChange={(e) => onInviteUserIdChange(e.target.value)}
-              placeholder="user_…"
-              autoFocus
-            />
-          </label>
-          <div
-            className="flex gap-1 rounded-xl bg-muted/70 p-1"
-            role="radiogroup"
-            aria-label="Workspace role"
-          >
-            {(['admin', 'member', 'viewer'] as const).map((role) => (
-              <button
-                key={role}
-                type="button"
-                role="radio"
-                aria-checked={inviteRole === role}
-                aria-label={`${role} role`}
-                onClick={() => onInviteRoleChange(role)}
-                className={`flex-1 cursor-pointer rounded-[10px] px-3 py-2 text-sm font-bold capitalize ${
-                  inviteRole === role
-                    ? 'border-[1.5px] border-primary bg-white shadow-xs dark:bg-card'
-                    : 'border-[1.5px] border-transparent'
-                }`}
-              >
-                {role}
-              </button>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void form.handleSubmit()
+          }}
+        >
+          <div className="space-y-[18px] p-5 sm:p-7">
+            <div>
+              <DialogTitle className="mb-3 pr-7 text-2xl font-black tracking-tight">
+                New workspace
+              </DialogTitle>
+              <DialogDescription className="text-[15px] leading-[23px] text-[#465f7c] dark:text-muted-foreground">
+                Create a workspace in {organization} for a separate set of people, storage accounts
+                and S3 access keys.
+              </DialogDescription>
+            </div>
+            {(['name', 'slug', 'description'] as const).map((key) => (
+              <form.Field key={key} name={key}>
+                {(field) => {
+                  const error = field.state.meta.errors[0]?.message
+                  const id = 'workspace-' + key
+                  return (
+                    <div>
+                      <label htmlFor={id} className="mb-2 block text-sm font-extrabold">
+                        {key === 'name'
+                          ? 'Workspace name'
+                          : key === 'slug'
+                            ? 'Slug'
+                            : 'Description'}{' '}
+                        {key === 'description' ? (
+                          <span className="font-semibold text-muted-foreground">(optional)</span>
+                        ) : (
+                          <span className="text-red-600">*</span>
+                        )}
+                      </label>
+                      {key === 'description' ? (
+                        <Textarea
+                          id={id}
+                          className={control + ' min-h-[84px] py-3'}
+                          value={field.state.value}
+                          onChange={(e) => field.handleChange(e.target.value)}
+                        />
+                      ) : (
+                        <Input
+                          id={id}
+                          required
+                          pattern={key === 'name' ? '.*\\S.*' : undefined}
+                          className={control + ' h-[46px]'}
+                          value={field.state.value}
+                          aria-invalid={!!error}
+                          aria-describedby={error ? id + '-error' : undefined}
+                          onChange={(e) => {
+                            const next = e.target.value
+                            if (
+                              key === 'name' &&
+                              form.getFieldValue('slug') === slugFor(field.state.value)
+                            )
+                              form.setFieldValue('slug', slugFor(next))
+                            field.handleChange(next)
+                          }}
+                        />
+                      )}
+                      {error && (
+                        <p
+                          role="alert"
+                          id={id + '-error'}
+                          className="mt-1 text-sm text-destructive"
+                        >
+                          {error}
+                        </p>
+                      )}
+                    </div>
+                  )
+                }}
+              </form.Field>
             ))}
           </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => onInvitingChange(false)}>
+          <footer className="flex flex-wrap justify-end gap-2.5 border-t bg-[#f7f9fc] p-5 sm:px-7 dark:bg-muted">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={close}
+              className="h-[42px] rounded-full px-4 font-bold shadow-none"
+            >
               Cancel
             </Button>
-            <Button onClick={onInvite} disabled={!inviteUserId.trim() || invitePending}>
-              {invitePending ? <BusyLabel>Adding…</BusyLabel> : 'Add member'}
+            <Button className={primary} type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? (
+                <BusyLabel>Creating…</BusyLabel>
+              ) : (
+                <>
+                  <IconPlus />
+                  Create workspace
+                </>
+              )}
             </Button>
-          </div>
-        </div>
-      </SimpleDialog>
+          </footer>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
-      <SimpleAlertDialog
-        open={!!removingMember}
-        onOpenChange={(open) => !open && onRemovingMemberChange(null)}
-        title="Remove member?"
-        description={
-          removingMember
-            ? `${humanizeUserId(removingMember.user_id)} loses access to ${workspaceName} immediately.`
-            : ''
-        }
-        confirmText="Remove member"
-        variant="destructive"
-        onConfirm={onRemoveConfirm}
-      />
-    </>
+export function RenameWorkspace({
+  workspace,
+  close,
+}: {
+  workspace: Models.Workspace
+  close: () => void
+}) {
+  const update = useMutation(queries.workspaces.update(workspace.id))
+  const form = useAppForm({
+    defaultValues: { name: workspace.name },
+    onSubmit: async ({ value }) => {
+      if (!value.name.trim()) return
+      try {
+        await update.mutateAsync({
+          name: value.name.trim(),
+          slug: workspace.slug,
+          description: workspace.description ?? '',
+        })
+        toast.success('Workspace renamed')
+        close()
+      } catch (error) {
+        toastAxiosError(error)
+      }
+    },
+  })
+  return (
+    <SimpleDialog
+      open
+      title="Rename workspace"
+      description="The new name shows everywhere this workspace appears."
+      onOpenChange={(open) => {
+        if (!open) close()
+      }}
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void form.handleSubmit()
+        }}
+      >
+        <form.AppField name="name">
+          {(field) => <field.TextField label="Name" asterisk />}
+        </form.AppField>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button disabled={update.isPending} type="submit">
+            Rename
+          </Button>
+        </div>
+      </form>
+    </SimpleDialog>
   )
 }

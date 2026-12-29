@@ -1,44 +1,288 @@
-import { StatusBadge } from '@cloudrive/shared/block'
-import { LoadingRows } from '@cloudrive/shared/ui'
+import { cn, formatBytes } from '@cloudrive/shared/lib'
+import { Button, Skeleton } from '@cloudrive/shared/ui'
 import { useQuery } from '@tanstack/react-query'
+import { ChevronRight, Info, Plus, Server } from 'lucide-react'
+import { parseAsString, useQueryStates } from 'nuqs'
 
-import { AccountIcon } from '@/components/layout/account-identity'
+import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
+import type { Models } from '@/lib/api/models'
+
 import { queries } from '@/lib/api/queries'
 
-export default function ProviderContent() {
-  const providers = useQuery(queries.providers.list())
+import { connectionProviders } from '../storage/connection-providers'
+import { providerGuide } from '../storage/provider-guides'
+import { StorageStatus } from '../storage/status'
+import { AddProvider } from './add-provider'
+import { logos, providerUsage } from './model'
 
+type Props = {
+  wsId: string
+  name: string
+  providers: Models.Provider[]
+  connect: (id: string, preset?: ProviderPreset) => void
+}
+const action = 'h-[38px] rounded-full px-4 text-[14px] font-extrabold text-primary shadow-none'
+const order = new Map(Array.from(connectionProviders.keys(), (slug, i) => [slug, i]))
+function Count({ value }: { value: number }) {
   return (
-    <section className="rounded-lg border bg-card">
-      <>
-        {providers.isLoading ? (
-          <div className="py-10 text-center">
-            <LoadingRows label="Loading providers…" count={3} />
-          </div>
-        ) : (providers.data?.data ?? []).length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            No providers registered yet.
-          </p>
-        ) : (
-          <ul className="divide-y">
-            {(providers.data?.data ?? []).map((p) => (
-              <li
-                key={p.id}
-                className="core-list-row flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-sm"
-              >
-                <AccountIcon slug={p.slug} provider={p.name} />
-                <div className="flex min-w-0 flex-1 basis-32 flex-wrap items-center gap-x-4 wrap-anywhere">
-                  <span className="font-medium sm:w-56">{p.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {p.protocol} · {p.auth_type}
-                  </span>
+    <span className="inline-grid size-6 place-items-center rounded-md bg-muted text-sm text-muted-foreground">
+      {value}
+    </span>
+  )
+}
+function ProviderLabel({
+  provider,
+  preset,
+  method,
+}: {
+  provider?: Models.Provider
+  preset?: ProviderPreset
+  method?: string
+}) {
+  const info = provider && connectionProviders.get(provider.slug)
+  const src = preset ? logos[preset.kind] : info?.src
+  return (
+    <div className="flex min-w-0 items-center gap-3.5">
+      {src ? <img src={src} width="26" height="26" alt="" /> : <Server size={24} />}
+      <div>
+        <strong className="text-[16px] font-extrabold">
+          {preset?.name ??
+            (provider?.slug === 'smb' ? 'SMB / Network share' : (info?.name ?? provider?.name))}
+        </strong>
+        {method && <p className="text-sm text-muted-foreground">{method}</p>}
+      </div>
+    </div>
+  )
+}
+function ConnectedUsage({ rows }: { rows: Models.StorageAccount[] }) {
+  const { used, limit, unknown, partial } = providerUsage(rows)
+  const known = rows.filter((a) => a.usage)
+  return (
+    <div>
+      <strong>{known.length ? (partial ? '≥ ' : '') + formatBytes(used) : 'Not checked'}</strong>
+      <p className="text-sm text-muted-foreground">
+        {!unknown
+          ? 'of ' + formatBytes(limit)
+          : known.length === 1 && rows.length > 1
+            ? known[0].display_name + ' only'
+            : unknown + ' unknown quota' + (unknown === 1 ? '' : 's')}
+      </p>
+    </div>
+  )
+}
+const grid = 'grid items-center gap-3 px-4 py-4 @4xl:px-[22px] @4xl:py-2'
+const header =
+  'hidden min-h-[44px] bg-[#f6f9fc] text-sm font-extrabold text-muted-foreground @4xl:grid dark:bg-muted'
+const connectedGrid = ' @4xl:grid-cols-[1fr_1.18fr_.76fr_1fr_154px]'
+export default function ProviderContent({ wsId, name, providers, connect }: Props) {
+  const accounts = useQuery(queries.storageAccounts.all(wsId))
+  const presets = useQuery(queries.providers.presets(wsId))
+  const [, setView] = useQueryStates({
+    view: parseAsString,
+    provider: parseAsString,
+    status: parseAsString,
+    page: parseAsString,
+    q: parseAsString,
+    sort: parseAsString,
+    dir: parseAsString,
+  })
+  if (accounts.isPending || presets.isPending) return <Skeleton className="h-64" />
+  const sorted = [...providers].sort(
+    (a, b) => (order.get(a.slug) ?? order.size) - (order.get(b.slug) ?? order.size)
+  )
+  const groups = sorted.map((provider) => ({
+    provider,
+    rows: (accounts.data?.data ?? []).filter((a) => a.provider_id === provider.id),
+  }))
+  const connected = groups.filter((g) => g.rows.length)
+  const hasAccounts = connected.length > 0
+  const s3 = providers.find((p) => p.slug === 's3_compatible')
+  const available: { provider?: Models.Provider; preset?: ProviderPreset }[] = [
+    ...groups.filter((g) => !g.rows.length && g.provider.auth_type === 'oauth2'),
+    ...(presets.data ?? []).map((preset) => ({
+      provider: preset.kind === 's3' || preset.kind === 'b2' ? s3 : undefined,
+      preset,
+    })),
+    ...groups.filter((g) => !g.rows.length && g.provider.auth_type !== 'oauth2'),
+  ]
+  const columns = hasAccounts
+    ? ' @4xl:grid-cols-[1fr_1.18fr_1.75fr_128px]'
+    : ' @4xl:grid-cols-[1.1fr_.82fr_1.25fr_.55fr_120px]'
+  return (
+    <>
+      {[accounts, presets].map(
+        (result, i) =>
+          result.isError && (
+            <p key={i} role="alert" className="mb-3 text-destructive">
+              Could not load {i ? 'workspace providers' : 'accounts'}.{' '}
+              <button className="underline" onClick={() => void result.refetch()}>
+                Retry
+              </button>
+            </p>
+          )
+      )}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2.5 text-xl font-black">
+          {hasAccounts ? 'Connected providers' : 'Available providers'}
+          <Count value={hasAccounts ? connected.length : available.length} />
+        </h2>
+        <div className="flex items-center gap-3.5">
+          {!hasAccounts && (
+            <span className="hidden text-muted-foreground @2xl:inline">
+              Don’t see your provider?
+            </span>
+          )}
+          <AddProvider wsId={wsId} name={name} providers={sorted} presets={presets.data ?? []} />
+        </div>
+      </div>
+      {hasAccounts && (
+        <>
+          <div className="divide-y overflow-hidden rounded-[15px] border">
+            <div className={cn(grid, connectedGrid, header)}>
+              <span>Provider</span>
+              <span>Accounts</span>
+              <span>Storage used</span>
+              <span>Account status</span>
+            </div>
+            {connected.map(({ provider, rows }) => {
+              const statuses = [...new Set(rows.map((a) => a.status))]
+              return (
+                <div className={cn(grid, connectedGrid, 'min-h-[74px]')} key={provider.id}>
+                  <ProviderLabel
+                    provider={provider}
+                    method={connectionProviders.get(provider.slug)?.method}
+                  />
+                  <div className="min-w-0">
+                    <strong>
+                      {rows.length} account{rows.length === 1 ? '' : 's'}
+                    </strong>
+                    <p
+                      className="truncate text-sm text-muted-foreground"
+                      title={rows.map((a) => a.display_name).join(', ')}
+                    >
+                      {rows.map((a) => a.display_name).join(', ')}
+                    </p>
+                  </div>
+                  <ConnectedUsage rows={rows} />
+                  <div className="flex flex-wrap gap-1.5">
+                    {statuses.map((status) => (
+                      <StorageStatus
+                        key={status}
+                        status={status}
+                        count={rows.filter((a) => a.status === status).length}
+                      />
+                    ))}
+                  </div>
+                  <Button
+                    variant="outline"
+                    className={cn(action, 'justify-self-start @4xl:justify-self-end')}
+                    onClick={() =>
+                      void setView({
+                        view: null,
+                        provider: provider.id,
+                        page: null,
+                        status: null,
+                        q: null,
+                        sort: null,
+                        dir: null,
+                      })
+                    }
+                  >
+                    View accounts <ChevronRight />
+                  </Button>
                 </div>
-                <StatusBadge value={p.is_active ? 'active' : 'revoked'} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </>
-    </section>
+              )
+            })}
+          </div>
+          {available.length > 0 && (
+            <h2 className="mt-7 mb-4 flex items-center gap-2.5 text-xl font-black">
+              Available to connect <Count value={available.length} />
+            </h2>
+          )}
+        </>
+      )}
+      {available.length > 0 && (
+        <div className="divide-y overflow-hidden rounded-[15px] border">
+          <div className={cn(grid, columns, header)}>
+            <span>Provider</span>
+            <span>Storage type</span>
+            <span>Authentication</span>
+            {!hasAccounts && <span>Status</span>}
+          </div>
+          {available.map(({ provider: p, preset }) => {
+            const enabled = p?.is_active && !p.connect_restricted && providerGuide(p.slug)
+            const info = p && connectionProviders.get(p.slug)
+            const object =
+              p?.protocol === 's3_compatible' || preset?.kind === 's3' || preset?.kind === 'b2'
+            const smb = p?.protocol === 'smb'
+            const local = p?.protocol === 'local'
+            return (
+              <div
+                key={preset?.name ?? p?.id}
+                className={cn(grid, columns, hasAccounts ? 'min-h-[66px]' : 'min-h-[76px]')}
+              >
+                <ProviderLabel provider={p} preset={preset} />
+                <span className="text-muted-foreground">
+                  {object
+                    ? 'Object storage'
+                    : smb
+                      ? 'Network storage'
+                      : local
+                        ? 'Local storage'
+                        : 'Cloud drive'}
+                </span>
+                <div>
+                  {object
+                    ? 'Access key and secret key'
+                    : smb
+                      ? 'Username and password'
+                      : local
+                        ? 'Local folder'
+                        : (info?.method ?? (preset ? 'Sign in with ' + preset.name : '—'))}
+                  {p?.auth_type === 'oauth2' && (
+                    <span className="text-sm text-muted-foreground"> (OAuth 2.0)</span>
+                  )}
+                  {(object || smb) && (
+                    <p className="text-sm text-muted-foreground">
+                      {preset?.endpoint
+                        ? preset.endpoint + ' · ' + preset.region
+                        : object
+                          ? 'Bucket name and endpoint required'
+                          : 'Server and share name required'}
+                    </p>
+                  )}
+                </div>
+                {!hasAccounts && (
+                  <div>
+                    {enabled ? <StorageStatus status="active" /> : 'Connection unavailable'}
+                  </div>
+                )}
+                {p && enabled ? (
+                  <Button
+                    variant="outline"
+                    className={cn(action, 'justify-self-start @4xl:justify-self-end')}
+                    onClick={() => connect(p.id, preset)}
+                  >
+                    <Plus />
+                    Connect
+                  </Button>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {hasAccounts ? 'Connection unavailable' : ''}
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <p className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
+        <Info size={17} className="mt-0.5 shrink-0" />
+        {hasAccounts
+          ? 'Add a provider to make it available in '
+          : 'Adding a provider makes it available in '}
+        {name}. Connect an account to access its files.
+      </p>
+    </>
   )
 }

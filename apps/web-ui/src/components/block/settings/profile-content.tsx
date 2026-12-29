@@ -9,7 +9,8 @@ import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
 
 import { changedFields, profileDraft, profilePayload } from './profile-model'
-import { ProfileActions, ProfilePreview } from './profile-parts'
+import { ProfilePreview } from './profile-parts'
+import { SettingsActions } from './settings-actions'
 
 const control =
   'h-[46px] rounded-[10px] border-[#cbdbee] bg-background px-[14px] text-base leading-[23px] font-semibold text-inherit shadow-none placeholder:text-[#5b7190] focus:border-[#0078d4] focus:outline-1 focus:outline-[#0078d4] focus-visible:border-[#0078d4] focus-visible:ring-2 focus-visible:ring-[#0078d4]/15 md:text-[15px] dark:border-input dark:placeholder:text-muted-foreground'
@@ -177,7 +178,11 @@ function ProfileForm({ user }: { user: User }) {
         </fieldset>
         <form.Subscribe selector={(state) => state.values}>
           {(value) => (
-            <ProfileActions
+            <SettingsActions
+              submitLabel="Save changes"
+              idle={{ title: 'No changes yet', detail: 'Edit a field to update your profile.' }}
+              success={{ title: 'Profile saved' }}
+              error={{ title: 'Couldn’t save your profile', detail: 'Your edits are still here.' }}
               changed={changedFields(value, saved)}
               valid={!!value.name.trim()}
               status={save.status}

@@ -20,7 +20,7 @@ import { useAccountLinks } from './use-account-links'
 const NAV_ITEMS = [
   ...NAV_FILES,
   ...NAV_STORAGE,
-  { title: 'S3 Gateway', url: '/settings?tab=s3', icon: Server },
+  { title: 'S3 Gateway', url: '/settings/s3', icon: Server },
   ...SIDEBAR_MENU.navSetting,
 ]
 

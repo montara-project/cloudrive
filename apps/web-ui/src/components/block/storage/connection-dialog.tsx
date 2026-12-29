@@ -33,7 +33,7 @@ import {
   Network,
   Plug,
   Server,
-  ShieldCheck,
+  Info,
   Tag,
   UserRound,
   X,
@@ -41,11 +41,12 @@ import {
 } from 'lucide-react'
 import { useState, type ReactElement } from 'react'
 
-import type { Models } from '@/lib/api/models'
+import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import { connectionConfig, connectionFields, s3Endpoint } from './connection-fields'
+import { ProviderName } from './connection-provider-name'
 import { connectionProviders } from './connection-providers'
 import { ProviderSetup } from './provider-setup'
 import { s3Guides } from './s3-guides'
@@ -60,34 +61,24 @@ const required = (
   </span>
 )
 
-function ProviderName({
-  provider,
-  option = false,
+export function ConnectionDialog({
+  wsId,
+  children,
+  initialProviderId = '',
+  preset,
+  onDismiss,
 }: {
-  provider: Models.Provider
-  option?: boolean
+  wsId: string
+  children?: ReactElement
+  initialProviderId?: string
+  preset?: ProviderPreset
+  onDismiss?: () => void
 }) {
-  const info = connectionProviders.get(provider.slug)
-  return (
-    <span className="flex items-center gap-3">
-      {info ? <img src={info.src} alt="" width={25} height={25} /> : <Server className="size-6" />}
-      <span className="flex min-w-0 flex-col items-start sm:flex-row sm:items-center">
-        <span className={option ? 'sm:w-[169px]' : ''}>{info?.name ?? provider.name}</span>
-        {option && (
-          <span className="text-left text-[13px] font-semibold text-[#526781] sm:text-sm dark:text-muted-foreground">
-            {info?.method ?? 'Local folder'}
-          </span>
-        )}
-      </span>
-    </span>
-  )
-}
-
-export function ConnectionDialog({ wsId, children }: { wsId: string; children: ReactElement }) {
-  const [open, setOpen] = useState(false)
+  const [opener] = useState(() => (children ? null : document.activeElement))
+  const [open, setOpen] = useState(!children)
   const { workspace } = useWorkspaceContext()
   const { available, providers, busy, connect } = useStorageConnection()
-  const [id, setId] = useState('')
+  const [id, setId] = useState(initialProviderId)
   const provider = id
     ? available.find((p) => p.id === id)
     : (available.find((p) => p.slug === 'google_drive') ?? available[0])
@@ -98,8 +89,14 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
   const local = provider?.protocol === 'local'
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
+  const defaults = {
+    ...connectionFields,
+    endpoint: preset?.endpoint ?? '',
+    region: preset?.region ?? '',
+    brand: preset?.kind === 'b2' ? 'b2' : 'auto',
+  }
   const form = useAppForm({
-    defaultValues: connectionFields,
+    defaultValues: defaults,
     onSubmit: async ({ value }) => {
       if (!provider || busy || (!s3 && !smb && !oauth && !local)) return
       const config = connectionConfig(provider.protocol, value)
@@ -127,14 +124,15 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
     },
   })
   function changeProvider(next: string) {
-    form.reset()
+    form.reset(next === initialProviderId ? defaults : connectionFields)
     setVisible(false)
     setError('')
     setId(next)
   }
   function close() {
     setOpen(false)
-    changeProvider('')
+    changeProvider(initialProviderId)
+    onDismiss?.()
   }
   function field(
     name: keyof typeof connectionFields,
@@ -237,11 +235,17 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
         else if (!busy) close()
       }}
     >
-      <DialogTrigger asChild>{children}</DialogTrigger>
+      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
       <DialogPortal>
         <DialogOverlay className="bg-[#0D203C63] backdrop-filter-none!" />
       </DialogPortal>
       <DialogContent
+        onCloseAutoFocus={(e) => {
+          if (opener instanceof HTMLElement) {
+            e.preventDefault()
+            opener.focus()
+          }
+        }}
         overlay={false}
         showCloseButton={false}
         className={cn(
@@ -279,7 +283,7 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
               </Button>
             </div>
             <DialogDescription className="mt-3 text-[15px] leading-[21px] font-semibold text-[#526781] dark:text-muted-foreground">
-              Connect a storage account to{' '}
+              Add a storage account to{' '}
               {workspace?.name ? 'the ' + workspace.name + ' workspace' : 'this workspace'}.
             </DialogDescription>
             <fieldset
@@ -307,7 +311,12 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
                     <SelectValue
                       placeholder={providers.isLoading ? 'Loading providers…' : 'Select provider'}
                     >
-                      {provider && <ProviderName provider={provider} />}
+                      {provider && (
+                        <ProviderName
+                          provider={provider}
+                          title={provider.id === initialProviderId ? preset?.name : undefined}
+                        />
+                      )}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent
@@ -440,13 +449,15 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
                       oauth ? 'px-4 py-[15px]' : 'p-3'
                     )}
                   >
-                    <ShieldCheck className="mt-0.5 size-[17px] shrink-0 text-[#0078D4] dark:text-primary" />
+                    <Info className="mt-0.5 size-[17px] shrink-0 text-[#0078D4] dark:text-primary" />
                     {oauth
-                      ? 'Sign in with ' +
-                        info?.signIn +
-                        ' to review the access Cloudrive needs. Your files stay in ' +
-                        provider.name +
-                        '.'
+                      ? provider.slug === 'google_drive'
+                        ? 'You’ll sign in with Google and review the permissions Cloudrive needs to access your Drive files.'
+                        : 'Sign in with ' +
+                          info?.signIn +
+                          ' to review the access Cloudrive needs. Your files stay in ' +
+                          provider.name +
+                          '.'
                       : s3
                         ? 'Cloudrive encrypts your access keys before storing them.'
                         : 'Cloudrive encrypts your password before storing it.'}
@@ -475,7 +486,7 @@ export function ConnectionDialog({ wsId, children }: { wsId: string; children: R
               ) : oauth ? (
                 <>
                   <ArrowUpRight />
-                  Continue with {info?.signIn}
+                  Continue with {provider?.slug === 'google_drive' ? info?.name : info?.signIn}
                 </>
               ) : (
                 <>

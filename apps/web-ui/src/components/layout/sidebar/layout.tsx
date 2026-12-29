@@ -1,13 +1,14 @@
+import { cn } from '@cloudrive/shared/lib'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@cloudrive/shared/ui'
-import { useRouterState } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
-import { useQueryState } from 'nuqs'
 import React from 'react'
 
 import { PoolUploadProvider } from '@/components/block/pools/pool-upload-provider'
 import { PoolUploads } from '@/components/block/pools/pool-uploads'
-import GlobalSearch from '@/components/layout/global-search'
+import GlobalSearch, { SearchOpenContext } from '@/components/layout/global-search'
 import HeaderActions from '@/components/layout/header-actions'
+import { settingsCrumbs } from '@/data/settings-menu'
 import { useSession } from '@/hooks/use-session'
 import { useSyncFeed } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -45,9 +46,10 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
             : segment === 'storage'
               ? 'Accounts'
               : segment.charAt(0).toUpperCase() + segment.slice(1)
-  const [tab] = useQueryState('tab')
-  const profile = segment === 'settings' && (!tab || tab === 'profile' || tab === 'account')
-  const breadcrumbTitle = profile ? 'Profile' : drive ? 'All Files' : title
+  const crumbs = settingsCrumbs(pathname) ?? [
+    ...(workspace?.name ? [workspace.name] : []),
+    drive ? 'All Files' : title,
+  ]
 
   return (
     // A different user must never inherit files queued by the previous one.
@@ -66,7 +68,8 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
         </SyncStatuses.Provider>
         <SidebarInset className="h-svh min-w-0 overflow-hidden max-md:h-dvh">
           <header className="relative z-30 flex h-[68px] shrink-0 items-center gap-3 border-b border-[#E2E8F0] bg-white px-3 md:px-6 dark:border-[#243248] dark:bg-[#131B2B]">
-            <div className="flex min-w-0 items-center gap-2.5">
+            {/* Equal side columns keep search in the same spot whatever the breadcrumb length. */}
+            <div className="flex min-w-0 items-center gap-2.5 xl:min-w-fit xl:flex-1">
               <SidebarTrigger
                 aria-label="Toggle sidebar"
                 className="-ml-1 size-9 rounded-[10px] text-[#344963] hover:bg-[#F0F5FA] hover:text-[#14243C] max-md:size-11 [&_svg]:opacity-100! dark:text-[#CBD5E1] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
@@ -75,38 +78,48 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
                 aria-label="Breadcrumb"
                 className="flex min-w-0 items-center gap-1.5 font-nunito"
               >
-                {profile ? (
-                  <div className="hidden items-center gap-2 text-[14.5px] font-semibold text-[#526781] sm:flex dark:text-[#9fb0c9]">
-                    Settings <ChevronRight className="size-3.5" /> Account{' '}
-                    <ChevronRight className="size-3.5" />
-                  </div>
-                ) : (
-                  workspace?.name && (
-                    <>
-                      <span className="hidden max-w-[160px] truncate text-[14px] font-semibold text-[#536881] sm:inline dark:text-[#9FB0C9]">
-                        {workspace.name}
-                      </span>
-                      <ChevronRight
-                        className="hidden size-3.5 shrink-0 text-[#5B7089] sm:inline dark:text-[#8FA3BF]"
-                        aria-hidden="true"
-                      />
-                    </>
-                  )
-                )}
-                <span className="truncate text-[14.5px] font-extrabold text-[#14243C] max-sm:text-[14px] dark:text-[#EEF2F7]">
-                  {breadcrumbTitle}
+                {crumbs.slice(0, -1).map((crumb, index) => (
+                  // Middle crumbs wait for xl, so narrow headers keep room for search.
+                  <span
+                    key={crumb}
+                    className={cn(
+                      'hidden min-w-0 items-center gap-1.5',
+                      index === 0 ? 'sm:flex' : 'xl:flex'
+                    )}
+                  >
+                    <span className="max-w-[160px] truncate text-[14px] font-semibold text-[#536881] dark:text-[#9FB0C9]">
+                      {segment === 'settings' && crumb === 'Settings' ? (
+                        <Link
+                          to="/settings"
+                          activeOptions={{ exact: true }}
+                          className="hover:underline"
+                        >
+                          {crumb}
+                        </Link>
+                      ) : (
+                        crumb
+                      )}
+                    </span>
+                    <ChevronRight
+                      className="size-3.5 shrink-0 text-[#5B7089] dark:text-[#8FA3BF]"
+                      aria-hidden="true"
+                    />
+                  </span>
+                ))}
+                <span
+                  aria-current="page"
+                  className="truncate text-[14.5px] font-extrabold text-[#14243C] max-sm:text-[14px] dark:text-[#EEF2F7]"
+                >
+                  {crumbs.at(-1)}
                 </span>
               </nav>
             </div>
 
-            <div
-              data-profile={profile || undefined}
-              className="flex min-w-0 flex-1 items-center justify-end md:justify-center md:px-4 min-[1440px]:data-profile:mr-[120px]"
-            >
+            <div className="flex min-w-0 flex-1 items-center justify-end md:justify-center md:px-4 xl:flex-[0_1_452px]">
               <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
             </div>
 
-            <HeaderActions showMobileTheme={drive} profile={profile} />
+            <HeaderActions showMobileTheme={drive} />
           </header>
           {/* main.tsx resets this element on navigation; the id lets the router
             restore its position on back/forward. */}
@@ -116,7 +129,9 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
             className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
           >
             <div className="core-workspace mx-auto flex min-h-full w-full min-w-0 flex-col p-3 md:p-5">
-              <ShellTitle.Provider value={drive ? '' : title}>{children}</ShellTitle.Provider>
+              <SearchOpenContext.Provider value={setSearchOpen}>
+                <ShellTitle.Provider value={drive ? '' : title}>{children}</ShellTitle.Provider>
+              </SearchOpenContext.Provider>
             </div>
           </div>
           <PoolUploads />

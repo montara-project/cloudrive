@@ -4,6 +4,6 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 // in the right place.
 export const Route = createFileRoute('/(dashboard)/workspaces/')({
   beforeLoad: () => {
-    throw redirect({ to: '/settings', search: { tab: 'workspaces' }, replace: true })
+    throw redirect({ to: '/settings/workspaces', replace: true })
   },
 })

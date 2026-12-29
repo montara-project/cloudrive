@@ -37,13 +37,13 @@ export default function LoginGate() {
   }
 
   return (
-    <main className="bg-finegrid relative flex min-h-svh items-center justify-center bg-muted px-4 py-24 dark:bg-background">
-      <div className="absolute inset-x-4 top-6 flex items-center justify-between gap-3 sm:inset-x-12 sm:top-10">
-        <span className="flex items-center gap-2.5 font-nunito text-xl leading-[1.45] font-black text-foreground">
-          <img src="/static/images/cloudrive.png" alt="" className="size-6.5" />
+    <main className="bg-finegrid relative flex min-h-svh items-center justify-center bg-[#f2f6fa] px-4 pt-20 pb-6 sm:py-24 not-dark:[--border:#e2e8f0] not-dark:[--foreground:#0f172b] not-dark:[--muted-foreground:#62748e] not-dark:[--card:#f7f9fb] dark:bg-background">
+      <div className="absolute inset-x-4 top-6 flex items-center justify-between gap-3 sm:inset-x-[48px] sm:top-[40px]">
+        <span className="flex items-center gap-[10px] font-nunito text-[20px] leading-[1.45] font-black text-foreground">
+          <img src="/static/images/cloudrive.png" alt="" className="size-[26px]" />
           Cloudrive
         </span>
-        <span className="font-geist-mono text-[11px] font-bold text-muted-foreground">
+        <span className="text-right font-geist-mono text-[10px] font-bold text-[#62748e] sm:text-[11px] dark:text-muted-foreground">
           BETA · INVITES WEEKLY
         </span>
       </div>

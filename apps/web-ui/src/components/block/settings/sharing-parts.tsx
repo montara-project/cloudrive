@@ -39,6 +39,23 @@ export function sameSharingPrefs(a: Models.SharingPrefs, b: Models.SharingPrefs)
 
 export function validLabel(days: Models.SharingValidDays): string {
   if (days === 0) return 'Never expires'
-  if (days === 365) return '365 days'
+  if (days === 1) return '1 day'
   return `${days} days`
+}
+
+export function timeLeft(created: string, expires: string, now: number) {
+  const end = Date.parse(expires)
+  const remaining = Math.max(0, end - now)
+  const urgent = remaining < 86400000
+  const [unit, duration] = !urgent
+    ? (['day', 86400000] as const)
+    : remaining >= 3600000
+      ? (['hour', 3600000] as const)
+      : (['minute', 60000] as const)
+  const count = Math.ceil(remaining / duration)
+  return {
+    urgent,
+    label: count ? count + ' ' + unit + (count === 1 ? '' : 's') : 'Expired',
+    percent: Math.min(100, (100 * remaining) / Math.max(1, end - Date.parse(created))),
+  }
 }

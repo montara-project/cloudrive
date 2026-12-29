@@ -16,10 +16,12 @@ layout without adding a URL segment.
 | `/dashboard`                                         | `(dashboard)/dashboard/index.tsx`      | Workspace overview                                                    |
 | `/drive`, `/shared`, `/recent`, `/starred`           | `(dashboard)/*/index.tsx`              | Views over the merged drive                                           |
 | `/storage`                                           | `(dashboard)/storage/index.tsx`        | Connected storage accounts                                            |
-| `/settings`                                          | `(dashboard)/settings/index.tsx`       | Tabs via `?tab=`: storage, s3, account, organizations, workspaces     |
+| `/settings/account/*`                                | `(dashboard)/settings/account/*.tsx`   | `profile`, `security`, `notifications`                                |
+| `/settings/*`                                        | `(dashboard)/settings/*.tsx`           | One route per page; the list is `src/data/settings-menu.ts`           |
+| `/settings`                                          | `(dashboard)/settings/index.tsx`       | Redirects to Profile, and old `?tab=` links to their page             |
 | `/organizations/$orgId`                              | `(dashboard)/organizations/$orgId.tsx` | Organization detail                                                   |
 | `/workspaces/$wsId`                                  | `(dashboard)/workspaces/$wsId.tsx`     | Workspace detail                                                      |
-| `/organizations`, `/workspaces`, `/providers`, `/s3` | `(dashboard)/*/index.tsx`              | Redirects into the matching settings tab                              |
+| `/organizations`, `/workspaces`, `/providers`, `/s3` | `(dashboard)/*/index.tsx`              | Redirects into the matching settings page                             |
 | `/preview`                                           | `preview/index.tsx`                    | Dev-only mock dashboard (404 in production)                           |
 
 ## Layout routes
@@ -53,12 +55,12 @@ TanStack Router matches `to` as a path only, so never put a query string in `to`
 
 ```tsx
 // static: pass search explicitly
-<Link to="/settings" search={{ tab: 'workspaces' }}>Workspaces</Link>
+<Link to="/settings/s3" search={{ view: 'buckets' }}>Buckets</Link>
 
 // built URLs (scoped hrefs): split them with hrefToLocation
 <Link {...hrefToLocation(scopedHref('/storage'))}>Storage</Link>
 void navigate(hrefToLocation('/storage?org=…&ws=…'))
 ```
 
-`hrefToLocation` lives in `lib/utils.ts`. The settings route declares `validateSearch` for
-`tab` and `view` so typed `navigate({ to: '/settings', search: { tab } })` compiles.
+`hrefToLocation` lives in `lib/utils.ts`. `(dashboard)/settings/route.tsx` declares
+`validateSearch` for `view`, `bucket` and `account`, which every settings page inherits.

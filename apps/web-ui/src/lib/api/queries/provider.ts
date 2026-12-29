@@ -1,7 +1,11 @@
 import type { PaginateDto } from '@cloudrive/shared/dtos'
 
 import { DEFAULT_PAGINATE } from '@cloudrive/shared/constants'
-import { queryOptions } from '@tanstack/react-query'
+import { mutationOptions, queryOptions } from '@tanstack/react-query'
+
+import { getQueryClient } from '@/lib/providers/query-client'
+
+import type { ProviderPreset } from '../dtos/provider-presets'
 
 import { services } from '../services'
 
@@ -26,6 +30,23 @@ const list = (params?: PaginateDto) =>
     staleTime: 5 * 60 * 1000,
   })
 
+const presets = (wsId: string) =>
+  queryOptions({
+    queryKey: ['storage/provider-presets', wsId],
+    queryFn: async () => (await services.provider.presets(wsId)).data.data,
+    enabled: !!wsId,
+    retry: false,
+  })
+
+const addPresets = (wsId: string) =>
+  mutationOptions({
+    mutationFn: async (values: ProviderPreset[]) =>
+      (await services.provider.addPresets(wsId, values)).data.data,
+    onSettled: () => getQueryClient().invalidateQueries({ queryKey: presets(wsId).queryKey }),
+  })
+
 export const providerQueries = {
+  presets,
+  addPresets,
   list,
 } as const

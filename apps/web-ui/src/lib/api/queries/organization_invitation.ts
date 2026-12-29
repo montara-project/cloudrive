@@ -8,6 +8,7 @@ import { getQueryClient } from '@/lib/providers/query-client'
 import type { CreateInvitationDto } from '../dtos/organization/schema'
 
 import { services } from '../services'
+import { loadAccounts } from './load-accounts'
 
 export const LIST_ORGANIZATION_INVITATION_QUERY_KEY = (orgId: string, params?: PaginateDto) => {
   return ['organizations/invitations', orgId, params]
@@ -32,6 +33,7 @@ const list = (orgId: string, params?: PaginateDto) =>
 
 const create = (orgId: string) =>
   mutationOptions({
+    gcTime: 0,
     mutationFn: async (reqBody: CreateInvitationDto) => {
       const res = await services.organization.invitations.create(orgId, reqBody)
       return res.data
@@ -71,6 +73,12 @@ const accept = () =>
   })
 
 export const organizationInvitationQueries = {
+  all: (id: string) =>
+    queryOptions({
+      queryKey: ['organizations/invitations', id, 'all'],
+      queryFn: () => loadAccounts(id, services.organization.invitations.list),
+      enabled: !!id,
+    }),
   accept,
   list,
   create,

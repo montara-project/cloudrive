@@ -12,94 +12,15 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@cloudrive/shared/ui'
-import {
-  IconArrowLeft,
-  IconBell,
-  IconBucket,
-  IconBuildingCommunity,
-  IconCloud,
-  IconEye,
-  IconPalette,
-  IconRefresh,
-  IconSearch,
-  IconSettings,
-  IconShield,
-  IconStack2,
-  IconUser,
-} from '@tabler/icons-react'
+import { IconArrowLeft, IconSearch } from '@tabler/icons-react'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import { CircleHelp } from 'lucide-react'
-import { useQueryState } from 'nuqs'
 import { useCallback, useRef, useState } from 'react'
 
+import { SETTINGS_MENU } from '@/data/settings-menu'
 import { useStorageUsage } from '@/hooks/use-storage-usage'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 const SEARCH_LABEL = 'Search settings'
-
-type SettingsNav = {
-  tab: string
-  label: string
-  icon: typeof IconUser
-}
-
-const GROUPS: Array<{ label: string; items: SettingsNav[] }> = [
-  {
-    label: 'ACCOUNT',
-    items: [
-      { tab: 'profile', label: 'Profile', icon: IconUser },
-      { tab: 'security', label: 'Security', icon: IconShield },
-      { tab: 'notifications', label: 'Notifications', icon: IconBell },
-    ],
-  },
-  {
-    label: 'GENERAL',
-    items: [
-      { tab: 'general', label: 'General', icon: IconSettings },
-      { tab: 'appearance', label: 'Appearance', icon: IconPalette },
-    ],
-  },
-  {
-    label: 'STORAGE & WORKSPACE',
-    items: [
-      { tab: 'storage', label: 'Storage', icon: IconCloud },
-      { tab: 'sync', label: 'Sync & Indexing', icon: IconRefresh },
-      { tab: 's3', label: 'S3 Gateway', icon: IconBucket },
-      { tab: 'organizations', label: 'Organizations', icon: IconBuildingCommunity },
-      { tab: 'workspaces', label: 'Workspaces', icon: IconStack2 },
-    ],
-  },
-  {
-    label: 'SHARING & OTHER',
-    items: [
-      { tab: 'sharing', label: 'Sharing & Links', icon: IconEye },
-      { tab: 'privacy', label: 'Privacy', icon: IconShield },
-      { tab: 'help', label: 'Help & About', icon: CircleHelp as never },
-    ],
-  },
-]
-
-const IMPLEMENTED: Record<string, true> = {
-  profile: true,
-  security: true,
-  notifications: true,
-  general: true,
-  appearance: true,
-  storage: true,
-  sync: true,
-  s3: true,
-  organizations: true,
-  workspaces: true,
-  sharing: true,
-  privacy: true,
-  help: true,
-}
-
-function useSettingsTab() {
-  const [tab] = useQueryState('tab')
-  if (tab === 'account') return 'profile'
-  return tab ?? 'profile'
-}
 
 export default function SettingsSidebar({
   className,
@@ -107,10 +28,11 @@ export default function SettingsSidebar({
 }: React.ComponentProps<typeof Sidebar>) {
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
-  const pathname = useLocation().pathname
-  const activeTab = useSettingsTab()
+  const pathname = useLocation().pathname.replace(/\/$/, '')
   const { workspace, wsId, orgId } = useWorkspaceContext()
-  const { isLoading, used, total, hasUsage } = useStorageUsage(wsId ?? undefined)
+  const { isLoading, used, total, hasUsage, knownLimits, accountCount } = useStorageUsage(
+    wsId ?? undefined
+  )
   const [query, setQuery] = useState('')
   const searchLabel = useRef<HTMLSpanElement>(null)
   const fitPlaceholder = useCallback((input: HTMLInputElement | null) => {
@@ -128,22 +50,10 @@ export default function SettingsSidebar({
     observer.observe(input)
     return () => observer.disconnect()
   }, [])
-  const [, setTabParam] = useQueryState('tab')
-  const [, setViewParam] = useQueryState('view')
-  const [, setAccountParam] = useQueryState('account')
 
   const wsBadge = workspace?.name || workspace?.slug
   const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
   const storageLabel = hasUsage ? `${percent}%` : '—'
-
-  const goTab = (tab: string) => {
-    setViewParam(null)
-    void setAccountParam(null)
-    void setTabParam(tab === 'profile' ? null : tab)
-    if (!IMPLEMENTED[tab]) {
-      navigate({ to: '/settings', search: { tab, org: orgId || undefined, ws: wsId || undefined } })
-    }
-  }
 
   const matches = (label: string) =>
     query ? label.toLowerCase().includes(query.toLowerCase()) : true
@@ -173,7 +83,9 @@ export default function SettingsSidebar({
               <span className="sr-only">Loading usage…</span>
             </span>
           ) : hasUsage ? (
-            `${formatBytes(used)} of ${formatBytes(total)} used`
+            `${formatBytes(used)} of ${formatBytes(total)} · ${knownLimits} known limit${knownLimits === 1 ? '' : 's'}`
+          ) : accountCount ? (
+            'No known limits'
           ) : (
             'Connect an account to see usage'
           )}
@@ -195,7 +107,7 @@ export default function SettingsSidebar({
       )}
       {...props}
     >
-      <SidebarHeader className="h-[68px] shrink-0 justify-center border-b bg-background px-3">
+      <SidebarHeader className="h-[68px] shrink-0 justify-center border-b border-[#E2E8F0] bg-white px-3 py-0 dark:border-[#243248] dark:bg-[#131B2B]">
         <div className="flex items-center gap-2.5">
           <SidebarMenu className="max-md:w-[44px] w-9 shrink-0">
             <SidebarMenuItem>
@@ -250,7 +162,7 @@ export default function SettingsSidebar({
         </div>
 
         <div className="flex flex-col gap-0.5 px-3 pb-4">
-          {GROUPS.map((group) => {
+          {SETTINGS_MENU.map((group) => {
             const items = group.items.filter((item) => matches(item.label))
             if (items.length === 0) return null
             return (
@@ -263,24 +175,24 @@ export default function SettingsSidebar({
                 <SidebarGroupContent>
                   <SidebarMenu className="gap-0.5">
                     {items.map((item) => {
-                      const active = activeTab === item.tab && pathname.startsWith('/settings')
-                      const Icon = item.icon ?? CircleHelp
+                      const Icon = item.icon
                       return (
-                        <SidebarMenuItem key={item.tab}>
+                        <SidebarMenuItem key={item.to}>
                           <SidebarMenuButton
+                            asChild
                             tooltip={item.label}
-                            isActive={active}
-                            aria-current={active ? 'page' : undefined}
-                            onClick={() => {
-                              goTab(item.tab)
-                              setOpenMobile(false)
-                            }}
+                            isActive={pathname === item.to}
                             className="min-h-[38px] h-auto gap-3 rounded-[10px] px-3 text-[14.5px] font-semibold text-[#344963] hover:bg-sidebar-accent data-[active=true]:bg-[#e1f0ff] data-[active=true]:font-extrabold data-[active=true]:text-primary dark:text-[#cbd5e1] dark:data-[active=true]:bg-[#163555]"
                           >
-                            <Icon className="size-4 shrink-0" />
-                            <span className="flex-1 whitespace-normal wrap-anywhere">
-                              {item.label}
-                            </span>
+                            <Link
+                              to={item.to}
+                              search={{ org: orgId || undefined, ws: wsId || undefined }}
+                            >
+                              <Icon className="size-4 shrink-0" />
+                              <span className="flex-1 whitespace-normal wrap-anywhere">
+                                {item.label}
+                              </span>
+                            </Link>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       )

@@ -5,6 +5,6 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 // their workspace (?org/?ws) and bucket deep link (?view/?bucket) intact.
 export const Route = createFileRoute('/(dashboard)/s3/')({
   beforeLoad: ({ search }) => {
-    throw redirect({ to: '/settings', search: { ...search, tab: 's3' }, replace: true })
+    throw redirect({ to: '/settings/s3', search, replace: true })
   },
 })

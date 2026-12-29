@@ -1,7 +1,7 @@
 import type { features } from '@cloudrive/shared/block'
 import type { ColumnDef } from '@tanstack/react-table'
 
-import { providerBrandName, StatusBadge } from '@cloudrive/shared/block'
+import { providerBrandName } from '@cloudrive/shared/block'
 import { formatBytes, cn, hrefToLocation } from '@cloudrive/shared/lib'
 import { IconArrowUp, IconArrowDown, IconArrowsSort } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
@@ -14,14 +14,19 @@ import { accountLabels } from '@/components/layout/account-labels'
 
 import type { useRowActions } from './row-actions'
 
+import { connectionProviders } from './connection-providers'
+import { StorageStatus } from './status'
 import { accountBrand, sourceLabel } from './storage-source'
 
 type Account = Models.StorageAccount
 type Column = ColumnDef<typeof features, Account, unknown>
 const desktop = 'hidden md:table-cell'
 const meta = (classes = '') => ({
-  headerClassName: cn('px-1 md:px-2', classes),
-  cellClassName: cn('px-1 py-1 md:px-2', classes),
+  headerClassName: cn(
+    'h-[42px]! bg-[#f6f9fc]! px-1 text-[13.5px]! font-extrabold! text-muted-foreground md:px-2 dark:bg-muted!',
+    classes
+  ),
+  cellClassName: cn('h-[62px] px-1 py-1 max-md:py-3! text-sm font-semibold md:px-2', classes),
 })
 function sortable(id: string, title: string): Column {
   return {
@@ -50,23 +55,28 @@ function Usage({ usage }: { usage: Account['usage'] }) {
   if (!total)
     return (
       <>
-        Used {partial ? '≥ ' : ''}
-        <span className="whitespace-nowrap">{formatBytes(used)}</span>
+        {partial ? '≥ ' : ''}
+        <span className="whitespace-nowrap">{formatBytes(used)} used</span>
       </>
     )
   const pct = (100 * used) / total
   return (
     <div className="tabular-nums">
-      {formatBytes(used)}{' '}
-      <span className="text-muted-foreground max-md:block">/ {formatBytes(total)}</span>
-      <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
+      <div className="flex flex-wrap justify-between gap-x-1">
+        <strong className="font-bold">
+          {formatBytes(used).replace(' ' + formatBytes(total).split(' ')[1], '')} /{' '}
+          {formatBytes(total)}
+        </strong>
+        <span className="hidden text-muted-foreground md:inline">{Math.round(pct)}%</span>
+      </div>
+      <div className="mt-1 h-[5px] overflow-hidden rounded-full bg-muted">
         <div
           className={
             pct >= 95
               ? 'h-full bg-red-500'
               : pct >= 85
                 ? 'h-full bg-amber-500'
-                : 'h-full bg-primary'
+                : 'h-full rounded-full bg-[#3595ed]'
           }
           style={{ width: Math.min(100, pct) + '%' }}
         />
@@ -92,19 +102,24 @@ export function columns(
       cell: ({ row }) => {
         const a = row.original,
           p = provider(a)
+        const logo = p && connectionProviders.get(p.slug)?.src
         const identity = a.source
           ? sourceLabel(a.source, a.settings?.brand)
           : a.account_email || a.external_account_id || brand(a)
         return (
-          <div className="flex items-center gap-2">
-            <AccountIcon
-              brand={accountBrand(a, p?.slug, p?.protocol)}
-              slug={p?.slug}
-              provider={p?.name}
-              protocol={p?.protocol}
-            />
+          <div className="flex items-center gap-3">
+            {logo ? (
+              <img src={logo} width={19} height={19} alt="" className="shrink-0 max-sm:hidden" />
+            ) : (
+              <AccountIcon
+                brand={accountBrand(a, p?.slug, p?.protocol)}
+                slug={p?.slug}
+                provider={p?.name}
+                protocol={p?.protocol}
+              />
+            )}
             <div className="min-w-0 [overflow-wrap:anywhere]">
-              <div className="font-semibold" title={labels.get(a.id)}>
+              <div className="font-extrabold" title={labels.get(a.id)}>
                 {a.status === 'active' && p?.is_active ? (
                   <Link
                     className="hover:text-primary hover:underline"
@@ -124,8 +139,14 @@ export function columns(
                 )}
               </div>
               {!labels.get(a.id)?.includes(identity) && (
-                <div className="text-xs text-muted-foreground">{identity}</div>
+                <div title={identity} className="text-[13px] text-muted-foreground max-md:truncate">
+                  {identity}
+                </div>
               )}
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground md:hidden">
+                <StorageStatus status={a.status} />
+                {brand(a)}
+              </div>
             </div>
           </div>
         )
@@ -139,20 +160,13 @@ export function columns(
     {
       ...sortable('status', 'Status'),
       meta: meta(
-        'w-[4.5rem] md:w-28 [&_span]:whitespace-normal [&_span]:h-auto [&_span]:wrap-anywhere max-md:[&_span]:px-1'
+        'hidden md:table-cell md:w-[13%] [&_span]:whitespace-normal [&_span]:h-auto [&_span]:wrap-anywhere max-md:[&_span]:px-1'
       ),
-      cell: ({ row }) => (
-        <>
-          <StatusBadge value={row.original.status} />
-          {row.original.status === 'expired' && (
-            <div className="text-xs text-muted-foreground">Check credentials</div>
-          )}
-        </>
-      ),
+      cell: ({ row }) => <StorageStatus status={row.original.status} />,
     },
     {
       ...sortable('used_bytes', 'Usage'),
-      meta: meta('w-20 text-xs md:w-[19%]'),
+      meta: meta('w-[31%] max-md:px-1! max-md:text-xs! md:w-[19%] md:pr-7'),
       cell: ({ row }) => <Usage usage={row.original.usage} />,
     },
     {
@@ -176,12 +190,15 @@ export function columns(
     },
     {
       ...sortable('checked_at', 'Checked'),
-      meta: meta(desktop + ' w-[13%] text-xs text-muted-foreground'),
+      meta: meta(desktop + ' w-[13%] text-[13px] text-muted-foreground'),
       cell: ({ row }) => {
         const date = row.original.usage?.checked_at
         return date ? (
           <time dateTime={date} title={new Date(date).toLocaleString()}>
-            {formatDistanceToNowStrict(new Date(date), { addSuffix: true })}
+            {formatDistanceToNowStrict(new Date(date), { addSuffix: true }).replace(
+              /minutes? /,
+              'min '
+            )}
           </time>
         ) : (
           '—'
@@ -191,7 +208,10 @@ export function columns(
     {
       id: 'actions',
       header: () => null,
-      meta: { headerClassName: 'w-11 p-0', cellClassName: 'p-0' },
+      meta: {
+        headerClassName: 'w-12 md:w-16 p-0! bg-[#f6f9fc]! dark:bg-muted!',
+        cellClassName: 'p-0! [&>button]:mx-auto',
+      },
       cell: ({ row }) => menu(row.original, labels.get(row.original.id)!, provider(row.original)),
     },
   ]

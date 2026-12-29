@@ -1,272 +1,335 @@
-import type { features } from '@cloudrive/shared/block'
-import type { ColumnDef } from '@tanstack/react-table'
-
-import { EmptyState, ReactTable, SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
-import { useAppForm } from '@cloudrive/shared/hooks'
-import { axiosErrorMessage, toastAxiosError } from '@cloudrive/shared/lib'
-import { BusyLabel, Button, Field } from '@cloudrive/shared/ui'
-import { IconBucket, IconPlus } from '@tabler/icons-react'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { cn } from '@cloudrive/shared/lib'
+import {
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
+import {
+  IconArrowRight,
+  IconCopy,
+  IconFolders,
+  IconInfoCircle,
+  IconKey,
+  IconPlug,
+  IconPlus,
+  IconTrash,
+} from '@tabler/icons-react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
-import { AccountIdentity } from '@/components/layout/account-identity'
-import PageHeader from '@/components/layout/page-header'
-import { useAccountLinks } from '@/components/layout/use-account-links'
-import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
+import setup from '@/assets/storage-setup.webp'
 import { queries } from '@/lib/api/queries'
 
-import RowDeleteMenu from '../common/row-delete-menu'
 import TableLimitNote from '../common/table-limit-note'
-import TableSkeleton from '../common/table-skeleton'
+import { ProviderLogo } from '../manager/manager-account'
+import { ExampleRequest } from '../settings/s3-anatomy'
+import { ConnectionDialog } from '../storage/connection-dialog'
+import { BucketDialog, primary } from './bucket-dialog'
+import { rootScope, type Accounts, type Account } from './bucket-model'
 
-type ColumnType = ColumnDef<typeof features, Models.S3Bucket, unknown>
-
-function BucketDialog({
-  wsId,
-  open,
-  onOpenChange,
-}: {
+type Props = {
   wsId: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const { links, loading } = useAccountLinks(wsId)
-  const create = useMutation(queries.s3.buckets.create(wsId))
-  const [isLoading, setIsLoading] = useState(false)
+  workspace: string
+  rows: Models.S3Bucket[]
+  total: number
+  accounts: Accounts
+  canManage: boolean
+  credentials: () => void
+}
+const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+const iconButton = 'size-9 text-muted-foreground hover:text-primary max-md:size-11'
 
-  const accountOptions = links
-    .filter((a) => a.status === 'active')
-    .map((a) => ({ label: a.label, value: a.id, original: a }))
-
-  const form = useAppForm({
-    defaultValues: {
-      name: '',
-      storage_account_id: '',
-      root_prefix: '',
-    },
-    validators: {
-      onSubmit: CreateS3BucketSchema,
-    },
-    onSubmit: async ({ value }) => {
-      setIsLoading(true)
-      try {
-        await create.mutateAsync({
-          name: value.name,
-          storage_account_id: value.storage_account_id,
-          ...(value.root_prefix ? { root_prefix: value.root_prefix } : {}),
-        })
-        toast.success('Bucket created')
-        onOpenChange(false)
-      } catch (error) {
-        toastAxiosError(error)
-      } finally {
-        setIsLoading(false)
-      }
-    },
-  })
-
+export default function BucketsTab({
+  wsId,
+  workspace,
+  rows,
+  total,
+  accounts,
+  canManage,
+  credentials,
+}: Props) {
+  const [selected, setSelected] = useState<string>()
+  const [operation, setOperation] = useState<'create' | Models.S3Bucket>()
+  const bucket = rows.find((b) => b.id === selected) ?? rows[0]
+  const accountFor = (item: Models.S3Bucket) =>
+    accounts.links.find((a) => a.id === item.storage_account_id)
+  const active = accounts.links.filter((a) => a.status === 'active')
+  const action =
+    canManage &&
+    !accounts.failed &&
+    (active.length ? (
+      <Button className={primary} onClick={() => setOperation('create')}>
+        <IconPlus />
+        New bucket
+      </Button>
+    ) : (
+      <ConnectionDialog wsId={wsId}>
+        <Button className={primary}>
+          <IconPlug />
+          Connect storage account
+        </Button>
+      </ConnectionDialog>
+    ))
   return (
-    <SimpleDialog
-      title="Create S3 bucket"
-      description="Expose a prefix on a connected storage account through the S3 gateway."
-      open={open}
-      onOpenChange={onOpenChange}
-    >
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          form.handleSubmit()
-        }}
-      >
-        <form.AppField
-          name="name"
-          children={(field) => (
-            <field.TextField label="Bucket name" placeholder="my-bucket" asterisk />
+    <div className="space-y-6">
+      {accounts.failed && <p role="alert">Storage accounts unavailable. Reload to try again.</p>}
+      {!bucket ? (
+        <section className="relative flex min-h-[228px] items-center overflow-hidden rounded-[16px] bg-[#eff6ff] p-6 @3xl:px-8 dark:bg-primary/10">
+          <img
+            alt=""
+            src={setup}
+            className="absolute right-0 hidden h-full max-w-[46%] object-cover object-right @4xl:block dark:opacity-75 dark:mask-l-from-60%"
+          />
+          <div className="relative max-w-[490px] @4xl:w-[48%]">
+            <h2 className="text-[26px] leading-9 font-black tracking-tight">
+              Set up your first S3 bucket
+            </h2>
+            <p className="mt-2 mb-5 text-base leading-6 text-muted-foreground">
+              {!canManage
+                ? 'Ask an organization owner or admin to set up a bucket.'
+                : active.length
+                  ? 'Choose a storage account and folder to make available through S3.'
+                  : `Connect a storage account to ${workspace}, then choose a folder to make available through S3.`}{' '}
+              Your files stay where they are.
+            </p>
+            {action}
+          </div>
+        </section>
+      ) : (
+        <section>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-xl font-extrabold">
+              Bucket mappings
+              <span className="rounded-lg bg-[#edf3fa] px-2 py-0.5 text-sm text-muted-foreground dark:bg-muted">
+                {total}
+              </span>
+            </h2>
+            {action}
+          </div>
+          <div className="overflow-hidden rounded-[14px] border">
+            <table className="block w-full text-left @min-[880px]:table">
+              <thead className="bg-[#f6f9fc] text-sm text-muted-foreground @max-[880px]:sr-only dark:bg-muted [&_th]:py-3">
+                <tr>
+                  <th className="w-[26%] pl-5">Bucket name</th>
+                  <th className="w-[23%]">Storage account</th>
+                  <th className="w-[22%]">Root prefix</th>
+                  <th>Created</th>
+                  <th className="pr-5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="block divide-y @min-[880px]:table-row-group">
+                {rows.map((item) => {
+                  const account = accountFor(item)
+                  const current = bucket.id === item.id
+                  return (
+                    <tr
+                      key={item.id}
+                      className={cn(
+                        'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 px-4 py-3 hover:bg-muted/50 @min-[880px]:table-row',
+                        current && 'bg-[#eff6ff] dark:bg-sky-950/50'
+                      )}
+                    >
+                      <td className="pr-3 @min-[880px]:h-16 @min-[880px]:pl-5">
+                        <button
+                          type="button"
+                          aria-pressed={current}
+                          onClick={() => setSelected(item.id)}
+                          className="flex min-h-11 cursor-pointer items-center gap-2 text-left font-geist-mono font-semibold hover:underline aria-pressed:text-primary"
+                        >
+                          <IconFolders size={18} className="shrink-0" />
+                          {item.name}
+                        </button>
+                      </td>
+                      <td className="col-span-full pr-2">
+                        <div className="flex items-center gap-2.5">
+                          <ProviderLogo slug={account?.slug ?? ''} />
+                          <div className="min-w-0">
+                            <p className="font-bold">{account?.label || 'Account unavailable'}</p>
+                            <p className="text-[13px] text-muted-foreground">
+                              {account?.providerName}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="col-span-full pr-3 text-sm">
+                        <span className="text-muted-foreground @min-[880px]:hidden">
+                          Root prefix ·{' '}
+                        </span>
+                        <code className="font-geist-mono whitespace-pre-wrap">
+                          {rootScope(item.root_prefix) || '(account root)'}
+                        </code>
+                      </td>
+                      <td className="col-span-full text-sm text-muted-foreground">
+                        <span className="@min-[880px]:hidden">Created · </span>
+                        {date.format(new Date(item.created_at))}
+                      </td>
+                      <td className="col-start-2 row-start-1 @min-[880px]:pr-4">
+                        <div className="flex justify-end">
+                          <Button
+                            className={iconButton}
+                            variant="ghost"
+                            size="icon"
+                            title="Copy bucket name"
+                            aria-label={'Copy bucket name ' + item.name}
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(item.name)
+                                toast.success('Bucket name copied')
+                              } catch {
+                                toast.error('Could not copy bucket name')
+                              }
+                            }}
+                          >
+                            <IconCopy />
+                          </Button>
+                          {canManage && (
+                            <Button
+                              className={iconButton + ' hover:text-destructive'}
+                              variant="ghost"
+                              size="icon"
+                              title="Delete bucket"
+                              aria-label={'Delete bucket ' + item.name}
+                              onClick={() => setOperation(item)}
+                            >
+                              <IconTrash />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <TableLimitNote shown={rows.length} total={total} />
+          </div>
+        </section>
+      )}
+      <section>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-extrabold">
+            {bucket ? 'Bucket preview' : 'Example: how a bucket maps to a folder'}
+          </h2>
+          {bucket && (
+            <Select value={bucket.id} onValueChange={setSelected}>
+              <SelectTrigger
+                aria-label="Preview bucket"
+                className="h-[38px] w-fit max-w-full gap-2 rounded-[10px] border-border font-geist-mono text-sm shadow-none max-md:h-11"
+              >
+                <IconFolders className="text-primary" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {rows.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-        />
-        <form.AppField
-          name="storage_account_id"
-          children={(field) => (
-            <field.SelectField
-              label="Storage account"
-              placeholder="Select account"
-              options={accountOptions}
-              loading={loading}
-              itemRender={({ label, original }) => (
-                <AccountIdentity
-                  wrap
-                  name={label}
-                  brand={original?.brand}
-                  slug={original?.slug}
-                  provider={original?.providerName}
-                />
-              )}
-              asterisk
-            />
-          )}
-        />
-        <form.AppField
-          name="root_prefix"
-          children={(field) => (
-            <field.TextField label="Root prefix" placeholder="Optional, e.g. backups/" />
-          )}
-        />
-        <Field className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+        </div>
+        <BucketPreview bucket={bucket} account={bucket && accountFor(bucket)} />
+      </section>
+      {bucket ? (
+        <p className="-mt-2 flex gap-2 text-sm text-muted-foreground">
+          <IconInfoCircle size={18} className="shrink-0" />
+          Deleting a bucket removes its S3 mapping. Files in the connected storage account stay in
+          place.
+        </p>
+      ) : (
+        <footer className="flex flex-wrap items-center gap-4 rounded-[14px] border p-5">
+          <span className="grid size-11 place-items-center rounded-xl bg-sky-500/10 text-primary">
+            <IconKey />
+          </span>
+          <div className="mr-auto">
+            <h3 className="text-base font-extrabold">Connect your S3 client</h3>
+            <p className="mt-1 text-muted-foreground">
+              Use the gateway endpoint, signing region and an access key from this workspace.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            className="h-[42px] rounded-full border-border px-4 font-bold text-primary shadow-none"
+            onClick={credentials}
+          >
+            <IconKey />
+            View credentials
           </Button>
-          <Button type="submit" variant="primary" disabled={isLoading}>
-            {isLoading ? <BusyLabel>Creating…</BusyLabel> : 'Create'}
-          </Button>
-        </Field>
-      </form>
-    </SimpleDialog>
+        </footer>
+      )}
+      {operation && canManage && (
+        <BucketDialog
+          wsId={wsId}
+          workspace={workspace}
+          accounts={active}
+          rows={rows}
+          operation={operation}
+          account={operation === 'create' ? undefined : accountFor(operation)}
+          close={() => setOperation(undefined)}
+          created={setSelected}
+        />
+      )}
+    </div>
   )
 }
 
-export default function BucketsTab({ wsId, description }: { wsId: string; description?: string }) {
-  const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
-  const { links } = useAccountLinks(wsId)
-  const del = useMutation(queries.s3.buckets.delete(wsId))
-
-  const [creating, setCreating] = useState(false)
-  const [deleting, setDeleting] = useState<Models.S3Bucket | null>(null)
-
-  const rows = buckets.data?.data ?? []
-  const total = buckets.data?.metadata?.total ?? rows.length
-
-  const columns = useMemo<ColumnType[]>(() => {
-    return [
-      {
-        accessorKey: 'name',
-        header: 'Name',
-        cell: (info) => {
-          const value = info.getValue() as string
-          return <span className="font-medium">{value}</span>
-        },
-      },
-      {
-        accessorKey: 'storage_account_id',
-        header: 'Storage account',
-        cell: ({ row }) => {
-          const b = row.original
-          const account = links.find((a) => a.id === b.storage_account_id)
-          return account ? (
-            <AccountIdentity
-              wrap
-              name={account.label}
-              brand={account.brand}
-              slug={account.slug}
-              provider={account.providerName}
-            />
-          ) : (
-            b.storage_account_id
-          )
-        },
-      },
-      {
-        accessorKey: 'root_prefix',
-        header: 'Root prefix',
-        cell: (info) => {
-          const value = info.getValue() as string
-          return <span className="font-mono text-xs text-muted-foreground">{value || '/'}</span>
-        },
-      },
-      {
-        accessorKey: 'created_at',
-        header: 'Created',
-        cell: (info) => {
-          const value = info.getValue() as string
-          return (
-            <span className="text-muted-foreground">
-              {value ? new Date(value).toLocaleDateString() : '—'}
-            </span>
-          )
-        },
-      },
-      {
-        id: 'actions',
-        header: () => <span className="sr-only">Actions</span>,
-        size: 50,
-        meta: { cellClassName: 'w-12 text-right' },
-        cell: ({ row }) => (
-          <RowDeleteMenu label="Delete" onDelete={() => setDeleting(row.original)} />
-        ),
-      },
-    ]
-  }, [links])
-
+function BucketPreview({ bucket, account }: { bucket?: Models.S3Bucket; account?: Account }) {
+  const config = useQuery(queries.s3.buckets.config())
+  const name = bucket?.name ?? 'production-assets'
+  const prefix = bucket ? rootScope(bucket.root_prefix) : 'Campaign assets/'
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <PageHeader
-        title="Buckets"
-        description={description}
-        actions={
-          <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
-            <IconPlus className="size-4" /> New bucket
-          </Button>
-        }
-      />
-      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
-        {buckets.isError && (
-          <EmptyState
-            icon={IconBucket}
-            title="Couldn't load buckets"
-            description={axiosErrorMessage(buckets.error)}
-            className="py-10"
-            action={
-              <Button variant="outline" onClick={() => void buckets.refetch()}>
-                Try again
-              </Button>
-            }
-          />
-        )}
-        {!buckets.isError && buckets.isPending && <TableSkeleton />}
-        {!buckets.isError && !buckets.isPending && (
-          <>
-            <ReactTable
-              columns={columns}
-              data={rows}
-              total={total}
-              pageSize={100}
-              pagination={false}
-              emptyMessage={
-                <EmptyState
-                  icon={IconBucket}
-                  title="No buckets yet"
-                  description="Create a bucket to expose a storage prefix through the S3 gateway."
-                  className="py-10"
-                />
-              }
-            />
-            <TableLimitNote shown={rows.length} total={total} />
-          </>
-        )}
-
-        <BucketDialog wsId={wsId} open={creating} onOpenChange={setCreating} />
-
-        <SimpleAlertDialog
-          open={!!deleting}
-          onOpenChange={(open) => !open && setDeleting(null)}
-          title="Delete bucket"
-          description={`Delete bucket "${deleting?.name}"? Data in the underlying storage account is not removed.`}
-          confirmText="Delete"
-          onConfirm={async () => {
-            if (!deleting) return
-            try {
-              await del.mutateAsync(deleting.id)
-              toast.success('Bucket deleted')
-              setDeleting(null)
-            } catch (error) {
-              toastAxiosError(error)
-            }
-          }}
-        />
-      </section>
+    <div className="overflow-hidden rounded-[14px] border">
+      <div className="grid items-center gap-4 p-5 @lg:p-6 @min-[760px]:grid-cols-[1fr_auto_1fr] @min-[760px]:gap-8">
+        <div>
+          <h3 className="flex items-center gap-2 font-extrabold text-muted-foreground">
+            <IconFolders size={19} className="text-primary" />
+            S3 client
+          </h3>
+          <p className="my-2 font-geist-mono text-lg">
+            <span className="text-primary">s3://{name}/</span>brief.pdf
+          </p>
+          <p className="text-sm text-muted-foreground">Bucket name: {name}</p>
+        </div>
+        <span className="grid size-[42px] place-items-center rounded-full bg-sky-500/10 text-primary @max-[760px]:rotate-90">
+          <IconArrowRight />
+        </span>
+        <div>
+          <h3 className="flex items-center gap-2 font-extrabold text-muted-foreground">
+            <ProviderLogo slug={bucket ? (account?.slug ?? '') : 'google_drive'} />
+            {bucket ? account?.label || 'Account unavailable' : 'Team documents'}
+            {!bucket ? ' · Google Drive' : account?.providerName && ' · ' + account.providerName}
+          </h3>
+          <p className="my-2 font-geist-mono text-lg whitespace-pre-wrap">
+            <span className="text-primary">{prefix}</span>brief.pdf
+          </p>
+          <p className="text-sm text-muted-foreground whitespace-pre-wrap">
+            Root prefix: {prefix || '(account root)'}
+          </p>
+        </div>
+      </div>
+      {config.data?.endpoint ? (
+        <ExampleRequest endpoint={config.data.endpoint} bucket={name} object="brief.pdf" />
+      ) : (
+        <p className="border-t p-5 text-muted-foreground">
+          {config.isPending
+            ? 'Loading endpoint…'
+            : 'S3 endpoint unavailable. Check Credentials for connection details.'}
+        </p>
+      )}
+      {!bucket && (
+        <p className="flex gap-2 border-t px-6 py-4 text-sm text-muted-foreground">
+          <IconInfoCircle size={18} className="shrink-0" />
+          Leave the root prefix blank only if you want the bucket to expose the entire storage
+          account.
+        </p>
+      )}
     </div>
   )
 }

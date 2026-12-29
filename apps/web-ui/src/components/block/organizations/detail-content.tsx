@@ -39,10 +39,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
         <PageHeader title="Organization" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Organization not found or unavailable.</p>
-          <Button
-            variant="outline"
-            onClick={() => navigate({ to: '/settings', search: { tab: 'organizations' } })}
-          >
+          <Button variant="outline" onClick={() => navigate({ to: '/settings/organizations' })}>
             <IconArrowLeft className="size-4" /> Back to organizations
           </Button>
         </div>
@@ -57,11 +54,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
       actions={
         <>
           <Button variant="ghost" size="icon" className="size-8" asChild>
-            <Link
-              aria-label="Back to organizations"
-              to="/settings"
-              search={{ tab: 'organizations' }}
-            >
+            <Link aria-label="Back to organizations" to="/settings/organizations">
               <IconArrowLeft className="size-4" />
             </Link>
           </Button>
@@ -105,7 +98,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
           try {
             await del.mutateAsync(orgId)
             toast.success('Organization deleted')
-            navigate({ to: '/settings', search: { tab: 'organizations' } })
+            navigate({ to: '/settings/organizations' })
           } catch (error) {
             toastAxiosError(error)
           }

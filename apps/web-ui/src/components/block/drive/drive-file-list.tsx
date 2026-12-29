@@ -190,19 +190,16 @@ export default function DriveFileList({
 
 /**
  * useDriveFileHref builds the link back to a file's origin. Recent and Starred
- * list gateway objects, which live under their bucket's keys; Settings → S3
- * Gateway with the `buckets` view keeps the destination tab stable so the row does not land on the
- * credentials tab by default.
+ * list gateway objects, so rows open the `buckets` view of Settings → S3 Gateway.
  */
 export function useDriveFileHref() {
   const { orgId, wsId } = useWorkspaceContext()
 
   return (bucket?: string) => {
-    const params = new URLSearchParams({ tab: 's3' })
+    const params = new URLSearchParams({ view: 'buckets' })
     if (orgId) params.set('org', orgId)
     if (wsId) params.set('ws', wsId)
-    params.set('view', 'buckets')
     if (bucket) params.set('bucket', bucket)
-    return `/settings?${params.toString()}`
+    return `/settings/s3?${params.toString()}`
   }
 }

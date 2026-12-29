@@ -83,9 +83,7 @@ export default function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem
-            onClick={() => navigate({ to: '/settings', search: { tab: 'profile' } })}
-          >
+          <DropdownMenuItem onClick={() => navigate({ to: '/settings/account/profile' })}>
             <BadgeCheck />
             Account settings
           </DropdownMenuItem>

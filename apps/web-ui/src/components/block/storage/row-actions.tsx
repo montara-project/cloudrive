@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDots, IconPlugConnected, IconPlugOff, IconRefresh } from '@tabler/icons-react'
+import { IconDots, IconChartPie, IconPencil, IconPlugOff, IconRefresh } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -38,17 +38,20 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
           <button
             type="button"
             aria-label="Account actions"
-            className="core-action flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="core-action flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-primary/10 aria-expanded:text-primary"
           >
             <IconDots className="size-4" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent
+          align="end"
+          className="w-[228px] rounded-[14px] p-1.5 font-nunito [&_[role=menuitem]:focus]:bg-primary/10 [&_[role=menuitem]]:min-h-10 [&_[role=menuitem]]:font-bold"
+        >
           <DropdownMenuItem
             disabled={!provider || provider.connect_restricted}
             onClick={() => select({ account, label, provider, action: 'edit' })}
           >
-            <IconPlugConnected /> Edit
+            <IconPencil /> Edit account
           </DropdownMenuItem>
           {provider?.auth_type === 'oauth2' && (
             <DropdownMenuItem
@@ -66,7 +69,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
             disabled={account.status !== 'active' || !supportsUsage(provider)}
             onClick={() => refresh(account.id)}
           >
-            <IconRefresh /> Refresh usage
+            <IconChartPie /> Refresh usage
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
