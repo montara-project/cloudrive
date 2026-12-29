@@ -180,7 +180,10 @@ export default function NavFolders() {
         )}
         {(limited || hasMore || pins.some((pin) => pin.data?.more)) && (
           <SidebarMenuItem>
-            <SidebarMenuButton asChild className="px-3 font-nunito text-xs text-[#536881] dark:text-[#9FB0C9]">
+            <SidebarMenuButton
+              asChild
+              className="px-3 font-nunito text-xs text-[#536881] dark:text-[#9FB0C9]"
+            >
               <Link
                 {...hrefToLocation(`/starred?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
                 onClick={() => setOpenMobile(false)}

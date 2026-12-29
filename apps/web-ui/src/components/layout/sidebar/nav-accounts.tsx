@@ -48,9 +48,7 @@ function PinnedAccounts({ userId, org, ws }: { userId: string; org: string; ws: 
 
   const pinnedLinks = useMemo(() => {
     const byId = new Map(links.map((item) => [item.id, item]))
-    return pinned
-      .map((id) => byId.get(id))
-      .filter((item): item is (typeof links)[number] => !!item)
+    return pinned.map((id) => byId.get(id)).filter((item): item is (typeof links)[number] => !!item)
   }, [links, pinned])
 
   const filteredLinks = useMemo(() => {

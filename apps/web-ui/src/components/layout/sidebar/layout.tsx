@@ -66,7 +66,10 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
                 aria-label="Toggle sidebar"
                 className="-ml-1 size-9 rounded-[10px] text-[#344963] hover:bg-[#F0F5FA] hover:text-[#14243C] max-md:size-11 [&_svg]:opacity-100! dark:text-[#CBD5E1] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
               />
-              <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 font-nunito">
+              <nav
+                aria-label="Breadcrumb"
+                className="flex min-w-0 items-center gap-1.5 font-nunito"
+              >
                 {workspace?.name && (
                   <>
                     <span className="hidden max-w-[160px] truncate text-[14px] font-semibold text-[#536881] sm:inline dark:text-[#9FB0C9]">
