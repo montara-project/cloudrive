@@ -9,12 +9,15 @@ import { toast } from 'sonner'
 import { changeQuery701, childrenQuery701 } from '@/lib/api/queries/files701'
 
 import { titles, type Directory, type State, type Request701 } from './files701'
+import { TrashDialog, type TrashAccount } from './trash-dialog'
 
 export default function Confirmation({
+  trashAccount,
   files,
   request,
   clearSelection,
 }: {
+  trashAccount?: TrashAccount
   files: State
   request: Request701
   clearSelection?: () => void
@@ -24,7 +27,7 @@ export default function Confirmation({
   const first = entries[0]
   const [folder, setFolder] = useState<Directory>(target ?? { id: '', prefix: '' })
   const [progress, setProgress] = useState(0)
-  const [failures, setFailures] = useState<string[]>()
+  const [failures, setFailures] = useState<Map<number, string>>()
   const running = useRef(false)
   const mounted = useRef(true)
   useEffect(() => {
@@ -48,7 +51,7 @@ export default function Confirmation({
     onSubmit: async ({ value }) => {
       if (running.current) return
       running.current = true
-      const errors: string[] = []
+      const errors = new Map<number, string>()
       for (const [index, item] of entries.entries()) {
         if (!mounted.current) break
         setProgress(index + 1)
@@ -71,7 +74,7 @@ export default function Confirmation({
             isAxiosError(error) && typeof error.response?.data?.message === 'string'
               ? error.response.data.message
               : 'Result unknown. Check Drive before trying again.'
-          errors.push(item.name + ' · ' + item.id + ' — ' + reason)
+          errors.set(index, reason || 'Result unknown')
         }
       }
       for (const key of [
@@ -83,13 +86,24 @@ export default function Confirmation({
       if (!mounted.current) return
       if (target) files.clear()
       clearSelection?.()
-      if (errors.length) setFailures(errors)
+      if (errors.size) setFailures(errors)
       else {
         toast.success(title + ' completed (' + entries.length + ')')
         files.close()
       }
     },
   })
+  if (trashAccount)
+    return (
+      <TrashDialog
+        request={request}
+        account={trashAccount}
+        progress={progress}
+        failures={failures}
+        close={files.close}
+        submit={() => void form.handleSubmit()}
+      />
+    )
   return (
     <SimpleDialog
       open
@@ -130,13 +144,16 @@ export default function Confirmation({
         {failures ? (
           <div role="alert">
             <p>
-              {entries.length - failures.length} completed, {failures.length} failed or unconfirmed.
+              {entries.length - failures.size} completed, {failures.size} failed or unconfirmed.
             </p>
-            {failures.map((error, i) => (
-              <p className="break-all" key={i}>
-                {error}
-              </p>
-            ))}
+            {entries.map(
+              (item, i) =>
+                failures.has(i) && (
+                  <p className="break-all" key={i}>
+                    {item.name} · {item.id} — {failures.get(i)}
+                  </p>
+                )
+            )}
           </div>
         ) : (
           <>

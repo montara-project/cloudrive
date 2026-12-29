@@ -5,6 +5,7 @@ import {
   googleFileLink,
   originLabel,
   sharedDrives,
+  sourceStats,
 } from '../src/lib/category-sources'
 
 test('source controls read-only mode independently of the path flags', () => {
@@ -38,4 +39,27 @@ test('shared drives use membership and ID, not name, file count or individual sh
   ])
   expect(originLabel({ ...drive, source: 'shared_with_me' })).toBe('Shared with me')
   expect(originLabel({ ...drive, drive_name: '' })).toBe('Shared Drive · 1')
+})
+
+test('source progress counts distinct drives and uses the oldest complete scan in scope', () => {
+  const scan = {
+    source: 'shared_drive',
+    drive_id: 'A',
+    account_id: 'user1',
+    indexed: true,
+    updated_at: '2026-12-29T10:05:00Z',
+  }
+  const sources = [
+    scan,
+    { ...scan, account_id: 'user2', updated_at: '2026-12-29T10:00:00Z' },
+    { ...scan, drive_id: 'B', indexing: true },
+    { ...scan, source: 'my_drive', drive_id: undefined },
+  ]
+  expect(sourceStats('shared_drive', sources)).toEqual({ count: 2 })
+  expect(sourceStats('shared_drive', sources, 'A')).toEqual({
+    count: 1,
+    indexedAt: '2026-12-29T10:00:00.000Z',
+  })
+  expect(sourceStats('my_drive', sources).count).toBe(1)
+  expect(sourceStats('unlinked', sources).indexedAt).toBeUndefined()
 })

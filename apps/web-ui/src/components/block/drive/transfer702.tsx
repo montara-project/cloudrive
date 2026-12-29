@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@cloudrive/shared/ui'
-import { IconTransfer } from '@tabler/icons-react'
+import { IconCopy, IconFolderSymlink } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
@@ -43,6 +43,7 @@ function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
   const { data: session } = useSession()
   const members = useQuery(queries.organizations.members.list(orgId, { limit: 100 }))
   const owner = members.data?.data.some((m) => m.user_id === session?.user.id && m.role === 'owner')
+  const [moving, setMoving] = useState(false)
   const [rows, setRows] = useState<Row[]>([])
   const [location, setLocation] = useState<Location>()
   const [phase, setPhase] = useState<
@@ -123,16 +124,36 @@ function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
   if (phase === 'closed' && (!targets.length || !entries.length)) return null
   if (phase === 'closed')
     return (
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          setRows(entries.map((entry) => ({ entry, key: (entry.prefix ?? prefix) + entry.name })))
-          setPhase('pick')
-        }}
-      >
-        <IconTransfer /> Transfer ({entries.length})
-      </Button>
+      <>
+        {([false, true] as const).map((move) =>
+          move && !owner && entries.some((e) => e.provider_slug !== 'google_drive') ? null : (
+            <Button
+              key={String(move)}
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setMoving(move)
+                setRows(
+                  entries.map((entry) => ({ entry, key: (entry.prefix ?? prefix) + entry.name }))
+                )
+                setPhase('pick')
+              }}
+            >
+              {move ? (
+                <>
+                  <IconFolderSymlink />
+                  Move to
+                </>
+              ) : (
+                <>
+                  <IconCopy />
+                  Copy to
+                </>
+              )}
+            </Button>
+          )
+        )}
+      </>
     )
   if (phase === 'pick' && destinations.length)
     return (
@@ -165,7 +186,9 @@ function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
               ? 'Confirm move'
               : phase === 'finished'
                 ? 'Transfer results'
-                : 'Transfer between accounts'}
+                : moving
+                  ? 'Move between accounts'
+                  : 'Copy between accounts'}
           </DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {location
@@ -266,12 +289,12 @@ function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
                   <Button variant="outline" onClick={() => setPhase('pick')}>
                     Change destination
                   </Button>
-                  {(owner || !permanent) && (
+                  {moving && (owner || !permanent) && (
                     <Button variant="outline" onClick={() => setPhase('move')}>
                       Move…
                     </Button>
                   )}
-                  <Button onClick={() => void start(false)}>Copy</Button>
+                  {!moving && <Button onClick={() => void start(false)}>Copy</Button>}
                 </>
               )}
               {phase === 'move' && (

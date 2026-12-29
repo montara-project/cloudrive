@@ -336,3 +336,8 @@
   min-height: 2.875rem;
   padding-inline: 0.875rem;
 }
+
+[data-slot='sheet-overlay']:has(+ [data-google-access]) {
+  background: rgb(20 36 60 / 20%);
+  backdrop-filter: none;
+}

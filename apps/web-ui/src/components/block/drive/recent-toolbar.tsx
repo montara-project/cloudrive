@@ -43,17 +43,20 @@ const types = {
 
 export function RecentToolbar({
   filters,
+  starred = false,
   sources,
   change,
   view,
   setView,
 }: {
+  starred?: boolean
   filters: RecentFilters
   sources: Map<string, string>
   change: (patch: Partial<RecentFilters>) => void
   view: string
   setView: (value: string) => void
 }) {
+  const searchLabel = starred ? 'Search starred files and folders' : 'Search recent files'
   function menu(
     field: keyof RecentFilters,
     label: string,
@@ -136,15 +139,20 @@ export function RecentToolbar({
   }
   return (
     <div className="flex flex-wrap items-center gap-2.5 @max-[40rem]:gap-1.5">
-      <div className="relative min-w-0 flex-[1_1_12rem] @min-[64rem]:max-w-[335px] @max-[48rem]:basis-full">
+      <div
+        className={cn(
+          'relative min-w-0 flex-[1_1_12rem] @max-[48rem]:basis-full',
+          starred ? '@min-[64rem]:max-w-[360px]' : '@min-[64rem]:max-w-[335px]'
+        )}
+      >
         <IconSearch className="pointer-events-none absolute top-1/2 left-3.5 size-[17px] -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
           value={filters.search}
           onChange={(e) => change({ search: e.target.value })}
-          placeholder="Search recent files"
-          aria-label="Search recent files"
-          className="h-[38px] rounded-[10px] border-border px-10 font-semibold shadow-none max-md:h-11 [&::-webkit-search-cancel-button]:hidden"
+          placeholder={searchLabel}
+          aria-label={searchLabel}
+          className="h-[38px] rounded-[10px] border-border px-10 placeholder-shown:pr-2 @max-[22rem]:placeholder:text-sm font-semibold shadow-none max-md:h-11 [&::-webkit-search-cancel-button]:hidden"
         />
         {filters.search && (
           <Button
@@ -158,7 +166,10 @@ export function RecentToolbar({
           </Button>
         )}
       </div>
-      {menu('source', 'source', IconCloud, { '': 'All sources', ...Object.fromEntries(sources) })}
+      {menu('source', starred ? 'account' : 'source', IconCloud, {
+        '': starred ? 'All accounts' : 'All sources',
+        ...Object.fromEntries(sources),
+      })}
       {menu('type', 'file type', filters.type === 'media' ? IconPhotoVideo : IconFile, types)}
       {menu('time', 'date filter', IconCalendar, {
         '': 'Any time',
@@ -167,16 +178,21 @@ export function RecentToolbar({
         '30d': 'Last 30 days',
       })}
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end @max-[30rem]:w-full @max-[30rem]:justify-start @max-[30rem]:[&>div:last-child]:ml-auto gap-2.5 @max-[40rem]:gap-1.5 [&>div:last-child]:ml-0 [&>div:last-child]:rounded-[10px] [&>div:last-child]:p-1 [&>div:last-child_button]:size-[30px] max-md:[&>div:last-child_button]:size-11 [&>div:last-child_button[aria-pressed=true]]:text-blue-700 dark:[&>div:last-child_button[aria-pressed=true]]:text-blue-300">
-        {menu('group', 'Group by', IconStack2, {
-          date: 'By date',
-          source: 'By source',
-          none: 'No grouping',
-        })}
+        {!starred &&
+          menu('group', 'Group by', IconStack2, {
+            date: 'By date',
+            source: 'By source',
+            none: 'No grouping',
+          })}
         {menu(
           'order',
           'Sort by',
-          filters.order === 'desc' ? IconSortDescending : IconSortAscending,
-          { desc: 'Newest first', asc: 'Oldest first' }
+          filters.order === 'asc' || filters.order === 'name'
+            ? IconSortAscending
+            : IconSortDescending,
+          starred
+            ? { desc: 'Last modified', asc: 'Oldest first', name: 'Name', size: 'Largest first' }
+            : { desc: 'Newest first', asc: 'Oldest first' }
         )}
         <DriveViewToggle view={view} setView={setView} />
       </div>

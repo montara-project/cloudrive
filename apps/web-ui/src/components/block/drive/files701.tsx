@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
+import { IconDots } from '@tabler/icons-react'
 import { lazy, Suspense, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -118,6 +119,7 @@ export function Files701Toolbar({
   folder,
   clearSelection,
   editable,
+  selectLoaded,
 }: {
   files: State
   entries: DriveEntry[]
@@ -125,6 +127,7 @@ export function Files701Toolbar({
   folder: Directory
   clearSelection: () => void
   editable: string[]
+  selectLoaded: () => void
 }) {
   const clip = files.clipboard
   const same =
@@ -141,31 +144,39 @@ export function Files701Toolbar({
   const canPaste = clip && account === clip.entries[0].account_id && editable.includes(account)
   return (
     <>
-      {same && (
-        <>
-          <Button size="sm" variant="ghost" onClick={() => files.stage('move', entries)}>
-            Cut
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => files.stage('copy', entries)}>
-            Copy
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline">
-                Organize ({entries.length})
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {(['move', 'copy', 'duplicate', 'shortcut', 'star', 'unstar', 'trash'] as const).map(
-                (action) => (
+      {(entries.length > 1 || (same && entries[0].read_only)) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="core-action"
+              aria-label="More selection actions"
+            >
+              <IconDots />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={selectLoaded}>Select loaded items</DropdownMenuItem>
+            {same && (
+              <>
+                <DropdownMenuItem onSelect={() => files.stage('move', entries)}>
+                  Cut
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => files.stage('copy', entries)}>
+                  Copy
+                </DropdownMenuItem>
+                {(
+                  ['move', 'copy', 'duplicate', 'shortcut', 'star', 'unstar', 'trash'] as const
+                ).map((action) => (
                   <DropdownMenuItem key={action} onSelect={() => files.ask(action, entries)}>
                     {action === 'copy' ? 'Copy to…' : titles[action]}
                   </DropdownMenuItem>
-                )
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>
+                ))}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
       {clip && (
         <>

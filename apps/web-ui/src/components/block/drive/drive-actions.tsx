@@ -8,7 +8,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconDots, IconEye, IconFolderOpen } from '@tabler/icons-react'
+import {
+  IconDotsVertical,
+  IconDots,
+  IconDownload,
+  IconShare,
+  IconFolderOpen,
+} from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState, useImperativeHandle, type Ref } from 'react'
 import { toast } from 'sonner'
@@ -20,6 +26,7 @@ import { accountLabels } from '@/components/layout/account-labels'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
 
 import { rememberDestination } from './drive-destination'
 import { DriveUploads } from './drive-uploads'
@@ -106,7 +113,9 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
     role,
     files,
     clipboard701,
+    googleProviderId: providers.data?.data.find((p) => p.slug === 'google_drive')?.id,
     accountsLoaded: accounts.isSuccess,
+    refreshAccounts: accounts.refetch,
     accounts: accounts.data?.data ?? [],
     names,
     byAccount: new Map(readable.map((t) => [t.id, t])),
@@ -167,11 +176,114 @@ export function DriveToolbar({
   )
 }
 
+function downloadFormat(entry: DriveEntry, google: boolean) {
+  const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
+  const pdf =
+    native &&
+    ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
+      entry.content_type?.split('.').pop() ?? ''
+    )
+  const filename = entry.name + (pdf ? '.pdf' : '')
+  return { native, pdf, filename }
+}
+
+// The provider endpoints handle one file at a time. Let the user pick the exact file.
+export function SelectedFileActions({
+  entries,
+  actions,
+}: {
+  entries: DriveEntry[]
+  actions: Actions
+}) {
+  const [shareKey, setShareKey] = useState<string>()
+  const files = entries.filter((entry) => {
+    const target = actions.byAccount.get(entry.account_id)
+    if (
+      !target ||
+      entry.type !== 'file' ||
+      entry.unlinked ||
+      entry.read_only ||
+      entry.shortcut ||
+      !validName(entry.name)
+    )
+      return false
+    const { native, pdf } = downloadFormat(entry, target.kind === 'google')
+    return !native || pdf
+  })
+  const shareable = files.filter(
+    (entry) =>
+      entry.id && actions.targets.some((t) => t.id === entry.account_id && t.kind === 'google')
+  )
+  const sharing = shareable.find((entry) => entryKey(entry, actions.prefix) === shareKey)
+  function picker(
+    label: string,
+    Icon: typeof IconDownload,
+    items: DriveEntry[],
+    choose: (entry: DriveEntry) => void
+  ) {
+    if (!items.length) return null
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" disabled={actions.busy}>
+            <Icon />
+            {label}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-w-[min(90vw,28rem)]">
+          {items.map((entry) => (
+            <DropdownMenuItem
+              key={entryKey(entry, actions.prefix)}
+              onSelect={() => choose(entry)}
+              className="wrap-anywhere"
+            >
+              {entry.account_name} /{entry.prefix ?? actions.prefix}
+              {entry.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+  return (
+    <>
+      {picker('Download', IconDownload, files, (entry) =>
+        actions.run({
+          action: 'download',
+          id: entry.id || undefined,
+          account: entry.account_id,
+          key: (entry.prefix ?? actions.prefix) + entry.name,
+          filename: downloadFormat(
+            entry,
+            actions.byAccount.get(entry.account_id)?.kind === 'google'
+          ).filename,
+        })
+      )}
+      {picker('Share', IconShare, shareable, (entry) =>
+        setShareKey(entryKey(entry, actions.prefix))
+      )}
+      {sharing && (
+        <Suspense fallback={opening}>
+          <ShareDialog
+            ws={actions.wsId}
+            account={sharing.account_id}
+            fileKey={(sharing.prefix ?? actions.prefix) + sharing.name}
+            fileId={sharing.id}
+            close={() => setShareKey(undefined)}
+          />
+        </Suspense>
+      )}
+    </>
+  )
+}
+
 export type MenuHandle = { preview: () => void; show: (point?: { x: number; y: number }) => void }
 export function DriveMenu({
   tabIndex,
   ref,
+  quick,
   horizontal,
+  onUnstar,
   toolbar,
   openFolder,
   entry,
@@ -180,7 +292,9 @@ export function DriveMenu({
 }: {
   tabIndex?: number
   ref?: Ref<MenuHandle>
+  quick?: boolean
   horizontal?: boolean
+  onUnstar?: () => void
   toolbar?: boolean
   openFolder?: () => void
   entry: DriveEntry
@@ -226,13 +340,7 @@ export function DriveMenu({
     actions.pendingAction?.account === base.account &&
     actions.pendingAction.key === base.key &&
     (!base.id || actions.pendingAction.id === base.id)
-  const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
-  const pdf =
-    native &&
-    ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
-      entry.content_type?.split('.').pop() ?? ''
-    )
-  const filename = entry.name + (pdf ? '.pdf' : '')
+  const { native, pdf, filename } = downloadFormat(entry, google)
   const download = () => run({ ...base, action: 'download', filename })
   const previewable = entry.type === 'file' && !entry.shortcut
   function rename() {
@@ -262,16 +370,40 @@ export function DriveMenu({
       run({ ...base, action: hasTrash ? 'trash' : 'delete' })
   }
   return (
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      {toolbar && (
+    <span
+      className={quick || toolbar ? 'inline-flex shrink-0 items-center gap-1' : undefined}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {toolbar && openFolder && (
+        <Button variant="ghost" size="sm" onClick={openFolder}>
+          <IconFolderOpen />
+          Open
+        </Button>
+      )}
+      {previewable && (!native || pdf) && (toolbar || quick) && (
         <Button
           size="sm"
           variant="ghost"
-          className="hidden lg:inline-flex"
-          onClick={openFolder ?? (() => setPreview(true))}
+          tabIndex={tabIndex}
+          title={pdf ? 'Download PDF' : 'Download'}
+          aria-label={'Download ' + entry.name}
+          className={
+            toolbar
+              ? ''
+              : 'core-action hidden @2xl:inline-flex [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+          }
+          disabled={busy}
+          onClick={download}
         >
-          {openFolder ? <IconFolderOpen /> : <IconEye />}
-          {openFolder ? 'Open' : 'Preview'}
+          <IconDownload />
+          {toolbar && 'Download'}
+        </Button>
+      )}
+      {toolbar && editable && google && entry.id && previewable && (!native || pdf) && (
+        <Button size="sm" variant="ghost" onClick={() => setSharing(true)}>
+          <IconShare />
+          Share
         </Button>
       )}
       <DropdownMenu
@@ -286,7 +418,8 @@ export function DriveMenu({
             variant="ghost"
             size={toolbar ? 'sm' : 'icon'}
             tabIndex={tabIndex}
-            className={toolbar ? 'hidden sm:inline-flex' : 'size-8'}
+            className={toolbar || quick ? 'core-action' : 'size-8'}
+            title={toolbar ? 'Selection actions' : 'More actions'}
             style={
               point
                 ? {
@@ -303,8 +436,13 @@ export function DriveMenu({
             aria-busy={working}
             aria-label={toolbar ? 'Selection actions' : `Actions for ${entry.name}`}
           >
-            {working ? <Spinner /> : horizontal ? <IconDots /> : <IconDotsVertical />}
-            {toolbar && 'Actions'}
+            {working ? (
+              <Spinner />
+            ) : quick || toolbar || horizontal ? (
+              <IconDots />
+            ) : (
+              <IconDotsVertical />
+            )}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={point ? 'start' : 'end'}>
@@ -338,6 +476,7 @@ export function DriveMenu({
               <DropdownMenuItem
                 disabled={actions.star.isPending}
                 onSelect={() => {
+                  if (onUnstar) return onUnstar()
                   if (!google) return actions.local.toggle(localKey)
                   actions.star.mutate(
                     { ...base, id: entry.id, starred: !active },

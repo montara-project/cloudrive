@@ -49,3 +49,28 @@ export function googleFileLink(file: CategoryEntry) {
   if (!externalSource(file) || file.provider_slug !== 'google_drive' || !file.id?.trim()) return
   return 'https://drive.google.com/open?' + new URLSearchParams({ id: file.id })
 }
+
+export const sourceSearch = {
+  my_drive: 'Search My Drive by file name',
+  shared_drive: 'Search shared drives by file name',
+  shared_with_me: 'Search files shared with me',
+  unlinked: 'Search unlinked files',
+}
+
+export function sourceStats(
+  source: CategorySource,
+  sources: SourceProgress[] = [],
+  drive?: string
+) {
+  const streams = sources.filter((s) => s.source === source && (!drive || s.drive_id === drive))
+  const count = new Set(
+    streams.map((s) => (source === 'shared_drive' ? s.drive_id : s.account_id)).filter(Boolean)
+  ).size
+  // Report the oldest completed scan so a fresh account cannot mask stale ones.
+  let oldest = Infinity
+  for (const s of streams) {
+    if (!s.indexed || s.indexing || s.failure || !s.updated_at) return { count }
+    oldest = Math.min(oldest, Date.parse(s.updated_at))
+  }
+  return { count, indexedAt: Number.isFinite(oldest) ? new Date(oldest).toISOString() : undefined }
+}

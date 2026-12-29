@@ -1,7 +1,15 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { BusyLabel, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
-import { IconArrowLeft, IconPencil, IconRefresh, IconTrash } from '@tabler/icons-react'
+import {
+  IconArrowLeft,
+  IconPencil,
+  IconRefresh,
+  IconBan,
+  IconFolder,
+  IconHistory,
+  IconLayoutDashboard,
+} from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 import { useState } from 'react'
@@ -11,11 +19,12 @@ import { poolQueries, usePoolMutations } from '@/lib/api/queries/pools'
 
 import type { PoolTarget } from './pool-queue'
 
+import { GoogleAccount } from '../drive/shared-controls'
 import { PoolEdit } from './pool-edit'
 import { PoolFiles } from './pool-files'
 import { PoolHistory } from './pool-history'
 import { PoolOverview } from './pool-overview'
-import { HealthBadge, isGone, Notice } from './pool-parts'
+import { HealthBadge, isGone, Notice, poolOutline, poolTabs } from './pool-parts'
 
 const views = ['overview', 'files', 'history'] as const
 
@@ -32,16 +41,26 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
     { view: parseAsStringLiteral(views).withDefault('overview'), folder: parseAsString },
     { history: 'push' }
   )
+  const [actions, setActions] = useState<HTMLDivElement | null>(null)
   const [dialog, setDialog] = useState<'edit' | 'delete'>()
   const query = useQuery(poolQueries.get(wsId, poolId))
   const { refresh, remove } = usePoolMutations(wsId, poolId)
   const pool = query.data
+  const backButton = (
+    <Button
+      variant="outline"
+      size="icon"
+      title="All pools"
+      aria-label="All pools"
+      className="size-9 shrink-0 rounded-[10px] shadow-none border-border max-md:size-11"
+      onClick={back}
+    >
+      <IconArrowLeft />
+    </Button>
+  )
   return (
-    <div className="space-y-4">
-      <Button variant="ghost" size="sm" onClick={back}>
-        <IconArrowLeft />
-        All pools
-      </Button>
+    <div className="space-y-5">
+      {(!pool || isGone(query.error)) && backButton}
       {query.isPending ? (
         <BusyLabel>Checking accounts…</BusyLabel>
       ) : !pool || isGone(query.error) ? (
@@ -54,37 +73,45 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
               <Notice error={query.error} retry={() => void query.refetch()} />
             </div>
           )}
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1 wrap-anywhere">
-              <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <header className="flex flex-wrap items-center gap-3">
+            {backButton}
+            <div className="min-w-0 mr-auto flex-[1_1_260px] space-y-1 wrap-anywhere">
+              <h1 className="flex flex-wrap items-center gap-3 text-[28px] leading-10 font-black tracking-tight">
                 {pool.name} <HealthBadge health={pool.health} />
               </h1>
-              <p className="text-xs text-muted-foreground">
-                Google Drive{pool.name !== pool.folder_name && ` · ${pool.folder_name}`}
-                {pool.folder_owner && ` · ${pool.folder_owner.email || pool.folder_owner.name}`}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <GoogleAccount name={pool.folder_name} />
+                {pool.folder_owner && (
+                  <span className="text-muted-foreground">
+                    · Owned by {pool.folder_owner.email || pool.folder_owner.name}
+                  </span>
+                )}
+              </div>
             </div>
+            {view === 'files' && <div ref={setActions} className="flex flex-wrap gap-2" />}
             {view === 'overview' && (
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
+                  className={poolOutline}
                   disabled={refresh.isPending}
                   onClick={() => refresh.mutate(undefined, { onError: toastAxiosError })}
                 >
                   <IconRefresh className={refresh.isPending ? 'animate-spin' : undefined} />
                   Refresh status
                 </Button>
-                <Button variant="outline" onClick={() => setDialog('edit')}>
+                <Button variant="outline" className={poolOutline} onClick={() => setDialog('edit')}>
                   <IconPencil />
                   Edit pool
                 </Button>
                 <Button
                   variant="outline"
+                  className={poolOutline}
                   disabled={busy || remove.isPending}
                   title={busy ? 'Finish or cancel uploads first' : undefined}
                   onClick={() => setDialog('delete')}
                 >
-                  <IconTrash />
+                  <IconBan />
                   Disable pool
                 </Button>
               </div>
@@ -96,10 +123,23 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
               void navigate({ view: views.find((v) => v === value) ?? null, folder: null })
             }
           >
-            <TabsList variant="line" className="mb-4">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="files">Files</TabsTrigger>
-              <TabsTrigger value="history">History</TabsTrigger>
+            <TabsList
+              variant="line"
+              aria-label="Pool view"
+              className={poolTabs + ' mb-4 max-sm:justify-between max-sm:[&_svg]:hidden'}
+            >
+              <TabsTrigger value="overview">
+                <IconLayoutDashboard className="size-4" />
+                Overview
+              </TabsTrigger>
+              <TabsTrigger value="files">
+                <IconFolder className="size-4" />
+                Files
+              </TabsTrigger>
+              <TabsTrigger value="history">
+                <IconHistory className="size-4" />
+                History
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="overview">
               <PoolOverview wsId={wsId} pool={pool} />
@@ -108,13 +148,15 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
               <PoolFiles
                 wsId={wsId}
                 pool={pool}
+                actions={actions}
+                overview={() => void navigate({ view: 'overview', folder: null })}
                 folder={folder}
                 open={(next) => void navigate({ folder: next })}
                 upload={upload}
               />
             </TabsContent>
             <TabsContent value="history">
-              <PoolHistory wsId={wsId} poolId={poolId} />
+              <PoolHistory wsId={wsId} pool={pool} />
             </TabsContent>
           </Tabs>
           {dialog === 'edit' && (

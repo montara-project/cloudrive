@@ -1,6 +1,7 @@
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@cloudrive/shared/ui'
 import { useRouterState } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
+import { useQueryState } from 'nuqs'
 import React from 'react'
 
 import { PoolUploadProvider } from '@/components/block/pools/pool-upload-provider'
@@ -35,14 +36,18 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const title =
     segment === 's3'
       ? 'S3'
-      : segment === 'storage-manager'
-        ? 'Storage Manager'
-        : segment === 'pools'
-          ? 'Storage Pools'
-          : segment === 'storage'
-            ? 'Accounts'
-            : segment.charAt(0).toUpperCase() + segment.slice(1)
-  const breadcrumbTitle = drive ? 'All Files' : title
+      : segment === 'virtual-drives'
+        ? 'Virtual Drives'
+        : segment === 'storage-manager'
+          ? 'Storage Manager'
+          : segment === 'pools'
+            ? 'Storage Pools'
+            : segment === 'storage'
+              ? 'Accounts'
+              : segment.charAt(0).toUpperCase() + segment.slice(1)
+  const [tab] = useQueryState('tab')
+  const profile = segment === 'settings' && (!tab || tab === 'profile' || tab === 'account')
+  const breadcrumbTitle = profile ? 'Profile' : drive ? 'All Files' : title
 
   return (
     // A different user must never inherit files queued by the previous one.
@@ -70,16 +75,23 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
                 aria-label="Breadcrumb"
                 className="flex min-w-0 items-center gap-1.5 font-nunito"
               >
-                {workspace?.name && (
-                  <>
-                    <span className="hidden max-w-[160px] truncate text-[14px] font-semibold text-[#536881] sm:inline dark:text-[#9FB0C9]">
-                      {workspace.name}
-                    </span>
-                    <ChevronRight
-                      className="hidden size-3.5 shrink-0 text-[#5B7089] sm:inline dark:text-[#8FA3BF]"
-                      aria-hidden="true"
-                    />
-                  </>
+                {profile ? (
+                  <div className="hidden items-center gap-2 text-[14.5px] font-semibold text-[#526781] sm:flex dark:text-[#9fb0c9]">
+                    Settings <ChevronRight className="size-3.5" /> Account{' '}
+                    <ChevronRight className="size-3.5" />
+                  </div>
+                ) : (
+                  workspace?.name && (
+                    <>
+                      <span className="hidden max-w-[160px] truncate text-[14px] font-semibold text-[#536881] sm:inline dark:text-[#9FB0C9]">
+                        {workspace.name}
+                      </span>
+                      <ChevronRight
+                        className="hidden size-3.5 shrink-0 text-[#5B7089] sm:inline dark:text-[#8FA3BF]"
+                        aria-hidden="true"
+                      />
+                    </>
+                  )
                 )}
                 <span className="truncate text-[14.5px] font-extrabold text-[#14243C] max-sm:text-[14px] dark:text-[#EEF2F7]">
                   {breadcrumbTitle}
@@ -87,11 +99,14 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
               </nav>
             </div>
 
-            <div className="flex min-w-0 flex-1 items-center justify-end md:justify-center md:px-4">
+            <div
+              data-profile={profile || undefined}
+              className="flex min-w-0 flex-1 items-center justify-end md:justify-center md:px-4 min-[1440px]:data-profile:mr-[120px]"
+            >
               <GlobalSearch open={searchOpen} setOpen={setSearchOpen} />
             </div>
 
-            <HeaderActions showMobileTheme={drive} />
+            <HeaderActions showMobileTheme={drive} profile={profile} />
           </header>
           {/* main.tsx resets this element on navigation; the id lets the router
             restore its position on back/forward. */}

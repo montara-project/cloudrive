@@ -33,6 +33,7 @@ import { Route as dashboardStarredIndexRouteImport } from './routes/(dashboard)/
 import { Route as dashboardStorageManagerIndexRouteImport } from './routes/(dashboard)/storage-manager/index'
 import { Route as dashboardStorageIndexRouteImport } from './routes/(dashboard)/storage/index'
 import { Route as dashboardTrashIndexRouteImport } from './routes/(dashboard)/trash/index'
+import { Route as dashboardVirtualDrivesIndexRouteImport } from './routes/(dashboard)/virtual-drives/index'
 import { Route as dashboardWorkspacesIndexRouteImport } from './routes/(dashboard)/workspaces/index'
 import { Route as dashboardWorkspacesWsIdRouteImport } from './routes/(dashboard)/workspaces/$wsId'
 
@@ -159,6 +160,12 @@ const dashboardTrashIndexRoute = dashboardTrashIndexRouteImport.update({
   path: '/trash/',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
+const dashboardVirtualDrivesIndexRoute =
+  dashboardVirtualDrivesIndexRouteImport.update({
+    id: '/virtual-drives/',
+    path: '/virtual-drives/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
 const dashboardWorkspacesIndexRoute =
   dashboardWorkspacesIndexRouteImport.update({
     id: '/workspaces/',
@@ -196,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/storage/': typeof dashboardStorageIndexRoute
   '/trash/': typeof dashboardTrashIndexRoute
+  '/virtual-drives/': typeof dashboardVirtualDrivesIndexRoute
   '/workspaces/': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -223,6 +231,7 @@ export interface FileRoutesByTo {
   '/storage-manager': typeof dashboardStorageManagerIndexRoute
   '/storage': typeof dashboardStorageIndexRoute
   '/trash': typeof dashboardTrashIndexRoute
+  '/virtual-drives': typeof dashboardVirtualDrivesIndexRoute
   '/workspaces': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRoutesById {
@@ -252,6 +261,7 @@ export interface FileRoutesById {
   '/(dashboard)/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/(dashboard)/storage/': typeof dashboardStorageIndexRoute
   '/(dashboard)/trash/': typeof dashboardTrashIndexRoute
+  '/(dashboard)/virtual-drives/': typeof dashboardVirtualDrivesIndexRoute
   '/(dashboard)/workspaces/': typeof dashboardWorkspacesIndexRoute
 }
 export interface FileRouteTypes {
@@ -281,6 +291,7 @@ export interface FileRouteTypes {
     | '/storage-manager/'
     | '/storage/'
     | '/trash/'
+    | '/virtual-drives/'
     | '/workspaces/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/storage-manager'
     | '/storage'
     | '/trash'
+    | '/virtual-drives'
     | '/workspaces'
   id:
     | '__root__'
@@ -336,6 +348,7 @@ export interface FileRouteTypes {
     | '/(dashboard)/storage-manager/'
     | '/(dashboard)/storage/'
     | '/(dashboard)/trash/'
+    | '/(dashboard)/virtual-drives/'
     | '/(dashboard)/workspaces/'
   fileRoutesById: FileRoutesById
 }
@@ -521,6 +534,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardTrashIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/virtual-drives/': {
+      id: '/(dashboard)/virtual-drives/'
+      path: '/virtual-drives'
+      fullPath: '/virtual-drives/'
+      preLoaderRoute: typeof dashboardVirtualDrivesIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/workspaces/': {
       id: '/(dashboard)/workspaces/'
       path: '/workspaces'
@@ -555,6 +575,7 @@ interface dashboardRouteRouteChildren {
   dashboardStorageManagerIndexRoute: typeof dashboardStorageManagerIndexRoute
   dashboardStorageIndexRoute: typeof dashboardStorageIndexRoute
   dashboardTrashIndexRoute: typeof dashboardTrashIndexRoute
+  dashboardVirtualDrivesIndexRoute: typeof dashboardVirtualDrivesIndexRoute
   dashboardWorkspacesIndexRoute: typeof dashboardWorkspacesIndexRoute
 }
 
@@ -575,6 +596,7 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardStorageManagerIndexRoute: dashboardStorageManagerIndexRoute,
   dashboardStorageIndexRoute: dashboardStorageIndexRoute,
   dashboardTrashIndexRoute: dashboardTrashIndexRoute,
+  dashboardVirtualDrivesIndexRoute: dashboardVirtualDrivesIndexRoute,
   dashboardWorkspacesIndexRoute: dashboardWorkspacesIndexRoute,
 }
 

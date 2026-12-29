@@ -75,6 +75,9 @@ func TestAccess703ACL(t *testing.T) {
 					}
 					return driveReply(200, `{"user":{"permissionId":"me"}}`)
 				case "files/doc/permissions":
+					if !strings.Contains(q.Get("fields"), "displayName") {
+						t.Fatal("missing permission display name")
+					}
 					if q.Get("pageToken") == "" {
 						return driveReply(200, `{"nextPageToken":"next"}`)
 					}

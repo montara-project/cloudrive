@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test'
 
 import {
+  categoryDay,
   sortEntries,
+  filePage,
+  selectRange,
   matchingEntries,
   visibleFilePaths,
 } from '../src/components/block/drive/drive-display'
@@ -40,4 +43,25 @@ test('read paths retain shortcut IDs and visible order across filters and groups
     'root.shortcut',
     'root.direct',
   ])
+})
+
+test('page boundaries and range selection follow visible selectable rows', () => {
+  expect(filePage(0, 2)).toEqual({ page: 0, start: 0, end: 0 })
+  expect(filePage(17, 4)).toEqual({ page: 1, start: 16, end: 17 })
+  expect(filePage(16, 1)).toEqual({ page: 0, start: 0, end: 16 })
+  const ids = ['a', 'b', 'c']
+  const selected = selectRange(ids, 'c', 'a', new Set(['other', 'c']))
+  expect([...selected]).toEqual(['other', 'c', 'a', 'b'])
+  expect([...selectRange(ids, 'a', 'c', selected)]).toEqual(['other'])
+  expect([...selectRange(ids, 'missing', 'b', new Set())]).toEqual(['b'])
+  expect([...selectRange(ids, 'a', 'readonly', new Set())]).toEqual([])
+})
+
+test('gallery groups by local calendar day and keeps missing dates separate', () => {
+  const today = new Date(2026, 11, 29, 0, 1)
+  expect(categoryDay('2026-12-29T00:00:00', today)).toBe('Today')
+  expect(categoryDay('2026-12-28T23:59:00', today)).toBe('Yesterday')
+  expect(categoryDay('2026-12-27T18:00:00', today)).toBe('Dec 27, 2026')
+  expect(categoryDay('0001-01-01T00:00:00Z', today)).toBe('Unknown date')
+  expect(categoryDay('', today)).toBe('Unknown date')
 })

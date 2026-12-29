@@ -96,7 +96,7 @@ export const NAV_STORAGE: NavMainItem[] = [
   },
   {
     title: 'Virtual Drives',
-    url: '/pools',
+    url: '/virtual-drives',
     icon: Layers as unknown as NavMainItem['icon'],
     isActive: false,
     scope: 'workspace',

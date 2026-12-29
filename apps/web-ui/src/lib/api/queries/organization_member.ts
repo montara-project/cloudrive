@@ -8,6 +8,7 @@ import { getQueryClient } from '@/lib/providers/query-client'
 import type { AddMemberDto } from '../dtos/organization/schema'
 
 import { services } from '../services'
+import { loadAccounts } from './load-accounts'
 
 export const LIST_ORGANIZATION_MEMBER_QUERY_KEY = (orgId: string, params?: PaginateDto) => {
   return ['organizations/members', orgId, params]
@@ -68,6 +69,12 @@ const remove = (orgId: string) =>
   })
 
 export const organizationMemberQueries = {
+  all: (id: string) =>
+    queryOptions({
+      queryKey: ['organizations/members', id, 'all'],
+      queryFn: () => loadAccounts(id, services.organization.members.list),
+      enabled: !!id,
+    }),
   list,
   add,
   update,

@@ -39,13 +39,13 @@ export default function OrganizationRail() {
               isActive={active}
               aria-current={active ? 'true' : undefined}
               onClick={() => selectOrganization(org.id)}
-              className="size-9! justify-center rounded-[11px]! p-0! hover:bg-transparent! data-active:bg-transparent!"
+              className="size-8! justify-center rounded-[11px]! p-0! hover:bg-transparent! data-active:bg-transparent!"
             >
-              <Avatar className="size-9 rounded-[11px]">
+              <Avatar className="size-8 rounded-[11px]">
                 {org.logo && <AvatarImage src={org.logo} alt={org.name} />}
                 <AvatarFallback
                   className={cn(
-                    'rounded-[11px] font-nunito text-[15px] leading-none font-extrabold transition-colors',
+                    'rounded-[11px] border-0 font-nunito text-[14px] leading-none font-extrabold transition-colors',
                     active
                       ? 'bg-[#0078D4] text-white'
                       : 'bg-[#1E3352] text-[#D1E1F7] hover:bg-[#274066]'
@@ -68,7 +68,7 @@ export default function OrganizationRail() {
         {isLoading
           ? Array.from({ length: 3 }, (_, i) => (
               <SidebarMenuItem key={i} className="flex justify-center">
-                <Skeleton className="size-9 rounded-[11px] bg-[#1E3352]" />
+                <Skeleton className="size-8 rounded-[11px] bg-[#1E3352]" />
               </SidebarMenuItem>
             ))
           : organizations.map(renderItem)}
@@ -79,7 +79,7 @@ export default function OrganizationRail() {
                 size="lg"
                 aria-label="Add organization"
                 onClick={() => setOpenAdd(true)}
-                className="size-9! justify-center rounded-[11px]! border border-[#49617E] bg-transparent! p-0! text-[#D1E1F7]! transition-colors hover:border-[#60AFF1] hover:bg-[#1E3352]! hover:text-white!"
+                className="size-8! justify-center rounded-[11px]! border border-[#49617E] bg-transparent! p-0! text-[#D1E1F7]! transition-colors hover:border-[#60AFF1] hover:bg-[#1E3352]! hover:text-white!"
               >
                 <Plus className="size-[18px]" strokeWidth={2.2} aria-hidden="true" />
               </SidebarMenuButton>

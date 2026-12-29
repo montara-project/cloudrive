@@ -10,6 +10,7 @@ export type Permission703 = {
   id: string
   type: string
   role: string
+  displayName?: string
   emailAddress?: string
   domain?: string
   pendingOwner?: boolean

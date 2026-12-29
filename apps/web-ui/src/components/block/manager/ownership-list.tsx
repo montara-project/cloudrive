@@ -1,5 +1,6 @@
 import { axiosErrorMessage, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
 import { Badge, Button, LoadingRows } from '@cloudrive/shared/ui'
+import { IconArrowRight, IconFileText } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -8,6 +9,7 @@ import type { Ownership } from '@/lib/api/dtos/manager-balance'
 import { balanceQueries, useBalanceMutations } from '@/lib/api/queries/manager-balance'
 
 import { ConfirmDialog } from './confirm-dialog'
+import { ProviderLogo } from './manager-account'
 import { Failure, More, Section, when } from './parts'
 import { ownershipStates, reasonText } from './rebalance-model'
 
@@ -18,10 +20,7 @@ export default function OwnershipList({ wsId, owner }: { wsId: string; owner: bo
   const rows = query.data?.pages.flat() ?? []
   const busy = acceptOwnership.isPending || cancelOwnership.isPending || checkOwnership.isPending
   return (
-    <Section
-      title="Ownership requests"
-      description="Shared files can change owner without a new link. Personal Google accounts must accept each request."
-    >
+    <Section title="Ownership requests" description="Changing the owner keeps the original link.">
       {query.isPending ? (
         <LoadingRows label="Loading ownership requests…" count={2} />
       ) : query.isError && !rows.length ? (
@@ -32,13 +31,20 @@ export default function OwnershipList({ wsId, owner }: { wsId: string; owner: bo
         <ul className="divide-y rounded-xl border bg-card">
           {rows.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+              <IconFileText className="text-primary" />
               <div className="min-w-0 flex-1 basis-52">
                 <p className="font-medium wrap-anywhere">{item.name}</p>
                 <p className="text-xs text-muted-foreground wrap-anywhere">
-                  {formatBytes(item.size_bytes)} · {item.source_name} to {item.destination_name} ·{' '}
-                  {when(item.updated_at)}
+                  Requested {when(item.created_at)}
                 </p>
                 {item.reason && <p className="text-xs wrap-anywhere">{reasonText(item.reason)}</p>}
+              </div>
+              <div className="mr-auto flex flex-wrap items-center gap-2 wrap-anywhere">
+                <ProviderLogo slug="google_drive" />
+                {item.source_name}
+                <IconArrowRight size={16} />
+                <ProviderLogo slug="google_drive" />
+                {item.destination_name}
               </div>
               <Badge
                 size="md"

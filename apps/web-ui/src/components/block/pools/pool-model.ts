@@ -3,6 +3,7 @@ import type {
   PoolAutoResult,
   PoolCandidate,
   PoolFile,
+  PoolLocation,
   PoolMemberStatus,
   PoolSuggestion,
   PoolSuggestions,
@@ -162,7 +163,8 @@ export function poolViewHref(
   if (options.orgId) params.set('org', options.orgId)
   if (options.wsId) params.set('ws', options.wsId)
   params.set('pool', poolId)
-  params.set('view', options.view ?? 'files')
+  if (!options.view || options.view === 'files') return `/virtual-drives?${params.toString()}`
+  params.set('view', options.view)
   return `/pools?${params.toString()}`
 }
 
@@ -239,4 +241,66 @@ export function distributionSharePercent(
   if (totalBytes > 0) return Math.min(100, Math.round((bytes / totalBytes) * 100))
   if (totalFiles > 0) return Math.min(100, Math.round((files / totalFiles) * 100))
   return 0
+}
+
+export function filterPools(
+  pools: Pool[],
+  tab: string,
+  search: string,
+  account: string,
+  sort: string
+) {
+  const term = search.trim().toLowerCase()
+  const matches = pools.filter((pool) => {
+    if (tab === 'healthy' && pool.health !== 'healthy') return false
+    if (tab === 'attention' && pool.health === 'healthy') return false
+    if (account && !pool.members.some((m) => m.account_id === account)) return false
+    return (
+      !term ||
+      [pool.name, pool.folder_name, ...pool.members.map(accountLabel)].some((value) =>
+        value.toLowerCase().includes(term)
+      )
+    )
+  })
+  const rows = sortPoolsByName(matches)
+  if (sort === 'attention')
+    rows.sort((a, b) => Number(a.health === 'healthy') - Number(b.health === 'healthy'))
+  if (sort === 'free')
+    rows.sort((a, b) => (b.capacity.free_bytes ?? -1) - (a.capacity.free_bytes ?? -1))
+  return rows
+}
+
+export function selectedCapacity(accounts: PoolCandidate[], owner: string, members: string[]) {
+  const selected = new Set([owner, ...members])
+  const included = accounts.filter((a) => selected.has(a.account_id))
+  const free = included.flatMap((a) => (a.free_bytes === null ? [] : [a.free_bytes]))
+  return {
+    count: included.length,
+    total:
+      free.length === included.length && free.length ? free.reduce((sum, n) => sum + n, 0) : null,
+    largest: free.length ? Math.max(...free) : null,
+  }
+}
+
+// Only a verified shortcut to this folder from a current, readable member counts.
+export function driveLocations(pools: Pool[], rows: PoolLocation[]) {
+  const byFolder = new Map(
+    pools.map((p) => [
+      p.folder_id,
+      new Set(
+        p.members
+          .filter((m) => m.status === 'ok' || m.status === 'read_only')
+          .map((m) => m.account_id)
+      ),
+    ])
+  )
+  const groups = new Map<string, PoolLocation[]>()
+  for (const row of rows) {
+    if (!byFolder.get(row.folder_id)?.has(row.account_id)) continue
+    const group = groups.get(row.folder_id) ?? []
+    group.push(row)
+    groups.set(row.folder_id, group)
+  }
+  for (const group of groups.values()) group.sort((a, b) => Number(a.shortcut) - Number(b.shortcut))
+  return groups
 }

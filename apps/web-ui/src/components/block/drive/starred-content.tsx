@@ -1,168 +1,318 @@
+import { hrefToLocation } from '@cloudrive/shared/lib'
+import { Button, Tabs, TabsList, TabsTrigger, TabsContent } from '@cloudrive/shared/ui'
 import {
-  LoadingRows,
-  BusyLabel,
-  Button,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@cloudrive/shared/ui'
-import { IconFolderOpen, IconStar } from '@tabler/icons-react'
-import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
+  IconDeviceDesktop,
+  IconFolderOpen,
+  IconInfoCircle,
+  IconRefresh,
+  IconUsers,
+} from '@tabler/icons-react'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 
-import { AccountIdentity } from '@/components/layout/account-identity'
-import PageHeader from '@/components/layout/page-header'
+import googleDrive from '@/assets/googleDrive.svg'
+import illustration from '@/assets/starred.png'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
 
-import DriveFileList, { type DriveFileRow } from './drive-file-list'
-import { GoogleAccountPage } from './google-account-page'
+import type { RecentEntry, RecentFilters } from './recent-display'
+
+import { formatRelTime } from '../settings/s3-parts'
+import { useDriveActions } from './drive-actions'
+import { DrivePagination } from './drive-pagination'
+import { DriveRowsSkeleton } from './drive-views'
 import { useGoogleAccounts } from './google-accounts'
-import { starredFolders, starredId, useStarred } from './starred-store'
+import { initialFilters } from './recent-display'
+import { RecentResults } from './recent-results'
+import { RecentToolbar } from './recent-toolbar'
+import { BookmarkUndo, StarredFolder, useBookmarkActions } from './starred-actions'
+import { bookmark, starredItems } from './starred-display'
+import { starredFolders, starredId } from './starred-store'
 
-function GoogleStars({ account, label }: { account: string; label: string }) {
-  const { orgId, wsId } = useWorkspaceContext()
-  const stars = useInfiniteQuery(queries.drive.metadata(wsId, account, 'starred'))
-  const files =
-    stars.data?.pages.flatMap((page) =>
-      page.data.map((entry) => ({
-        ...entry,
-        entry,
-        name: (entry.prefix ?? '') + entry.name,
-        source_name: entry.account_name,
-      }))
-    ) ?? []
-  return (
-    <section className="space-y-2">
-      <h2 className="font-medium wrap-anywhere">
-        <AccountIdentity wrap name={label!} slug="google_drive" />
-      </h2>
-      {stars.isError && <p role="alert">Could not load Google stars.</p>}
-      {stars.data?.pages.some((p) => p.metadata.partial) && (
-        <p role="alert">Some stars could not be verified.</p>
-      )}
-      <div className="rounded-lg border bg-card">
-        <DriveFileList
-          files={files}
-          isLoading={stars.isLoading}
-          emptyMessage="No Google stars available."
-          hrefFor={(file) => {
-            const prefix =
-              file.type === 'folder'
-                ? file.name + '/'
-                : file.name.slice(0, file.name.lastIndexOf('/') + 1)
-            return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, account, prefix })}`
-          }}
-        />
-      </div>
-      {stars.hasNextPage && (
-        <Button
-          variant="outline"
-          className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
-          disabled={stars.isFetchingNextPage}
-          onClick={() => stars.fetchNextPage()}
-        >
-          {stars.isFetchingNextPage ? <BusyLabel>Loading…</BusyLabel> : 'Load more stars'}
-        </Button>
-      )}
-    </section>
-  )
-}
+const title = (
+  <h1 className="text-[28px] leading-10 font-black tracking-tight max-sm:text-2xl">Starred</h1>
+)
+const defaults = { ...initialFilters, group: 'none' }
 
 export default function StarredContent() {
-  const { orgId, wsId } = useWorkspaceContext()
+  const { wsId } = useWorkspaceContext()
+  if (!wsId)
+    return (
+      <>
+        {title}
+        <p>Pick a workspace in the sidebar to see its starred items.</p>
+      </>
+    )
+  return <StarredPage key={wsId} wsId={wsId} />
+}
+
+function StarredPage({ wsId }: { wsId: string }) {
+  const [tab, setTab] = useState('google')
+  const device = tab === 'device'
+  const client = useQueryClient()
+  const actions = useDriveActions(wsId)
   const google = useGoogleAccounts(wsId)
-  const { ids } = useStarred(wsId)
-  const starred = new Set(ids)
-  const folders = starredFolders(ids)
+  const stars = useQuery(
+    queries.drive.starred(wsId, device ? [] : google.accounts.map((a) => a.id))
+  )
+  const ids = new Set(actions.local.ids)
+  const folders = device ? starredFolders(actions.local.ids) : []
   const listings = useQueries({
     queries: folders.map(({ account, prefix }) =>
       queries.s3.buckets.starredFolder(wsId, account, prefix)
     ),
   })
-  const files: DriveFileRow[] = listings.flatMap((listing, index) => {
-    const { prefix } = folders[index]
-    return (listing.data ?? []).flatMap((entry) => {
-      const id = starredId(entry.account_id, entry.name, prefix, entry.type)
-      if (!starred.has(id)) return []
-      return [
-        {
-          ...entry,
-          entry: { ...entry, prefix },
-          id,
-          name: prefix + entry.name,
-          source_name: entry.account_name,
-        },
-      ]
-    })
-  })
-
-  const header = (
-    <PageHeader
-      title="Starred"
-      description="Google stars are shared by everyone using the connected account. Other bookmarks stay on this device."
-    />
-  )
-
-  if (!wsId) {
-    return (
-      <div className="flex flex-col gap-4">
-        {header}
-        <Empty className="rounded-lg border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconStar />
-            </EmptyMedia>
-            <EmptyTitle>No workspace selected</EmptyTitle>
-            <EmptyDescription>
-              Pick a workspace in the sidebar to see its starred items.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      </div>
-    )
+  const entries = device
+    ? listings.flatMap((listing, i) => {
+        const { prefix } = folders[i]
+        return (listing.data ?? [])
+          .filter((entry) => ids.has(starredId(entry.account_id, entry.name, prefix, entry.type)))
+          .map((entry) => ({ ...entry, prefix }))
+      })
+    : (stars.data?.entries ?? [])
+  const data = entries.map((entry) => bookmark(entry, actions.names))
+  const partial = device
+    ? listings.some((q) => q.isError)
+    : google.failed || stars.isError || stars.data?.partial
+  const loading = device ? listings.some((q) => q.isLoading) : google.loading || stars.isLoading
+  const busy = device ? listings.some((q) => q.isFetching) : google.loading || stars.isFetching
+  const [checked, setChecked] = useState(Date.now)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const clock = setInterval(() => setNow(new Date()), 60000)
+    return () => clearInterval(clock)
+  }, [])
+  const updated = device
+    ? Math.max(0, ...listings.map((q) => q.dataUpdatedAt))
+    : stars.dataUpdatedAt
+  function refresh() {
+    setChecked(Date.now())
+    if (device) {
+      for (const listing of listings) void listing.refetch()
+    } else if (google.failed || !google.accounts.length) {
+      void client.invalidateQueries(queries.storageAccounts.all(wsId))
+      if (google.failed)
+        void client.invalidateQueries(queries.providers.list({ offset: 0, limit: 100 }))
+    } else void stars.refetch()
   }
-
+  const NoteIcon = device ? IconDeviceDesktop : IconUsers
+  const tabStyle = 'h-[46px] text-[15px] font-extrabold @max-[22rem]:text-sm'
   return (
-    <div className="flex flex-col gap-4">
-      {header}
-
-      {google.failed && <p role="alert">Could not load Google accounts.</p>}
-      {google.loading && <LoadingRows label="Loading accounts…" count={3} />}
-      <GoogleAccountPage key={wsId} google={google}>
-        {(a) => <GoogleStars key={a.id} account={a.id} label={google.names.get(a.id)!} />}
-      </GoogleAccountPage>
-      <h2 className="font-medium">On this device</h2>
-      <div className="rounded-lg border bg-card">
-        {listings.some((listing) => listing.isError) && (
-          <p className="p-4 text-sm" role="alert">
-            Some starred folders could not be read.
+    <Tabs
+      value={tab}
+      onValueChange={setTab}
+      className="@container flex min-w-0 flex-1 flex-col gap-3 font-nunito text-sm text-[#14243C] [--muted-foreground:#465f7c] [--primary:#0078d4] dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff] lg:mx-6 lg:mt-1"
+    >
+      <header className="flex min-h-10 items-center gap-3">
+        {title}
+        <span role="status" className="ml-auto text-[13px] text-muted-foreground">
+          <span className="@max-[25rem]:sr-only">
+            {busy
+              ? 'Refreshing…'
+              : (partial ? 'Last checked ' : 'Updated ') +
+                formatRelTime(new Date(updated || checked).toISOString())}
+          </span>
+        </span>
+        <Button
+          variant="outline"
+          className="h-[38px] rounded-[10px] border-border px-3 font-bold shadow-none max-md:h-11"
+          disabled={busy}
+          onClick={refresh}
+        >
+          <IconRefresh className={busy ? 'motion-safe:animate-spin' : ''} />
+          Refresh
+        </Button>
+      </header>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b @max-[48rem]:pb-2">
+        <TabsList variant="line" className="gap-[30px] border-0 @max-[22rem]:gap-4">
+          <TabsTrigger value="google" className={tabStyle}>
+            <img alt="" src={googleDrive} className="size-[18px]" />
+            Google Drive
+          </TabsTrigger>
+          <TabsTrigger value="device" className={tabStyle}>
+            <IconDeviceDesktop />
+            On this device
+          </TabsTrigger>
+        </TabsList>
+        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <NoteIcon className="size-4 shrink-0" />
+          {device
+            ? 'These bookmarks are saved only on this device.'
+            : 'Google stars are visible to everyone using the connected account.'}
+        </p>
+      </div>
+      <TabsContent key={tab} value={tab} className="mt-0 flex min-w-0 flex-1 flex-col gap-3">
+        {partial && (
+          <p
+            role="alert"
+            className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+          >
+            {device
+              ? 'Some starred folders could not be read.'
+              : 'Some Google stars could not be verified.'}{' '}
+            Refresh to try again.
           </p>
         )}
-        <DriveFileList
-          files={files}
-          isLoading={listings.some((listing) => listing.isLoading)}
-          emptyMessage={
-            ids.length
-              ? 'No starred items available.'
-              : 'Star a file or folder in My Drive to keep it here for quick access.'
-          }
-          hrefFor={(file) => {
-            const prefix =
-              file.type === 'folder'
-                ? file.name + '/'
-                : file.name.slice(0, file.name.lastIndexOf('/') + 1)
-            const account = file.id.slice(0, file.id.indexOf('/'))
-            return `/drive?${new URLSearchParams({ org: orgId, ws: wsId, prefix, account })}`
-          }}
+        <StarredItems
+          actions={actions}
+          device={device}
+          data={data}
+          loading={loading}
+          unavailable={!!partial || (device && ids.size > 0)}
+          now={now}
         />
-      </div>
+      </TabsContent>
+    </Tabs>
+  )
+}
 
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <IconFolderOpen className="size-3.5" />
-        Older Google bookmarks stay here until you remove them in My Drive.
-      </p>
-    </div>
+function StarredItems({
+  actions,
+  device,
+  data,
+  loading,
+  unavailable,
+  now,
+}: {
+  actions: ReturnType<typeof useDriveActions>
+  device: boolean
+  data: RecentEntry[]
+  loading: boolean
+  unavailable: boolean
+  now: Date
+}) {
+  const { orgId, wsId } = useWorkspaceContext()
+  const bookmarks = useBookmarkActions(actions, device)
+  const [filters, setFilters] = useState(defaults)
+  const [view, setView] = useState('list')
+  const [page, setPage] = useState(0)
+  function change(patch: Partial<RecentFilters>) {
+    setFilters({ ...filters, ...patch })
+    setPage(0)
+  }
+  const { files, folders } = starredItems(data, filters, now)
+  const grid = view === 'grid'
+  const pageSize = grid ? 9 : 11
+  const current = Math.max(0, Math.min(page, Math.ceil(files.length / pageSize) - 1))
+  const start = current * pageSize
+  const end = Math.min(start + pageSize, files.length)
+  const older = files.some(bookmarks.older)
+  const undo = <BookmarkUndo bookmarks={bookmarks} />
+  if (!data.length && loading) return <DriveRowsSkeleton />
+  if (!data.length)
+    return (
+      <>
+        {undo}
+        {unavailable ? (
+          <p className="py-12 text-center text-muted-foreground">No starred items available.</p>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center lg:pb-[120px]">
+            <img
+              src={illustration}
+              width={300}
+              height={206}
+              alt=""
+              className="max-h-[24vh] object-contain dark:invert dark:hue-rotate-180 dark:mix-blend-screen"
+            />
+            <h2 className="text-[26px] leading-tight font-black tracking-tight">
+              {device ? 'No bookmarks on this device' : 'No starred items in Google Drive'}
+            </h2>
+            <p className="max-w-[420px] text-base text-muted-foreground">
+              In My Drive, open the menu next to a file or folder and choose Star to save it here.
+            </p>
+            <Button
+              asChild
+              className="mt-3 h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white hover:bg-[#0069BF]"
+            >
+              <Link {...hrefToLocation('/drive?' + new URLSearchParams({ org: orgId, ws: wsId }))}>
+                <IconFolderOpen />
+                Browse My Drive
+              </Link>
+            </Button>
+          </div>
+        )}
+      </>
+    )
+  return (
+    <>
+      <RecentToolbar
+        starred
+        filters={filters}
+        sources={new Map(data.map((e) => [e.account_id, e.account_name]))}
+        change={change}
+        view={view}
+        setView={(value) => {
+          setView(value)
+          setPage(0)
+        }}
+      />
+      {folders.length > 0 && (
+        <section className="space-y-2.5">
+          <h2 className="flex items-center gap-2.5 text-base leading-[26px] font-extrabold">
+            Folders{' '}
+            <span className="text-[13px] font-bold text-muted-foreground">{folders.length}</span>
+          </h2>
+          <ul className="grid gap-3.5 @min-[32rem]:grid-cols-2 @min-[50rem]:grid-cols-3 @min-[68rem]:grid-cols-4">
+            {folders.map((file) => (
+              <StarredFolder key={entryKey(file)} file={file} bookmarks={bookmarks} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className={bookmarks.removed ? 'space-y-1.5 -mt-1.5' : 'space-y-2.5'}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2.5 text-base leading-[26px] font-extrabold">
+            Files{' '}
+            <span className="text-[13px] font-bold text-muted-foreground">{files.length}</span>
+          </h2>
+          {undo}
+        </div>
+        {files.length > 0 ? (
+          <RecentResults
+            files={files.slice(start, end)}
+            actions={actions}
+            bookmarks={bookmarks}
+            grid={grid}
+            now={now}
+            filters={filters}
+            reverse={() => change({ order: filters.order === 'desc' ? 'asc' : 'desc' })}
+          >
+            {files.length > pageSize && (
+              <DrivePagination
+                page={current}
+                start={start}
+                end={end}
+                count={files.length}
+                total={files.length}
+                searching={false}
+                label="files"
+                pageSize={pageSize}
+                account=""
+                go={setPage}
+                loading={loading}
+                busy={loading}
+              />
+            )}
+            {older && (
+              <div className="flex min-h-12 items-center gap-2 rounded-b-2xl border-t bg-muted/60 px-[18px] py-2 text-[13px] text-muted-foreground">
+                <IconInfoCircle className="size-4 shrink-0" />
+                Older Google bookmarks stay on this device until you remove them in My Drive.
+              </div>
+            )}
+          </RecentResults>
+        ) : !folders.length ? (
+          <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+            No matching bookmarks.
+            <Button variant="ghost" className="text-primary" onClick={() => change(defaults)}>
+              Clear search and filters
+            </Button>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">No starred files.</p>
+        )}
+      </section>
+    </>
   )
 }

@@ -12,6 +12,7 @@ export interface OrganizationMember {
 export interface WorkspaceMember {
   id: string
   workspace_id: string
+  display_name?: string
   organization_id: string
   user_id: string
   role: 'admin' | 'member' | 'viewer' | string

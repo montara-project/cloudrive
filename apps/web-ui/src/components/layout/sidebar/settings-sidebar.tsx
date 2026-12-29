@@ -1,4 +1,4 @@
-import { formatBytes } from '@cloudrive/shared/lib'
+import { cn, formatBytes } from '@cloudrive/shared/lib'
 import {
   useSidebar,
   Sidebar,
@@ -41,7 +41,6 @@ type SettingsNav = {
   tab: string
   label: string
   icon: typeof IconUser
-  badge?: string
 }
 
 const GROUPS: Array<{ label: string; items: SettingsNav[] }> = [
@@ -63,7 +62,7 @@ const GROUPS: Array<{ label: string; items: SettingsNav[] }> = [
   {
     label: 'STORAGE & WORKSPACE',
     items: [
-      { tab: 'storage', label: 'Storage', icon: IconCloud, badge: '' },
+      { tab: 'storage', label: 'Storage', icon: IconCloud },
       { tab: 'sync', label: 'Sync & Indexing', icon: IconRefresh },
       { tab: 's3', label: 'S3 Gateway', icon: IconBucket },
       { tab: 'organizations', label: 'Organizations', icon: IconBuildingCommunity },
@@ -102,16 +101,10 @@ function useSettingsTab() {
   return tab ?? 'profile'
 }
 
-/**
- * The settings sidebar from `Settings — Profile (Redesign)`: replaces the
- * main sidebar panel whenever the Settings menu is accessed (/settings*),
- * keeping the organization rail. Header: back-to-Drive button, title stack,
- * workspace chip. Nav groups mirror the redesign; panels without a redesign
- * yet (security, notifications, …) still navigate to their `?tab=` — the
- * content shell falls back to Profile until they land, so the rows stay
- * honest about being destinations, not dead buttons today.
- */
-export default function SettingsSidebar(props: React.ComponentProps<typeof Sidebar>) {
+export default function SettingsSidebar({
+  className,
+  ...props
+}: React.ComponentProps<typeof Sidebar>) {
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
   const pathname = useLocation().pathname
@@ -139,11 +132,9 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
   const [, setViewParam] = useQueryState('view')
   const [, setAccountParam] = useQueryState('account')
 
-  const wsBadge = workspace
-    ? (workspace.slug?.toUpperCase() ?? workspace.name.toUpperCase())
-    : undefined
+  const wsBadge = workspace?.name || workspace?.slug
   const percent = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
-  const storageLabel = hasUsage ? formatBytes(used) : '—'
+  const storageLabel = hasUsage ? `${percent}%` : '—'
 
   const goTab = (tab: string) => {
     setViewParam(null)
@@ -162,13 +153,11 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
       <Link
         to="/storage"
         search={{ ws: wsId || undefined }}
-        className="block rounded-2xl border border-border bg-background p-3.5 shadow-xs transition-colors hover:bg-accent/40"
+        className="block rounded-xl border border-border bg-background p-3 transition-colors hover:bg-accent/40"
       >
         <div className="flex flex-wrap items-center justify-between wrap-anywhere">
-          <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-            {wsBadge ?? 'Workspace'} storage
-          </span>
-          <span className="text-sm font-semibold text-foreground">
+          <span className="text-sm font-extrabold">{wsBadge ?? 'Workspace'} storage</span>
+          <span className="text-sm font-extrabold text-primary">
             {isLoading ? '…' : storageLabel}
           </span>
         </div>
@@ -178,18 +167,18 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
             style={{ width: `${percent}%` }}
           />
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 text-[13px] font-semibold text-muted-foreground">
           {isLoading ? (
             <span className="inline-block h-3 w-2/3 rounded bg-foreground/10" data-slot="skeleton">
               <span className="sr-only">Loading usage…</span>
             </span>
           ) : hasUsage ? (
-            `${percent}% of ${formatBytes(total)} used`
+            `${formatBytes(used)} of ${formatBytes(total)} used`
           ) : (
             'Connect an account to see usage'
           )}
         </p>
-        <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+        <span className="mt-2 inline-flex items-center gap-1 text-[13px] font-bold text-primary">
           Manage storage
           <span aria-hidden="true">→</span>
         </span>
@@ -198,8 +187,15 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
   )
 
   return (
-    <Sidebar collapsible="none" className="min-w-0 flex-1" {...props}>
-      <SidebarHeader className="h-[68px] shrink-0 justify-center border-b px-4">
+    <Sidebar
+      collapsible="none"
+      className={cn(
+        'min-w-0 flex-1 border-r font-nunito bg-[#f7f9fb] text-[#14243d] [--border:#dfe8f2] [--muted-foreground:#526781] [--primary:#0067bb] dark:bg-[#0f1726] dark:text-foreground dark:[--border:#304158] dark:[--muted-foreground:#afc1db] dark:[--primary:#9addff]',
+        className
+      )}
+      {...props}
+    >
+      <SidebarHeader className="h-[68px] shrink-0 justify-center border-b bg-background px-3">
         <div className="flex items-center gap-2.5">
           <SidebarMenu className="max-md:w-[44px] w-9 shrink-0">
             <SidebarMenuItem>
@@ -218,11 +214,11 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
             </SidebarMenuItem>
           </SidebarMenu>
           <div className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="truncate text-base font-semibold text-foreground">Settings</span>
-            <span className="truncate text-xs text-muted-foreground">Back to Drive · Esc</span>
+            <span className="truncate text-lg font-black">Settings</span>
+            <span className="truncate text-xs text-muted-foreground">Back to Drive</span>
           </div>
           {wsBadge && (
-            <span className="shrink-0 rounded-lg bg-sidebar-accent px-2 py-[3px] text-xs font-medium text-sidebar-accent-foreground">
+            <span className="max-w-[40%] truncate rounded-lg bg-[#edf3fa] px-2 py-[3px] text-xs font-bold text-muted-foreground dark:bg-muted">
               {wsBadge}
             </span>
           )}
@@ -230,8 +226,8 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
       </SidebarHeader>
 
       <SidebarContent className="gap-0 max-md:[@media(max-height:25rem)]:flex-none max-md:[@media(max-height:25rem)]:overflow-visible">
-        <div className="px-4 pt-4 pb-1 max-md:px-[12px]">
-          <label className="relative flex h-9 items-center gap-2.5 rounded-lg border border-input max-md:gap-[8px] bg-background px-[13px] max-md:px-[8px] shadow-xs focus-within:ring-2 focus-within:ring-ring">
+        <div className="px-3 pt-4 pb-1 max-md:px-[12px]">
+          <label className="relative flex h-[38px] items-center gap-2.5 rounded-[10px] border border-border max-md:gap-[8px] bg-background px-[13px] max-md:px-[8px] focus-within:ring-2 focus-within:ring-ring">
             <IconSearch className="size-[15px] shrink-0 text-muted-foreground" />
             <span
               ref={searchLabel}
@@ -244,7 +240,7 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
               ref={fitPlaceholder}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="min-w-0 flex-1 scroll-my-4 bg-transparent text-base md:text-sm outline-none placeholder:text-muted-foreground"
+              className="min-w-0 flex-1 scroll-my-4 bg-transparent font-semibold text-base md:text-sm outline-none placeholder:text-muted-foreground"
               aria-label={SEARCH_LABEL}
             />
             <kbd className="hidden md:block shrink-0 rounded-md border border-border bg-muted px-1.5 py-px font-geist-mono text-xs font-medium text-muted-foreground">
@@ -253,14 +249,14 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
           </label>
         </div>
 
-        <div className="flex flex-col gap-1 px-3 pb-4">
+        <div className="flex flex-col gap-0.5 px-3 pb-4">
           {GROUPS.map((group) => {
             const items = group.items.filter((item) => matches(item.label))
             if (items.length === 0) return null
             return (
               <SidebarGroup key={group.label} className="gap-1 px-0 py-1.5">
                 <div className="flex min-h-7 items-center px-2 wrap-anywhere">
-                  <span className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
+                  <span className="text-[11.5px] font-extrabold tracking-wider text-muted-foreground uppercase">
                     {group.label}
                   </span>
                 </div>
@@ -269,27 +265,22 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
                     {items.map((item) => {
                       const active = activeTab === item.tab && pathname.startsWith('/settings')
                       const Icon = item.icon ?? CircleHelp
-                      const badge = item.tab === 'storage' ? wsBadge : undefined
                       return (
                         <SidebarMenuItem key={item.tab}>
                           <SidebarMenuButton
                             tooltip={item.label}
                             isActive={active}
+                            aria-current={active ? 'page' : undefined}
                             onClick={() => {
                               goTab(item.tab)
                               setOpenMobile(false)
                             }}
-                            className="min-h-9 h-auto gap-3 rounded-xl border border-transparent px-[9px] text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground data-active:border-border data-active:bg-background data-active:text-foreground data-active:shadow-xs"
+                            className="min-h-[38px] h-auto gap-3 rounded-[10px] px-3 text-[14.5px] font-semibold text-[#344963] hover:bg-sidebar-accent data-[active=true]:bg-[#e1f0ff] data-[active=true]:font-extrabold data-[active=true]:text-primary dark:text-[#cbd5e1] dark:data-[active=true]:bg-[#163555]"
                           >
                             <Icon className="size-4 shrink-0" />
                             <span className="flex-1 whitespace-normal wrap-anywhere">
                               {item.label}
                             </span>
-                            {badge && (
-                              <span className="shrink-0 rounded-full bg-primary px-[7px] py-px text-xs font-semibold text-primary-foreground">
-                                {badge}
-                              </span>
-                            )}
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       )

@@ -3,15 +3,19 @@ import { IconCopy, IconScissors } from '@tabler/icons-react'
 import { useId } from 'react'
 
 import { blocked, count, pathLabel, type Draft } from './model'
-import { totals } from './totals'
+import { remaining, totals } from './totals'
 
 /** One direction: what is selected, where it goes, and Copy or Move. */
 export function Actions({
+  available,
+  clear,
   draft,
   prefer = 'copy',
   name,
   start,
 }: {
+  available?: number | null
+  clear?: () => void
   draft: Omit<Draft, 'operation'>
   prefer?: Draft['operation']
   name: (account: string) => string | undefined
@@ -26,7 +30,7 @@ export function Actions({
   const problem = reason.copy || reason.move
   const target =
     destination.account && `${name(destination.account) ?? ''} ${pathLabel(destination.trail)}`
-  const size = totals(items).text
+  const { text: size, bytes, exact } = totals(items)
   return (
     <div
       role="group"
@@ -34,13 +38,16 @@ export function Actions({
       className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3"
     >
       <div role="status" className="min-w-0 flex-1 basis-56 text-sm wrap-anywhere">
-        <p className="font-medium">
-          {count(items.length, 'item')}
+        <p className="font-extrabold">
+          {count(items.length, items.some((i) => i.folder) ? 'item' : 'file')}
           {size && ` · ${size}`}
+          {target && ' → ' + target}
         </p>
         <p className="text-xs text-muted-foreground">
-          From {name(source) ?? 'an unavailable account'}
-          {target && ` to ${target}`}
+          {available != null
+            ? remaining(available, bytes, exact) +
+              (bytes <= available ? ' available after transfer.' : '')
+            : 'From ' + (name(source) ?? 'an unavailable account')}
         </p>
         {problem && (
           <p id={id} className="text-xs">
@@ -48,20 +55,36 @@ export function Actions({
           </p>
         )}
       </div>
-      <div className="flex gap-2">
-        {(['copy', 'move'] as const).map((operation) => {
+      <div className="flex flex-wrap items-center gap-2">
+        {clear && (
+          <Button variant="ghost" className="text-primary" onClick={clear}>
+            Clear selection
+          </Button>
+        )}
+        {(['move', 'copy'] as const).map((operation) => {
           const label = operation === 'copy' ? 'Copy' : 'Move'
           return (
             <Button
               key={operation}
               variant={prefer === operation ? 'primary' : 'outline'}
-              className="min-h-11"
+              className={
+                'min-h-10 max-w-60 rounded-full border-border px-4 shadow-none ' +
+                (operation === prefer
+                  ? 'bg-[#0078d4] text-white hover:bg-blue-700'
+                  : 'text-primary')
+              }
               disabled={!!reason[operation]}
               aria-label={target ? `${label} to ${target}` : label}
               aria-describedby={reason[operation] ? id : undefined}
               onClick={() => start({ ...draft, operation })}
             >
-              {operation === 'copy' ? <IconCopy /> : <IconScissors />} {label}
+              {operation === 'copy' ? <IconCopy /> : <IconScissors />}{' '}
+              <span className="truncate">
+                {label}
+                {operation === 'copy' && name(destination.account)
+                  ? ' to ' + name(destination.account)
+                  : ''}
+              </span>
             </Button>
           )
         })}
@@ -74,7 +97,7 @@ export function Actions({
 export const ActionBar = ({ children }: { children: React.ReactNode }) => (
   <section
     aria-label="Transfer actions"
-    className="sticky bottom-0 z-10 max-h-[50dvh] divide-y overflow-y-auto rounded-xl border bg-background pb-[env(safe-area-inset-bottom)] shadow-lg"
+    className="sticky bottom-0 z-10 max-h-[50dvh] divide-y overflow-y-auto rounded-xl bg-[#edf5ff] p-1 dark:bg-blue-950"
   >
     {children}
   </section>

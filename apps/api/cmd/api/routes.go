@@ -135,6 +135,8 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Post("/storage/accounts", m.Authorization, m.Idempotency, h.StorageAccount.Connect)
 	v1.Get("/storage/accounts", m.Authorization, h.StorageAccount.List)
 	v1.Get("/storage/accounts/summary", m.Authorization, h.StorageAccount.Summary)
+	v1.Get("/storage/accounts/directory", m.Authorization, h.StorageAccount.Directory)
+	v1.Put("/storage/accounts/directory", m.Authorization, m.Idempotency, h.StorageAccount.Directory)
 	v1.Get("/storage/accounts/:accountId", m.Authorization, h.StorageAccount.Get)
 	v1.Patch("/storage/accounts/:accountId", m.Authorization, m.Idempotency, h.StorageAccount.Update)
 	v1.Put("/storage/accounts/:accountId/credentials", m.Authorization, m.Idempotency, h.StorageAccount.Rotate)

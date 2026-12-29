@@ -22,6 +22,7 @@ export function useTransferAccounts(wsId: string) {
       if (provider.slug !== 'google_drive' && provider.protocol !== 's3_compatible') return []
       return [
         {
+          email: account.account_email,
           id: account.id,
           name: names.get(account.id)!,
           slug: provider.slug,

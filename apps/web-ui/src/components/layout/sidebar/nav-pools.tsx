@@ -85,7 +85,7 @@ function VirtualDrives({ userId, orgId, wsId }: { userId: string; orgId: string;
           Virtual Drives
         </button>
         <Link
-          {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
+          {...hrefToLocation(`/virtual-drives?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
           onClick={() => setOpenMobile(false)}
           className="text-xs font-medium text-primary hover:underline"
         >
@@ -114,7 +114,7 @@ function VirtualDrives({ userId, orgId, wsId }: { userId: string; orgId: string;
             </li>
           ) : (
             pools.map((pool) => {
-              const active = pathname === '/pools' && selectedPool === pool.id
+              const active = pathname === '/virtual-drives' && selectedPool === pool.id
               return (
                 <SidebarMenuItem key={pool.id} data-sidebar-pool={pool.id}>
                   <SidebarMenuButton

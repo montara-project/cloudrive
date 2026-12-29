@@ -12,8 +12,9 @@ import {
 import { IconCheck, IconChevronDown, IconUsers } from '@tabler/icons-react'
 import { useId, useState } from 'react'
 
-import { AccountIcon } from '@/components/layout/account-identity'
 import { accountName } from '@/components/layout/account-name'
+
+import { ProviderLogo as AccountIcon } from './manager-account'
 
 type Account = {
   account_id: string
@@ -48,8 +49,13 @@ export function AccountPicker({
   if (allowAll) options.unshift({ id: '', name: 'All accounts', slug: '', email: '' })
   const active = options.find((item) => item.id === value)
   return (
-    <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1.5 @2xl:max-w-sm">
-      <label htmlFor={id} className="font-medium">
+    <div className="flex min-w-0 max-w-full items-center gap-3">
+      <label
+        htmlFor={id}
+        className={
+          allowAll ? 'sr-only' : 'shrink-0 font-semibold text-muted-foreground max-sm:sr-only'
+        }
+      >
         {label}
       </label>
       <Popover open={open} onOpenChange={setOpen}>
@@ -59,7 +65,7 @@ export function AccountPicker({
             type="button"
             variant="outline"
             disabled={disabled}
-            className="h-10 w-full justify-start gap-2 px-3 font-normal"
+            className="h-10 w-auto min-w-0 max-w-56 justify-start gap-2 rounded-xl border-border px-3 font-bold shadow-none"
           >
             {active?.slug ? (
               <AccountIcon slug={active.slug} />
@@ -75,7 +81,7 @@ export function AccountPicker({
         <PopoverContent
           align="start"
           collisionPadding={12}
-          className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-1.5rem)] overflow-hidden p-0"
+          className="w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden p-0"
         >
           <Command
             label={label}

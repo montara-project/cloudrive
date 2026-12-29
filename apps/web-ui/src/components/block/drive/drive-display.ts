@@ -1,4 +1,4 @@
-import { subDays } from 'date-fns'
+import { subDays, differenceInCalendarDays, format } from 'date-fns'
 
 import type { Pool } from '@/lib/api/models/pools'
 import type { DriveEntry } from '@/lib/api/services/types/s3'
@@ -9,7 +9,19 @@ import { fileCategory } from '../dashboard/file-category'
 
 export type SortField = 'name' | 'size' | 'modified'
 export type SortOrder = { field: SortField; direction: 'asc' | 'desc' }
-export function sortEntries(entries: DriveEntry[], { field, direction }: SortOrder) {
+function modifiedTime(value: string) {
+  const time = Date.parse(value)
+  return Number.isFinite(time) && !value.startsWith('0001-') ? time : -Infinity
+}
+
+export function categoryDay(value: string, today = new Date()) {
+  const time = modifiedTime(value)
+  if (!Number.isFinite(time)) return 'Unknown date'
+  const days = differenceInCalendarDays(today, time)
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : format(time, 'MMM d, yyyy')
+}
+
+export function sortEntries<T extends DriveEntry>(entries: T[], { field, direction }: SortOrder) {
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
   return [...entries].sort((a, b) => {
     if (a.type !== b.type) return a.type === 'folder' ? -1 : 1
@@ -20,7 +32,7 @@ export function sortEntries(entries: DriveEntry[], { field, direction }: SortOrd
         ? name
         : field === 'size'
           ? a.size - b.size
-          : Date.parse(a.last_modified) - Date.parse(b.last_modified)
+          : modifiedTime(a.last_modified) - modifiedTime(b.last_modified)
     return (direction === 'asc' ? value : -value) || name
   })
 }
@@ -97,4 +109,27 @@ export function visibleFilePaths(groups: { entries: DriveEntry[] }[], trail: str
   )
 }
 
+export function canSelect(entry: DriveEntry) {
+  return !entry.unlinked && (!entry.read_only || !!entry.shortcut)
+}
+
 export const pageSize = 16
+
+export function filePage(count: number, requested: number) {
+  const page = Math.max(0, Math.min(requested, Math.ceil(count / pageSize) - 1))
+  const start = page * pageSize
+  return { page, start, end: Math.min(start + pageSize, count) }
+}
+
+export function selectRange(ids: string[], anchor: string, id: string, checked: Set<string>) {
+  const next = new Set(checked)
+  const start = ids.indexOf(anchor)
+  const end = ids.indexOf(id)
+  if (end < 0) return next
+  const range = start < 0 ? [id] : ids.slice(Math.min(start, end), Math.max(start, end) + 1)
+  for (const key of range) {
+    if (checked.has(id)) next.delete(key)
+    else next.add(key)
+  }
+  return next
+}

@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconDatabase, IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react'
+import { IconStack2, IconDatabase, IconEye, IconEyeOff, IconSettings } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
@@ -130,19 +130,24 @@ export function PoolFilter({
   change: (id: string | null) => void
 }) {
   const labels = poolLabels(pools)
-  if (!visible || (!pools.length && !value)) return null
+  if (!visible) return null
   return (
-    <Select value={value ?? 'all'} onValueChange={(id) => change(id === 'all' ? null : id)}>
+    <Select
+      disabled={!pools.length && !value}
+      value={value ?? 'all'}
+      onValueChange={(id) => change(id === 'all' ? null : id)}
+    >
       <SelectTrigger
-        aria-label="Virtual drive"
-        className="col-span-full h-10 w-full min-w-0 text-sm @2xl:col-span-1"
+        aria-label="Storage pool"
+        className="col-span-full h-[38px] min-w-0 gap-2 rounded-[10px] border-border text-sm font-bold shadow-none @min-[32rem]:col-span-1 @min-[46rem]:w-fit @min-[46rem]:max-w-56 max-md:h-11"
       >
+        <IconStack2 className="size-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate">
           <SelectValue />
         </span>
       </SelectTrigger>
       <SelectContent className="max-w-[min(26rem,90vw)]">
-        <SelectItem value="all">All virtual drives</SelectItem>
+        <SelectItem value="all">All pools</SelectItem>
         {value && !pools.some((pool) => pool.id === value) && (
           <SelectItem value={value}>
             {query.isPending ? 'Loading…' : 'Virtual drive unavailable'}

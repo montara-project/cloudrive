@@ -170,7 +170,7 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
     <div
       className={
         props.context
-          ? 'flex flex-wrap items-center gap-1'
+          ? 'flex items-center gap-3 max-sm:gap-1 max-sm:[&_button]:size-11 max-sm:[&_button]:p-0'
           : 'flex min-w-0 flex-wrap items-center gap-2'
       }
     >

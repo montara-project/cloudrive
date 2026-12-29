@@ -55,9 +55,15 @@ func (r *WorkspaceMemberRepository) Get(ctx context.Context, workspaceID uuid.UU
 // p.Sorted. Callers clamp the offset/limit first (see dtos.ListQuery.Clamp).
 func (r *WorkspaceMemberRepository) ListByWorkspace(ctx context.Context, workspaceID uuid.UUID, p ListParams) ([]models.WorkspaceMember, error) {
 	query := fmt.Sprintf(`
-		SELECT %s FROM workspace_members
+		SELECT %s, COALESCE((
+			SELECT trim(concat_ws(' ', first_name, last_name)) FROM users
+			WHERE users.id = workspace_members.user_id
+			  AND (privacy_prefs->>'show_profile') IS DISTINCT FROM 'false'
+			  AND (privacy_prefs->>'appear_in_search') IS DISTINCT FROM 'false'
+		), '') AS display_name
+		FROM workspace_members
 		WHERE workspace_id = $1
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		workspaceMemberColumns,
 		resolveOrder(p.Sorted, workspaceMemberSortColumns, "created_at DESC"))
@@ -66,7 +72,11 @@ func (r *WorkspaceMemberRepository) ListByWorkspace(ctx context.Context, workspa
 	if err != nil {
 		return nil, err
 	}
-	return collectRows(rows, scanWorkspaceMember)
+	return collectRows(rows, func(row rowScanner) (models.WorkspaceMember, error) {
+		var m models.WorkspaceMember
+		err := row.Scan(&m.ID, &m.WorkspaceID, &m.OrganizationID, &m.UserID, &m.Role, &m.CreatedAt, &m.UpdatedAt, &m.DisplayName)
+		return m, err
+	})
 }
 
 // CountByWorkspace returns how many members the workspace has, for the

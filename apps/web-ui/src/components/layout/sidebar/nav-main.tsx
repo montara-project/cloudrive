@@ -6,13 +6,14 @@ import {
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
+  SidebarMenuAction,
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
 } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 
 import { usePoolAccess } from '@/hooks/use-pool-access'
@@ -38,7 +39,6 @@ export default function NavMain({ title, items, compact, hideHeader, badges }: N
   const { allowed } = usePoolAccess()
   const [account] = useQueryState('account')
   const [source] = useQueryState('source')
-  const [pool] = useQueryState('pool')
   const [accounts] = useQueryState('accounts')
   const [providers] = useQueryState('providers')
   const pathname = useLocation().pathname
@@ -60,10 +60,6 @@ export default function NavMain({ title, items, compact, hideHeader, badges }: N
     const routeMatch = isRouteActive(item.url)
     if (!routeMatch) return false
     if (item.url === '/categories' && source) return false
-    if (item.url === '/pools') {
-      if (item.title === 'Virtual Drives') return !!pool
-      if (item.title === 'Storage Pools') return !pool
-    }
     return true
   }
 
@@ -78,7 +74,18 @@ export default function NavMain({ title, items, compact, hideHeader, badges }: N
 
       return (
         <SidebarMenuItem key={item.title}>
-          <SidebarMenuButton tooltip={item.title} asChild isActive={active} className={rowClass}>
+          <SidebarMenuButton
+            tooltip={item.title}
+            asChild
+            isActive={active}
+            className={cn(
+              rowClass,
+              categories &&
+                onCategories &&
+                source &&
+                'bg-transparent! font-extrabold! text-[#006ABF]! [&_svg]:text-[#006ABF]! dark:text-[#7EC0FF]! dark:[&_svg]:text-[#7EC0FF]!'
+            )}
+          >
             <Link
               {...hrefToLocation(scopedHref(item.url, item.scope))}
               aria-current={active ? 'page' : undefined}
@@ -95,24 +102,46 @@ export default function NavMain({ title, items, compact, hideHeader, badges }: N
             </Link>
           </SidebarMenuButton>
           {categories && onCategories && (
-            <SidebarMenuSub>
-              {categorySources.map((key) => {
-                const selected = onCategories && source === key
-                const params = new URLSearchParams({ source: key })
-                if (accounts) params.set('accounts', accounts)
-                if (providers) params.set('providers', providers)
-                const url = scopedHref(item.url, item.scope, params)
-                return (
-                  <SidebarMenuSubItem key={key}>
-                    <SidebarMenuSubButton asChild isActive={selected}>
-                      <Link {...hrefToLocation(url)} aria-current={selected ? 'page' : undefined}>
-                        <span>{sourceLabels[key]}</span>
-                      </Link>
-                    </SidebarMenuSubButton>
-                  </SidebarMenuSubItem>
-                )
-              })}
-            </SidebarMenuSub>
+            <Collapsible defaultOpen className="group/sources">
+              <CollapsibleTrigger asChild>
+                <SidebarMenuAction
+                  aria-label="Category sources"
+                  className="top-0! right-1! size-[38px]! max-md:size-11! text-[#006ABF] dark:text-[#7EC0FF]"
+                >
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="-rotate-90 group-data-[state=open]/sources:rotate-0"
+                  />
+                </SidebarMenuAction>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <SidebarMenuSub className="mr-0 ml-5 gap-0 border-l-2 border-border py-0 pr-0 pl-2">
+                  {categorySources.map((key) => {
+                    const selected = onCategories && source === key
+                    const params = new URLSearchParams({ source: key })
+                    if (accounts) params.set('accounts', accounts)
+                    if (providers) params.set('providers', providers)
+                    const url = scopedHref(item.url, item.scope, params)
+                    return (
+                      <SidebarMenuSubItem key={key}>
+                        <SidebarMenuSubButton
+                          asChild
+                          isActive={selected}
+                          className="h-[30px] rounded-lg px-3 font-nunito text-[14px] font-semibold text-[#344963] data-active:bg-[#E0EEFE]! data-active:font-extrabold data-active:text-[#006ABF]! max-md:min-h-11 dark:text-[#CBD5E1] dark:data-active:bg-[#14294A]! dark:data-active:text-[#7EC0FF]!"
+                        >
+                          <Link
+                            {...hrefToLocation(url)}
+                            aria-current={selected ? 'page' : undefined}
+                          >
+                            <span>{sourceLabels[key]}</span>
+                          </Link>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    )
+                  })}
+                </SidebarMenuSub>
+              </CollapsibleContent>
+            </Collapsible>
           )}
         </SidebarMenuItem>
       )

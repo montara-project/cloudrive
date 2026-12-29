@@ -9,6 +9,7 @@ import type {
 } from '../services/types/s3'
 
 import { services } from '../services'
+import { loadStars } from './starred'
 
 export const DRIVE_LIST_QUERY_KEY = (
   wsId: string,
@@ -68,7 +69,18 @@ const search = (wsId: string, term: string, account = '', accounts = '', provide
     retry: false,
   })
 
+const googleItems = (wsId: string, accounts: string[], view: 'starred' | 'shared') =>
+  queryOptions({
+    queryKey: ['drive', wsId, view + '-google', accounts],
+    queryFn: ({ signal }) => loadStars(wsId, accounts, signal, services.s3.drive.metadata, view),
+    enabled: !!wsId && accounts.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  })
+
 export const driveQueries = {
+  starred: (wsId: string, accounts: string[]) => googleItems(wsId, accounts, 'starred'),
+  shared: (wsId: string, accounts: string[]) => googleItems(wsId, accounts, 'shared'),
   list,
   categories: (wsId: string, filters: CategoryFilters) =>
     infiniteQueryOptions({

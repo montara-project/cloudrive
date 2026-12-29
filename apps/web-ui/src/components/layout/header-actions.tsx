@@ -9,11 +9,12 @@ import UserMenu from './user-menu'
 
 export default function HeaderActions({
   showMobileTheme = false,
-}: { showMobileTheme?: boolean } = {}) {
+  profile = false,
+}: { showMobileTheme?: boolean; profile?: boolean } = {}) {
   const { openUpload } = usePoolUploads()
   return (
     <div className="flex shrink-0 items-center gap-1.5 max-[380px]:gap-0.5 [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
-      {openUpload && (
+      {!profile && openUpload && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -30,7 +31,7 @@ export default function HeaderActions({
         </Tooltip>
       )}
       <WorkspaceIndexing />
-      <ThemeToggle showOnMobile={showMobileTheme} />
+      {!profile && <ThemeToggle showOnMobile={showMobileTheme} />}
       <UserMenu />
     </div>
   )

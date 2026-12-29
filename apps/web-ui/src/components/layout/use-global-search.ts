@@ -19,7 +19,7 @@ import { useAccountLinks } from './use-account-links'
 
 const NAV_ITEMS = [
   ...NAV_FILES,
-  ...NAV_STORAGE.filter((item) => item.title !== 'Virtual Drives'),
+  ...NAV_STORAGE,
   { title: 'S3 Gateway', url: '/settings?tab=s3', icon: Server },
   ...SIDEBAR_MENU.navSetting,
 ]

@@ -8,6 +8,7 @@ import {
   Popover,
   PopoverTrigger,
   PopoverContent,
+  Input,
   Select,
   SelectTrigger,
   SelectValue,
@@ -16,9 +17,13 @@ import {
 } from '@cloudrive/shared/ui'
 import {
   IconChevronDown,
-  IconFilter,
-  IconLayersIntersect,
-  IconArrowsSort,
+  IconAdjustmentsHorizontal,
+  IconCloud,
+  IconServer,
+  IconSortAscending,
+  IconSearch,
+  IconFilter2,
+  IconSortDescending,
   IconCheck,
 } from '@tabler/icons-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
@@ -72,48 +77,90 @@ function Multi({
   options,
   value,
   change,
+  names,
+  compact = false,
+  inline = false,
 }: {
+  compact?: boolean
+  inline?: boolean
   label: string
   options: Map<string, React.ReactNode>
+  names?: Map<string, string>
   value: string
   change: (v: string) => void
 }) {
+  const [query, search] = useState('')
   const selected = new Set(value.split(',').filter(Boolean))
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={() => search('')}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="w-full justify-between">
-          {selected.size ? label + ' (' + selected.size + ')' : 'All ' + label}
-          <IconChevronDown />
+        <Button
+          variant="outline"
+          data-active={inline && selected.size > 0}
+          className={
+            compact
+              ? 'max-sm:size-11 max-sm:p-0'
+              : inline
+                ? 'h-[38px] min-w-0 justify-between rounded-[10px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @max-[22rem]:text-[13px] @max-[20rem]:[&>svg:first-child]:hidden border-border px-3 font-bold shadow-none data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary @min-[46rem]:max-w-60 max-md:h-11'
+                : 'w-full justify-between'
+          }
+        >
+          {inline && options.has(value) ? (
+            options.get(value)
+          ) : (
+            <>
+              {(compact || inline) && (names ? <IconCloud /> : <IconServer />)}
+              <span className={compact ? 'max-sm:sr-only' : 'truncate'}>
+                {selected.size ? label + ' (' + selected.size + ')' : 'All ' + label}
+              </span>
+            </>
+          )}
+          <IconChevronDown className={compact ? 'max-sm:hidden' : ''} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-72 max-w-[85vw] overflow-auto">
-        <DropdownMenuItem onSelect={() => change('')}>All {label}</DropdownMenuItem>
-        {[...options].map(([id, name]) => (
-          <DropdownMenuCheckboxItem
-            key={id}
-            checked={selected.has(id)}
-            onSelect={(event) => event.preventDefault()}
-            onCheckedChange={(checked) => {
-              if (checked) selected.add(id)
-              else selected.delete(id)
-              change([...selected].sort().join(','))
+        {names && options.size > 8 && (
+          <Input
+            type="search"
+            aria-label="Search accounts"
+            placeholder="Search accounts"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key.length === 1) e.stopPropagation()
             }}
-          >
-            <span className="truncate">{name}</span>
-          </DropdownMenuCheckboxItem>
-        ))}
+          />
+        )}
+        <DropdownMenuItem onSelect={() => change('')}>All {label}</DropdownMenuItem>
+        {[...options]
+          .filter(([id]) => !query || names?.get(id)?.toLowerCase().includes(query.toLowerCase()))
+          .map(([id, name]) => (
+            <DropdownMenuCheckboxItem
+              key={id}
+              checked={selected.has(id)}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => {
+                if (checked) selected.add(id)
+                else selected.delete(id)
+                change([...selected].sort().join(','))
+              }}
+            >
+              <span className="truncate">{name}</span>
+            </DropdownMenuCheckboxItem>
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
 export function DriveFilters({
+  browse = false,
   sort,
   changeSort,
   readable,
   filters,
 }: {
+  browse?: boolean
   sort: SortOrder
   changeSort: (field: SortField) => void
   readable: ReturnType<typeof useDriveActions>['readable']
@@ -129,6 +176,25 @@ export function DriveFilters({
     state.time !== 'all'
   return (
     <>
+      {browse && (
+        <>
+          <div className="relative flex min-w-0 grow basis-full items-center @min-[52rem]/toolbar:basis-40 @min-[52rem]/toolbar:max-w-[335px]">
+            <IconSearch className="absolute left-3 size-4 text-muted-foreground" />
+            <Input
+              type="search"
+              aria-label="Search files"
+              placeholder="Search all files and folders"
+              className="h-[38px] rounded-[10px] border-border pl-10 text-base shadow-none md:text-sm max-md:h-11"
+              value={state.q}
+              onChange={(e) => void set({ q: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') void set({ q: null })
+              }}
+            />
+          </div>
+          {!state.account && <AccountFilter readable={readable} filters={filters} compact />}
+        </>
+      )}
       <Popover open={filterOpen} onOpenChange={setFilterOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -140,7 +206,7 @@ export function DriveFilters({
               active ? 'bg-primary/10 text-primary max-lg:px-1' : 'max-lg:size-[32px] max-lg:p-0'
             }
           >
-            <IconFilter />
+            <IconAdjustmentsHorizontal />
             <span className="hidden lg:inline">Filters</span>
             {active && <span className="size-1.5 rounded-full bg-primary" />}
           </Button>
@@ -172,7 +238,9 @@ export function DriveFilters({
               Advanced Google Drive search
             </Button>
           )}
-          {!state.account && <SourceFilters readable={readable} filters={filters} />}
+          {!state.account && (
+            <SourceFilters readable={readable} filters={filters} providersOnly={browse} />
+          )}
           {(['type', 'time'] as const).map((key) => (
             <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
               <SelectTrigger
@@ -207,35 +275,16 @@ export function DriveFilters({
           <Button
             size="sm"
             variant="ghost"
-            className="max-lg:size-[32px] max-lg:p-0"
-            aria-label="Sort by"
-            title="Sort by"
-          >
-            <IconArrowsSort />
-            <span className="hidden lg:inline">Sort</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {(['name', 'size', 'modified'] as const).map((field) => (
-            <DropdownMenuItem key={field} onSelect={() => changeSort(field)} className="capitalize">
-              {field}
-              {field === sort.field && (sort.direction === 'asc' ? ' ↑' : ' ↓')}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="max-lg:size-[32px] max-lg:p-0 data-[active=true]:text-primary"
+            className="ml-auto max-lg:size-[32px] max-lg:p-0 data-[active=true]:text-primary"
             data-active={state.group !== 'none'}
             aria-label="Group by"
             title="Group by"
           >
-            <IconLayersIntersect />
-            <span className="hidden lg:inline">Group</span>
+            <IconFilter2 />
+            <span className="hidden lg:inline">
+              {state.group === 'none' ? 'Group by' : groups[state.group]}
+            </span>
+            <IconChevronDown className="max-lg:hidden" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -247,40 +296,102 @@ export function DriveFilters({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      <DriveSort sort={sort} changeSort={changeSort} />
     </>
   )
 }
 
-export function SourceFilters({
+export function DriveSort({
+  sort,
+  changeSort,
+}: {
+  sort: SortOrder
+  changeSort: (field: SortField) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="max-lg:size-[32px] max-lg:p-0"
+          aria-label="Sort by"
+          title="Sort by"
+        >
+          {sort.direction === 'desc' ? <IconSortDescending /> : <IconSortAscending />}
+          <span className="hidden lg:inline">
+            {sort.field === 'modified' ? 'Last modified' : sort.field === 'size' ? 'Size' : 'Name'}
+          </span>
+          <IconChevronDown className="max-lg:hidden" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {(['name', 'size', 'modified'] as const).map((field) => (
+          <DropdownMenuItem key={field} onSelect={() => changeSort(field)} className="capitalize">
+            {field}
+            {field === sort.field && (sort.direction === 'asc' ? ' ↑' : ' ↓')}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function AccountFilter({
+  compact = false,
+  inline = false,
   readable,
   filters,
 }: {
+  compact?: boolean
+  inline?: boolean
+  readable: ReturnType<typeof useDriveActions>['readable']
+  filters: ReturnType<typeof useDriveFilters>
+}) {
+  const [state, set] = filters
+  return (
+    <Multi
+      compact={compact}
+      inline={inline}
+      names={new Map(readable.map((t) => [t.id, t.name]))}
+      label="accounts"
+      options={
+        new Map(
+          readable.map((t) => [
+            t.id,
+            <AccountIdentity
+              key={t.id}
+              name={t.name}
+              slug={t.slug}
+              brand={t.brand}
+              provider={t.provider}
+            />,
+          ])
+        )
+      }
+      value={state.accounts}
+      change={(accounts) => void set({ accounts })}
+    />
+  )
+}
+
+export function SourceFilters({
+  providersOnly = false,
+  inline = false,
+  readable,
+  filters,
+}: {
+  providersOnly?: boolean
+  inline?: boolean
   readable: ReturnType<typeof useDriveActions>['readable']
   filters: ReturnType<typeof useDriveFilters>
 }) {
   const [state, set] = filters
   return (
     <>
+      {!providersOnly && <AccountFilter readable={readable} filters={filters} inline={inline} />}
       <Multi
-        label="accounts"
-        options={
-          new Map(
-            readable.map((t) => [
-              t.id,
-              <AccountIdentity
-                key={t.id}
-                name={t.name}
-                slug={t.slug}
-                brand={t.brand}
-                provider={t.provider}
-              />,
-            ])
-          )
-        }
-        value={state.accounts}
-        change={(accounts) => void set({ accounts })}
-      />
-      <Multi
+        inline={inline}
         label="providers"
         options={new Map(readable.map((t) => [t.slug, t.provider || providerTitle(t.slug)]))}
         value={state.providers}

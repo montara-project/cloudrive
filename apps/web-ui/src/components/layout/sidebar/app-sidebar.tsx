@@ -118,7 +118,7 @@ function SidebarLogo() {
         <SidebarMenuButton
           size="lg"
           asChild
-          className="size-10! justify-center rounded-[11px]! p-0! hover:bg-[#1E3352]!"
+          className="size-8! justify-center rounded-[8px]! p-0! hover:bg-[#1E3352]!"
         >
           <Link to="/dashboard" aria-label="Cloudrive home">
             <img
@@ -148,8 +148,8 @@ function RailSettingsButton({ active }: { active: boolean }) {
               aria-label="Settings"
               className={
                 active
-                  ? 'size-9! justify-center rounded-[10px]! bg-[#0078D4]! p-0! text-white! hover:bg-[#0069BF]!'
-                  : 'size-9! justify-center rounded-[10px]! bg-transparent! p-0! text-[#D1E1F7]! hover:bg-[#1E3352]! hover:text-white!'
+                  ? 'size-8! justify-center rounded-[10px]! bg-[#0078D4]! p-0! text-white! hover:bg-[#0069BF]!'
+                  : 'size-8! justify-center rounded-[10px]! bg-transparent! p-0! text-[#D1E1F7]! hover:bg-[#1E3352]! hover:text-white!'
               }
             >
               <Link to="/settings" aria-current={active ? 'page' : undefined}>

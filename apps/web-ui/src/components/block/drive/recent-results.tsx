@@ -4,14 +4,17 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
 import {
   IconArrowDown,
+  IconArrowUpRight,
   IconArrowUp,
   IconChevronDown,
   IconChevronRight,
   IconColumns,
+  IconDots,
   IconExternalLink,
   IconFolder,
   IconFolderOpen,
@@ -21,8 +24,6 @@ import { Link } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
-import googleDrive from '@/assets/googleDrive.svg'
-import { AccountIdentity } from '@/components/layout/account-identity'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import type { MenuHandle, useDriveActions } from './drive-actions'
@@ -37,11 +38,13 @@ import { Files701Panel } from './files701'
 import { readHref } from './google-read-link'
 import { recentPeriod } from './recent-display'
 import { ShortcutIcon } from './shortcut-icon'
+import { BookmarkButton, FileAccount, type Bookmarks } from './starred-actions'
 
 type Props = {
   files: RecentEntry[]
   actions: ReturnType<typeof useDriveActions>
   grid: boolean
+  bookmarks?: Bookmarks
   now: Date
 }
 
@@ -52,6 +55,7 @@ function RecentItem({
   file,
   files,
   grid,
+  bookmarks,
   actions,
   now,
   hidden,
@@ -59,10 +63,13 @@ function RecentItem({
   const { orgId, wsId } = useWorkspaceContext()
   const bucketHref = useDriveFileHref()
   const menu = useRef<MenuHandle>(null)
-  const { name, prefix, account_id: account, account_name, last_modified: modified } = file
+  const { name, prefix, account_id: account, last_modified: modified } = file
+  const older = bookmarks?.older(file)
   const folder = prefix.slice(0, -1) || 'Root folder'
   const params = new URLSearchParams({ org: orgId, ws: wsId, account, prefix })
   if (file.type === 'folder') params.set('folderId', file.id)
+  else if (file.parent_id && file.provider_slug === 'google_drive')
+    params.set('folderId', file.parent_id)
   const origin = file.bucket
     ? bucketHref(file.bucket)
     : file.read_only
@@ -70,7 +77,8 @@ function RecentItem({
       : '/drive?' + params
   const disabled = file.unlinked && !file.read_only
   const canPreview =
-    !!file.id &&
+    !older &&
+    (!!file.id || (!!bookmarks?.device && file.provider_slug !== 'google_drive')) &&
     !file.unlinked &&
     !file.read_only &&
     !file.shortcut &&
@@ -82,14 +90,22 @@ function RecentItem({
     <span
       className={cn(
         'flex min-w-0 items-center gap-2',
-        grid && 'mt-1 min-h-7 pr-9 text-[15px] font-extrabold max-md:min-h-11 max-md:pr-11'
+        grid && 'mt-1 min-h-7 text-[15px] font-extrabold max-md:min-h-11',
+        grid && (bookmarks ? 'pr-20 max-md:pr-24' : 'pr-9 max-md:pr-11')
       )}
     >
       <span className="truncate" title={name}>
         {name}
         {disabled && ' (outside My Drive)'}
       </span>
-      {file.starred && <IconStar aria-label="Starred" className="size-4 shrink-0 text-amber-600" />}
+      {older && (
+        <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground @max-[32rem]:sr-only">
+          Older bookmark
+        </span>
+      )}
+      {!bookmarks && file.starred && (
+        <IconStar aria-label="Starred" className="size-4 shrink-0 text-amber-600" />
+      )}
     </span>
   )
   const content = (
@@ -131,20 +147,7 @@ function RecentItem({
   )
   const source = (
     <div className="flex min-w-0 items-center gap-2 font-bold">
-      {file.provider_slug === 'google_drive' ? (
-        <>
-          <img src={googleDrive} width={18} height={18} alt="Google Drive" className="shrink-0" />
-          <span className="truncate" title={account_name}>
-            {account_name}
-          </span>
-        </>
-      ) : (
-        <AccountIdentity
-          name={account_name}
-          slug={file.provider_slug}
-          brand={actions.byAccount.get(account)?.brand}
-        />
-      )}
+      <FileAccount file={file} brand={actions.byAccount.get(account)?.brand} />
     </div>
   )
   const location = (
@@ -174,7 +177,8 @@ function RecentItem({
         ? '—'
         : period === 'Today'
           ? formatRelTime(modified)
-          : format(modified, period === 'Yesterday' ? 'h:mm a' : 'MMM d, h:mm a')}
+          : (bookmarks && period === 'Yesterday' ? 'Yesterday, ' : '') +
+            format(modified, period === 'Yesterday' ? 'h:mm a' : 'MMM d, h:mm a')}
     </time>
   )
   const controls = (
@@ -186,7 +190,15 @@ function RecentItem({
           : '@max-[52rem]:absolute @max-[52rem]:top-2 @max-[52rem]:right-1'
       )}
     >
-      {file.bucket ? (
+      {older ? (
+        <Link
+          {...hrefToLocation(origin)}
+          disabled={disabled}
+          className="inline-flex min-h-8 items-center gap-1 text-[13px] font-bold text-primary hover:underline max-md:min-h-11"
+        >
+          My Drive <IconArrowUpRight className="size-4" />
+        </Link>
+      ) : file.bucket ? (
         <Button asChild variant="ghost" size="icon" className="core-action max-md:size-11">
           <Link
             {...hrefToLocation(origin)}
@@ -212,7 +224,40 @@ function RecentItem({
               <FileInfo entry={file} prefix={prefix} tabIndex={0} />
             </div>
           )}
-          <DriveMenu ref={menu} entry={file} entries={files} actions={actions} horizontal />
+          {bookmarks && <BookmarkButton file={file} bookmarks={bookmarks} />}
+          {bookmarks?.device && !actions.byAccount.has(account) ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  aria-label={'Actions for ' + name}
+                >
+                  <IconDots />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {!disabled && (
+                  <DropdownMenuItem asChild>
+                    <Link {...hrefToLocation(origin)}>Open location</Link>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => bookmarks.change(file, false)}>
+                  Unstar
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <DriveMenu
+              ref={menu}
+              entry={file}
+              entries={files}
+              actions={actions}
+              horizontal
+              onUnstar={bookmarks ? () => bookmarks.change(file, false) : undefined}
+            />
+          )}
         </>
       )}
     </div>
@@ -235,10 +280,18 @@ function RecentItem({
     <li
       className={cn(
         row,
-        'group relative grid min-h-[45px] grid-cols-2 border-t py-1 hover:bg-primary/5 focus-within:bg-primary/5 @max-[52rem]:gap-y-1 @max-[52rem]:px-3 @max-[52rem]:py-2 @max-[52rem]:text-xs'
+        bookmarks ? 'min-h-[46px]' : 'min-h-[45px]',
+        'group relative grid grid-cols-2 border-t py-1 hover:bg-primary/5 focus-within:bg-primary/5 @max-[52rem]:gap-y-1 @max-[52rem]:px-3 @max-[52rem]:py-2 @max-[52rem]:text-xs'
       )}
     >
-      <div className="min-w-0 @max-[52rem]:col-span-full @max-[52rem]:pr-11">{open}</div>
+      <div
+        className={cn(
+          'min-w-0 @max-[52rem]:col-span-full',
+          bookmarks ? '@max-[52rem]:pr-24' : '@max-[52rem]:pr-11'
+        )}
+      >
+        {open}
+      </div>
       {!hidden.has('Source') && source}
       {!hidden.has('Location') && location}
       {!hidden.has('Size') && (
@@ -257,6 +310,7 @@ export function RecentResults({
   actions,
   grid,
   now,
+  bookmarks,
   filters,
   reverse,
   children,
@@ -277,9 +331,14 @@ export function RecentResults({
     if (!groups.has(key)) groups.set(key, { label, detail, items: [] })
     groups.get(key)!.items.push(file)
   }
-  const entries = files.filter((f) => !!f.id)
+  const entries = files.filter((f) => !f.bucket && !bookmarks?.older(f))
+  const columnLabel = (field: string) => (bookmarks && field === 'Source' ? 'Account' : field)
   const visible = Object.entries(columns).filter(([field]) => !hidden.has(field))
-  const widths = ['minmax(0,1fr)', ...visible.map(([, width]) => width), '96px'].join(' ')
+  const widths = [
+    'minmax(0,1fr)',
+    ...visible.map(([, width]) => width),
+    bookmarks ? '132px' : '96px',
+  ].join(' ')
   const Arrow = filters.order === 'desc' ? IconArrowDown : IconArrowUp
   return (
     <div
@@ -303,15 +362,17 @@ export function RecentResults({
                 onClick={reverse}
                 className="flex cursor-pointer items-center gap-1 rounded hover:text-primary focus-visible:ring-2 @min-[64rem]:pl-10"
               >
-                {field}
-                <Arrow
-                  className="size-4 text-primary"
-                  aria-label={filters.order === 'desc' ? 'Descending' : 'Ascending'}
-                />
+                {columnLabel(field)}
+                {(!bookmarks || ['asc', 'desc'].includes(filters.order)) && (
+                  <Arrow
+                    className="size-4 text-primary"
+                    aria-label={filters.order === 'desc' ? 'Descending' : 'Ascending'}
+                  />
+                )}
               </button>
             ) : (
               <span key={field} className={field === 'Size' ? 'text-right' : ''}>
-                {field}
+                {columnLabel(field)}
               </span>
             )
           )}
@@ -338,7 +399,7 @@ export function RecentResults({
                     setHidden(next)
                   }}
                 >
-                  {field}
+                  {columnLabel(field)}
                 </DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuContent>
@@ -396,6 +457,7 @@ export function RecentResults({
                   <RecentItem
                     key={JSON.stringify([file.sourceKey, file.id || file.prefix + file.name])}
                     file={file}
+                    bookmarks={bookmarks}
                     files={entries}
                     actions={actions}
                     now={now}

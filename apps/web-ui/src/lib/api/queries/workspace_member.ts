@@ -6,6 +6,7 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 import { getQueryClient } from '@/lib/providers/query-client'
 
 import { services } from '../services'
+import { loadAccounts } from './load-accounts'
 
 export const LIST_WORKSPACE_MEMBER_QUERY_KEY = (wsId: string, params?: PaginateDto) => {
   return ['workspaces/members', wsId, params]
@@ -66,6 +67,12 @@ const remove = (wsId: string) =>
   })
 
 export const workspaceMemberQueries = {
+  all: (id: string) =>
+    queryOptions({
+      queryKey: ['workspaces/members', id, 'all'],
+      queryFn: () => loadAccounts(id, services.workspaces.members.list),
+      enabled: !!id,
+    }),
   list,
   add,
   update,

@@ -448,12 +448,13 @@ export function DriveDestination({
           size={hero ? 'lg' : 'sm'}
           className={
             hero
-              ? 'order-2 h-10 rounded-full border-[#D8E3F0] bg-white px-4.5 font-bold text-[#0F172B] hover:bg-[#F2F7FD] dark:border-[#26324A] dark:bg-[#152036] dark:text-[#EEF2F7]'
+              ? (context ? '' : 'order-2 ') +
+                'h-10 rounded-full border-[#D8E3F0] bg-white px-4.5 font-bold text-[#0F172B] hover:bg-[#F2F7FD] dark:border-[#26324A] dark:bg-[#152036] dark:text-[#EEF2F7]'
               : context
                 ? 'max-sm:size-[32px] max-sm:p-0'
                 : ''
           }
-          variant={context ? 'ghost' : 'outline'}
+          variant={context && !hero ? 'ghost' : 'outline'}
           aria-busy={creatingFolder}
           aria-label={
             creatingFolder ? 'Creating folder…' : context ? 'New folder' : 'Create folder'
@@ -479,7 +480,8 @@ export function DriveDestination({
         aria-label="Upload files"
         className={
           hero
-            ? 'order-1 h-10 rounded-full bg-[#0078D4] px-4.5 font-bold text-white hover:bg-[#0069BF] dark:bg-[#4C9EFF] dark:text-[#081929]'
+            ? (context ? '' : 'order-1 ') +
+              'h-10 rounded-full bg-[#0078D4] px-4.5 font-bold text-white hover:bg-[#0069BF] dark:bg-[#4C9EFF] dark:text-[#081929]'
             : context
               ? '@max-[17rem]/toolbar:size-[36px] @max-[17rem]/toolbar:p-0'
               : undefined
@@ -493,9 +495,7 @@ export function DriveDestination({
         }}
       >
         <IconUpload className="size-4" />{' '}
-        <span className={hero ? '' : '@max-[17rem]/toolbar:hidden'}>
-          {hero ? 'Upload files' : 'Upload'}
-        </span>
+        <span className={context ? 'max-sm:hidden' : ''}>{hero ? 'Upload files' : 'Upload'}</span>
       </Button>
       {!context && !hero && (
         <span className="text-xs text-muted-foreground">Drop files on Upload · 64 MiB each</span>

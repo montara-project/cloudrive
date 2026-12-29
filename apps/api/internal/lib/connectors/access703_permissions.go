@@ -10,6 +10,7 @@ type permission703 struct {
 	ID           string `json:"id"`
 	Type         string `json:"type"`
 	Role         string `json:"role"`
+	DisplayName  string `json:"displayName,omitempty"`
 	Email        string `json:"emailAddress,omitempty"`
 	Domain       string `json:"domain,omitempty"`
 	Pending      bool   `json:"pendingOwner,omitempty"`
@@ -52,7 +53,7 @@ func (p permission703) directOn(f access703File) bool {
 	return true
 }
 
-const permissionFields703 = "id,type,role,emailAddress,domain,pendingOwner,deleted,allowFileDiscovery,permissionDetails(inherited)"
+const permissionFields703 = "id,type,role,displayName,emailAddress,domain,pendingOwner,deleted,allowFileDiscovery,permissionDetails(inherited)"
 
 func (a access703Client) permissions(f access703File) ([]permission703, error) {
 	var me struct{ User struct{ PermissionID string } }

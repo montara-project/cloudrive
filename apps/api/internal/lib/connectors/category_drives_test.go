@@ -139,14 +139,14 @@ func TestCategoryDrivesSources(t *testing.T) {
 			case "/drive/v3/files/root":
 				return driveReply(200, `{"id":"actual","mimeType":"application/vnd.google-apps.folder"}`)
 			case "/drive/v3/files":
-				if q.Get("corpora") != "user" || q.Get("includeItemsFromAllDrives") != "true" || !strings.Contains(q.Get("fields"), "driveId") {
+				if q.Get("corpora") != "user" || q.Get("includeItemsFromAllDrives") != "true" || !strings.Contains(q.Get("fields"), "driveId") || !strings.Contains(q.Get("fields"), "owners(displayName)") {
 					t.Fatal(q)
 				}
 				return driveReply(200, `{"files":[
  {"id":"x","name":"X","mimeType":"text/plain","driveId":"a","parents":["private"]},
  {"id":"y","name":"Y","mimeType":"text/plain","driveId":"b","parents":["private"]},
- {"id":"u","name":"U","mimeType":"text/plain","ownedByMe":true},
- {"id":"s","name":"S","mimeType":"text/plain","ownedByMe":false},
+ {"id":"u","name":"U","mimeType":"text/plain","ownedByMe":true,"owners":[{"displayName":"Bob"}]},
+ {"id":"s","name":"S","mimeType":"text/plain","ownedByMe":false,"owners":[{"displayName":"Alice"}]},
  {"id":"z","name":"Z","mimeType":"text/plain","ownedByMe":true,"parents":["shared"]},
  {"id":"mine","name":"M","mimeType":"text/plain","parents":["actual"]}
  ]}`)
@@ -164,6 +164,9 @@ func TestCategoryDrivesSources(t *testing.T) {
 		}
 		want := map[string]string{"y": "shared_with_me", "s": "shared_with_me", "z": "shared_with_me", "mine": "my_drive", "u": "unlinked"}
 		for _, item := range p.Items {
+			if (item.ID == "s" && item.Owner != "Alice") || (item.ID == "u" && item.Owner != "") {
+				t.Fatal(item)
+			}
 			if item.Source != want[item.ID] || item.Unlinked != (item.Source != "my_drive") || item.Prefix != "" || (item.ID == "y" && item.DriveID != "b") {
 				t.Fatal(item)
 			}

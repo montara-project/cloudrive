@@ -1,5 +1,6 @@
 import { axiosErrorMessage, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button, Checkbox, LoadingRows } from '@cloudrive/shared/ui'
+import { IconArrowRight, IconInfoCircle } from '@tabler/icons-react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -7,11 +8,15 @@ import { toast } from 'sonner'
 import type { ProposalItem } from '@/lib/api/dtos/manager-balance'
 
 import { balanceQueries, useBalanceMutations } from '@/lib/api/queries/manager-balance'
+import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 
+import FileIcon from '../dashboard/file-icon'
 import { ConfirmDialog } from './confirm-dialog'
+import { ProviderLogo } from './manager-account'
 import OwnershipDialog from './ownership-dialog'
 import { count, day, Failure, when } from './parts'
 import {
+  proposalStates,
   ownershipBatches,
   ownershipStates,
   proposed,
@@ -24,13 +29,16 @@ export default function ProposalReview({
   wsId,
   id,
   owner,
+  collapse,
   showTransfers,
 }: {
   wsId: string
   id: string
   owner: boolean
+  collapse: () => void
   showTransfers: () => void
 }) {
+  const capacity = useQuery(capacityQueries.overview(wsId))
   const query = useQuery(balanceQueries.proposal(wsId, id))
   const ownership = useInfiniteQuery(balanceQueries.ownership(wsId))
   const { approve, dismiss } = useBalanceMutations(wsId)
@@ -54,44 +62,112 @@ export default function ProposalReview({
   // Repeating the approval is safe: these files were already approved but not confirmed as sent.
   const stuck =
     proposal.state === 'submitted' ? items.filter((item) => item.state === 'submitting') : []
+
+  const eligible = items.filter((i) => editable && i.state === 'proposed' && !requestOf(i))
+  const selected = eligible.filter(included)
+  const groups = Array.from(new Set(selected.map((i) => i.destination_account_id)))
+  const delta = totalSize(selected)
+  const row =
+    'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-3 px-5 @3xl:grid-cols-[1rem_minmax(0,2.3fr)_1fr_1fr_0.8fr_5rem]'
   return (
-    <div className="space-y-3 border-t pt-3">
-      <p className="text-muted-foreground">
-        {formatBytes(proposal.used_bytes)} of {formatBytes(proposal.total_bytes)} used when checked.
-        Goal: {formatBytes(proposal.target_bytes)}.
-        {editable && ` Expires ${when(proposal.expires_at)}.`}
-      </p>
-      <ul className="divide-y rounded-lg border bg-background">
+    <div>
+      <button
+        className="flex w-full flex-wrap items-center gap-3 px-5 py-4 text-left"
+        onClick={collapse}
+        aria-expanded
+      >
+        <strong className="text-lg font-extrabold wrap-anywhere">
+          {moves.length && !shares.length
+            ? 'Move ' +
+              formatBytes(delta) +
+              ' to ' +
+              (groups.length === 1 ? moves[0].destination_name : count(groups.length, 'account'))
+            : proposal.source_name}
+        </strong>
+        <span className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
+          {proposalStates[proposal.state]}
+        </span>
+        <span className="ml-auto text-[13px] text-muted-foreground">
+          {proposal.origin === 'schedule' ? 'Scheduled' : 'Created'} {when(proposal.created_at)}
+        </span>
+      </button>
+      <div className="flex flex-col items-center gap-3 px-5 pb-5 @2xl:flex-row">
+        <Projection
+          name={proposal.source_name}
+          used={proposal.used_bytes}
+          total={proposal.total_bytes}
+          change={-delta}
+        />
+        {groups.length > 0 && (
+          <IconArrowRight className="size-10 shrink-0 rounded-full bg-blue-50 p-2 text-blue-600 @max-2xl:rotate-90" />
+        )}
+        <div className="grid w-full flex-1 gap-2">
+          {groups.map((dest) => {
+            const account = capacity.data?.accounts.find((a) => a.account_id === dest)
+            const group = selected.filter((i) => i.destination_account_id === dest)
+            return (
+              <Projection
+                key={dest}
+                name={group[0].destination_name}
+                used={account?.used_bytes ?? null}
+                total={account?.total_bytes ?? null}
+                change={totalSize(group)}
+              />
+            )
+          })}
+        </div>
+      </div>
+      <div
+        className={
+          row + ' min-h-10 border-y bg-muted/50 text-[13px] font-semibold text-muted-foreground'
+        }
+      >
+        <Checkbox
+          aria-label="Select proposed files"
+          className="size-4 rounded"
+          disabled={busy || !eligible.length}
+          checked={
+            !selected.length ? false : selected.length === eligible.length ? true : 'indeterminate'
+          }
+          onCheckedChange={(v) => setExcluded(v ? new Set() : new Set(eligible.map((i) => i.id)))}
+        />
+        <span>File name</span>
+        <span className="@max-3xl:hidden">Last modified</span>
+        <span className="@max-3xl:hidden">Destination</span>
+        <span className="@max-3xl:hidden">Action</span>
+        <span>Size</span>
+      </div>
+      <ul className="divide-y">
         {items.map((item) => {
           const request = requestOf(item)
-          const selectable = editable && item.state === 'proposed' && !request
+          const action =
+            item.method === 'ownership'
+              ? 'Change owner'
+              : item.same_folder
+                ? 'Move in folder'
+                : 'Move'
           return (
-            <li key={item.id} className="flex items-start gap-3 p-3">
-              {selectable && (
-                <Checkbox
-                  className="mt-0.5"
-                  aria-label={`Include ${item.name}`}
-                  checked={included(item)}
-                  disabled={busy}
-                  onCheckedChange={() => {
-                    const next = new Set(excluded)
-                    if (!next.delete(item.id)) next.add(item.id)
-                    setExcluded(next)
-                  }}
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="font-medium wrap-anywhere">{item.name}</p>
-                <p className="text-xs text-muted-foreground wrap-anywhere">
-                  {formatBytes(item.size_bytes)} · changed {day(item.modified_at)} · to{' '}
-                  {item.destination_name}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {item.method === 'ownership'
-                    ? 'Shared file: change the owner. Links and location stay.'
-                    : item.same_folder
-                      ? 'Move within the same shared folder. The link changes.'
-                      : 'Move to the other account. The link changes.'}
+            <li key={item.id} className={row + ' min-h-[52px] py-2'}>
+              <Checkbox
+                className="size-4 rounded"
+                aria-label={'Include ' + item.name}
+                checked={eligible.includes(item) && included(item)}
+                disabled={busy || !eligible.includes(item)}
+                onCheckedChange={() => {
+                  const next = new Set(excluded)
+                  if (!next.delete(item.id)) next.add(item.id)
+                  setExcluded(next)
+                }}
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <FileIcon fileName={item.name} className="size-6 bg-transparent" />
+                  <strong className="truncate" title={item.name}>
+                    {item.name}
+                  </strong>
+                </div>
+                <p className="text-xs text-muted-foreground wrap-anywhere @3xl:hidden">
+                  {day(item.modified_at)} · {action} → {item.destination_name}
                 </p>
                 {(item.reason || item.state !== 'proposed' || request) && (
                   <p className="text-xs wrap-anywhere">
@@ -108,19 +184,40 @@ export default function ProposalReview({
                   </p>
                 )}
               </div>
+              <span className="text-[13px] text-muted-foreground @max-3xl:hidden">
+                {day(item.modified_at)}
+              </span>
+              <span className="flex items-center gap-2 truncate @max-3xl:hidden">
+                <ProviderLogo slug="google_drive" />
+                {item.destination_name}
+              </span>
+              <span className="@max-3xl:hidden">{action}</span>
+              <strong>{formatBytes(item.size_bytes)}</strong>
             </li>
           )
         })}
       </ul>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-3 border-t p-5">
+        <div className="mr-auto flex items-center gap-3 text-[13px]">
+          <IconInfoCircle className="shrink-0 text-primary" size={18} />
+          <div>
+            <strong>Moved files get new links. Originals go to Trash after verification.</strong>
+            <p className="text-muted-foreground">
+              Space becomes available when you empty Trash.{' '}
+              {editable && 'Expires ' + when(proposal.expires_at)}
+            </p>
+          </div>
+        </div>
         {moves.length > 0 && (
           <Button
             type="button"
             variant="primary"
+            className="order-last h-10 rounded-full bg-[#0078d4] px-5 text-white hover:bg-blue-700"
             disabled={busy}
             onClick={() => setConfirming(true)}
           >
-            Move {count(moves.length, 'file')}
+            <IconArrowRight />
+            Review {count(moves.length, 'file')}
           </Button>
         )}
         {owner &&
@@ -139,11 +236,12 @@ export default function ProposalReview({
         {editable && (
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
+            className="h-10 rounded-full border-border shadow-none"
             disabled={busy}
             onClick={() => dismiss.mutate(id, { onError: toastAxiosError })}
           >
-            Dismiss proposal
+            Dismiss
           </Button>
         )}
         {stuck.length > 0 && (
@@ -223,6 +321,56 @@ export default function ProposalReview({
           close={() => setBatch(undefined)}
         />
       )}
+    </div>
+  )
+}
+
+function Projection({
+  name,
+  used,
+  total,
+  change,
+}: {
+  name: string
+  used: number | null
+  total: number | null
+  change: number
+}) {
+  const after = used === null ? null : Math.max(0, used + change)
+  const pct = (v: number | null) => (v !== null && total ? Math.round((v / total) * 100) : null)
+  const before = pct(used),
+    next = pct(after)
+  return (
+    <div className="w-full min-w-0 flex-1 space-y-2 rounded-xl bg-muted/50 p-4">
+      <div className="flex items-center gap-2">
+        <ProviderLogo slug="google_drive" />
+        <strong className="mr-auto truncate text-base">{name}</strong>
+        {before !== null && next !== null && (
+          <>
+            <strong className={before >= 95 ? 'text-red-600' : ''}>{before}%</strong>
+            <IconArrowRight size={15} />
+            <strong className={next >= 85 ? 'text-amber-700' : 'text-emerald-700'}>{next}%</strong>
+          </>
+        )}
+      </div>
+      {before !== null && next !== null && (
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-200">
+          <span className="bg-[#1087dd]" style={{ width: Math.min(before, next) + '%' }} />
+          <span
+            className={change < 0 ? 'bg-amber-400' : 'bg-emerald-600'}
+            style={{ width: Math.abs(next - before) + '%' }}
+          />
+        </div>
+      )}
+      <div className="flex flex-wrap justify-between text-[13px] text-muted-foreground">
+        <span>
+          {formatBytes(used)} → {formatBytes(after)} of {formatBytes(total)}
+        </span>
+        <strong className={change < 0 ? 'text-amber-700' : 'text-emerald-700'}>
+          {change < 0 ? '−' : '+'}
+          {formatBytes(Math.abs(change))}
+        </strong>
+      </div>
     </div>
   )
 }

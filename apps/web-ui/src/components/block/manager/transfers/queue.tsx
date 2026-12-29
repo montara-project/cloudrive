@@ -36,7 +36,10 @@ export function useFinishedRefresh(wsId: string) {
     if (seen.current !== undefined) refresh()
     seen.current = finished
   })
-  return jobs.data?.jobs.filter(isOpen).length ?? 0
+  return {
+    active: jobs.data?.jobs.filter(isOpen).length ?? 0,
+    empty: jobs.isSuccess && !jobs.data.jobs.length,
+  }
 }
 
 /** The hook above only watches the newest page. A restore can also end on an older one. */
@@ -68,10 +71,10 @@ export function QueueTools({
         <Input
           type="search"
           aria-label="Search transfers"
-          placeholder="Search…"
+          placeholder="Search transfers"
           value={text}
           onChange={(e) => change(e.target.value)}
-          className="h-9 ps-8 text-sm"
+          className="h-10 rounded-xl border-border ps-8 text-sm shadow-none"
         />
       </div>
       <Choice
@@ -79,7 +82,7 @@ export function QueueTools({
         value={view}
         options={views}
         onChange={show}
-        className="h-9 w-auto shrink-0"
+        className="h-10 w-auto shrink-0 rounded-xl border-border shadow-none"
       />
     </div>
   )
@@ -102,6 +105,8 @@ export function Queue({
     placeholderData: keepPreviousData,
   })
   const jobs = list.data?.jobs ?? []
+  const running = jobs.filter((j) => j.status === 'running')
+  const recent = jobs.filter((j) => j.status !== 'running')
   useOlderRefresh(wsId, jobs, !!pages.cursor || !!query || view !== 'all')
   return (
     <section aria-label="Transfer Center" className="@container space-y-2">
@@ -112,23 +117,44 @@ export function Queue({
         <>
           {list.isError && <Problem error={list.error} retry={() => void list.refetch()} />}
           {jobs.length > 0 ? (
-            <div className="rounded-lg border bg-background text-sm">
-              <div
-                aria-hidden
-                className={`${columns} sticky top-0 z-20 rounded-t-lg bg-muted border-b py-2 text-xs font-medium text-muted-foreground @max-4xl:hidden`}
-              >
-                <span>Transfer</span>
-                <span>Source → Destination</span>
-                <span>Size</span>
-                <span>Status</span>
-                <span>Time</span>
-              </div>
-              <ul aria-busy={list.isPlaceholderData} className="divide-y aria-busy:opacity-60">
-                {jobs.map((job) => (
-                  <JobCard key={job.id} wsId={wsId} job={job} review={() => review(job.id)} />
-                ))}
-              </ul>
-            </div>
+            <>
+              {!!running.length && (
+                <ul className="space-y-3">
+                  {running.map((job) => (
+                    <JobCard key={job.id} wsId={wsId} job={job} review={() => review(job.id)} />
+                  ))}
+                </ul>
+              )}
+              {!!recent.length && (
+                <>
+                  <h2 className="py-3 text-xl font-extrabold">
+                    Recent transfers{' '}
+                    <span className="text-base text-muted-foreground">{recent.length}</span>
+                  </h2>
+                  <div className="rounded-2xl border bg-background text-sm">
+                    <div
+                      aria-hidden
+                      className={`${columns} sticky top-0 z-20 rounded-t-lg bg-muted border-b py-2 text-xs font-medium text-muted-foreground @max-4xl:hidden`}
+                    >
+                      <span>Transfer</span>
+                      <span>From and to</span>
+                      <span>Size</span>
+                      <span>Status</span>
+                      <span>Started</span>
+                      <span>Actions</span>
+                    </div>
+                    <ul
+                      aria-busy={list.isPlaceholderData}
+                      className="divide-y aria-busy:opacity-60"
+                    >
+                      {recent.map((job) => (
+                        <JobCard key={job.id} wsId={wsId} job={job} review={() => review(job.id)} />
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              )}
+            </>
           ) : (
             list.data && (
               <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">

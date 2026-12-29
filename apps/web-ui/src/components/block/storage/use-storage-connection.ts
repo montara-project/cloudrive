@@ -70,6 +70,9 @@ export function useStorageConnection() {
         ))
       )
         return
+      void client.invalidateQueries({
+        queryKey: ['manager', dto.workspace_id],
+      })
       void client.invalidateQueries({ queryKey: ['drive', dto.workspace_id] })
       return true
     } catch (error) {

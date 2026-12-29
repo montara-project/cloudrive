@@ -94,3 +94,34 @@ export function trend(samples: CapacitySample[]) {
     })),
   }
 }
+
+export function capacityStatus(account: CapacityAccount) {
+  if (account.failure === 'denied' || account.status === 'expired' || account.status === 'revoked')
+    return 'Reconnect'
+  if (account.status !== 'active') return 'Inactive'
+  if (account.failure) return 'Check failed'
+  if (uploadBlock(account)) return 'Uploads blocked'
+  if (!account.measured_at) return 'Not measured'
+  return levels[account.level].label
+}
+
+export function filterCapacity(
+  accounts: CapacityAccount[],
+  search: string,
+  provider: string,
+  status: string,
+  sort: string
+) {
+  const term = search.toLowerCase().trim()
+  const matches = accounts.filter(
+    (a) =>
+      (!term || [a.name, a.email].some((v) => v?.toLowerCase().includes(term))) &&
+      (provider === 'all' || a.provider === provider) &&
+      (status === 'all' ||
+        (status === 'attention' ? needsAttention(a) : capacityStatus(a) === status))
+  )
+  if (sort === 'Name') return matches.sort((a, b) => a.name.localeCompare(b.name))
+  if (sort === 'Most upload space')
+    return matches.sort((a, b) => (b.available_bytes ?? -1) - (a.available_bytes ?? -1))
+  return byUrgency(matches)
+}
