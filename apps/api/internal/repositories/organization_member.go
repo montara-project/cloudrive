@@ -47,9 +47,15 @@ func (r *OrganizationMemberRepository) Add(ctx context.Context, m models.Organiz
 // by p.Sorted. Callers clamp the offset/limit first (see dtos.ListQuery.Clamp).
 func (r *OrganizationMemberRepository) ListByOrganization(ctx context.Context, organizationID uuid.UUID, p ListParams) ([]models.OrganizationMember, error) {
 	query := fmt.Sprintf(`
-		SELECT %s FROM organization_members
-		WHERE organization_id = $1
-		ORDER BY %s
+		SELECT %s, COALESCE((
+            SELECT trim(concat_ws(' ', first_name, last_name)) FROM users
+            WHERE users.id = organization_members.user_id
+              AND (privacy_prefs->>'show_profile') IS DISTINCT FROM 'false'
+              AND (privacy_prefs->>'appear_in_search') IS DISTINCT FROM 'false'
+        ), '') AS display_name
+        FROM organization_members
+        WHERE organization_id = $1
+        ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		organizationMemberColumns,
 		resolveOrder(p.Sorted, organizationMemberSortColumns, "created_at DESC"))
@@ -58,7 +64,11 @@ func (r *OrganizationMemberRepository) ListByOrganization(ctx context.Context, o
 	if err != nil {
 		return nil, err
 	}
-	return collectRows(rows, scanOrganizationMember)
+	return collectRows(rows, func(row rowScanner) (models.OrganizationMember, error) {
+		var m models.OrganizationMember
+		err := row.Scan(&m.ID, &m.OrganizationID, &m.UserID, &m.Role, &m.CreatedAt, &m.UpdatedAt, &m.DisplayName)
+		return m, err
+	})
 }
 
 // CountByOrganization returns how many members the organization has, for the

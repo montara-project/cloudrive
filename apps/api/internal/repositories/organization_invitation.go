@@ -79,7 +79,7 @@ func (r *OrganizationInvitationRepository) ListByOrganization(ctx context.Contex
 	query := fmt.Sprintf(`
 		SELECT %s FROM organization_invitations
 		WHERE organization_id = $1
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		organizationInvitationColumns,
 		resolveOrder(p.Sorted, organizationInvitationSortColumns, "created_at DESC"))
