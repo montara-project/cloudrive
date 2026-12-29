@@ -9,7 +9,15 @@ import {
   IconCloud,
 } from '@tabler/icons-react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { createContext, useContext, type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 
@@ -30,11 +38,10 @@ export function DriveHistory({ children }: { children: ReactNode }) {
       }),
     [router]
   )
-  return (
-    <HistoryContext.Provider value={{ back: index > first, forward: index < last }}>
-      {children}
-    </HistoryContext.Provider>
-  )
+  const back = index > first
+  const forward = index < last
+  const value = useMemo(() => ({ back, forward }), [back, forward])
+  return <HistoryContext.Provider value={value}>{children}</HistoryContext.Provider>
 }
 
 export function DriveNavigation({

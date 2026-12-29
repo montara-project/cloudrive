@@ -149,7 +149,7 @@ export default function Confirmation({
             {entries.map(
               (item, i) =>
                 failures.has(i) && (
-                  <p className="break-all" key={i}>
+                  <p className="break-all" key={item.account_id + item.id}>
                     {item.name} · {item.id} — {failures.get(i)}
                   </p>
                 )

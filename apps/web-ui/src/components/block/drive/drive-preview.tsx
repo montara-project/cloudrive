@@ -328,7 +328,13 @@ export function DrivePreview({
         </div>
         {info && file && (
           <>
-            <div className="absolute inset-0 bg-black/20 md:hidden" onClick={toggleDetails} />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Close details"
+              className="absolute inset-0 bg-black/20 md:hidden"
+              onClick={toggleDetails}
+            />
             <Details
               brand={byAccount?.get(file.account_id)?.brand}
               closeRef={closeDetails}

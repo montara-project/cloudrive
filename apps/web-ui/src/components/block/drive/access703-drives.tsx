@@ -175,7 +175,7 @@ function DriveList({ name, ...scope }: Scope703 & { name: string }) {
           </button>
           {trail.map((e, i) => (
             <button
-              key={i}
+              key={e.id}
               className="inline-flex max-w-full items-center gap-1 text-left enabled:hover:underline"
               disabled={i === trail.length - 1}
               onClick={() => navigate(trail.slice(0, i + 1))}

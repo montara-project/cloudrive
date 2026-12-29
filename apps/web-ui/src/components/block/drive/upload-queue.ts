@@ -13,6 +13,7 @@ export type Destination = {
 type Send = (request: Extract<DriveAction, { action: 'upload' }>) => Promise<void>
 
 export type Job = {
+  id: string
   file: File
   target: Destination
   key: string
@@ -68,6 +69,7 @@ export class UploadQueue {
   add(files: File[], target: Destination, prefix: string, send: Send) {
     for (const file of files) {
       const job: Job = {
+        id: crypto.randomUUID(),
         file,
         target: { ...target },
         key: prefix + file.name,

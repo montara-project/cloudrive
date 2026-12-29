@@ -52,7 +52,8 @@ export default function CleanupList({
   const start = current * 8
   const shown = items.slice(start, start + 8)
   const selectable = items.filter((item) => item.actions.length || (movable && item.key !== null))
-  const available = shown.filter((i) => selectable.includes(i))
+  const selectableItems = new Set(selectable)
+  const available = shown.filter((i) => selectableItems.has(i))
   const marked = available.filter((i) => checked.has(itemKey(i))).length
   const selected = selectable.filter((item) => checked.has(itemKey(item)))
   const actions = (['trash', 'restore', 'delete'] as const)
@@ -103,7 +104,7 @@ export default function CleanupList({
                 key={itemKey(item)}
                 item={item}
                 control={
-                  selectable.includes(item) && (
+                  selectableItems.has(item) && (
                     <Checkbox
                       className="size-4 rounded"
                       aria-label={`Select ${item.name}`}

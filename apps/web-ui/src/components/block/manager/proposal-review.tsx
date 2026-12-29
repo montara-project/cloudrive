@@ -64,6 +64,7 @@ export default function ProposalReview({
     proposal.state === 'submitted' ? items.filter((item) => item.state === 'submitting') : []
 
   const eligible = items.filter((i) => editable && i.state === 'proposed' && !requestOf(i))
+  const eligibleItems = new Set(eligible)
   const selected = eligible.filter(included)
   const groups = Array.from(new Set(selected.map((i) => i.destination_account_id)))
   const delta = totalSize(selected)
@@ -151,8 +152,8 @@ export default function ProposalReview({
               <Checkbox
                 className="size-4 rounded"
                 aria-label={'Include ' + item.name}
-                checked={eligible.includes(item) && included(item)}
-                disabled={busy || !eligible.includes(item)}
+                checked={eligibleItems.has(item) && included(item)}
+                disabled={busy || !eligibleItems.has(item)}
                 onCheckedChange={() => {
                   const next = new Set(excluded)
                   if (!next.delete(item.id)) next.add(item.id)

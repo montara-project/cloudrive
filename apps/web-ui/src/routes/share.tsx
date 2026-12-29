@@ -27,7 +27,10 @@ function Download({ token }: { token: string }) {
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
     })
-      .then(async (res) => setFile(res.ok ? (await res.json()).data : null))
+      .then(async (res) => (res.ok ? (await res.json()).data : null))
+      .then((data) => {
+        if (!controller.signal.aborted) setFile(data)
+      })
       .catch(() => {
         if (!controller.signal.aborted) setFile(null)
       })

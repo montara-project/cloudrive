@@ -107,6 +107,7 @@ export function matches(
   labels: Record<string, string[]>
 ) {
   const q = v.q.trim().toLowerCase()
+  const pins = new Set(pinned)
   const counts = { all: 0, signin: 0, near: 0, healthy: 0 }
   const rows = entries.filter((r) => {
     const { a } = r
@@ -114,7 +115,7 @@ export function matches(
     if (v.pool && (v.pool === 'none' ? r.pools.length : !r.pools.some((p) => p.id === v.pool)))
       return false
     if (
-      (v.filter === 'pinned' && !pinned.includes(a.id)) ||
+      (v.filter === 'pinned' && !pins.has(a.id)) ||
       (v.filter === 'unknown' && a.usage?.total_bytes)
     )
       return false

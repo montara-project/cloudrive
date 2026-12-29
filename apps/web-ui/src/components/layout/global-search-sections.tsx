@@ -55,9 +55,6 @@ function AccountRow({
 
   return (
     <div
-      role="option"
-      tabIndex={-1}
-      aria-selected={active}
       onMouseEnter={onHover}
       className={cn(
         'flex min-h-[62px] items-center gap-[13px] rounded-[10px] px-3.5 py-2 transition-colors',
@@ -66,6 +63,8 @@ function AccountRow({
     >
       <button
         type="button"
+        role="option"
+        aria-selected={active}
         onClick={onOpen}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-[13px] text-left focus-visible:outline-none"
       >

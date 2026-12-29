@@ -104,8 +104,8 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
         {jobs.some(pending) && (
           <p className="pb-2 text-xs text-muted-foreground">Stay on this page until finished</p>
         )}
-        {jobs.map((job, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-3 border-t py-2">
+        {jobs.map((job) => (
+          <div key={job.id} className="flex flex-wrap items-center gap-3 border-t py-2">
             <div className="min-w-[min(8rem,100%)] flex-1">
               <p className="break-all" title={job.key}>
                 <AccountIdentity

@@ -21,8 +21,9 @@ export function categoryDay(value: string, today = new Date()) {
   return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : format(time, 'MMM d, yyyy')
 }
 
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
 export function sortEntries<T extends DriveEntry>(entries: T[], { field, direction }: SortOrder) {
-  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
   return [...entries].sort((a, b) => {
     if (a.type !== b.type) return a.type === 'folder' ? -1 : 1
     const name = collator.compare(a.name, b.name)
