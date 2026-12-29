@@ -3,12 +3,13 @@ import { Link } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 
 import { SearchButton } from '@/components/layout/global-search'
-import { SIDEBAR_MENU } from '@/data/sidebar-menu'
+import { NAV_FILES, NAV_STORAGE, SIDEBAR_MENU } from '@/data/sidebar-menu'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { useAccountLinks } from '../use-account-links'
 import MobileAccounts from './mobile-accounts'
 import NavFolders from './nav-folders'
 import NavMain from './nav-main'
-import NavPools from './nav-pools'
 import NavStorageCard from './nav-storage-card'
 import SettingsSidebar from './settings-sidebar'
 import WorkspaceSelect from './workspace-switch'
@@ -17,6 +18,13 @@ type Props = { drive: boolean; inSettings: boolean; onSearch: () => void }
 
 export default function MobileSidebar({ drive, inSettings, onSearch }: Props) {
   const { openMobile, setOpenMobile } = useSidebar()
+  const { wsId } = useWorkspaceContext()
+  const { loading: accountsLoading, links: accountLinks } = useAccountLinks(wsId)
+  const storageBadges =
+    wsId && !accountsLoading && accountLinks.length > 0
+      ? { Accounts: accountLinks.length }
+      : undefined
+
   return (
     <Sheet open={openMobile} onOpenChange={setOpenMobile}>
       <SheetContent
@@ -30,45 +38,49 @@ export default function MobileSidebar({ drive, inSettings, onSearch }: Props) {
         onClick={(event) => {
           if ((event.target as Element).closest('a[href]')) setOpenMobile(false)
         }}
-        className="@container gap-0 bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] data-[side=left]:w-full data-[side=left]:max-w-[26rem] [&_a]:min-h-[44px] [&_button]:min-h-[44px]"
+        className="@container gap-0 bg-[#F7F9FC] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] data-[side=left]:w-full data-[side=left]:max-w-[26rem] [&_a]:min-h-[44px] [&_button]:min-h-[44px] dark:bg-[#0F1726]"
       >
         <SheetTitle className="sr-only">Sidebar</SheetTitle>
-        <header className="flex shrink-0 items-center gap-2 px-2 py-2">
+        <header className="flex h-[68px] shrink-0 items-center gap-2 border-b border-[#E2E8F0] bg-white px-3 dark:border-[#243248] dark:bg-[#131B2B]">
           <Link
             to="/dashboard"
             aria-label="Cloudrive"
-            className="flex items-center gap-1 pl-1 text-lg font-bold"
+            className="flex items-center gap-2 font-nunito text-[20px] font-black tracking-[-0.5px] text-[#14243C] dark:text-[#EEF2F7]"
           >
-            <img src="/images/cloudrive.png" alt="" className="size-9" />
+            <img
+              src="/static/images/cloudrive.png"
+              width={32}
+              height={32}
+              alt=""
+              className="size-8 rounded-[8px] object-contain"
+            />
             <span className="@max-[19rem]:hidden">Cloudrive</span>
           </Link>
-          <div className="ml-auto min-w-0 max-w-[42%]">
+          <div className="ml-auto max-w-[44%] min-w-0">
             <WorkspaceSelect mobile />
           </div>
           <SheetClose
             aria-label="Close sidebar"
-            className="grid size-[44px] shrink-0 place-items-center border-l"
+            className="grid size-[44px] shrink-0 cursor-pointer place-items-center rounded-lg text-[#344963] hover:bg-[#EBF2FA] dark:text-[#CBD5E1] dark:hover:bg-[#192438]"
           >
-            <X className="size-5" />
+            <X className="size-5" aria-hidden="true" />
           </SheetClose>
         </header>
         {inSettings ? (
           <SettingsSidebar className="min-h-0 min-w-0 flex-1 [@media(max-height:25rem)]:overflow-y-auto" />
         ) : (
           <>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {!drive && (
-                <div className="px-3">
-                  <SearchButton
-                    onClick={() => {
-                      setOpenMobile(false)
-                      onSearch()
-                    }}
-                  />
-                </div>
-              )}
-              <NavMain compact title="Main Menu" items={SIDEBAR_MENU.navDrive} />
-              <NavPools />
+            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain py-3">
+              <div className="px-3 pb-1">
+                <SearchButton
+                  onClick={() => {
+                    setOpenMobile(false)
+                    onSearch()
+                  }}
+                />
+              </div>
+              <NavMain compact title="Files" items={NAV_FILES} />
+              <NavMain compact title="Storage" items={NAV_STORAGE} badges={storageBadges} />
               <MobileAccounts drive={drive} />
               <NavFolders />
               {!drive && (
@@ -77,8 +89,8 @@ export default function MobileSidebar({ drive, inSettings, onSearch }: Props) {
                 </div>
               )}
             </div>
-            <footer className="mx-2 shrink-0 border-t">
-              <NavMain compact title="Other" items={SIDEBAR_MENU.navSetting} />
+            <footer className="shrink-0 border-t border-[#E2E8F0] bg-white px-2 py-1 dark:border-[#243248] dark:bg-[#131B2B]">
+              <NavMain compact hideHeader title="Settings" items={SIDEBAR_MENU.navSetting} />
             </footer>
           </>
         )}

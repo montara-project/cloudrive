@@ -199,7 +199,7 @@ export default function SettingsSidebar(props: React.ComponentProps<typeof Sideb
 
   return (
     <Sidebar collapsible="none" className="min-w-0 flex-1" {...props}>
-      <SidebarHeader className="h-12 shrink-0 justify-center border-b px-4">
+      <SidebarHeader className="h-[68px] shrink-0 justify-center border-b px-4">
         <div className="flex items-center gap-2.5">
           <SidebarMenu className="max-md:w-[44px] w-9 shrink-0">
             <SidebarMenuItem>

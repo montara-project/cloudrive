@@ -29,11 +29,8 @@ function initials(name: string) {
 }
 
 /**
- * The top-bar account menu — an avatar button at the end of HeaderActions
- * (next to notifications) opening the account dropdown: identity, account
- * settings, sign out. Reads the session directly so any header can drop it in
- * without prop plumbing. The theme switch lives in the top bar itself
- * (ThemeToggle) from sm up; below that this menu carries it.
+ * The top-bar account menu: circular initial avatar opening identity,
+ * account settings, help center, theme toggle (mobile), and sign out.
  */
 export default function UserMenu() {
   const navigate = useNavigate()
@@ -55,11 +52,11 @@ export default function UserMenu() {
         <button
           type="button"
           aria-label="Account menu"
-          className="grid place-items-center max-md:size-11 pointer-coarse:size-11 cursor-pointer rounded-full outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="grid size-9 cursor-pointer place-items-center rounded-full outline-hidden transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 max-md:size-11 pointer-coarse:size-11"
         >
-          <Avatar className="size-8 rounded-full border border-border">
+          <Avatar className="size-[34px] rounded-full">
             <AvatarImage src={user.avatar} alt={user.name} />
-            <AvatarFallback className="rounded-full bg-primary/10 text-xs font-semibold text-primary">
+            <AvatarFallback className="rounded-full bg-[#DCEEFF] font-nunito text-[13px] leading-none font-extrabold text-[#035FA7] dark:bg-[#14294A] dark:text-[#7EC0FF]">
               {initials(user.name)}
             </AvatarFallback>
           </Avatar>
@@ -74,7 +71,9 @@ export default function UserMenu() {
           <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
             <Avatar className="size-8 rounded-full">
               <AvatarImage src={user.avatar} alt={user.name} />
-              <AvatarFallback className="rounded-full">{initials(user.name)}</AvatarFallback>
+              <AvatarFallback className="rounded-full bg-[#DCEEFF] font-nunito text-xs font-extrabold text-[#035FA7] dark:bg-[#14294A] dark:text-[#7EC0FF]">
+                {initials(user.name)}
+              </AvatarFallback>
             </Avatar>
             <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user.name}</span>
@@ -84,7 +83,13 @@ export default function UserMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem className="sm:hidden" asChild>
+          <DropdownMenuItem
+            onClick={() => navigate({ to: '/settings', search: { tab: 'profile' } })}
+          >
+            <BadgeCheck />
+            Account settings
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
             <a href="https://cloudrive.us.ci" target="_blank" rel="noreferrer">
               <CircleHelp /> Help center
             </a>
@@ -96,17 +101,11 @@ export default function UserMenu() {
             {resolvedTheme === 'dark' ? <IconSun /> : <IconMoon />}
             {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => navigate({ to: '/settings', search: { tab: 'profile' } })}
-          >
-            <BadgeCheck />
-            Account settings
-          </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" disabled={isSigningOut} onClick={signOut}>
           <LogOut />
-          {isSigningOut ? <BusyLabel>Signing out…</BusyLabel> : 'Log out'}
+          {isSigningOut ? <BusyLabel>Signing out...</BusyLabel> : 'Log out'}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

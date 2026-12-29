@@ -9,19 +9,23 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useSidebar,
 } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
-import { PanelLeft } from 'lucide-react'
+import { Settings } from 'lucide-react'
 import React from 'react'
 
-import { SIDEBAR_MENU } from '@/data/sidebar-menu'
+import { NAV_FILES, NAV_STORAGE } from '@/data/sidebar-menu'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { useAccountLinks } from '../use-account-links'
 import MobileSidebar from './mobile-sidebar'
 import NavAccounts from './nav-accounts'
 import NavFolders from './nav-folders'
 import NavMain from './nav-main'
-import NavPools from './nav-pools'
 import NavStorageCard from './nav-storage-card'
 import OrganizationRail from './organization-rail'
 import SettingsSidebar from './settings-sidebar'
@@ -31,7 +35,8 @@ type AppSidebarProps = React.ComponentProps<typeof Sidebar> & { onSearch: () => 
 
 export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
   const { isMobile, open } = useSidebar()
-  const menu = SIDEBAR_MENU
+  const { wsId } = useWorkspaceContext()
+  const { loading: accountsLoading, links: accountLinks } = useAccountLinks(wsId)
   const pathname = useLocation().pathname
   const drive = pathname.replace(/\/$/, '') === '/drive'
   const inSettings =
@@ -42,26 +47,31 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
 
   if (isMobile) return <MobileSidebar drive={drive} inSettings={inSettings} onSearch={onSearch} />
 
+  const storageBadges =
+    wsId && !accountsLoading && accountLinks.length > 0
+      ? { Accounts: accountLinks.length }
+      : undefined
+
   return (
-    <Sidebar collapsible="icon" className="overflow-clip" {...props}>
+    <Sidebar collapsible="icon" className="overflow-clip border-r-0" {...props}>
       <div className="flex size-full min-h-0">
-        {/* Organization rail — always icon width, holds the org switcher */}
+        {/* Organization rail: fixed 60px dark navy strip */}
         <Sidebar
           collapsible="none"
-          className="w-14! shrink-0 border-r md:w-(--sidebar-width-icon)!"
+          className="w-[60px]! shrink-0 border-r-0 bg-[#12243E] text-[#D1E1F7] md:w-(--sidebar-width-icon)!"
         >
-          <SidebarHeader className="h-12 justify-center border-b p-1">
+          <SidebarHeader className="h-[68px] shrink-0 items-center justify-center border-b border-[#2A3B54] p-0">
             <SidebarLogo />
           </SidebarHeader>
-          <SidebarContent>
-            <SidebarGroup className="px-1 md:px-2">
+          <SidebarContent className="bg-transparent py-4">
+            <SidebarGroup className="p-0">
               <SidebarGroupContent>
                 <OrganizationRail />
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>
-          <SidebarFooter className="px-1 md:px-2">
-            <RailCollapseButton />
+          <SidebarFooter className="items-center bg-transparent px-0 pb-4">
+            <RailSettingsButton active={inSettings} />
           </SidebarFooter>
           <SidebarRail className="right-0! w-2 translate-x-0!" />
         </Sidebar>
@@ -70,24 +80,30 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
           (inSettings ? (
             <SettingsSidebar />
           ) : (
-            <Sidebar collapsible="none" className="min-w-0 flex-1">
-              <SidebarHeader className="h-12 justify-center border-b p-2 [&_button]:h-8 pointer-coarse:[&_button]:h-11">
-                <WorkspaceSelect />
+            <Sidebar
+              collapsible="none"
+              className="min-w-0 flex-1 border-r border-[#E2E8F0] bg-[#F7F9FC] dark:border-[#243248] dark:bg-[#0F1726]"
+            >
+              <SidebarHeader className="h-[68px] shrink-0 justify-center border-b border-[#E2E8F0] bg-white px-5 py-0 dark:border-[#243248] dark:bg-[#131B2B]">
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center font-nunito text-[23px] leading-none font-black tracking-[-0.7px] text-[#14243C] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-[#EEF2F7]"
+                >
+                  Cloudrive
+                </Link>
               </SidebarHeader>
-              <SidebarContent className="gap-0 py-1">
-                <NavMain compact title="Main Menu" items={menu.navDrive} />
-                <NavPools />
+              <SidebarContent className="gap-2 py-4">
+                <div className="px-4">
+                  <WorkspaceSelect />
+                </div>
+                <NavMain title="Files" items={NAV_FILES} />
+                <NavMain title="Storage" items={NAV_STORAGE} badges={storageBadges} />
                 <NavAccounts />
                 <NavFolders />
-                <div className="mt-auto p-2">
-                  <NavStorageCard />
-                </div>
               </SidebarContent>
-              {menu.navSetting.length > 0 && (
-                <SidebarFooter className="border-t p-0">
-                  <NavMain compact title="Other" items={menu.navSetting} />
-                </SidebarFooter>
-              )}
+              <SidebarFooter className="p-3 pt-2">
+                <NavStorageCard />
+              </SidebarFooter>
             </Sidebar>
           ))}
       </div>
@@ -97,11 +113,21 @@ export default function AppSidebar({ onSearch, ...props }: AppSidebarProps) {
 
 function SidebarLogo() {
   return (
-    <SidebarMenu>
+    <SidebarMenu className="items-center">
       <SidebarMenuItem>
-        <SidebarMenuButton size="lg" asChild className="justify-center p-0 md:h-8">
-          <Link to="/dashboard">
-            <img src="/images/cloudrive.png" className="size-8" alt="Cloudrive" />
+        <SidebarMenuButton
+          size="lg"
+          asChild
+          className="size-10! justify-center rounded-[11px]! p-0! hover:bg-[#1E3352]!"
+        >
+          <Link to="/dashboard" aria-label="Cloudrive home">
+            <img
+              src="/static/images/cloudrive.png"
+              width={32}
+              height={32}
+              className="size-8 rounded-[8px] object-contain"
+              alt="Cloudrive"
+            />
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -109,26 +135,30 @@ function SidebarLogo() {
   )
 }
 
-/**
- * Rail footer toggle — collapses the main sidebar panel, leaving the
- * organization rail. The rail edge (SidebarRail) does the same.
- */
-function RailCollapseButton() {
-  const { toggleSidebar, isMobile, open } = useSidebar()
-  const label = isMobile ? 'Close sidebar' : open ? 'Collapse sidebar' : 'Expand sidebar'
-
+function RailSettingsButton({ active }: { active: boolean }) {
   return (
-    <SidebarMenu>
+    <SidebarMenu className="items-center">
       <SidebarMenuItem>
-        <SidebarMenuButton
-          size="lg"
-          onClick={toggleSidebar}
-          aria-label={label}
-          tooltip={label}
-          className="justify-center md:h-8 md:p-0 text-muted-foreground"
-        >
-          <PanelLeft className="size-4.5" />
-        </SidebarMenuButton>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              asChild
+              isActive={active}
+              aria-label="Settings"
+              className={
+                active
+                  ? 'size-9! justify-center rounded-[10px]! bg-[#0078D4]! p-0! text-white! hover:bg-[#0069BF]!'
+                  : 'size-9! justify-center rounded-[10px]! bg-transparent! p-0! text-[#D1E1F7]! hover:bg-[#1E3352]! hover:text-white!'
+              }
+            >
+              <Link to="/settings" aria-current={active ? 'page' : undefined}>
+                <Settings className="size-5" aria-hidden="true" />
+              </Link>
+            </SidebarMenuButton>
+          </TooltipTrigger>
+          <TooltipContent side="right">Settings</TooltipContent>
+        </Tooltip>
       </SidebarMenuItem>
     </SidebarMenu>
   )

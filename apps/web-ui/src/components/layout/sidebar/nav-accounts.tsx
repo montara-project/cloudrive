@@ -1,187 +1,218 @@
-import { cn } from '@cloudrive/shared/lib'
+import { cn, hrefToLocation } from '@cloudrive/shared/lib'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
   SidebarMenuSkeleton,
+  useSidebar,
 } from '@cloudrive/shared/ui'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight, Search } from 'lucide-react'
+import { Pin, Plus, Search } from 'lucide-react'
 import { useQueryState } from 'nuqs'
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { AccountIcon } from '../account-identity'
 import { useAccountLinks } from '../use-account-links'
-import { type AccountSort, desktopAccounts, groupedAccounts } from './desktop-account-data'
-import { preferenceKey, readPreferences } from './mobile-account-data'
-import ProviderGroup from './provider-group'
-
-type Options = { sort: AccountSort; closed: string[]; open: boolean }
-
-function readOptions(key: string): Options {
-  try {
-    const data = JSON.parse((key && localStorage.getItem(key + '.desktop')) || '{}')
-    return {
-      sort: data.sort === 'name' ? 'name' : 'email',
-      closed: Array.isArray(data.closed) ? data.closed : [],
-      open: data.open !== false,
-    }
-  } catch {
-    return { sort: 'email', closed: [], open: true }
-  }
-}
-
-function save(key: string, value: unknown) {
-  try {
-    if (!key) return false
-    localStorage.setItem(key, JSON.stringify(value))
-    return true
-  } catch {
-    return false
-  }
-}
+import { useAccountPins } from './use-account-pins'
 
 export default function NavAccounts() {
   const { orgId, wsId, isLoading } = useWorkspaceContext()
   const { data: session } = useSession()
-  const key = preferenceKey(session?.user.id || '', orgId, wsId)
-  if (isLoading) return <SidebarMenuSkeleton showIcon />
-  return <Accounts key={key} storageKey={key} org={orgId} ws={wsId} />
+  if (isLoading) {
+    return (
+      <SidebarGroup className="gap-1 px-3 py-1.5">
+        <SidebarMenuSkeleton showIcon />
+      </SidebarGroup>
+    )
+  }
+  if (!wsId) return null
+  return <PinnedAccounts userId={session?.user.id || ''} org={orgId} ws={wsId} />
 }
 
-function Accounts({ storageKey, org, ws }: { storageKey: string; org: string; ws: string }) {
+function PinnedAccounts({ userId, org, ws }: { userId: string; org: string; ws: string }) {
   const { loading, failed, links } = useAccountLinks(ws)
-  const [options, setOptions] = useState(() => readOptions(storageKey))
-  const [pins, setPins] = useState(() => readPreferences(storageKey).pinned)
-  const localOnly = useRef(false)
-  useEffect(() => {
-    function sync(event: StorageEvent) {
-      if (event.key === storageKey || event.key === null) {
-        localOnly.current = false
-        setPins(readPreferences(storageKey).pinned)
-      }
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [storageKey])
+  const { pinned, isPinned, togglePin } = useAccountPins(userId, org, ws)
+  const { setOpenMobile } = useSidebar()
+  const [accountParam] = useQueryState('account')
+  const pathname = useLocation().pathname.replace(/\/$/, '')
+  const inDrive = pathname === '/drive'
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [account] = useQueryState('account')
-  const [prefix] = useQueryState('prefix')
-  const path = prefix?.split('/').filter(Boolean).join('/')
-  const drive = useLocation().pathname.replace(/\/$/, '') === '/drive'
-  const selected = drive ? account || '' : ''
-  const { open, closed, sort } = options
-  const pinned = new Set(pins)
-  const groups = groupedAccounts(desktopAccounts(links, sort), query, pinned)
-  function update(changes: Partial<Options>) {
-    const next = { ...options, ...changes }
-    setOptions(next)
-    if (storageKey) save(storageKey + '.desktop', next)
-  }
-  function togglePin(id: string) {
-    const latest = readPreferences(storageKey)
-    const current = localOnly.current ? pins : latest.pinned
-    const next = current.includes(id) ? current.filter((p) => p !== id) : [id, ...current]
-    setPins(next)
-    localOnly.current = !save(storageKey, { ...latest, pinned: next })
-  }
+
+  const pinnedLinks = useMemo(() => {
+    const byId = new Map(links.map((item) => [item.id, item]))
+    return pinned
+      .map((id) => byId.get(id))
+      .filter((item): item is (typeof links)[number] => !!item)
+  }, [links, pinned])
+
+  const filteredLinks = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return links
+    return links.filter((item) =>
+      `${item.label} ${item.display_name} ${item.account_email ?? ''} ${item.providerName ?? ''} ${item.slug ?? ''}`
+        .toLowerCase()
+        .includes(q)
+    )
+  }, [links, query])
+
+  // Hide the entire section when there are no connected accounts (empty-account state).
+  if (!loading && !failed && links.length === 0) return null
+
   return (
-    <SidebarGroup className="border-t px-2 py-2">
-      <div className="flex flex-wrap items-center justify-between px-1">
+    <SidebarGroup className="gap-1 px-3 py-1.5">
+      <div className="flex h-6 items-center justify-between px-3">
+        <span className="font-nunito text-[11px] leading-none font-extrabold tracking-[1px] text-[#5B7089] uppercase dark:text-[#8FA3BF]">
+          Pinned Accounts
+        </span>
+        {links.length > 0 && (
+          <Popover
+            open={pickerOpen}
+            onOpenChange={(open) => {
+              setPickerOpen(open)
+              if (!open) setQuery('')
+            }}
+          >
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label="Pin or unpin accounts"
+                title="Pin accounts"
+                className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-[#5B7089] transition-colors hover:bg-[#EBF2FA] hover:text-[#14243C] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:size-11 dark:text-[#8FA3BF] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
+              >
+                <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              side="right"
+              align="start"
+              className="w-72 rounded-[14px] border-[#DEE6F0] p-2 shadow-[0_12px_32px_#10294D24] dark:border-[#243248]"
+            >
+              <label className="flex h-9 items-center gap-2 rounded-lg border border-[#DEE6F0] bg-[#F5F8FC] px-2.5 focus-within:border-[#0078D4] focus-within:bg-white dark:border-[#243248] dark:bg-[#0D131F]">
+                <Search
+                  className="size-3.5 shrink-0 text-[#536881] dark:text-[#9FB0C9]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  aria-label="Filter accounts to pin"
+                  placeholder="Find account"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent font-nunito text-[13px] font-semibold text-[#14243C] outline-none placeholder:text-[#536881] dark:text-[#EEF2F7] dark:placeholder:text-[#9FB0C9]"
+                />
+              </label>
+              <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto">
+                {filteredLinks.length === 0 ? (
+                  <li className="px-2 py-3 text-center font-nunito text-xs font-semibold text-[#536881] dark:text-[#9FB0C9]">
+                    No matching accounts
+                  </li>
+                ) : (
+                  filteredLinks.map((item) => {
+                    const active = isPinned(item.id)
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => togglePin(item.id)}
+                          className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[#F0F6FC] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:hover:bg-[#192438]"
+                        >
+                          <AccountIcon
+                            brand={item.brand}
+                            slug={item.slug}
+                            provider={item.providerName}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-nunito text-[13px] font-bold text-[#14243C] dark:text-[#EEF2F7]">
+                              {item.label}
+                            </span>
+                            <span className="block truncate font-nunito text-[11.5px] font-semibold text-[#536881] dark:text-[#9FB0C9]">
+                              {item.account_email || item.providerName || item.slug}
+                            </span>
+                          </span>
+                          <span
+                            className={cn(
+                              'inline-flex size-6 shrink-0 items-center justify-center rounded-md',
+                              active
+                                ? 'bg-[#E0EEFE] text-[#006ABF] dark:bg-[#14294A] dark:text-[#7EC0FF]'
+                                : 'text-[#5B7089] dark:text-[#8FA3BF]'
+                            )}
+                          >
+                            <Pin className={cn('size-3.5', active && 'fill-current')} />
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })
+                )}
+              </ul>
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
+
+      {loading ? (
+        <SidebarMenu className="gap-0.5">
+          <SidebarMenuItem>
+            <SidebarMenuSkeleton showIcon className="h-[34px]" />
+          </SidebarMenuItem>
+        </SidebarMenu>
+      ) : failed ? (
+        <p
+          role="alert"
+          className="px-3 py-1 font-nunito text-xs font-semibold text-[#BE3A31] dark:text-[#F87171]"
+        >
+          Could not load accounts
+        </p>
+      ) : pinnedLinks.length === 0 ? (
         <button
           type="button"
-          aria-expanded={open}
-          onClick={() => update({ open: !open })}
-          className="flex h-7 items-center gap-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+          onClick={() => setPickerOpen(true)}
+          className="mx-1 flex min-h-[34px] cursor-pointer items-center gap-2 rounded-[9px] px-2.5 text-left font-nunito text-[13px] font-semibold text-[#536881] transition-colors hover:bg-[#EBF2FA] hover:text-[#14243C] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:min-h-[44px] dark:text-[#9FB0C9] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
         >
-          <ChevronRight className={cn('size-3.5', open && 'rotate-90')} />
-          Accounts
+          <Pin className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>Pin an account</span>
         </button>
-        <Link
-          to="/storage"
-          search={{ org, ws }}
-          className="text-xs font-medium text-primary hover:underline"
-        >
-          Manage
-        </Link>
-      </div>
-      {open &&
-        (loading ? (
-          <SidebarMenuSkeleton showIcon />
-        ) : failed ? (
-          <p role="alert" className="text-xs">
-            Could not load storage accounts.
-          </p>
-        ) : !links.length ? (
-          <Link to="/storage" search={{ org, ws }} className="p-2 text-xs text-primary">
-            Connect a storage account
-          </Link>
-        ) : (
-          <>
-            <label className="mt-1 flex h-8 items-center gap-1.5 rounded-md border border-input bg-background px-2 focus-within:ring-2 focus-within:ring-ring">
-              <Search className="size-3.5 shrink-0 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Find account"
-                placeholder="Find account"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="min-w-0 flex-1 text-sm outline-none placeholder:text-muted-foreground"
-              />
-            </label>
-            <div className="flex min-h-8 flex-wrap items-center justify-between px-1 text-xs text-muted-foreground">
-              <span>Provider A–Z</span>
-              <Select
-                value={sort}
-                onValueChange={(value) => update({ sort: value === 'name' ? 'name' : 'email' })}
-              >
-                <SelectTrigger
-                  aria-label="Sort within provider"
-                  size="xs"
-                  className="w-auto max-w-full font-medium md:text-xs"
+      ) : (
+        <SidebarMenu className="gap-0.5">
+          {pinnedLinks.map((item) => {
+            const inactive = item.href === '/storage'
+            const active = inDrive && accountParam === item.id
+            const params = new URLSearchParams()
+            if (org) params.set('org', org)
+            if (ws) params.set('ws', ws)
+            if (!inactive) params.set('account', item.id)
+            const target = inactive ? `/storage?${params}` : `/drive?${params}`
+
+            return (
+              <SidebarMenuItem key={item.id}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={active}
+                  tooltip={item.label}
+                  className="h-[34px]! gap-2.5 rounded-[9px]! px-3! font-nunito text-[13.5px] font-semibold! text-[#344963]! transition-colors hover:bg-[#EBF2FA]! hover:text-[#14243C]! data-active:bg-[#E0EEFE]! data-active:font-extrabold! data-active:text-[#006ABF]! max-md:min-h-[44px]! dark:text-[#CBD5E1]! dark:hover:bg-[#192438]! dark:hover:text-[#EEF2F7]! dark:data-active:bg-[#14294A]! dark:data-active:text-[#7EC0FF]!"
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="email">Email A–Z</SelectItem>
-                  <SelectItem value="name">Name A–Z</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {!groups.length && (
-              <p role="status" className="p-2 text-xs">
-                No matching accounts
-              </p>
-            )}
-            {groups.map(([provider, rows]) => (
-              <ProviderGroup
-                key={provider}
-                rows={rows}
-                org={org}
-                ws={ws}
-                drive={drive}
-                selected={selected}
-                path={path ? path + '/' : ''}
-                pinned={pinned}
-                togglePin={togglePin}
-                query={query}
-                closed={closed.includes(provider)}
-                onToggle={(hide) =>
-                  update({
-                    closed: hide
-                      ? [...new Set([...closed, provider])]
-                      : closed.filter((p) => p !== provider),
-                  })
-                }
-              />
-            ))}
-          </>
-        ))}
+                  <Link
+                    {...hrefToLocation(target)}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <AccountIcon brand={item.brand} slug={item.slug} provider={item.providerName} />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      )}
     </SidebarGroup>
   )
 }

@@ -1,5 +1,5 @@
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@cloudrive/shared/ui'
-import { IconCloudUpload, IconHelpCircle } from '@tabler/icons-react'
+import { IconCloudUpload } from '@tabler/icons-react'
 
 import { usePoolUploads } from '@/components/block/pools/pool-upload-context'
 
@@ -12,7 +12,7 @@ export default function HeaderActions({
 }: { showMobileTheme?: boolean } = {}) {
   const { openUpload } = usePoolUploads()
   return (
-    <div className="ml-auto flex items-center gap-1 max-[380px]:gap-0 [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
+    <div className="flex shrink-0 items-center gap-1.5 max-[380px]:gap-0.5 [&_[data-slot=avatar]]:max-w-[40px] [&_[data-slot=avatar]]:max-h-[40px]">
       {openUpload && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -21,24 +21,15 @@ export default function HeaderActions({
               size="icon"
               aria-label="Upload to Virtual Drive"
               onClick={() => openUpload()}
+              className="size-9 rounded-[10px] text-[#344963] hover:bg-[#F0F5FA] hover:text-[#14243C] max-md:size-11 [&_svg]:opacity-100! dark:text-[#CBD5E1] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
             >
-              <IconCloudUpload className="size-4" />
+              <IconCloudUpload className="size-[19px]" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>Upload to Virtual Drive</TooltipContent>
         </Tooltip>
       )}
       <WorkspaceIndexing />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon" className="hidden sm:inline-flex" asChild>
-            <a href="https://cloudrive.us.ci" target="_blank" rel="noreferrer" aria-label="Help">
-              <IconHelpCircle className="size-4" />
-            </a>
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Help center</TooltipContent>
-      </Tooltip>
       <ThemeToggle showOnMobile={showMobileTheme} />
       <UserMenu />
     </div>

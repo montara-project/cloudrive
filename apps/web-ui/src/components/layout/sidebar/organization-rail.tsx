@@ -3,7 +3,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@cloudrive/shared/ui'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@cloudrive/shared/ui'
 import { Skeleton } from '@cloudrive/shared/ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@cloudrive/shared/ui'
-import { IconPlus } from '@tabler/icons-react'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Models } from '@/lib/api/models'
@@ -12,13 +12,8 @@ import { AddOrganizationForm } from '@/components/block/organizations/form'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 /**
- * Vertical organization list for the icon rail — one avatar button per
- * organization; clicking scopes the whole app to it via the `org` query
- * param (same context WorkspaceSwitch and the scoped pages read).
- *
- * SidebarMenuButton's built-in `tooltip` prop is suppressed unless the
- * sidebar state is `collapsed`, but this rail is always icon-width while the
- * outer sidebar stays expanded — so items use an explicit Tooltip instead.
+ * Vertical organization list for the dark navy icon rail — one tile per
+ * organization; clicking scopes the whole app to it via the `org` query param.
  */
 export default function OrganizationRail() {
   const { organizations, organization, isLoading, selectOrganization } = useWorkspaceContext()
@@ -29,20 +24,33 @@ export default function OrganizationRail() {
     const active = org.id === organization?.id
 
     return (
-      <SidebarMenuItem key={org.id} className="relative">
+      <SidebarMenuItem key={org.id} className="relative flex w-full justify-center">
+        {active && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-0 h-[22px] w-[3px] -translate-y-1/2 rounded-r-[3px] bg-[#60AFF1]"
+          />
+        )}
         <Tooltip open={isMobile ? false : undefined}>
           <TooltipTrigger asChild>
             <SidebarMenuButton
               size="lg"
               aria-label={org.name}
               isActive={active}
-              aria-current={active || undefined}
+              aria-current={active ? 'true' : undefined}
               onClick={() => selectOrganization(org.id)}
-              className="justify-center md:h-9 md:p-0"
+              className="size-9! justify-center rounded-[11px]! p-0! hover:bg-transparent! data-active:bg-transparent!"
             >
-              <Avatar className={cn('size-8 rounded-lg', active && 'ring-primary')}>
+              <Avatar className="size-9 rounded-[11px]">
                 {org.logo && <AvatarImage src={org.logo} alt={org.name} />}
-                <AvatarFallback className="rounded-lg">
+                <AvatarFallback
+                  className={cn(
+                    'rounded-[11px] font-nunito text-[15px] leading-none font-extrabold transition-colors',
+                    active
+                      ? 'bg-[#0078D4] text-white'
+                      : 'bg-[#1E3352] text-[#D1E1F7] hover:bg-[#274066]'
+                  )}
+                >
                   {(org.name[0] ?? 'O').toUpperCase()}
                 </AvatarFallback>
               </Avatar>
@@ -50,35 +58,30 @@ export default function OrganizationRail() {
           </TooltipTrigger>
           <TooltipContent side="right">{org.name}</TooltipContent>
         </Tooltip>
-        {/* Indicator bar on the rail edge — the `isActive` tint alone is too
-            subtle at icon width to tell which organization is selected. */}
-        {active && (
-          <span className="pointer-events-none absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
-        )}
       </SidebarMenuItem>
     )
   }
 
   return (
     <>
-      <SidebarMenu className="gap-1">
+      <SidebarMenu className="items-center gap-3">
         {isLoading
           ? Array.from({ length: 3 }, (_, i) => (
-              <SidebarMenuItem key={i}>
-                <Skeleton className="mx-auto size-8 rounded-lg" />
+              <SidebarMenuItem key={i} className="flex justify-center">
+                <Skeleton className="size-9 rounded-[11px] bg-[#1E3352]" />
               </SidebarMenuItem>
             ))
           : organizations.map(renderItem)}
-        <SidebarMenuItem>
+        <SidebarMenuItem className="flex justify-center">
           <Tooltip open={isMobile ? false : undefined}>
             <TooltipTrigger asChild>
               <SidebarMenuButton
                 size="lg"
                 aria-label="Add organization"
                 onClick={() => setOpenAdd(true)}
-                className="justify-center md:h-9 md:p-0 text-muted-foreground"
+                className="size-9! justify-center rounded-[11px]! border border-[#49617E] bg-transparent! p-0! text-[#D1E1F7]! transition-colors hover:border-[#60AFF1] hover:bg-[#1E3352]! hover:text-white!"
               >
-                <IconPlus className="size-4" />
+                <Plus className="size-[18px]" strokeWidth={2.2} aria-hidden="true" />
               </SidebarMenuButton>
             </TooltipTrigger>
             <TooltipContent side="right">Add organization</TooltipContent>

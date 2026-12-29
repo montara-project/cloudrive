@@ -9,7 +9,7 @@ import {
 } from '@cloudrive/shared/ui'
 import { IconPlus, IconStack2 } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
-import { Check, ChevronDown, LayoutGrid } from 'lucide-react'
+import { Check, ChevronDown, ChevronsUpDown, Layers, LayoutGrid } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
@@ -18,11 +18,8 @@ import { AddWorkspaceForm } from '@/components/block/workspaces/form'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 /**
- * Workspace switcher in the main sidebar header: a single-line select showing
- * the active workspace, with pick / create / manage in the dropdown. The
- * account menu lives in the top bar (UserMenu). Selecting a workspace
- * writes the `ws` (and `org`) query params — the same context the storage/S3
- * pages and the Folders group read — so one click scopes the whole app.
+ * Workspace switcher in the sidebar: a two-line card on desktop showing the
+ * active workspace, and a compact trigger in the mobile drawer header.
  */
 export default function WorkspaceSelect({ mobile = false }: { mobile?: boolean } = {}) {
   const {
@@ -36,7 +33,6 @@ export default function WorkspaceSelect({ mobile = false }: { mobile?: boolean }
     selectWorkspace,
   } = useWorkspaceContext()
   const [openAdd, setOpenAdd] = useState(false)
-
   const [addOrg, setAddOrg] = useState(false)
   const [, setAccount] = useQueryState('account')
   const [, setPrefix] = useQueryState('prefix')
@@ -48,23 +44,51 @@ export default function WorkspaceSelect({ mobile = false }: { mobile?: boolean }
     if (mobile && id !== workspace?.id) resetDrive()
     selectWorkspace(id)
   }
+
+  const label = isLoading ? (
+    <BusyLabel>Loading...</BusyLabel>
+  ) : (
+    (workspace?.name ?? (orgId ? 'No workspace' : 'No organization'))
+  )
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Workspace menu"
-          className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg bg-sidebar-accent px-3 text-left text-sm font-medium text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent/80"
-        >
-          <span className="flex-1 truncate">
-            {isLoading ? (
-              <BusyLabel>Loading…</BusyLabel>
-            ) : (
-              (workspace?.name ?? (orgId ? 'No workspace' : 'No organization'))
-            )}
-          </span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-        </button>
+        {mobile ? (
+          <button
+            type="button"
+            aria-label="Workspace menu"
+            className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-left font-nunito text-sm font-bold text-foreground transition-colors hover:bg-accent"
+          >
+            <span className="flex-1 truncate">{label}</span>
+            <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="Workspace menu"
+            className="flex h-[52px] w-full cursor-pointer items-center gap-[11px] rounded-[11px] border border-[#DEE6F0] bg-white px-3 text-left font-nunito transition-colors hover:border-[#C2D4E8] hover:bg-[#F5F9FF] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-[#243248] dark:bg-[#131B2B] dark:hover:border-[#344A68] dark:hover:bg-[#1A263B]"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[#E9F3FF] text-[#006ABF] dark:bg-[#14294A] dark:text-[#7EC0FF]"
+            >
+              <Layers className="size-[18px]" strokeWidth={2.1} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="truncate text-[15px] leading-[1.2] font-extrabold text-[#14243C] dark:text-[#EEF2F7]">
+                {label}
+              </span>
+              <span className="truncate text-[12px] leading-[1.25] font-semibold text-[#536881] dark:text-[#9FB0C9]">
+                Workspace
+              </span>
+            </span>
+            <ChevronsUpDown
+              className="size-4 shrink-0 text-[#536881] dark:text-[#9FB0C9]"
+              aria-hidden="true"
+            />
+          </button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className={

@@ -1,7 +1,14 @@
 import { Button, Popover, PopoverContent, PopoverTrigger, useSidebar } from '@cloudrive/shared/ui'
-import { IconRefresh } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, CircleAlert, CirclePause, Clock, RefreshCw, TriangleAlert } from 'lucide-react'
+import {
+  ArrowRight,
+  Bell,
+  CircleAlert,
+  CirclePause,
+  Clock,
+  RefreshCw,
+  TriangleAlert,
+} from 'lucide-react'
 import { createContext, useContext, useState } from 'react'
 
 import { type SyncAccount, useSyncMonitor } from '@/hooks/use-sync-monitor'
@@ -77,24 +84,20 @@ function IndexingStatus({ org, ws }: { org: string; ws: string }) {
         <Button
           variant="ghost"
           size="icon"
-          className="relative"
+          className="relative size-9 rounded-[10px] text-[#344963] hover:bg-[#F0F5FA] hover:text-[#14243C] max-md:size-11 dark:text-[#CBD5E1] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
           aria-label={title}
           title={summary || title}
         >
-          <IconRefresh
-            className={
-              active
-                ? 'size-4 text-primary motion-safe:animate-[spin_3s_linear_infinite]'
-                : 'size-4'
-            }
+          <Bell
+            className="size-[19px] text-current opacity-100!"
+            strokeWidth={2}
+            aria-hidden="true"
           />
           {!!badge && (
             <span
-              aria-hidden
-              className={`absolute top-0 right-0 rounded-full px-1 text-[10px] font-semibold tabular-nums ${failed ? 'bg-red-600 text-white' : warning ? 'bg-orange-700 text-white' : active ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
-            >
-              {badge > 99 ? '99+' : badge}
-            </span>
+              aria-hidden="true"
+              className={`absolute top-1.5 right-1.5 size-[7px] rounded-full ring-2 ring-white dark:ring-[#131B2B] ${failed ? 'bg-[#BE3A31]' : warning ? 'bg-[#B45309]' : active ? 'bg-[#0078D4]' : 'bg-[#64748B]'}`}
+            />
           )}
         </Button>
       </PopoverTrigger>
