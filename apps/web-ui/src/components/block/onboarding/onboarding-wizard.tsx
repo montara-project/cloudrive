@@ -1,26 +1,21 @@
-import { Card } from '@cloudrive/shared/ui'
 import { useEffect, useRef, useState } from 'react'
-
-import PageHeader from '@/components/layout/page-header'
 
 import { setWizardFinalStepActive } from './onboarding-phase'
 import StepOrganization, { type OrgFormValues } from './step-organization'
-import StepReferral, { type ReferralFormValues } from './step-referral'
+import StepReferral, { REFERRAL_LABEL_BY_VALUE, type ReferralFormValues } from './step-referral'
 import StepUseCases, { type UseCasesFormValues } from './step-use-cases'
 import StepWorkspace from './step-workspace'
-import Stepper from './stepper'
-
-const STEPS = ['About you', 'Your use case', 'Organization', 'Workspace']
+import Stepper, { type OnboardingStepItem } from './stepper'
 
 const HEADINGS = [
-  'Welcome to Cloudrive',
-  'How will you use it?',
+  'Where did you hear about Cloudrive?',
+  'How will you use Cloudrive?',
   'Create your organization',
   'Create your workspace',
 ] as const
 
 const SUBHEADINGS = [
-  'Answer two quick questions so we can tailor your setup — then set up your organization.',
+  'Choose the first place you heard about us.',
   'Pick everything that applies. You can always change this later.',
   'Organizations group your workspaces, members and storage. You can invite your team afterwards.',
   'Workspaces hold your storage accounts and S3 gateways. You can add more later.',
@@ -31,7 +26,7 @@ const SUBHEADINGS = [
  * survey steps, then the organization that lifts the onboarding gate, then
  * its first workspace. Each step keeps its own form; submitted values live
  * here so going back never loses an answer. There is no Back from the final
- * step — the organization already exists by then.
+ * step because the organization already exists by then.
  */
 export default function OnboardingWizard() {
   const [step, setStep] = useState(0)
@@ -66,23 +61,55 @@ export default function OnboardingWizard() {
     return () => setWizardFinalStepActive(false)
   }, [])
 
+  const stepItems: OnboardingStepItem[] = [
+    {
+      title: 'Welcome',
+      summary:
+        step > 0 && referral.referral_source
+          ? (REFERRAL_LABEL_BY_VALUE[referral.referral_source] ?? 'How you found us')
+          : 'How you found us',
+    },
+    {
+      title: 'Your goals',
+      summary: "How you'll use Cloudrive",
+    },
+    {
+      title: 'Organization',
+      summary: step > 2 && organization.name ? organization.name : 'Set up your organization',
+    },
+    {
+      title: 'Workspace',
+      summary: 'Create your first workspace',
+    },
+  ]
+
   const survey = { ...referral, ...useCases }
 
   return (
-    <div className="flex w-full max-w-xl flex-col gap-4">
-      <Stepper steps={STEPS} current={step} />
+    <div className="grid w-full max-w-[1088px] grid-cols-1 overflow-hidden rounded-[22px] border border-[#DDE6F0] bg-white font-nunito shadow-[0_18px_54px_#203F6719] sm:rounded-[26px] lg:min-h-[688px] lg:grid-cols-[328px_1fr] dark:border-border dark:bg-card dark:shadow-[0_18px_54px_#0000004d]">
+      <Stepper steps={stepItems} current={step} />
 
-      <Card className="gap-4 p-3 sm:p-5 wrap-anywhere">
+      <div className="flex min-w-0 flex-col px-5 py-6 wrap-anywhere sm:px-8 sm:py-8 lg:px-[52px] lg:pt-[46px] lg:pb-[40px]">
         {/* key={step} retriggers the enter animation on every step change */}
         <div
           key={step}
-          className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none flex flex-col gap-4 duration-300"
+          className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none flex flex-1 flex-col gap-7 duration-300"
         >
-          <PageHeader
-            headingRef={headingRef}
-            title={HEADINGS[step]}
-            description={SUBHEADINGS[step]}
-          />
+          <div className="flex flex-col gap-2">
+            <p className="hidden font-geist-mono text-[12px] leading-[1.4] font-semibold tracking-[1.1px] text-[#0069BF] uppercase lg:block dark:text-[#7EC0FF]">
+              Step {step + 1} of {stepItems.length}
+            </p>
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="font-nunito text-[26px] leading-[1.25] font-black tracking-[-0.6px] text-[#0F172B] focus:outline-none sm:text-[32px] sm:tracking-[-0.8px] dark:text-[#EEF2F7]"
+            >
+              {HEADINGS[step]}
+            </h1>
+            <p className="font-nunito text-[15px] leading-[1.4] font-semibold text-[#51647E] sm:text-[16px] dark:text-[#9FB0C9]">
+              {SUBHEADINGS[step]}
+            </p>
+          </div>
 
           {step === 0 && (
             <StepReferral
@@ -126,7 +153,7 @@ export default function OnboardingWizard() {
 
           {step === 3 && organizationId && <StepWorkspace orgId={organizationId} />}
         </div>
-      </Card>
+      </div>
     </div>
   )
 }

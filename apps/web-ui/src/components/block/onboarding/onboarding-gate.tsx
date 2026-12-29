@@ -63,7 +63,7 @@ export default function OnboardingGate() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center p-3 sm:p-6">
+    <main className="bg-finegrid flex min-h-svh items-center justify-center bg-[#F2F6FA] px-3 py-6 sm:px-6 sm:py-10 dark:bg-background">
       <div className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none flex w-full justify-center duration-300">
         <OnboardingWizard />
       </div>
