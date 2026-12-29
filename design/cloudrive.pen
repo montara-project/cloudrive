@@ -410645,7 +410645,7 @@
                                   "name": "Password reset",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 24,
+                                  "gap": 30,
                                   "children": [
                                     {
                                       "type": "frame",
@@ -410653,7 +410653,7 @@
                                       "name": "Request a one-time link",
                                       "width": "fill_container",
                                       "layout": "vertical",
-                                      "gap": 14,
+                                      "gap": 18,
                                       "children": [
                                         {
                                           "type": "frame",
@@ -410710,34 +410710,75 @@
                                           "fontSize": 15,
                                           "fontWeight": "600",
                                           "lineHeight": 1.55,
-                                          "content": "We’ll email a one-time link to your sign-in address. Open it from your inbox or paste it below within one hour.",
+                                          "content": "We’ll email a one-time link to your sign-in address. Open it or paste it below.",
                                           "textGrowth": "fixed-width"
                                         },
                                         {
-                                          "id": "J09j07",
-                                          "type": "ref",
-                                          "ref": "e3Gifg",
-                                          "name": "Request reset link",
-                                          "height": 43,
-                                          "padding": [
-                                            0,
-                                            19
-                                          ],
-                                          "variant": {
-                                            "kind": "primary"
-                                          },
-                                          "descendants": {
-                                            "oiX2V": {
-                                              "icon": "mail",
-                                              "width": 17,
-                                              "height": 17
+                                          "type": "frame",
+                                          "id": "kVbeE",
+                                          "name": "Email link action",
+                                          "width": "fill_container",
+                                          "height": 44,
+                                          "gap": 18,
+                                          "alignItems": "center",
+                                          "children": [
+                                            {
+                                              "id": "J09j07",
+                                              "type": "ref",
+                                              "ref": "e3Gifg",
+                                              "name": "Request reset link",
+                                              "height": 43,
+                                              "padding": [
+                                                0,
+                                                19
+                                              ],
+                                              "variant": {
+                                                "kind": "primary"
+                                              },
+                                              "descendants": {
+                                                "oiX2V": {
+                                                  "icon": "mail",
+                                                  "width": 17,
+                                                  "height": 17
+                                                },
+                                                "TUwTm": {
+                                                  "content": "Request reset link",
+                                                  "fontSize": 14.5,
+                                                  "fontWeight": "800"
+                                                }
+                                              }
                                             },
-                                            "TUwTm": {
-                                              "content": "Request reset link",
-                                              "fontSize": 14.5,
-                                              "fontWeight": "800"
+                                            {
+                                              "type": "frame",
+                                              "id": "CxSAP",
+                                              "name": "One-hour limit",
+                                              "gap": 7,
+                                              "alignItems": "center",
+                                              "children": [
+                                                {
+                                                  "type": "icon",
+                                                  "id": "vIWsx",
+                                                  "name": "clock-3 icon",
+                                                  "width": 16,
+                                                  "height": 16,
+                                                  "library": "lucide",
+                                                  "icon": "clock-3",
+                                                  "fill": "#526781"
+                                                },
+                                                {
+                                                  "type": "text",
+                                                  "id": "UVZnf",
+                                                  "name": "Expiration",
+                                                  "fill": "#526781",
+                                                  "fontFamily": "$font-ui",
+                                                  "fontSize": 14,
+                                                  "fontWeight": "700",
+                                                  "lineHeight": 1.4,
+                                                  "content": "Expires in 1 hour"
+                                                }
+                                              ]
                                             }
-                                          }
+                                          ]
                                         }
                                       ]
                                     },
@@ -410755,7 +410796,7 @@
                                       "name": "New password form",
                                       "width": "fill_container",
                                       "layout": "vertical",
-                                      "gap": 20,
+                                      "gap": 23,
                                       "children": [
                                         {
                                           "type": "frame",
@@ -411147,8 +411188,13 @@
                                           "id": "v2xi3A",
                                           "name": "Password action",
                                           "width": "fill_container",
+                                          "stroke": "#DFE7F0",
+                                          "strokeWidth": {
+                                            "top": 1
+                                          },
+                                          "strokeAlignment": "inner",
                                           "padding": [
-                                            4,
+                                            18,
                                             0,
                                             0,
                                             0
@@ -411477,7 +411523,7 @@
                                               "fontSize": 15,
                                               "fontWeight": "800",
                                               "lineHeight": 1.4,
-                                              "content": "Currently unavailable"
+                                              "content": "Other security settings"
                                             }
                                           ]
                                         },
@@ -411491,7 +411537,7 @@
                                           "fontSize": 14,
                                           "fontWeight": "600",
                                           "lineHeight": 1.55,
-                                          "content": "Two-factor authentication, security alerts, and controls for other devices aren’t available on this server.",
+                                          "content": "Two-factor authentication, other device sessions, and security alert settings are currently unavailable.",
                                           "textGrowth": "fixed-width"
                                         }
                                       ]
