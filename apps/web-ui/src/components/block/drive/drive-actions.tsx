@@ -137,11 +137,13 @@ export function DriveToolbar({
   queueHost,
   filter = '',
   context = '',
+  variant = 'default',
 }: {
   actions: Actions
   queueHost?: HTMLDivElement | null
   filter?: string
   context?: string
+  variant?: 'default' | 'hero'
 }) {
   if (!actions.targets.length) return null
   return (
@@ -155,6 +157,7 @@ export function DriveToolbar({
         account={filter}
         prefix={actions.prefix}
         context={context}
+        variant={variant}
         busy={actions.busy}
         creatingFolder={actions.pendingAction?.action === 'folder'}
         create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}

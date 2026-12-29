@@ -177,6 +177,7 @@ export function DriveUploads(props: DestinationProps & { queueHost?: HTMLDivElem
       <DriveDestination
         key={props.context}
         {...props}
+        variant={props.variant}
         send={(files, target, prefix) => {
           collapse(undefined)
           void queue.add(files, target, prefix, mutateAsync)

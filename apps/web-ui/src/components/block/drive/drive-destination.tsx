@@ -44,6 +44,8 @@ export type DestinationProps = Location & {
   creatingFolder?: boolean
   create: (target: Target, prefix: string) => void
   context: string
+  /** `hero` draws the dashboard's two pills instead of the row toolbar. */
+  variant?: 'default' | 'hero'
 }
 type Props = DestinationProps & { send: (files: File[], target: Target, prefix: string) => void }
 
@@ -354,7 +356,9 @@ export function DriveDestination({
   send,
   create,
   context,
+  variant = 'default',
 }: Props) {
+  const hero = variant === 'hero'
   const input = useRef<HTMLInputElement>(null)
   const { openUpload } = usePoolUploads()
   const [pending, setPending] = useState<'folder' | 'upload' | 'choose' | File[]>()
@@ -413,7 +417,7 @@ export function DriveDestination({
           e.target.value = ''
         }}
       />
-      {!context && (
+      {!context && !hero && (
         <>
           <Button
             className="h-auto min-h-9 whitespace-normal wrap-anywhere"
@@ -441,8 +445,14 @@ export function DriveDestination({
       )}
       {folderTargets.length > 0 && target?.kind !== 's3_compatible' && (
         <Button
-          size="sm"
-          className={context ? 'max-sm:size-[32px] max-sm:p-0' : ''}
+          size={hero ? 'lg' : 'sm'}
+          className={
+            hero
+              ? 'order-2 h-10 rounded-full border-[#D8E3F0] bg-white px-4.5 font-bold text-[#0F172B] hover:bg-[#F2F7FD] dark:border-[#26324A] dark:bg-[#152036] dark:text-[#EEF2F7]'
+              : context
+                ? 'max-sm:size-[32px] max-sm:p-0'
+                : ''
+          }
           variant={context ? 'ghost' : 'outline'}
           aria-busy={creatingFolder}
           aria-label={
@@ -452,17 +462,27 @@ export function DriveDestination({
           disabled={busy || (!context && !target)}
           onClick={() => (target ? create(target, path) : setPending('folder'))}
         >
-          {creatingFolder ? <Spinner /> : <IconFolderPlus className="size-4.5 text-primary" />}
-          {context ? <span className="hidden sm:inline">New folder</span> : 'Create folder'}
+          {creatingFolder ? <Spinner /> : <IconFolderPlus className="size-4.5" />}
+          {context ? (
+            <span className="hidden sm:inline">New folder</span>
+          ) : hero ? (
+            'New folder'
+          ) : (
+            'Create folder'
+          )}
         </Button>
       )}
       <Button
-        size="sm"
-        disabled={!context && !target}
+        size={hero ? 'lg' : 'sm'}
+        disabled={!context && !target && !hero}
         title="Drop files or upload · 64 MiB each"
         aria-label="Upload files"
         className={
-          context ? '@max-[17rem]/toolbar:size-[36px] @max-[17rem]/toolbar:p-0' : undefined
+          hero
+            ? 'order-1 h-10 rounded-full bg-[#0078D4] px-4.5 font-bold text-white hover:bg-[#0069BF] dark:bg-[#4C9EFF] dark:text-[#081929]'
+            : context
+              ? '@max-[17rem]/toolbar:size-[36px] @max-[17rem]/toolbar:p-0'
+              : undefined
         }
         onClick={() => (target ? input.current?.click() : setPending('upload'))}
         onDragOver={(e) => e.preventDefault()}
@@ -473,9 +493,11 @@ export function DriveDestination({
         }}
       >
         <IconUpload className="size-4" />{' '}
-        <span className="@max-[17rem]/toolbar:hidden">Upload</span>
+        <span className={hero ? '' : '@max-[17rem]/toolbar:hidden'}>
+          {hero ? 'Upload files' : 'Upload'}
+        </span>
       </Button>
-      {!context && (
+      {!context && !hero && (
         <span className="text-xs text-muted-foreground">Drop files on Upload · 64 MiB each</span>
       )}
       {pending && (
