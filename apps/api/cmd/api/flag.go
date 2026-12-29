@@ -122,6 +122,13 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.Google.ClientID, "google-client-id", envString("GOOGLE_CLIENT_ID", ""), "Google client ID")
 	flag.StringVar(&cfg.Google.ClientSecret, "google-client-secret", envString("GOOGLE_CLIENT_SECRET", ""), "Google client secret")
 
+	// GitHub and Microsoft (sign-in only)
+	flag.StringVar(&cfg.GitHub.ClientID, "github-client-id", envString("GITHUB_CLIENT_ID", ""), "GitHub sign-in client ID")
+	flag.StringVar(&cfg.GitHub.ClientSecret, "github-client-secret", envString("GITHUB_CLIENT_SECRET", ""), "GitHub sign-in client secret")
+	flag.StringVar(&cfg.Microsoft.ClientID, "microsoft-client-id", envString("MICROSOFT_CLIENT_ID", ""), "Microsoft sign-in client ID")
+	flag.StringVar(&cfg.Microsoft.ClientSecret, "microsoft-client-secret", envString("MICROSOFT_CLIENT_SECRET", ""), "Microsoft sign-in client secret")
+	flag.StringVar(&cfg.Microsoft.Tenant, "microsoft-tenant", envString("MICROSOFT_TENANT_ID", "common"), "Microsoft sign-in tenant (common|consumers|organizations|directory id)")
+
 	// OIDC: generic single sign-on (Pocket ID, Keycloak, …); empty issuer disables it.
 	flag.StringVar(&cfg.Auth.OIDC.Issuer, "oidc-issuer", envString("OIDC_ISSUER", ""), "OIDC issuer URL (Pocket ID, Keycloak, …); empty disables OIDC sign-in")
 	flag.StringVar(&cfg.Auth.OIDC.ClientID, "oidc-client-id", envString("OIDC_CLIENT_ID", ""), "OIDC client ID")
@@ -264,6 +271,13 @@ func validateSecurityFlags(cfg *config.Config) error {
 
 	if cfg.Turnstile.Active() && len(cfg.Turnstile.Hostnames) == 0 {
 		return fmt.Errorf("flag turnstile-hostnames must be provided when turnstile-secret is set")
+	}
+
+	if (cfg.GitHub.ClientID == "") != (cfg.GitHub.ClientSecret == "") {
+		return fmt.Errorf("flags github-client-id and github-client-secret must be provided together")
+	}
+	if (cfg.Microsoft.ClientID == "") != (cfg.Microsoft.ClientSecret == "") {
+		return fmt.Errorf("flags microsoft-client-id and microsoft-client-secret must be provided together")
 	}
 
 	oidc := &cfg.Auth.OIDC

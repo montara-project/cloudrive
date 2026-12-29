@@ -37,8 +37,17 @@ export default function LoginGate() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center px-4 py-6 sm:px-6">
-      <div className="animate-in fade-in-0 slide-in-from-bottom-1 min-w-0 w-full max-w-lg sm:p-5 duration-300">
+    <main className="bg-finegrid relative flex min-h-svh items-center justify-center bg-muted px-4 py-24 dark:bg-background">
+      <div className="absolute inset-x-4 top-6 flex items-center justify-between gap-3 sm:inset-x-12 sm:top-10">
+        <span className="flex items-center gap-2.5 font-nunito text-xl leading-[1.45] font-black text-foreground">
+          <img src="/static/images/cloudrive.png" alt="" className="size-6.5" />
+          Cloudrive
+        </span>
+        <span className="font-geist-mono text-[11px] font-bold text-muted-foreground">
+          BETA · INVITES WEEKLY
+        </span>
+      </div>
+      <div className="animate-in fade-in-0 slide-in-from-bottom-1 flex w-full min-w-0 justify-center duration-300">
         <LoginSection />
       </div>
     </main>

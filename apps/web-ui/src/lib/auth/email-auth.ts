@@ -1,4 +1,4 @@
-import { type AuthProviders, authClient } from './client'
+import { type AuthProviders, type OAuthProvider, authClient } from './client'
 import { persistTokenPair } from './token-storage'
 
 interface SignInWithEmailParams {
@@ -32,6 +32,8 @@ export async function getAuthProviders(): Promise<AuthProviders> {
       email_password: true,
       magic_link: true,
       google: true,
+      github: false,
+      microsoft: false,
       oidc: false,
       oidc_name: 'Pocket ID',
       turnstile: false,
@@ -65,7 +67,7 @@ export async function signInWithEmail({ email, password, turnstileToken }: SignI
  * against the server's trusted origins) is where the callback lands
  * afterwards — our /auth/callback page.
  */
-async function startOAuthSignIn(provider: 'google' | 'oidc') {
+export async function startOAuthSignIn(provider: OAuthProvider) {
   const redirectTo = `${window.location.origin}/auth/callback`
   const { data, error } = await authClient.oauthAuthorize(provider, redirectTo)
 
@@ -78,20 +80,6 @@ async function startOAuthSignIn(provider: 'google' | 'oidc') {
   }
 
   window.location.assign(data.auth_url)
-}
-
-/**
- * Start the Google OAuth2 flow.
- */
-export function signInWithGoogle() {
-  return startOAuthSignIn('google')
-}
-
-/**
- * Start the generic OIDC SSO flow (Pocket ID, Keycloak, …).
- */
-export function signInWithOidc() {
-  return startOAuthSignIn('oidc')
 }
 
 /**

@@ -34,6 +34,8 @@ type Config struct {
 	DB        ConfigDB
 	Resend    ConfigResend
 	Google    ConfigGoogle
+	GitHub    ConfigGitHub
+	Microsoft ConfigMicrosoft
 	OneDrive  ConfigOneDrive
 	Dropbox   ConfigDropbox
 	S3        ConfigS3
@@ -153,6 +155,22 @@ func (r ConfigResend) Enabled() bool {
 type ConfigGoogle struct {
 	ClientID     string
 	ClientSecret string
+}
+
+// ConfigGitHub is the GitHub OAuth app used for sign-in.
+type ConfigGitHub struct {
+	ClientID     string
+	ClientSecret string
+}
+
+// ConfigMicrosoft is the Microsoft Entra app used for sign-in; ConfigOneDrive
+// is the separate app the storage connector uses.
+type ConfigMicrosoft struct {
+	ClientID     string
+	ClientSecret string
+	// Tenant is the Microsoft authority tenant: "common" (default),
+	// "consumers", "organizations", or a directory UUID.
+	Tenant string
 }
 
 type ConfigOneDrive struct {

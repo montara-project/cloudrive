@@ -10,14 +10,16 @@ token pair, and attaches the access token to every request.
 
 ## Sign-in methods
 
-All three live in `lib/auth/email-auth.ts` and are offered by the sign-in page
-(`components/block/auth/login-section.tsx`):
+They live in `lib/auth/email-auth.ts`. The sign-in page
+(`components/block/auth/login-section.tsx`) shows the Google, Microsoft and GitHub buttons the
+server has enabled; password, magic link and OIDC open from **Other ways to sign in**
+(`login-fallback.tsx`), or show directly when no provider button is available:
 
 | Method           | Flow                                                                                                                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Magic link       | `POST /v1/auth/magic-link/sign-in` with `callback_url = <origin>/auth/callback`; the email link lands on `/auth/callback?token=…`, which exchanges it at `POST /v1/auth/magic-link/exchange`. |
 | Email & password | `POST /v1/auth/email-password/sign-in` returns the token pair directly.                                                                                                                       |
-| Google           | Browser redirect to `/v1/auth/oauth2/authorize/google?redirect_to=<origin>/auth/callback`.                                                                                                    |
+| OAuth2 and OIDC  | `startOAuthSignIn(provider)` fetches `/v1/auth/oauth2/authorize/<provider>?redirect_to=<origin>/auth/callback` and navigates to the returned `auth_url`.                                      |
 
 `lib/auth/client.ts` wraps these endpoints in a `better-auth` client plugin
 (`authulaClient`): the backend is not a better-auth server, the client is only used as a

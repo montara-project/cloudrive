@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,7 +89,7 @@ func newAuthulaDB(cfg config.Config) (*bun.DB, error) {
 }
 
 // newAuthula wires the Authula instance: plugins (jwt, bearer, session, email
-// via Resend, email & password, magic link, OAuth2 Google + OIDC), route
+// via Resend, email & password, magic link, OAuth2 Google, GitHub, Microsoft + OIDC), route
 // mappings, and the service hooks that bridge Authula users into the
 // application's users table.
 func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
@@ -114,7 +115,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		authulaconfig.WithAppName(cfg.App.Name),
 		authulaconfig.WithBaseURL(cfg.Auth.BaseURL),
 		authulaconfig.WithBasePath(authBasePath),
-		authulaconfig.WithSecret(cfg.App.Secret),
+		authulaconfig.WithSecret(authulaSecret(cfg.App.Secret)),
 		authulaconfig.WithDatabase(authulamodels.DatabaseConfig{
 			Provider: "postgres",
 		}),
@@ -176,7 +177,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 			Resend:      &emailplugintypes.ResendConfig{ApiKey: cfg.Resend.ApiKey},
 		}))
 	}
-	plugins = append(plugins, emailpasswordplugin.New(emailpasswordplugintypes.EmailPasswordPluginConfig{
+	emailPassword := emailpasswordplugin.New(emailpasswordplugintypes.EmailPasswordPluginConfig{
 		Enabled:                  true,
 		MinPasswordLength:        8,
 		MaxPasswordLength:        128,
@@ -186,7 +187,8 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		SendEmailVerification:    sendVerificationEmail(application),
 		SendPasswordResetEmail:   sendPasswordResetEmail(application),
 		ServiceHooks:             &emailpasswordplugintypes.EmailPasswordServiceHooksConfig{PasswordReset: &emailpasswordplugintypes.PasswordResetServiceHooksConfig{BeforeRequestPasswordReset: requireOwnPasswordReset}},
-	}))
+	})
+	plugins = append(plugins, emailPassword)
 	if cfg.Resend.Enabled() {
 		plugins = append(plugins, magiclinkplugin.New(magiclinkplugintypes.MagicLinkPluginConfig{
 			Enabled:                        true,
@@ -195,42 +197,25 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		}))
 	}
 
-	// Google OAuth2 and generic OIDC are opt-in: register only the providers
-	// whose credentials (and for OIDC, boot discovery) are active.
-	oauthProviders := map[string]oauth2plugintypes.ProviderConfig{}
-	if cfg.Google.ClientID != "" && cfg.Google.ClientSecret != "" {
-		oauthProviders["google"] = oauth2plugintypes.ProviderConfig{
-			Enabled:      true,
-			ClientID:     cfg.Google.ClientID,
-			ClientSecret: cfg.Google.ClientSecret,
-			RedirectURL:  cfg.Auth.BaseURL + authBasePath + "/oauth2/callback/google",
-			Scopes:       []string{"openid", "email", "profile"},
+	// Redirect sign-ins are opt-in: only providers with credentials (and for
+	// OIDC, boot discovery) are enabled.
+	providers := oauthProviders(cfg)
+	enabled := make([]string, 0, len(providers))
+	for name, p := range providers {
+		if p.IsEnabled() {
+			enabled = append(enabled, name)
 		}
-	} else {
-		application.Logger.Warn("google oauth2 disabled: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable it")
 	}
-
-	if cfg.Auth.OIDC.Enabled() {
-		oauthProviders[oidcProvider] = oauth2plugintypes.ProviderConfig{
-			Enabled:      true,
-			ClientID:     cfg.Auth.OIDC.ClientID,
-			ClientSecret: cfg.Auth.OIDC.ClientSecret,
-			RedirectURL:  oidcRedirectURL(cfg),
-			AuthURL:      cfg.Auth.OIDC.AuthURL,
-			TokenURL:     cfg.Auth.OIDC.TokenURL,
-			UserInfoURL:  cfg.Auth.OIDC.UserInfoURL,
-			Scopes:       []string{"openid", "email", "profile"},
-		}
-	} else if !cfg.Auth.OIDC.Configured() {
-		application.Logger.Warn("oidc sign-in disabled: set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET to enable it")
+	slices.Sort(enabled)
+	application.Logger.Info("oauth2 sign-in providers", "enabled", enabled)
+	if cfg.Microsoft.ClientID != "" && !cfg.Resend.Enabled() {
+		application.Logger.Warn("microsoft sign-in disabled: set RESEND_API_KEY and RESEND_FROM_EMAIL so new users can verify their email")
 	}
-
-	if len(oauthProviders) > 0 {
-		plugins = append(plugins, oauth2plugin.New(oauth2plugintypes.OAuth2PluginConfig{
-			Enabled:   true,
-			Providers: oauthProviders,
-		}))
-	}
+	plugins = append(plugins, oauth2plugin.New(oauth2plugintypes.OAuth2PluginConfig{
+		Enabled:     true,
+		AutoCleanup: true,
+		Providers:   providers,
+	}))
 
 	auth := authula.New(&authula.AuthConfig{
 		Config:  authConfig,
@@ -244,8 +229,37 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 	}
 	auth.RegisterRoute(issuer.route())
 
+	if left, err := normalizeEmails(context.Background(), authulaDB); err != nil {
+		application.Logger.Error("failed to lowercase stored emails", "error", err)
+	} else if left > 0 {
+		application.Logger.Warn("users share an email that differs only in case and cannot sign in with it; merge them by hand", "users", left)
+	}
+
+	unverified := unverifiedUsers{
+		db:        authulaDB,
+		hashToken: auth.CoreServices().TokenService.Hash,
+		secret:    cfg.App.Secret,
+		webURL:    cfg.App.WebURL,
+		secure:    cfg.App.Env != config.EnvDevelopment,
+	}
+	verifiedEmail := verifiedEmailGate{
+		claim:           unverified.claim,
+		rememberBrowser: unverified.rememberBrowser,
+		user: func(ctx context.Context, id string) (*authulamodels.User, error) {
+			return auth.CoreServices().UserService.GetByID(ctx, id)
+		},
+	}
+	if cfg.Resend.Enabled() {
+		verifiedEmail.sendVerification = func(ctx context.Context, userID string) error {
+			signIn := cfg.App.WebURL + "/sign-in"
+			return emailPassword.Api.SendEmailVerification(ctx, userID, &signIn)
+		}
+	}
+
 	// HookBefore Order 5: drop session cookie whenever Bearer is sent.
-	// HookAfter Order 5: enforce OIDC auto-provisioning and verified-email rules
+	// HookBefore Order 5: guard emailed links to users with unverified emails.
+	// HookAfter Order 4: settle OAuth sign-ins to users with unverified emails,
+	// then Order 5: enforce OIDC auto-provisioning and verified-email rules, both
 	// before session cookie (10) and JWT minting (15).
 	// HookOnResponse Order 5: rewrite token-issuing responses with expires_in/expires_at.
 	auth.RegisterHooks([]authulamodels.Hook{
@@ -254,6 +268,18 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 			Matcher: ignoreSessionCookie(sessionName),
 			Handler: dropSessionCookie(sessionName),
 			Order:   5,
+		},
+		{
+			Stage:   authulamodels.HookBefore,
+			Matcher: isEmailedLink,
+			Handler: unverified.openEmailedLink,
+			Order:   5,
+		},
+		{
+			Stage:   authulamodels.HookAfter,
+			Matcher: isOAuthSignIn,
+			Handler: verifiedEmail.hook,
+			Order:   4,
 		},
 		{
 			Stage:   authulamodels.HookAfter,
@@ -283,6 +309,10 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 // routeMappings protects Authula's own routes. Auth endpoints that establish
 // identity run anonymously (bearer.auth.optional); everything that touches
 // an existing account requires a valid bearer token (bearer.auth).
+//
+// The OAuth2 routes are left out on purpose: with a bearer token Authula would
+// attach the provider account to the signed-in user, which the app does not
+// offer and which a stranger holding an unverified user could abuse.
 //
 // Sign-in routes additionally carry jwt.respond_json, which replaces the JSON
 // body with the minted token pair ({"access_token","refresh_token",
@@ -314,10 +344,6 @@ func routeMappings() []authulamodels.RouteMapping {
 				"POST:/email-password/change-password",
 				"POST:/magic-link/sign-in",
 				"GET:/magic-link/verify",
-				"GET:/oauth2/authorize/google",
-				"GET:/oauth2/callback/google",
-				"GET:/oauth2/authorize/oidc",
-				"GET:/oauth2/callback/oidc",
 			},
 			Plugins: []string{"bearer.auth.optional"},
 		},

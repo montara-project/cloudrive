@@ -204,6 +204,15 @@
   background-size: 24px 24px;
 }
 
+/* Faint line grid behind the sign-in card */
+.bg-finegrid {
+  --line: color-mix(in srgb, var(--color-border) 25%, transparent);
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
 /* Appearance — Reduce motion (device pref, see lib/providers/appearance):
    progress bars still move; sliding/zooming transitions collapse. */
 .reduce-motion *,

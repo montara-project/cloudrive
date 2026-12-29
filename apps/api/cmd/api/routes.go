@@ -22,15 +22,22 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	r.Post(handlers.GoogleWatchPath, handlers.GoogleWatchCallback(app))
 
 	// Public auth capability discovery so the login page renders only the
-	// sign-in methods enabled on this server (email/password, Google, OIDC,
-	// Turnstile). Registered before the Authula adapter which skips it.
+	// sign-in methods enabled on this server (email/password, Google, GitHub,
+	// Microsoft, OIDC, Turnstile). Registered before the Authula adapter which skips it.
+	providers := oauthProviders(app.Config)
+	enabled := func(name string) bool {
+		p, ok := providers[name]
+		return ok && p.IsEnabled()
+	}
 	r.Get(authBasePath+"/providers", func(c fiber.Ctx) error {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
 			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
 			"magic_link":     app.Config.Resend.Enabled(),
-			"google":         app.Config.Google.ClientID != "" && app.Config.Google.ClientSecret != "",
-			"oidc":           app.Config.Auth.OIDC.Enabled(),
+			"google":         enabled("google"),
+			"github":         enabled("github"),
+			"microsoft":      enabled("microsoft"),
+			"oidc":           enabled(oidcProvider),
 			"oidc_name":      app.Config.Auth.OIDC.ProviderName,
 			"turnstile":      app.Config.Turnstile.Active(),
 		})
@@ -63,6 +70,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 			},
 		}),
 		middlewares.Turnstile(app.Config.Turnstile.Active(), app.Config.Turnstile.Secret, app.Config.Turnstile.Hostnames),
+		redirectFailedCallback(app.Config.App.WebURL),
 		fiberadapter.New(fiberadapter.Config{
 			Handler: app.Auth.Handler(),
 			Next:    func(c fiber.Ctx) bool { return isAppAuthRoute(c.Path()) },

@@ -59,6 +59,18 @@ Provider OAuth redirect URIs are `AUTH_BASE_URL + /v1/storage/oauth/<provider>/c
 register exactly that in each provider's console. Google sign-in uses
 `AUTH_BASE_URL + /v1/auth/oauth2/callback/google`.
 
+## GitHub and Microsoft sign-in
+
+| Variable                                         | Default  | Notes                                                                                                                   |
+| ------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`       |          | GitHub OAuth app. Set both, or neither to hide the button.                                                              |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` |          | Microsoft Entra app, separate from the OneDrive one. Set both, or neither. The button also needs `RESEND_*` configured. |
+| `MICROSOFT_TENANT_ID`                            | `common` | `common`, `consumers`, `organizations` or a directory ID.                                                               |
+
+Register `AUTH_BASE_URL + /v1/auth/oauth2/callback/github` and
+`AUTH_BASE_URL + /v1/auth/oauth2/callback/microsoft` as the callback URLs. A callback URL
+must use HTTPS unless its host is `localhost`; otherwise that provider stays off.
+
 ## S3 gateway
 
 | Variable         | Default | Notes                                                         |
