@@ -96,3 +96,5 @@ export function visibleFilePaths(groups: { entries: DriveEntry[] }[], trail: str
       .map((entry) => trail + '.' + entry.id)
   )
 }
+
+export const pageSize = 16

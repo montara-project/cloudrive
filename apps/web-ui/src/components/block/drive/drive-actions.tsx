@@ -8,7 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconEye, IconFolderOpen } from '@tabler/icons-react'
+import { IconDotsVertical, IconDots, IconEye, IconFolderOpen } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState, useImperativeHandle, type Ref } from 'react'
 import { toast } from 'sonner'
@@ -106,6 +106,7 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
     role,
     files,
     clipboard701,
+    accountsLoaded: accounts.isSuccess,
     accounts: accounts.data?.data ?? [],
     names,
     byAccount: new Map(readable.map((t) => [t.id, t])),
@@ -170,6 +171,7 @@ export type MenuHandle = { preview: () => void; show: (point?: { x: number; y: n
 export function DriveMenu({
   tabIndex,
   ref,
+  horizontal,
   toolbar,
   openFolder,
   entry,
@@ -178,6 +180,7 @@ export function DriveMenu({
 }: {
   tabIndex?: number
   ref?: Ref<MenuHandle>
+  horizontal?: boolean
   toolbar?: boolean
   openFolder?: () => void
   entry: DriveEntry
@@ -300,7 +303,7 @@ export function DriveMenu({
             aria-busy={working}
             aria-label={toolbar ? 'Selection actions' : `Actions for ${entry.name}`}
           >
-            {working ? <Spinner /> : <IconDotsVertical />}
+            {working ? <Spinner /> : horizontal ? <IconDots /> : <IconDotsVertical />}
             {toolbar && 'Actions'}
           </Button>
         </DropdownMenuTrigger>

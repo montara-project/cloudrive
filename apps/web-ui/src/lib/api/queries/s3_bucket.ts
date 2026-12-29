@@ -1,7 +1,7 @@
 import type { PaginateDto } from '@cloudrive/shared/dtos'
 
 import { DEFAULT_PAGINATE } from '@cloudrive/shared/constants'
-import { mutationOptions, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, mutationOptions, queryOptions } from '@tanstack/react-query'
 
 import { getQueryClient } from '@/lib/providers/query-client'
 
@@ -34,21 +34,18 @@ const list = (wsId: string, params?: PaginateDto) =>
     enabled: !!wsId,
   })
 
-// recentFiles powers the dashboard's "Recent files" section — it is a
-// live provider aggregation (not a DB listing), so a short staleTime keeps
-// revisits cheap without feeling stale.
-const recentFiles = (wsId: string, params?: PaginateDto) =>
-  queryOptions({
-    queryKey: RECENT_S3_FILES_QUERY_KEY(wsId, params),
-    queryFn: async () => {
-      const res = await services.s3.buckets.recentFiles(wsId, {
-        offset: params?.offset ?? 0,
-        limit: Math.min(params?.limit ?? 8, 100),
-      })
-      return res.data
+const recentFiles = (wsId: string) =>
+  infiniteQueryOptions({
+    queryKey: RECENT_S3_FILES_QUERY_KEY(wsId),
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) =>
+      (await services.s3.buckets.recentFiles(wsId, { offset: pageParam, limit: 100 })).data,
+    getNextPageParam: ({ data, metadata }, _, offset) => {
+      const next = offset + data.length
+      return data.length && next < (metadata.total ?? 0) ? next : undefined
     },
     enabled: !!wsId,
-    staleTime: 60 * 1000,
+    staleTime: 60_000,
     retry: false,
   })
 
