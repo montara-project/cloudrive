@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { setWizardFinalStepActive } from './onboarding-phase'
 import StepOrganization, { type OrgFormValues } from './step-organization'
 import StepReferral, { REFERRAL_LABEL_BY_VALUE, type ReferralFormValues } from './step-referral'
-import StepUseCases, { type UseCasesFormValues } from './step-use-cases'
+import StepUseCases, { formatUseCasesSummary, type UseCasesFormValues } from './step-use-cases'
 import StepWorkspace from './step-workspace'
 import Stepper, { type OnboardingStepItem } from './stepper'
 
@@ -16,8 +16,8 @@ const HEADINGS = [
 
 const SUBHEADINGS = [
   'Choose the first place you heard about us.',
-  'Pick everything that applies. You can always change this later.',
-  'Organizations group your workspaces, members and storage. You can invite your team afterwards.',
+  'Select all that apply. You can change your choices later.',
+  'Your organization groups workspaces, members and storage.\nYou can invite your team after setup.',
   'Workspaces hold your storage accounts and S3 gateways. You can add more later.',
 ] as const
 
@@ -71,7 +71,10 @@ export default function OnboardingWizard() {
     },
     {
       title: 'Your goals',
-      summary: "How you'll use Cloudrive",
+      summary:
+        step > 1 && useCases.use_cases.length > 0
+          ? formatUseCasesSummary(useCases.use_cases)
+          : "How you'll use Cloudrive",
     },
     {
       title: 'Organization',
@@ -82,6 +85,14 @@ export default function OnboardingWizard() {
       summary: 'Create your first workspace',
     },
   ]
+
+  const orgName = organization.name.trim()
+  const orgSentenceEnd = orgName.endsWith('.') ? orgName : `${orgName}.`
+  const workspaceSubheading = orgName
+    ? `This workspace will hold storage accounts and S3 gateways for ${orgSentenceEnd}\nYou can create more workspaces later.`
+    : 'This workspace will hold your storage accounts and S3 gateways.\nYou can create more workspaces later.'
+
+  const subheading = step === 3 ? workspaceSubheading : SUBHEADINGS[step]
 
   const survey = { ...referral, ...useCases }
 
@@ -106,8 +117,14 @@ export default function OnboardingWizard() {
             >
               {HEADINGS[step]}
             </h1>
-            <p className="font-nunito text-[15px] leading-[1.4] font-semibold text-[#51647E] sm:text-[16px] dark:text-[#9FB0C9]">
-              {SUBHEADINGS[step]}
+            <p
+              className={
+                step === 2 || step === 3
+                  ? 'font-nunito text-[15px] leading-[1.4] font-semibold text-[#51647E] sm:text-[16px] sm:whitespace-pre-line dark:text-[#9FB0C9]'
+                  : 'font-nunito text-[15px] leading-[1.4] font-semibold text-[#51647E] sm:text-[16px] dark:text-[#9FB0C9]'
+              }
+            >
+              {subheading}
             </p>
           </div>
 
@@ -143,8 +160,9 @@ export default function OnboardingWizard() {
                 setOrganization(values)
                 setStep(1)
               }}
-              onCreated={(id) => {
+              onCreated={(id, values) => {
                 setWizardFinalStepActive(true)
+                setOrganization(values)
                 setOrganizationId(id)
                 setStep(3)
               }}
