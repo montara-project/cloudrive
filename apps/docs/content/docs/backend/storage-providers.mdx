@@ -55,7 +55,7 @@ POST /v1/storage/accounts
 }
 ```
 
-`secure: false` targets plain-HTTP endpoints such as a local MinIO.
+`secure: false` targets plain-HTTP endpoints such as a local MinIO. A local MinIO on a private address needs `STORAGE_ALLOW_PRIVATE_ENDPOINTS=true` on the server, and so does an SMB share on a private network, such as a NAS.
 
 ## Managing accounts
 

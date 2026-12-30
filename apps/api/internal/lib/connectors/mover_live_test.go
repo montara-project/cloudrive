@@ -20,7 +20,7 @@ func TestMoverLiveS3(t *testing.T) {
 	}
 	bucket := func(versioned bool) *s3Connector {
 		name := "mover-" + uuid.NewString()
-		c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": os.Getenv("TEST_MOVER_KEY"), "secret_access_key": os.Getenv("TEST_MOVER_SECRET"), "endpoint": endpoint, "bucket": name, "secure": false})
+		c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"access_key_id": os.Getenv("TEST_MOVER_KEY"), "secret_access_key": os.Getenv("TEST_MOVER_SECRET"), "endpoint": endpoint, "bucket": name, "secure": false})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +121,7 @@ func TestMoverLiveUndo(t *testing.T) {
 		t.Skip("TEST_MOVER_S3 is not set")
 	}
 	name := "mover-" + uuid.NewString()
-	c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": os.Getenv("TEST_MOVER_KEY"), "secret_access_key": os.Getenv("TEST_MOVER_SECRET"), "endpoint": endpoint, "bucket": name, "secure": false})
+	c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"access_key_id": os.Getenv("TEST_MOVER_KEY"), "secret_access_key": os.Getenv("TEST_MOVER_SECRET"), "endpoint": endpoint, "bucket": name, "secure": false})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -46,7 +46,17 @@ export const RotateStorageAccountCredentialsSchema = z.object({
   credentials: jsonObject('credentials'),
 })
 
+// Same validation and payload pieces as Connect, minus the labels that
+// only a saved account needs.
+export const TestStorageConnectionSchema = ConnectStorageAccountSchema.pick({
+  workspace_id: true,
+  provider_id: true,
+  credentials: true,
+  settings: true,
+})
+
 export type ConnectStorageAccountDto = z.infer<typeof ConnectStorageAccountSchema>
+export type TestStorageConnectionDto = z.infer<typeof TestStorageConnectionSchema>
 export type UpdateStorageAccountDto = z.infer<typeof UpdateStorageAccountSchema>
 export type RotateStorageAccountCredentialsDto = z.infer<
   typeof RotateStorageAccountCredentialsSchema

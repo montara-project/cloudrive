@@ -132,6 +132,13 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Storage accounts (connected provider accounts).
 	v1.Post("/storage/accounts", m.Authorization, m.Idempotency, h.StorageAccount.Connect)
+	// Read-only probe of unsaved credentials; bounded tighter than the
+	// global limiter because each call dials a user-supplied endpoint.
+	v1.Post("/storage/accounts/test-connection", m.Authorization, limiter.New(limiter.Config{
+		Max:        20,
+		Expiration: time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
+	}), h.StorageAccount.TestConnection)
 	v1.Get("/storage/accounts", m.Authorization, h.StorageAccount.List)
 	v1.Get("/storage/accounts/summary", m.Authorization, h.StorageAccount.Summary)
 	v1.Get("/storage/provider-presets", m.Authorization, h.StorageAccount.ProviderPresets)

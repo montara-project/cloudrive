@@ -43,6 +43,8 @@ type smbConnector struct {
 	// in gateway form ("/"-separated, no leading/trailing slash).
 	rootPrefix string
 	stagingDir string // transfers are staged here (Registry.StagingDir)
+	// allowPrivateEndpoints permits dials to loopback/private addresses.
+	allowPrivateEndpoints bool
 }
 
 func newSMBConnector(account AccountInput, creds Credentials, stagingDir string) (*smbConnector, error) {
@@ -85,15 +87,16 @@ func newSMBConnector(account AccountInput, creds Credentials, stagingDir string)
 	}
 
 	return &smbConnector{
-		accountID:  account.ID.String(),
-		host:       host,
-		port:       port,
-		share:      share,
-		username:   creds.string("username"),
-		password:   creds.string("password"),
-		domain:     creds.string("domain"),
-		rootPrefix: rootPrefix,
-		stagingDir: stagingDir,
+		accountID:             account.ID.String(),
+		host:                  host,
+		port:                  port,
+		share:                 share,
+		username:              creds.string("username"),
+		password:              creds.string("password"),
+		domain:                creds.string("domain"),
+		rootPrefix:            rootPrefix,
+		stagingDir:            stagingDir,
+		allowPrivateEndpoints: account.AllowPrivateEndpoints,
 	}, nil
 }
 
@@ -109,7 +112,9 @@ type smbSession struct {
 // dial connects to the server, authenticates, and mounts the share.
 func (c *smbConnector) dial(ctx context.Context) (*smbSession, error) {
 	address := net.JoinHostPort(c.host, c.port)
-	conn, err := net.DialTimeout("tcp", address, smbDialTimeout)
+	dialer := guardedDialer(c.allowPrivateEndpoints)
+	dialer.Timeout = smbDialTimeout
+	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, fmt.Errorf("smb connect %s: %w", address, err)
 	}

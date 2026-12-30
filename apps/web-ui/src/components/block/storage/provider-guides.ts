@@ -60,7 +60,7 @@ const guides = new Map<string, Guide>([
         'To use a subfolder, set root_prefix in Settings relative to the share.',
       ],
       troubleshooting:
-        'Use the share name alone without slashes. For timeouts, check that the API server can reach the SMB port.',
+        'Use the share name alone without slashes. For timeouts, check that the API server can reach the SMB port. A NAS on a private network works only if the server admin allows private endpoints.',
     },
   ],
   [

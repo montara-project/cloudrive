@@ -165,6 +165,7 @@ func parseFlag(cfg *config.Config) {
 	// Storage provider credential vault: comma-separated key_id:base64 entries
 	// (32-byte keys); the first entry encrypts new secrets.
 	flag.StringVar(&cfg.Storage.CredentialsKeys, "storage-credentials-keys", envString("STORAGE_CREDENTIALS_KEYS", ""), "Provider credential encryption keys (key_id:base64(32-byte key), comma-separated)")
+	flag.BoolVar(&cfg.Storage.AllowPrivateEndpoints, "storage-allow-private-endpoints", envBool("STORAGE_ALLOW_PRIVATE_ENDPOINTS", false), "Allow S3 and SMB accounts to dial loopback/private addresses (self-hosted MinIO, NAS shares); metadata/link-local stay blocked")
 
 	// Turnstile: bot verification on the email-sending and password auth
 	// endpoints. Empty secret or TURNSTILE_ENABLED=false disables verification.

@@ -206,6 +206,9 @@ type ConfigS3 struct {
 // new secrets while the rest remain available for decryption during rotation.
 type ConfigStorage struct {
 	CredentialsKeys string
+	// AllowPrivateEndpoints permits S3 and SMB accounts to dial loopback/private addresses
+	// (self-hosted MinIO, NAS shares). Off by default; metadata/link-local stay blocked.
+	AllowPrivateEndpoints bool
 }
 
 // ConfigDiag controls boot failure diagnosis (TypeSafe Jev) and first-boot

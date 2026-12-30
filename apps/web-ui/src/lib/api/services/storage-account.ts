@@ -25,6 +25,13 @@ const storageAccountResources = (): StorageAccountResources => {
     connect: (reqBody) => {
       return api.post(`/v1/storage/accounts`, reqBody)
     },
+    testConnection: (reqBody, signal) => {
+      return api.post(
+        `/v1/storage/accounts/test-connection`,
+        reqBody,
+        signal ? { signal } : undefined
+      )
+    },
     get: (accountId) => {
       return api.get(`/v1/storage/accounts/${accountId}`)
     },

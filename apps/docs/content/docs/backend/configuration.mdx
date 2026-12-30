@@ -48,12 +48,13 @@ in kebab case (`DB_DSN` → `--db-dsn`).
 
 ## Storage providers
 
-| Variable                                                             | Notes                                                                                         |
-| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                           | Google sign-in (Authula) and the Google Drive connector. Both empty disables Google sign-in.  |
-| `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_CLIENT_SECRET`, `ONEDRIVE_TENANT_ID` | Microsoft Graph; tenant defaults to `common`.                                                 |
-| `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET`                         | Dropbox OAuth.                                                                                |
-| `STORAGE_CREDENTIALS_KEYS`                                           | **Required.** Vault keys, `key_id:base64(32 bytes)`, comma-separated; the first one encrypts. |
+| Variable                                                             | Notes                                                                                                                                                              |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                           | Google sign-in (Authula) and the Google Drive connector. Both empty disables Google sign-in.                                                                       |
+| `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_CLIENT_SECRET`, `ONEDRIVE_TENANT_ID` | Microsoft Graph; tenant defaults to `common`.                                                                                                                      |
+| `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET`                         | Dropbox OAuth.                                                                                                                                                     |
+| `STORAGE_CREDENTIALS_KEYS`                                           | **Required.** Vault keys, `key_id:base64(32 bytes)`, comma-separated; the first one encrypts.                                                                      |
+| `STORAGE_ALLOW_PRIVATE_ENDPOINTS`                                    | `false` by default. Allows S3 and SMB accounts to dial loopback/private addresses (self-hosted MinIO, NAS shares). Metadata and link-local addresses stay blocked. |
 
 Provider OAuth redirect URIs are `AUTH_BASE_URL + /v1/storage/oauth/<provider>/callback`;
 register exactly that in each provider's console. Google sign-in uses

@@ -78,6 +78,9 @@ func (c Credentials) OAuth() provideroauth.Credentials {
 type AccountInput struct {
 	ID       uuid.UUID
 	Settings json.RawMessage
+	// AllowPrivateEndpoints is server configuration, never account JSON:
+	// the registry overwrites it from its own setting on every build.
+	AllowPrivateEndpoints bool
 }
 
 // entry ties one cached connector to the accountsVersion generation it was
@@ -110,6 +113,9 @@ type Registry struct {
 	// StagingDir is where multipart parts for non-passthrough backends are
 	// buffered before being joined on complete.
 	StagingDir string
+	// AllowPrivateEndpoints permits S3 and SMB dials to loopback/private addresses
+	// (self-hosted MinIO, NAS shares); metadata/link-local stay blocked.
+	AllowPrivateEndpoints bool
 
 	// Credentials fetches the decrypted vault credentials JSON of one
 	// account; called only on connector cache misses.
@@ -177,6 +183,7 @@ func (r *Registry) For(ctx context.Context, account AccountInput, protocol, slug
 		return nil, err
 	}
 
+	account.AllowPrivateEndpoints = r.AllowPrivateEndpoints
 	var conn Connector
 	switch protocol {
 	case "s3_compatible":

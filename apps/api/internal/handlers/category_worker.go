@@ -29,7 +29,7 @@ func StartCategoryWorker(parent context.Context, a *app.Application) func() {
 			GoogleClientID: r.GoogleClientID, GoogleClientSecret: r.GoogleClientSecret,
 			DropboxClientID: r.DropboxClientID, DropboxClientSecret: r.DropboxClientSecret,
 			OneDriveClientID: r.OneDriveClientID, OneDriveClientSecret: r.OneDriveClientSecret, OneDriveTenant: r.OneDriveTenant,
-			AuthBaseURL: r.AuthBaseURL, StagingDir: r.StagingDir, Credentials: r.Credentials, Tokens: r.Tokens,
+			AuthBaseURL: r.AuthBaseURL, StagingDir: r.StagingDir, AllowPrivateEndpoints: r.AllowPrivateEndpoints, Credentials: r.Credentials, Tokens: r.Tokens,
 		}
 		if account.Provider.Protocol == "oauth2_cloud" && r.Tokens != nil {
 			credentials, err := r.Tokens.FreshFromVault(ctx, account.ID, account.Provider.Slug)

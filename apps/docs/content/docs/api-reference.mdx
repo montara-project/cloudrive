@@ -79,6 +79,7 @@ Invite new members by email. They join when they accept the invitation through `
 | Method | Path                                          | Role   | Notes                                                         |
 | ------ | --------------------------------------------- | ------ | ------------------------------------------------------------- |
 | POST   | `/v1/storage/accounts`                        | admin  | Direct connect with `credentials` (S3-compatible)             |
+| POST   | `/v1/storage/accounts/test-connection`        | admin  | Read-only test of unsaved S3 credentials; creates nothing     |
 | GET    | `/v1/storage/accounts?workspace_id=`          | member |                                                               |
 | GET    | `/v1/storage/accounts/:accountId`             | member |                                                               |
 | PATCH  | `/v1/storage/accounts/:accountId`             | admin  | `display_name`, `status`, `settings`                          |

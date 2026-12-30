@@ -64,7 +64,8 @@ func setupScale(t *testing.T) *scaleFixture {
 		t.Fatal(err)
 	}
 	a := &app.Application{Repositories: repositories.New(config.ConfigApp{}, db, box), Logger: slog.Default()}
-	a.Connectors = &connectors.Registry{Version: a.AccountsVersion, Credentials: a.Repositories.StorageAccount.Credentials}
+	a.Config.Storage.AllowPrivateEndpoints = true // loopback fake S3 servers
+	a.Connectors = &connectors.Registry{Version: a.AccountsVersion, AllowPrivateEndpoints: true, Credentials: a.Repositories.StorageAccount.Credentials}
 	api := fiber.New(fiber.Config{ErrorHandler: middlewares.ErrorHandler(a.Logger)})
 	f := &scaleFixture{t: t, app: a, db: db, api: api, uid: uuid.New(), org: uuid.New(), ws: uuid.New(), other: uuid.New()}
 	f.exec("INSERT INTO users(id,email,first_name) VALUES($1,$2,'Test')", f.uid, f.uid.String()+"@example.invalid")

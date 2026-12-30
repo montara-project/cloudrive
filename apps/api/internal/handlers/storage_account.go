@@ -108,7 +108,7 @@ func (h *storageAccountHandler) Connect(c fiber.Ctx) error {
 			return err
 		}
 	}
-	err = validateStorageConfig(account, provider, req.Credentials)
+	err = validateStorageConfig(account, provider, req.Credentials, h.app.Config.Storage.AllowPrivateEndpoints)
 	if err != nil {
 		return err
 	}
@@ -292,7 +292,7 @@ func (h *storageAccountHandler) edit(c fiber.Ctx, userID uuid.UUID, account mode
 		}
 	}
 	if replacement != nil || len(req.Settings) > 0 {
-		err = validateStorageConfig(account, p, raw)
+		err = validateStorageConfig(account, p, raw, h.app.Config.Storage.AllowPrivateEndpoints)
 		if err != nil {
 			return err
 		}
@@ -369,11 +369,27 @@ func (h *storageAccountHandler) validateLocal(ctx context.Context, userID uuid.U
 	return nil
 }
 
-func validateStorageConfig(a models.StorageAccount, p models.Provider, raw []byte) error {
+func validateStorageConfig(a models.StorageAccount, p models.Provider, raw []byte, allowPrivate bool) error {
 	if !connectors.ValidSettings(p.Protocol, a.Settings) {
 		return apperr.New(apperr.KindBadRequest, "Invalid settings. Use a JSON object with non-secret options and a valid root folder.")
 	}
-	if raw != nil && !connectors.ValidStaticConfig(p.Protocol, connectors.AccountInput{ID: a.ID, Settings: a.Settings}, raw) {
+	if p.Protocol == "s3_compatible" && raw != nil {
+		var creds struct {
+			Endpoint string `json:"endpoint"`
+		}
+		if json.Unmarshal(raw, &creds) == nil && connectors.LiteralEndpointBlocked(creds.Endpoint, allowPrivate) {
+			return apperr.New(apperr.KindBadRequest, "Endpoint address is not allowed. Use a public S3 endpoint; the server may allow private ones.")
+		}
+	}
+	if p.Protocol == "smb" && raw != nil {
+		var creds struct {
+			Host string `json:"host"`
+		}
+		if json.Unmarshal(raw, &creds) == nil && connectors.LiteralEndpointBlocked(creds.Host, allowPrivate) {
+			return apperr.New(apperr.KindBadRequest, "Host address is not allowed. Use a public SMB host; the server may allow private ones.")
+		}
+	}
+	if raw != nil && !connectors.ValidStaticConfig(p.Protocol, connectors.AccountInput{ID: a.ID, Settings: a.Settings, AllowPrivateEndpoints: allowPrivate}, raw) {
 		return apperr.New(apperr.KindBadRequest, "Check the complete credentials and settings for this provider.")
 	}
 	return nil

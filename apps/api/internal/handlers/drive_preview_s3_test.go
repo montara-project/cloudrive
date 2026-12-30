@@ -67,7 +67,7 @@ func TestS3RasterPreview(t *testing.T) {
 				w.Write(tc.body)
 			}))
 			defer server.Close()
-			reg := connectors.Registry{Credentials: func(context.Context, uuid.UUID) ([]byte, error) {
+			reg := connectors.Registry{AllowPrivateEndpoints: true, Credentials: func(context.Context, uuid.UUID) ([]byte, error) {
 				return fmt.Appendf(nil, `{"endpoint":%q,"bucket":"bucket","access_key_id":"test","secret_access_key":"test","secure":false,"region":"us-west-004"}`, strings.TrimPrefix(server.URL, "http://")), nil
 			}}
 			conn, err := reg.For(t.Context(), connectors.AccountInput{}, "s3_compatible", "backblaze_b2")

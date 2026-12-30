@@ -66,7 +66,7 @@ func TestCategoryS3(t *testing.T) {
 		fmt.Fprintf(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>%s</Key></Contents></ListBucketResult>`, key)
 	}))
 	defer srv.Close()
-	c, err := newS3Connector(AccountInput{Settings: []byte(`{"root_prefix":"allowed/"}`)}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
+	c, err := newS3Connector(AccountInput{Settings: []byte(`{"root_prefix":"allowed/"}`), AllowPrivateEndpoints: true}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestCategoryS3Cancellation(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c, err := newS3Connector(AccountInput{}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
+	c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
-  Input,
   Select,
   SelectContent,
   SelectItem,
@@ -21,9 +20,8 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ArrowUpRight,
   ChevronRight,
+  CircleCheck,
   Database,
-  Eye,
-  EyeOff,
   Folder,
   Globe,
   Hash,
@@ -33,14 +31,14 @@ import {
   MapPin,
   Network,
   Plug,
+  PlugZap,
   Server,
   Info,
   Tag,
   UserRound,
   X,
-  type LucideIcon,
 } from 'lucide-react'
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 
 import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
 
@@ -49,19 +47,13 @@ import { queries } from '@/lib/api/queries'
 
 import { CloudDriveSetup } from './cloud-drive-setup'
 import { cloudDrive, cloudOptions } from './cloud-drives'
-import { connectionConfig, connectionFields, inputStyle, s3Endpoint } from './connection-fields'
+import { createConnectionField, labelStyle, required } from './connection-dialog-field'
+import { connectionConfig, connectionFields, inputStyle } from './connection-fields'
 import { ProviderSelect } from './connection-provider-select'
 import { connectionProviders } from './connection-providers'
 import { ProviderSetup } from './provider-setup'
 import { s3Guides } from './s3-guides'
 import { useStorageConnection } from './use-storage-connection'
-
-const labelStyle = 'text-[14.5px] font-extrabold leading-5'
-const required = (
-  <span className="text-[#B72D3C] dark:text-red-400" aria-hidden>
-    *
-  </span>
-)
 
 export function ConnectionDialog({
   wsId,
@@ -79,7 +71,7 @@ export function ConnectionDialog({
   const [opener] = useState(() => (children ? null : document.activeElement))
   const [open, setOpen] = useState(!children)
   const { workspace } = useWorkspaceContext()
-  const { available, providers, busy, connect } = useStorageConnection()
+  const { available, providers, busy, connect, testConnection, testing } = useStorageConnection()
   const presets = useQuery({ ...queries.providers.presets(wsId), enabled: open && !!wsId })
   const initialId =
     preset && cloudDrive(preset.kind) ? preset.kind + ':' + initialProviderId : initialProviderId
@@ -100,6 +92,8 @@ export function ConnectionDialog({
   const local = provider?.protocol === 'local'
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
+  const testAbort = useRef<AbortController | null>(null)
   function defaults(key: string) {
     const initial = key === initialId ? preset : undefined
     const cloud = options.find((option) => option.id === key)?.drive
@@ -114,7 +108,7 @@ export function ConnectionDialog({
   const form = useAppForm({
     defaultValues: defaults(id),
     onSubmit: async ({ value }) => {
-      if (!provider || busy || (!s3 && !smb && !oauth && !local)) return
+      if (!provider || busy || testing || (!s3 && !smb && !oauth && !local)) return
       const config = connectionConfig(provider.protocol, value, drive?.kind)
       if (!config) {
         setError('Enter the S3 service host without a bucket, path or credentials.')
@@ -139,109 +133,69 @@ export function ConnectionDialog({
         close()
     },
   })
+  async function onTest() {
+    if (!provider || busy || testing || !s3) return
+    // Browser validation on the S3 fields only; account labels are not
+    // part of a test and must not block it.
+    for (const name of ['endpoint', 'bucket', 'region', 'access_key_id', 'secret_access_key']) {
+      const el = document.getElementById('connect-' + name)
+      if (el instanceof HTMLInputElement && !el.reportValidity()) return
+    }
+    const value = form.state.values
+    const config = connectionConfig(provider.protocol, value, drive?.kind)
+    if (!config) {
+      setError('Enter the S3 service host without a bucket, path or credentials.')
+      document.getElementById('connect-endpoint')?.focus()
+      return
+    }
+    setError('')
+    setTestResult(null)
+    const { brand, ...source } = config
+    const controller = new AbortController()
+    testAbort.current = controller
+    const failure = await testConnection(
+      {
+        workspace_id: wsId,
+        provider_id: provider.id,
+        ...source,
+      },
+      brand,
+      controller.signal
+    )
+    // Closed (or superseded) while testing: drop the late result.
+    if (testAbort.current !== controller) return
+    testAbort.current = null
+    setTestResult(
+      failure
+        ? { ok: false, message: failure }
+        : {
+            ok: true,
+            message: 'Connection successful. Connect account will save these settings.',
+          }
+    )
+  }
   function changeProvider(next: string) {
     form.reset(defaults(next))
     setVisible(false)
     setError('')
+    setTestResult(null)
     setId(next)
   }
   function close() {
+    testAbort.current?.abort()
+    testAbort.current = null
     setOpen(false)
     changeProvider(initialId)
     onDismiss?.()
   }
-  function field(
-    name: keyof typeof connectionFields,
-    label: string,
-    Icon: LucideIcon,
-    placeholder: string,
-    optional = false
-  ) {
-    const secret = name === 'password' || name === 'secret_access_key'
-    const type =
-      secret && !visible
-        ? 'password'
-        : name === 'account_email'
-          ? 'email'
-          : name === 'port'
-            ? 'number'
-            : 'text'
-    return (
-      <form.Field name={name} key={name}>
-        {(input) => (
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <label className={labelStyle} htmlFor={'connect-' + name}>
-              {label} {!optional && required}
-            </label>
-            <div className="relative flex items-center">
-              <Icon
-                className="pointer-events-none absolute left-[13px] size-[17px] text-[#526781] dark:text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                id={'connect-' + name}
-                name={name}
-                type={type}
-                value={input.state.value}
-                placeholder={placeholder}
-                required={!optional}
-                autoComplete={secret ? 'new-password' : 'off'}
-                min={name === 'port' ? 1 : undefined}
-                max={name === 'port' ? 65535 : undefined}
-                title={
-                  name === 'share'
-                    ? 'Enter the share name only. Set a subfolder under Advanced settings.'
-                    : name === 'host'
-                      ? 'Enter a server name or IP address without a path.'
-                      : undefined
-                }
-                onInvalid={(event) => {
-                  const section = event.currentTarget.closest('details')
-                  if (section) section.open = true
-                }}
-                aria-invalid={name === 'endpoint' && error ? true : undefined}
-                pattern={
-                  name === 'share' || name === 'host'
-                    ? '(?=.*\\S)[^\\x2f\\x5c]+'
-                    : !optional && !secret
-                      ? '.*\\S.*'
-                      : undefined
-                }
-                onChange={(e) => {
-                  input.handleChange(e.target.value)
-                  if (name === 'endpoint') setError('')
-                }}
-                onBlur={input.handleBlur}
-                className={cn(inputStyle, 'pl-10', secret && 'pr-11')}
-              />
-              {secret && (
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  aria-label={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
-                  className="absolute right-0 size-11 text-[#526781] dark:text-muted-foreground"
-                  onClick={() => setVisible(!visible)}
-                >
-                  {visible ? <EyeOff /> : <Eye />}
-                </Button>
-              )}
-            </div>
-            {name === 'endpoint' && error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            {name === 'endpoint' && s3Endpoint(input.state.value)?.secure === false && (
-              <p className="text-sm text-amber-800 dark:text-amber-300">
-                HTTP does not encrypt traffic to this endpoint.
-              </p>
-            )}
-          </div>
-        )}
-      </form.Field>
-    )
-  }
+  const field = createConnectionField({
+    Field: form.Field,
+    visible,
+    setVisible,
+    error,
+    clearError: () => setError(''),
+    clearTestResult: () => setTestResult(null),
+  })
 
   return (
     <Dialog
@@ -303,7 +257,7 @@ export function ConnectionDialog({
               {workspace?.name ? 'the ' + workspace.name + ' workspace' : 'this workspace'}.
             </DialogDescription>
             <fieldset
-              disabled={busy}
+              disabled={busy || testing}
               className={cn('flex min-w-0 flex-col', oauth ? 'mt-[19px] gap-[19px]' : 'mt-4 gap-4')}
             >
               <div className="flex flex-col gap-2">
@@ -317,7 +271,7 @@ export function ConnectionDialog({
                   options={options}
                   available={available}
                   providers={providers}
-                  busy={busy}
+                  busy={busy || testing}
                   onChange={changeProvider}
                 />
               </div>
@@ -413,7 +367,13 @@ export function ConnectionDialog({
                             <label className={labelStyle} htmlFor="connect-brand">
                               S3 service
                             </label>
-                            <Select value={input.state.value} onValueChange={input.handleChange}>
+                            <Select
+                              value={input.state.value}
+                              onValueChange={(next) => {
+                                input.handleChange(next)
+                                setTestResult(null)
+                              }}
+                            >
                               <SelectTrigger id="connect-brand" className={inputStyle}>
                                 <SelectValue />
                               </SelectTrigger>
@@ -460,7 +420,43 @@ export function ConnectionDialog({
               )}
             </fieldset>
           </div>
+          <p
+            role={testResult && !testResult.ok ? 'alert' : 'status'}
+            aria-live="polite"
+            className={cn(
+              'shrink-0 text-sm font-semibold',
+              testResult ? 'px-4 py-2.5 sm:px-7' : 'px-4 py-0 sm:px-7',
+              testResult?.ok
+                ? 'bg-[#EAF7EE] text-[#146C2E] dark:bg-emerald-500/10 dark:text-emerald-300'
+                : testResult
+                  ? 'bg-[#FDECEC] text-destructive dark:bg-destructive/10'
+                  : ''
+            )}
+          >
+            {testResult?.ok && (
+              <CircleCheck className="mr-1.5 inline size-4 -translate-y-px" aria-hidden />
+            )}
+            {testResult?.message}
+          </p>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t bg-[#F8FAFD] px-4 py-4 max-sm:[&_button]:px-3 max-[380px]:[&_button]:text-[13px] sm:min-h-[82px] sm:px-7 dark:bg-card">
+            {s3 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy || testing || !provider}
+                onClick={() => void onTest()}
+                className="mr-auto h-11 rounded-full border-border px-[18px] font-bold shadow-none max-[479px]:basis-full sm:h-[42px] sm:text-[14.5px]"
+              >
+                {testing ? (
+                  <BusyLabel>Testing…</BusyLabel>
+                ) : (
+                  <>
+                    <PlugZap />
+                    Test Connection
+                  </>
+                )}
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -472,7 +468,7 @@ export function ConnectionDialog({
             </Button>
             <Button
               type="submit"
-              disabled={busy || !provider || (oauth && !provider.oauth?.configured)}
+              disabled={busy || testing || !provider || (oauth && !provider.oauth?.configured)}
               className="h-11 rounded-full bg-[#0078D4] px-[19px] font-extrabold text-white hover:bg-[#0069BF] sm:h-[42px] sm:text-[15px] sm:px-5!"
             >
               {busy ? (

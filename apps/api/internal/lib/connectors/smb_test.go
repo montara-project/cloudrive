@@ -1,8 +1,13 @@
 package connectors
 
 import (
+	"context"
+	"errors"
+	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -166,5 +171,62 @@ func TestNewSMBConnectorCredentials(t *testing.T) {
 	// A settings share override with separators is rejected too.
 	if _, err := newSMBConnector(account(`{"share": "a/b"}`), Credentials{"host": "nas.local", "share": "media"}, ""); err == nil {
 		t.Fatal("expected settings share override with a separator to be rejected")
+	}
+}
+
+// The SMB dial uses the guarded dialer: with the setting off a loopback
+// listener gets 0 connections; with it on the dial reaches the listener
+// (the plain-TCP accept then fails the SMB handshake, which is fine).
+func TestSMBDialGuarded(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var conns atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns.Add(1)
+			c.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	creds := Credentials{"host": "127.0.0.1", "share": "media", "port": port}
+
+	blocked, err := newSMBConnector(AccountInput{}, creds, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked.allowPrivateEndpoints {
+		t.Fatal("allowPrivateEndpoints: got true, want false by default")
+	}
+	if _, err := blocked.dial(context.Background()); !errors.Is(err, ErrEndpointBlocked) {
+		t.Fatalf("dial with setting off: got %v, want ErrEndpointBlocked", err)
+	}
+	if got := conns.Load(); got != 0 {
+		t.Fatalf("listener connections with setting off: got %d, want 0", got)
+	}
+
+	allowed, err := newSMBConnector(AccountInput{AllowPrivateEndpoints: true}, creds, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := allowed.dial(ctx); err == nil {
+		t.Fatal("dial with setting on: want handshake error from plain listener")
+	} else if errors.Is(err, ErrEndpointBlocked) {
+		t.Fatalf("dial with setting on: guard blocked the dial: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for conns.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := conns.Load(); got == 0 {
+		t.Fatal("listener connections with setting on: got 0, want the dial to reach it")
 	}
 }
