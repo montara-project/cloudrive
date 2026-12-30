@@ -51,46 +51,6 @@ export function sourceLabel(
     .filter(Boolean)
     .join(' · ')
 }
-const json = (value: unknown) => JSON.stringify(value, null, 2)
-export function template(protocol?: string, brand = 'other') {
-  if (protocol === 's3_compatible') {
-    const guide = s3Guides.get(brand) ?? s3Guides.get('other')!
-    return {
-      credentials: json({
-        endpoint: 'REPLACE_' + guide.endpoint,
-        bucket: 'REPLACE_bucket',
-        access_key_id: '',
-        secret_access_key: '',
-      }),
-      settings: json({ region: 'REPLACE_' + guide.region, root_prefix: '', secure: true }),
-    }
-  }
-  if (protocol === 'smb')
-    return {
-      credentials: json({
-        host: 'REPLACE_host',
-        port: '445',
-        share: 'REPLACE_share',
-        username: '',
-        password: '',
-        domain: '',
-      }),
-      settings: json({ root_prefix: '' }),
-    }
-  return { credentials: '', settings: '' }
-}
-export function changeBrand(
-  current: { credentials?: string; settings?: string },
-  from: string,
-  to: string
-) {
-  const old = template('s3_compatible', from),
-    next = template('s3_compatible', to)
-  return {
-    credentials: current.credentials === old.credentials ? next.credentials : current.credentials,
-    settings: current.settings === old.settings ? next.settings : current.settings,
-  }
-}
 export async function confirmSource(
   save: (confirm_duplicate: boolean) => Promise<unknown>,
   ask: (message: string) => boolean = window.confirm.bind(window)

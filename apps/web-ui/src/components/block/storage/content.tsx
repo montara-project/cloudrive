@@ -4,8 +4,8 @@ import { toast } from 'sonner'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { ConnectionDialog } from './connection-dialog'
 import { Directory } from './directory'
-import { ConnectStorageAccountForm } from './form'
 
 // OAuthCallbackToast reads the server callback's query result
 // (?connected=<slug>&status=ok|error&reason=…), surfaces it, and strips the
@@ -74,9 +74,7 @@ export default function StorageContent() {
         user={user}
         connect={() => setOpenAdd(true)}
       />
-      {openAdd && (
-        <ConnectStorageAccountForm key={wsId} wsId={wsId} open onOpenChange={setOpenAdd} />
-      )}
+      {openAdd && <ConnectionDialog key={wsId} wsId={wsId} onDismiss={() => setOpenAdd(false)} />}
     </>
   )
 }
