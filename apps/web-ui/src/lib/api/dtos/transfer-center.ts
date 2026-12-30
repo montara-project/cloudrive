@@ -23,6 +23,7 @@ export type FileConflict = 'ask' | 'skip' | 'rename'
 export type FolderConflict = FileConflict | 'merge'
 export type ConflictAction = 'skip' | 'rename' | 'merge'
 
+/** In the UI `account_id` can also hold a pool, see pool-ref.ts. The service sends the right field. */
 export type TransferRef = { account_id: string; id: string; key: string }
 
 export type TransferNode = {
@@ -84,7 +85,14 @@ export type TransferJob = {
   reason: string
   message: string
   source: TransferParty
-  destination: TransferParty & { id: string; key: string }
+  /** One ID is set, or none once that account or pool is gone. `provider` still tells the kind. */
+  destination: Omit<TransferParty, 'account_id'> & {
+    account_id: string | null
+    virtual_pool_id?: string | null
+    shared_pool_id?: string | null
+    id: string
+    key: string
+  }
   file_conflict: FileConflict
   folder_conflict: FolderConflict
   bandwidth_bps: number | null

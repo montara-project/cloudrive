@@ -1,8 +1,39 @@
 import { formatBytes } from '@cloudrive/shared/lib'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@cloudrive/shared/ui'
 import { IconInfoCircle } from '@tabler/icons-react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 import type { StorageSample } from '@/lib/api/services/sync'
+
+function MetricLabel({ label, hint }: { label: string; hint: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <dt className="flex items-center gap-1 text-sm font-bold text-muted-foreground">
+      {label === 'Estimated index size' ? 'Est. index size' : label}
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          type="button"
+          aria-label={`About ${label}`}
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+          onClick={(event) => {
+            // Radix normally dismisses on click. Allow a tap to show the hint too.
+            event.preventDefault()
+            setOpen(true)
+          }}
+        >
+          <IconInfoCircle className="size-4" aria-hidden />
+        </TooltipTrigger>
+        <TooltipContent
+          sideOffset={4}
+          collisionPadding={8}
+          className="max-w-[min(18rem,calc(100vw-1rem))] leading-relaxed"
+        >
+          {hint}
+        </TooltipContent>
+      </Tooltip>
+    </dt>
+  )
+}
 
 export function StorageView({ samples }: { samples: StorageSample[] }) {
   const latest = samples.at(-1)
@@ -15,17 +46,33 @@ export function StorageView({ samples }: { samples: StorageSample[] }) {
   return (
     <>
       <dl className="grid grid-cols-2 gap-y-3 @min-[550px]:flex @min-[550px]:justify-between @min-[550px]:divide-x">
-        {Object.entries({
-          'Indexed entries': latest.entries.toLocaleString(),
-          'Unique files': latest.unique_files.toLocaleString(),
-          Duplicates: (latest.entries - latest.unique_files).toLocaleString(),
-          'Est. index size': formatBytes(latest.estimated_bytes),
-        }).map(([label, value]) => (
+        {[
+          [
+            'Files across accounts',
+            latest.entries.toLocaleString(),
+            'Counts each file once for every account that can see it. One file visible to four accounts counts as four.',
+          ],
+          [
+            'Unique files',
+            latest.unique_files.toLocaleString(),
+            'Counts each Google Drive file ID once across accounts. Files from other providers are counted separately per account.',
+          ],
+          [
+            'Shared across accounts',
+            (latest.entries - latest.unique_files).toLocaleString(),
+            'Counts extra appearances of the same Google Drive file. One file visible to four accounts adds three here. Sharing it uses no extra Drive storage.',
+          ],
+          [
+            'Estimated index size',
+            formatBytes(latest.estimated_bytes),
+            'Includes file metadata, account access records and database indexes. This workspace’s share is estimated from its share of indexed entries.',
+          ],
+        ].map(([label, value, hint]) => (
           <div
             key={label}
             className="pr-2 last:pr-0 @min-[550px]:grow @min-[550px]:px-4 @min-[550px]:first:pl-0 @min-[550px]:last:grow-0"
           >
-            <dt className="text-sm font-bold text-muted-foreground">{label}</dt>
+            <MetricLabel label={label} hint={hint} />
             <dd className="text-[24px] leading-9 font-black tracking-tight tabular-nums">
               {value}
             </dd>
@@ -60,7 +107,7 @@ export function Trend({ samples }: { samples: StorageSample[] }) {
     <details className="min-w-0 border-t pt-5 @min-[980px]:border-t-0 @min-[980px]:border-l @min-[980px]:pt-0 @min-[980px]:pl-6">
       <summary className="block cursor-pointer list-none" title="Show measurement history">
         <span className="flex justify-between font-extrabold">
-          Indexed entries
+          Files across accounts
           <span className="text-sm font-bold text-muted-foreground">Last 7 days</span>
         </span>
         {points.length ? (
@@ -68,7 +115,7 @@ export function Trend({ samples }: { samples: StorageSample[] }) {
             viewBox="0 0 470 110"
             className="mt-2 w-full text-muted-foreground"
             role="img"
-            aria-label="Indexed entries over the last seven days. Expand for all measurements."
+            aria-label="Files across accounts over the last seven days. Expand for all measurements."
           >
             <defs>
               <linearGradient id={id} x2="0" y2="1">

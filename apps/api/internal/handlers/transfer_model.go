@@ -15,8 +15,10 @@ type TransferParty struct {
 
 type TransferTarget struct {
 	TransferParty
-	ID  string `json:"id"`
-	Key string `json:"key"`
+	VirtualPoolID *uuid.UUID `json:"virtual_pool_id"`
+	SharedPoolID  *uuid.UUID `json:"shared_pool_id"`
+	ID            string     `json:"id"`
+	Key           string     `json:"key"`
 }
 
 // TransferJob is the public view plus what the worker needs to run it.
@@ -77,7 +79,7 @@ func (j *TransferJob) parent() transferRef { return transferRef{j.Destination.ID
 
 const transferJobSelect = `SELECT j.id,j.workspace_id,j.user_id,j.created_by,j.request_hash,j.origin,j.operation,j.status,j.reason,
  j.file_conflict,j.folder_conflict,j.bandwidth_bps,j.source_account_id,j.source_epoch,j.source_name,j.source_provider,
- j.dest_account_id,j.dest_epoch,j.dest_name,j.dest_provider,j.dest_id,j.dest_key,j.dest_free,j.selection,
+ j.dest_account_id,j.dest_epoch,j.dest_name,j.dest_provider,j.dest_virtual_pool_id,j.dest_shared_pool_id,j.dest_id,j.dest_key,j.dest_free,j.selection,
  CASE WHEN j.plan<=0 THEN '' ELSE j.id::text||'.'||j.plan END,j.auto_approve,j.max_bytes,j.approved_by,
  CASE WHEN j.status IN ('scanning','running') AND j.lease_until>now() THEN j.bytes_per_second ELSE 0 END,
  j.attempts,CASE WHEN j.status IN ('scanning','queued','running') AND j.next_at>now() THEN j.next_at END,j.lease,
@@ -116,7 +118,7 @@ func scanTransferJob(row rowScan) (*TransferJob, error) {
 	var u TransferUndo
 	err := row.Scan(&j.ID, &j.workspace, &j.user, &j.CreatedBy, &j.hash, &j.Origin, &j.Operation, &j.Status, &j.Reason,
 		&j.FileConflict, &j.FolderConflict, &j.BandwidthBPS, &source, &j.sourceEpoch, &j.Source.Name, &j.Source.Provider,
-		&dest, &j.destEpoch, &j.Destination.Name, &j.Destination.Provider, &j.Destination.ID, &j.Destination.Key, &j.DestFree, &j.selection,
+		&dest, &j.destEpoch, &j.Destination.Name, &j.Destination.Provider, &j.Destination.VirtualPoolID, &j.Destination.SharedPoolID, &j.Destination.ID, &j.Destination.Key, &j.DestFree, &j.selection,
 		&j.Plan, &j.auto, &j.maxBytes, &approved, &j.BytesPerSecond, &j.Attempts, &retry, &j.lease, &j.CreatedAt, &started, &finished,
 		&j.FilesTotal, &j.FilesDone, &j.FoldersTotal, &j.BytesTotal, &j.BytesDone, &j.Conflicts, &j.OpenConflicts,
 		&j.Unsupported, &j.Skipped, &j.Failed, &j.retryable, &j.Current,

@@ -238,6 +238,7 @@ func serve(app *app.Application) error {
 				StorageAccount: &app.Repositories.StorageAccount,
 			},
 			Registry: handlers.ConnectorRegistry(app),
+			Pool:     handlers.GatewayPool(app),
 		})
 
 		go func() {

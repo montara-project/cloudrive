@@ -168,6 +168,8 @@ func (p ownershipPair) check(ctx context.Context, id string) ownershipCheck {
 		c.Reason = "not_owned"
 	case f.Folder: // the files inside would keep their owner
 		c.Reason = "folder"
+	case connectors.IsVirtualBlob(f.Name):
+		c.Reason = "not_supported"
 	case !f.CanShare:
 		c.Reason = "not_shareable"
 	default:

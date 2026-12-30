@@ -123,7 +123,10 @@ function RecentPage({ wsId }: { wsId: string }) {
     if (account.kind === 'google') sources.set('account:' + account.id, account.name)
   }
   for (const bucket of mappings.data?.data ?? []) {
-    if (actions.byAccount.get(bucket.storage_account_id)?.kind !== 'google')
+    if (
+      bucket.storage_account_id &&
+      actions.byAccount.get(bucket.storage_account_id)?.kind !== 'google'
+    )
       sources.set('bucket:' + bucket.name, bucket.name)
   }
   const labeled = files.map((file) => {

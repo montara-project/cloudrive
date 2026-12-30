@@ -177,6 +177,7 @@ func (f *poolFixture) callIn(ws uuid.UUID, method, path string, body any, status
 		f.t.Fatal(err)
 	}
 	req := httptest.NewRequest(method, "/"+ws.String()+"/pools"+path, strings.NewReader(string(raw)))
+	req.Header.Set("Content-Type", "application/json")
 	if strings.Contains(path, "outsider") {
 		req.Header.Set("X-Outsider", "yes")
 	}

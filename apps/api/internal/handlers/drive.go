@@ -103,6 +103,9 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 		(action == "move" && (!c.Request().URI().QueryArgs().Has("destination") || op.Destination != "" && !validDrivePath(op.Destination))) {
 		return driveError(connectors.ErrInvalidPath)
 	}
+	if connectors.IsVirtualBlob(op.Key) || connectors.IsVirtualBlob(op.Destination) {
+		return driveError(connectors.ErrVirtualBlob)
+	}
 	if files, ok := editor.(connectors.Files701); ok && (action == "rename" || action == "move" || action == "trash" || action == "restore") {
 		if op.ID == "" {
 			return driveError(connectors.ErrInvalidPath)
@@ -286,6 +289,8 @@ func driveError(err error) error {
 		return apperr.New(apperr.KindBadGateway, "Copy incomplete. Inspect the destination before copying again.")
 	case errors.Is(err, connectors.ErrGoogleQuota):
 		return apperr.New(apperr.KindTooManyRequests, "Google Drive quota exceeded. Check available storage or try again later.")
+	case errors.Is(err, connectors.ErrVirtualBlob):
+		return apperr.New(apperr.KindForbidden, "This belongs to a storage pool. Open the pool to manage its files.")
 	case errors.Is(err, connectors.ErrDenied), errors.Is(err, fs.ErrPermission):
 		return apperr.ErrForbidden
 	case errors.Is(err, connectors.ErrMissing), errors.Is(err, fs.ErrNotExist):

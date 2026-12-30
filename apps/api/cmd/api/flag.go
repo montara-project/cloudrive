@@ -158,7 +158,7 @@ func parseFlag(cfg *config.Config) {
 
 	// S3-compatible gateway: separate listener speaking the S3 REST dialect
 	// (SigV4, path-style, XML). 0 disables the gateway listener.
-	flag.StringVar(&cfg.S3.PublicEndpoint, "s3-public-endpoint", envString("S3_PUBLIC_ENDPOINT", ""), "Public origin of the path-style S3 gateway")
+	flag.StringVar(&cfg.S3.PublicEndpoint, "s3-public-endpoint", s3ClientEndpoint(), "Public origin of the path-style S3 gateway")
 	flag.IntVar(&cfg.S3.APIPort, "s3-api-port", envInt("S3_API_PORT", 9000), "S3 gateway listen port; 0 disables it")
 	flag.StringVar(&cfg.S3.StagingDir, "s3-staging-dir", envString("S3_STAGING_DIR", ""), "Staging directory for multipart uploads to non-passthrough backends")
 
@@ -315,4 +315,15 @@ func splitList(value string) []string {
 		}
 	}
 	return items
+}
+
+// Standalone deployments can still configure just S3_PUBLIC_ENDPOINT.
+// Managed deployments use the same mode for the edge and client settings.
+func s3ClientEndpoint() string {
+	switch os.Getenv("S3_GATEWAY_MODE") {
+	case "", "public":
+		return os.Getenv("S3_PUBLIC_ENDPOINT")
+	default:
+		return os.Getenv("S3_INTERNAL_ENDPOINT")
+	}
 }

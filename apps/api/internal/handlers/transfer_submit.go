@@ -36,9 +36,12 @@ type TransferItem struct {
 // TransferSubmission creates a job. Approved means that User approved exactly
 // these items: the job starts by itself only if the scan confirms them.
 type TransferSubmission struct {
-	Workspace, User, Key         uuid.UUID
-	Origin, Operation            string
-	Source, Destination          uuid.UUID
+	Workspace, User, Key uuid.UUID
+	Origin, Operation    string
+	Source, Destination  uuid.UUID
+	// Instead of Destination. Left out of older request hashes.
+	VirtualPool                  uuid.UUID `json:",omitzero"`
+	SharedPool                   uuid.UUID `json:",omitzero"`
 	Items                        []TransferItem
 	Parent                       TransferItem
 	FileConflict, FolderConflict string
@@ -56,10 +59,14 @@ func (i TransferItem) valid(root bool) bool {
 
 func validBandwidth(n *int64) bool { return n == nil || *n >= 65536 && *n <= 1<<30 }
 
+func (s TransferSubmission) place() transferPlace {
+	return transferPlace{s.Destination, s.VirtualPool, s.SharedPool, s.Parent.ID, s.Parent.Key}
+}
+
 func (s TransferSubmission) valid() bool {
-	if s.Workspace == uuid.Nil || s.User == uuid.Nil || s.Key == uuid.Nil || s.Source == uuid.Nil || s.Destination == uuid.Nil || s.Source == s.Destination ||
+	if s.Workspace == uuid.Nil || s.User == uuid.Nil || s.Key == uuid.Nil || s.Source == uuid.Nil || !s.place().valid() || s.Source == s.Destination ||
 		s.Origin != "manual" && s.Origin != "balance" || s.Operation != "copy" && s.Operation != "move" || s.Approved && s.MaxBytes <= 0 ||
-		len(s.Items) == 0 || len(s.Items) > transferMaxSelection || !s.Parent.valid(true) || !validBandwidth(s.BandwidthBPS) {
+		len(s.Items) == 0 || len(s.Items) > transferMaxSelection || !validBandwidth(s.BandwidthBPS) {
 		return false
 	}
 	switch s.FileConflict {
@@ -142,7 +149,7 @@ func (t *transferCenter) submit(ctx context.Context, s TransferSubmission) (id u
 		}
 		return id, false, transferHTTPError(err)
 	}
-	dst, err := t.endpoint(ctx, s.Workspace, &s.Destination, uuid.Nil)
+	dst, err := t.target(ctx, s.Workspace, s.User, s.place(), uuid.Nil)
 	if err != nil {
 		if found, e := replay(t.db); found || e != nil {
 			return id, false, e
@@ -174,11 +181,11 @@ func (t *transferCenter) submit(ctx context.Context, s TransferSubmission) (id u
 		}
 		created = true
 		return tx.QueryRowContext(ctx, `INSERT INTO storage_transfer_jobs(workspace_id,user_id,created_by,idempotency_key,request_hash,origin,operation,file_conflict,folder_conflict,bandwidth_bps,
- source_account_id,source_epoch,source_name,source_provider,dest_account_id,dest_epoch,dest_name,dest_provider,dest_id,dest_key,selection,auto_approve,max_bytes)
- VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
+ source_account_id,source_epoch,source_name,source_provider,dest_account_id,dest_epoch,dest_name,dest_provider,dest_id,dest_key,selection,auto_approve,max_bytes,dest_virtual_pool_id,dest_shared_pool_id)
+ VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
 			s.Workspace, s.User, s.Key, hash[:], s.Origin, s.Operation, s.FileConflict, s.FolderConflict, s.BandwidthBPS,
-			s.Source, src.Epoch, src.Account.DisplayName, src.Account.Provider.Slug, s.Destination, dst.Epoch, dst.Account.DisplayName, dst.Account.Provider.Slug,
-			s.Parent.ID, s.Parent.Key, string(selection), s.Approved, s.MaxBytes).Scan(&id)
+			s.Source, src.Epoch, src.Account.DisplayName, src.Account.Provider.Slug, nullUUID(s.Destination), dst.Epoch, dst.Account.DisplayName, dst.Account.Provider.Slug,
+			s.Parent.ID, s.Parent.Key, string(selection), s.Approved, s.MaxBytes, nullUUID(s.VirtualPool), nullUUID(s.SharedPool)).Scan(&id)
 	})
 	return id, created && err == nil, err
 }

@@ -411,6 +411,11 @@ func (c *gdriveConnector) DeleteObject(ctx context.Context, key string) error {
 	if !ok {
 		return errNotFound(key)
 	}
+	if file.MimeType == folderMime {
+		if err = c.refuseBlobFolder(ctx, client, file.ID); err != nil {
+			return err
+		}
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, driveAPI+"/files/"+file.ID, nil)
 	if err != nil {

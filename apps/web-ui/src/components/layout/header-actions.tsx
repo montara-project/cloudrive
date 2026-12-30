@@ -19,14 +19,14 @@ export default function HeaderActions({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Upload to Virtual Drive"
+              aria-label="Upload to a storage pool"
               onClick={() => openUpload()}
               className="size-9 rounded-[10px] text-[#344963] hover:bg-[#F0F5FA] hover:text-[#14243C] max-md:size-11 [&_svg]:opacity-100! dark:text-[#CBD5E1] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
             >
               <IconCloudUpload className="size-[19px]" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Upload to Virtual Drive</TooltipContent>
+          <TooltipContent>Upload to a storage pool</TooltipContent>
         </Tooltip>
       )}
       <WorkspaceIndexing />

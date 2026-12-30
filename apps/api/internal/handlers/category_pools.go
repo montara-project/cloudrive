@@ -46,9 +46,10 @@ func tagCategoryPools(ctx context.Context, tx *sql.Tx, ws uuid.UUID, accounts []
 	}
 	// Read only the page's mappings before joining pools, which match most files.
 	rows, err := tx.QueryContext(ctx, `WITH page AS MATERIALIZED (
- SELECT o.object_key,x.account_id,x.ancestors FROM category_objects o JOIN category_access x ON x.object_id=o.id
+ SELECT o.object_key,x.account_id,h.ancestors FROM category_objects o JOIN category_access x ON x.object_id=o.id
+ JOIN category_paths h ON h.id=x.path_id
  WHERE o.workspace_id=$3 AND o.object_key=ANY($1::text[]) AND x.account_id=ANY($2::uuid[])
- AND ($4::text='' OR COALESCE(x.entry->>'source','my_drive')=$4) AND ($5::text='' OR x.scan_drive=$5)
+ AND ($4::text='' OR x.source=$4) AND ($5::text='' OR x.scan_drive=$5)
  )
  SELECT f.object_key,sp.id,sp.name
  FROM page f JOIN storage_pool_members pm ON pm.account_id=f.account_id

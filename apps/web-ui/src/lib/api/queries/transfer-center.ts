@@ -157,6 +157,8 @@ export function useRefreshFolders(ws: string) {
       ['drive', ws],
       ['s3/recent-files', ws],
       ['storage/accounts', ws],
+      ['virtual-pools', ws],
+      ['pools', ws],
       ['storage/accounts/quota'],
     ])
       void client.invalidateQueries({ queryKey })

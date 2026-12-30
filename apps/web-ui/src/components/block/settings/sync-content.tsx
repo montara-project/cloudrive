@@ -162,7 +162,7 @@ function Activity({ name, refreshing, wsId, orgId, account, data, refresh }: Act
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Heading
-          description={`Monitor indexing and manage sync for storage accounts in ${name}.`}
+          description={`Each active account in ${name} counts the files it can see. A shared file can appear in several accounts.`}
         />
         <Button
           variant="outline"

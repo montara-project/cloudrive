@@ -17,6 +17,9 @@ import { poolServices } from '@/lib/api/services/pools'
 import { useGoogleAccounts } from '../drive/google-accounts'
 import { primaryButton } from '../drive/shared-controls'
 import { formatRelTime } from '../settings/s3-parts'
+import { VirtualPoolDetail } from '../virtual-pools/detail'
+import { VirtualPoolList } from '../virtual-pools/list'
+import { safePrefix } from '../virtual-pools/model'
 import { PoolCreate } from './pool-create'
 import { PoolDetail } from './pool-detail'
 import { PoolHistory } from './pool-history'
@@ -29,10 +32,25 @@ import { usePoolUploads } from './pool-upload-context'
 
 export default function PoolsContent() {
   const { wsId, isLoading } = useWorkspaceContext()
+  const [{ vpool, prefix }, navigate] = useQueryStates(
+    { vpool: parseAsString, prefix: parseAsString },
+    { history: 'push' }
+  )
+  const showVirtual = (id: string | null, folder = '') =>
+    void navigate({ vpool: id, prefix: folder || null })
   return (
     <div className="@container flex min-w-0 flex-col gap-5 text-sm font-nunito text-[#14243c] [--muted-foreground:#465f7c] [--primary:#0078d4] dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff] lg:mx-6 lg:mt-1 lg:-mb-1">
-      {wsId ? (
-        <Pools key={wsId} wsId={wsId} />
+      {wsId && vpool ? (
+        <VirtualPoolDetail
+          key={`${wsId}:${vpool}`}
+          wsId={wsId}
+          poolId={vpool}
+          prefix={safePrefix(prefix)}
+          open={(folder) => showVirtual(vpool, folder)}
+          back={() => showVirtual(null)}
+        />
+      ) : wsId ? (
+        <Pools key={wsId} wsId={wsId} openVirtual={(id) => showVirtual(id)} />
       ) : (
         <>
           <PageHeader title="Storage Pools" />
@@ -43,7 +61,7 @@ export default function PoolsContent() {
   )
 }
 
-function Pools({ wsId }: { wsId: string }) {
+function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) => void }) {
   const client = useQueryClient()
   const session = useSession()
   const userId = session.data?.user.id ?? ''
@@ -124,36 +142,40 @@ function Pools({ wsId }: { wsId: string }) {
   return (
     <>
       {!pool && (
-        <header className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="text-[28px] font-black leading-10 tracking-tight max-sm:text-2xl">
-              Storage Pools
-            </h1>
-            {!first && (
-              <p className="mt-1 text-muted-foreground">
-                Use one shared Google Drive folder across several accounts.
-              </p>
-            )}
-          </div>
-          {list.isSuccess && !denied && (!first || connected) && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                className={poolOutline}
-                variant="outline"
-                disabled={autoSync.isPending}
-                onClick={rescan}
-              >
-                <IconRefresh className={autoSync.isPending ? 'animate-spin' : undefined} /> Rescan
-              </Button>
+        <>
+          <h1 className="text-[28px] font-black leading-10 tracking-tight max-sm:text-2xl">
+            Storage Pools
+          </h1>
+          <VirtualPoolList wsId={wsId} open={openVirtual} />
+          <header className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h2 className="text-base font-semibold">Google shared pools</h2>
               {!first && (
-                <Button className={primaryButton} onClick={create}>
-                  <IconPlus />
-                  New pool
-                </Button>
+                <p className="mt-1 text-muted-foreground">
+                  Use one shared Google Drive folder across several accounts.
+                </p>
               )}
             </div>
-          )}
-        </header>
+            {list.isSuccess && !denied && (!first || connected) && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  className={poolOutline}
+                  variant="outline"
+                  disabled={autoSync.isPending}
+                  onClick={rescan}
+                >
+                  <IconRefresh className={autoSync.isPending ? 'animate-spin' : undefined} /> Rescan
+                </Button>
+                {!first && (
+                  <Button className={primaryButton} onClick={create}>
+                    <IconPlus />
+                    New pool
+                  </Button>
+                )}
+              </div>
+            )}
+          </header>
+        </>
       )}
       {!pool && list.isSuccess && !denied && (autoSync.isPending || autoNotice) && (
         <div

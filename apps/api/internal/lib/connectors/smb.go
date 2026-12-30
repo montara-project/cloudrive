@@ -358,6 +358,9 @@ func (c *smbConnector) DeleteObject(ctx context.Context, key string) error {
 	// A "folder" key deletes the whole subtree: the S3 API has no recursive
 	// delete, so folder deletes from clients arrive as this single call.
 	if info.IsDir() {
+		if err := refuseBlobTree(ctx, c, key); err != nil {
+			return err
+		}
 		return m.share.RemoveAll(smbPath)
 	}
 	return m.share.Remove(smbPath)

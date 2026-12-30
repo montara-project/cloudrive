@@ -2,6 +2,7 @@ import { formatBytes } from '@cloudrive/shared/lib'
 import { BusyLabel } from '@cloudrive/shared/ui'
 import { useQuery } from '@tanstack/react-query'
 
+import { parsePoolRef } from '@/lib/api/pool-ref'
 import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 
 import { when } from '../parts'
@@ -41,11 +42,15 @@ export function Space({
   ) : (
     unknownSpace(to)
   )
+  const pool = !!parsePoolRef(destination)
   const rows = [
     {
       label: 'Available at destination',
-      value: space ? formatBytes(space.bytes) : unknown,
-      note: space && `After the reserve and uploads in progress. Measured ${when(space.at)}.`,
+      value: space ? formatBytes(space.bytes) : pool ? 'Depends on the pool' : unknown,
+      note: space
+        ? `After the reserve and uploads in progress. Measured ${when(space.at)}.`
+        : pool &&
+          'The pool picks an account with room for each file. Files that do not fit are not copied.',
     },
     {
       label: 'Left after the transfer',
@@ -78,7 +83,7 @@ export function Space({
       {!!from && !!to && from.quota_group === to.quota_group && (
         <p className="text-xs text-muted-foreground">Both accounts share one storage limit.</p>
       )}
-      {query.isError && !space && (
+      {query.isError && !space && !pool && (
         <Problem error={query.error} retry={() => void query.refetch()} />
       )}
     </section>

@@ -24,14 +24,17 @@ import { toast } from 'sonner'
 import type { Models } from '@/lib/api/models'
 
 import setup from '@/assets/storage-setup.webp'
+import { providerTitle } from '@/components/layout/account-name'
+import { rowPoolRef } from '@/lib/api/pool-ref'
 import { queries } from '@/lib/api/queries'
 
 import TableLimitNote from '../common/table-limit-note'
 import { ProviderLogo } from '../manager/manager-account'
 import { ExampleRequest } from '../settings/s3-anatomy'
 import { ConnectionDialog } from '../storage/connection-dialog'
+import { usePoolDestinations } from '../virtual-pools/use-pool-destinations'
 import { BucketDialog, primary } from './bucket-dialog'
-import { rootScope, type Accounts, type Account } from './bucket-model'
+import { rootScope, type Accounts, type BucketDestination } from './bucket-model'
 
 type Props = {
   wsId: string
@@ -57,14 +60,36 @@ export default function BucketsTab({
   const [selected, setSelected] = useState<string>()
   const [operation, setOperation] = useState<'create' | Models.S3Bucket>()
   const bucket = rows.find((b) => b.id === selected) ?? rows[0]
-  const accountFor = (item: Models.S3Bucket) =>
-    accounts.links.find((a) => a.id === item.storage_account_id)
-  const active = accounts.links.filter((a) => a.status === 'active')
+  const { pools, loading } = usePoolDestinations(wsId, canManage || rows.some(rowPoolRef))
+  const poolOptions = pools.map(({ id, name, slug, provider }) => ({
+    id,
+    label: name,
+    slug,
+    providerName: provider,
+  }))
+  const destinationFor = (item: Models.S3Bucket): BucketDestination | undefined => {
+    const id = rowPoolRef(item)
+    if (!id) return accounts.links.find((a) => a.id === item.storage_account_id)
+    const slug = item.virtual_pool_id ? 'virtual_pool' : 'shared_pool'
+    return (
+      poolOptions.find((pool) => pool.id === id) ?? {
+        id,
+        slug,
+        label: providerTitle(slug)!,
+        providerName: undefined,
+      }
+    )
+  }
+  const active = [...accounts.links.filter((a) => a.status === 'active'), ...poolOptions]
   const action =
     canManage &&
     !accounts.failed &&
-    (active.length ? (
-      <Button className={primary} onClick={() => setOperation('create')}>
+    (active.length || loading ? (
+      <Button
+        className={primary}
+        disabled={loading && !active.length}
+        onClick={() => setOperation('create')}
+      >
         <IconPlus />
         New bucket
       </Button>
@@ -93,8 +118,8 @@ export default function BucketsTab({
             <p className="mt-2 mb-5 text-base leading-6 text-muted-foreground">
               {!canManage
                 ? 'Ask an organization owner or admin to set up a bucket.'
-                : active.length
-                  ? 'Choose a storage account and folder to make available through S3.'
+                : active.length || loading
+                  ? 'Choose an account, pool or folder to make available through S3.'
                   : `Connect a storage account to ${workspace}, then choose a folder to make available through S3.`}{' '}
               Your files stay where they are.
             </p>
@@ -117,7 +142,7 @@ export default function BucketsTab({
               <thead className="bg-[#f6f9fc] text-sm text-muted-foreground @max-[880px]:sr-only dark:bg-muted [&_th]:py-3">
                 <tr>
                   <th className="w-[26%] pl-5">Bucket name</th>
-                  <th className="w-[23%]">Storage account</th>
+                  <th className="w-[23%]">Destination</th>
                   <th className="w-[22%]">Root prefix</th>
                   <th>Created</th>
                   <th className="pr-5 text-right">Actions</th>
@@ -125,7 +150,7 @@ export default function BucketsTab({
               </thead>
               <tbody className="block divide-y @min-[880px]:table-row-group">
                 {rows.map((item) => {
-                  const account = accountFor(item)
+                  const account = destinationFor(item)
                   const current = bucket.id === item.id
                   return (
                     <tr
@@ -150,7 +175,9 @@ export default function BucketsTab({
                         <div className="flex items-center gap-2.5">
                           <ProviderLogo slug={account?.slug ?? ''} />
                           <div className="min-w-0">
-                            <p className="font-bold">{account?.label || 'Account unavailable'}</p>
+                            <p className="font-bold">
+                              {account?.label || 'Destination unavailable'}
+                            </p>
                             <p className="text-[13px] text-muted-foreground">
                               {account?.providerName}
                             </p>
@@ -162,7 +189,7 @@ export default function BucketsTab({
                           Root prefix ·{' '}
                         </span>
                         <code className="font-geist-mono whitespace-pre-wrap">
-                          {rootScope(item.root_prefix) || '(account root)'}
+                          {rootScope(item.root_prefix) || '(root)'}
                         </code>
                       </td>
                       <td className="col-span-full text-sm text-muted-foreground">
@@ -235,13 +262,12 @@ export default function BucketsTab({
             </Select>
           )}
         </div>
-        <BucketPreview bucket={bucket} account={bucket && accountFor(bucket)} />
+        <BucketPreview bucket={bucket} account={bucket && destinationFor(bucket)} />
       </section>
       {bucket ? (
         <p className="-mt-2 flex gap-2 text-sm text-muted-foreground">
           <IconInfoCircle size={18} className="shrink-0" />
-          Deleting a bucket removes its S3 mapping. Files in the connected storage account stay in
-          place.
+          Deleting a bucket removes its S3 mapping. Files stay in their original location.
         </p>
       ) : (
         <footer className="flex flex-wrap items-center gap-4 rounded-[14px] border p-5">
@@ -268,10 +294,10 @@ export default function BucketsTab({
         <BucketDialog
           wsId={wsId}
           workspace={workspace}
-          accounts={active}
+          destinations={active}
           rows={rows}
           operation={operation}
-          account={operation === 'create' ? undefined : accountFor(operation)}
+          account={operation === 'create' ? undefined : destinationFor(operation)}
           close={() => setOperation(undefined)}
           created={setSelected}
         />
@@ -280,7 +306,13 @@ export default function BucketsTab({
   )
 }
 
-function BucketPreview({ bucket, account }: { bucket?: Models.S3Bucket; account?: Account }) {
+function BucketPreview({
+  bucket,
+  account,
+}: {
+  bucket?: Models.S3Bucket
+  account?: BucketDestination
+}) {
   const config = useQuery(queries.s3.buckets.config())
   const name = bucket?.name ?? 'production-assets'
   const prefix = bucket ? rootScope(bucket.root_prefix) : 'Campaign assets/'
@@ -303,14 +335,14 @@ function BucketPreview({ bucket, account }: { bucket?: Models.S3Bucket; account?
         <div>
           <h3 className="flex items-center gap-2 font-extrabold text-muted-foreground">
             <ProviderLogo slug={bucket ? (account?.slug ?? '') : 'google_drive'} />
-            {bucket ? account?.label || 'Account unavailable' : 'Team documents'}
+            {bucket ? account?.label || 'Destination unavailable' : 'Team documents'}
             {!bucket ? ' · Google Drive' : account?.providerName && ' · ' + account.providerName}
           </h3>
           <p className="my-2 font-geist-mono text-lg whitespace-pre-wrap">
             <span className="text-primary">{prefix}</span>brief.pdf
           </p>
           <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-            Root prefix: {prefix || '(account root)'}
+            Root prefix: {prefix || '(root)'}
           </p>
         </div>
       </div>
@@ -326,8 +358,8 @@ function BucketPreview({ bucket, account }: { bucket?: Models.S3Bucket; account?
       {!bucket && (
         <p className="flex gap-2 border-t px-6 py-4 text-sm text-muted-foreground">
           <IconInfoCircle size={18} className="shrink-0" />
-          Leave the root prefix blank only if you want the bucket to expose the entire storage
-          account.
+          Leave the root prefix blank only if you want the bucket to expose the entire account or
+          pool.
         </p>
       )}
     </div>

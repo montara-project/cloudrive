@@ -35,9 +35,11 @@ func (t *transferCenter) scan(ctx context.Context, j *TransferJob, src, dst tran
 		if !into.Folder {
 			return connectors.ErrInvalidPath
 		}
-		free, err := t.holds.Free(ctx, j.workspace, dst.Account.ID)
-		if err != nil {
-			free = nil // shown as unknown; every file still reserves its space
+		var free *int64 // nil is shown as unknown; every file still reserves its space
+		if !dst.Pool {
+			if free, err = t.holds.Free(ctx, j.workspace, dst.Account.ID); err != nil {
+				free = nil
+			}
 		}
 		if _, err = t.db.ExecContext(ctx, `UPDATE storage_transfer_jobs SET dest_free=$3 WHERE id=$1 AND lease=$2`, j.ID, j.lease, free); err != nil {
 			return err

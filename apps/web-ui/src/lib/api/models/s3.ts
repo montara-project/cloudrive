@@ -17,7 +17,10 @@ export interface S3Bucket {
   organization_id: string
   workspace_id: string
   name: string
-  storage_account_id: string
+  /** Exactly one of the three destinations is set. */
+  storage_account_id: string | null
+  virtual_pool_id?: string | null
+  shared_pool_id?: string | null
   root_prefix: string
   created_by: string
   created_at: ISO8601DateString

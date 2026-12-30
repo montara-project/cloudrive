@@ -4,7 +4,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"time"
+
+	"cloudrive/api/internal/lib/apperr"
+	"cloudrive/api/internal/lib/connectors"
+
+	"github.com/minio/minio-go/v7"
 )
 
 // s3Error is the standard S3 error response shape.
@@ -42,6 +48,14 @@ var (
 	errMalformedXML      = apiError{code: "MalformedXML", status: 400, message: "The XML you provided was not well-formed or did not validate against our published schema"}
 	errInvalidPart       = apiError{code: "InvalidPart", status: 400, message: "One or more of the specified parts could not be found."}
 	errNotImplemented    = apiError{code: "NotImplemented", status: 501, message: "A header or query you provided implies functionality that is not implemented."}
+	errPrecondition      = apiError{code: "PreconditionFailed", status: 412, message: "At least one of the preconditions you specified did not hold."}
+	errInvalidRange      = apiError{code: "InvalidRange", status: 416, message: "The requested range is not satisfiable"}
+	errMissingLength     = apiError{code: "MissingContentLength", status: 411, message: "You must provide the Content-Length HTTP header."}
+	errIncompleteBody    = apiError{code: "IncompleteBody", status: 400, message: "The request body does not match its declared length."}
+	errConflict          = apiError{code: "OperationAborted", status: 409, message: "The key is ambiguous or already taken."}
+	errNoSpace           = apiError{code: "InsufficientStorage", status: 507, message: "No storage account has enough free space."}
+	errSlowDown          = apiError{code: "SlowDown", status: 503, message: "The storage provider is limiting requests. Try again later."}
+	errUnavailable       = apiError{code: "ServiceUnavailable", status: 503, message: "The storage did not confirm the request. Try again."}
 	errInvalidArgument   = apiError{code: "InvalidArgument", status: 400, message: "Invalid Argument"}
 )
 
@@ -75,6 +89,43 @@ func mapError(err error) apiError {
 		return errInvalidPart
 	case errors.Is(err, errNotImplemented):
 		return errNotImplemented
+	}
+	return providerError(err)
+}
+
+// missing is true only when the provider said that the key does not exist. An
+// outage reported as 404 would look like a deleted file to sync clients.
+func missing(err error) bool {
+	return errors.Is(err, connectors.ErrMissing) || minio.ToErrorResponse(err).Code == "NoSuchKey"
+}
+
+func providerError(err error) apiError {
+	var app *apperr.Error
+	switch {
+	case missing(err):
+		return errNoSuchKey
+	case errors.Is(err, connectors.ErrDenied):
+		return errAccessDenied
+	case errors.Is(err, connectors.ErrInvalidPath):
+		return errInvalidArgument
+	case errors.Is(err, connectors.ErrCollision):
+		return errConflict
+	case errors.Is(err, connectors.ErrGoogleQuota):
+		return errSlowDown
+	case errors.Is(err, connectors.ErrPoolStorageFull):
+		return errNoSpace
+	case errors.Is(err, connectors.ErrNotSupported):
+		return errNotImplemented
+	case errors.Is(err, connectors.ErrPoolUnavailable), errors.Is(err, connectors.ErrPoolUploadUnclear):
+		return errUnavailable
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return errIncompleteBody
+	case errors.As(err, &app) && app.Kind == apperr.KindForbidden:
+		return errAccessDenied
+	case errors.As(err, &app) && app.Kind == apperr.KindTooManyRequests:
+		return errSlowDown
+	case errors.As(err, &app): // the pool or a member changed during the call
+		return errUnavailable
 	default:
 		return apiError{code: "InternalError", status: 500, message: "We encountered an internal error. Please try again.", cause: err}
 	}

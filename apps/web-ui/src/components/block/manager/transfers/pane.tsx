@@ -88,7 +88,7 @@ export function Pane({
               aria-label={title + ' account'}
               className="h-auto min-w-0 max-w-full flex-1 justify-start border-0 px-0 text-left shadow-none [&>span]:min-w-0"
             >
-              <SelectValue placeholder="Select an account" />
+              <SelectValue placeholder="Select an account or pool" />
             </SelectTrigger>
             <SelectContent>
               {accounts.map((a) => (
@@ -100,7 +100,7 @@ export function Pane({
                     <span className="min-w-0">
                       <strong className="block truncate text-base">{a.name}</strong>
                       <span className="block truncate text-[13px] text-muted-foreground">
-                        {a.email}
+                        {a.email ?? a.provider}
                       </span>
                     </span>
                   </span>
@@ -211,7 +211,7 @@ export function Pane({
       >
         {!account ? (
           <p className="p-6 text-center text-muted-foreground">
-            Select an account to see its files.
+            Select an account or pool to see its files.
           </p>
         ) : loading ? (
           <LoadingRows label="Loading folder…" className="px-3 py-2" />

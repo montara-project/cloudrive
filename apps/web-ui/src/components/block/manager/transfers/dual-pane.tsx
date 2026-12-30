@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { parsePoolRef } from '@/lib/api/pool-ref'
 import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 import { transferQueries } from '@/lib/api/queries/transfer-center'
 
@@ -145,7 +146,8 @@ export function DualPane({
         comparison={!!comparison}
         differences={differences}
         dragFrom={dragging?.side}
-        pickable={!prefill}
+        // Files can only be sent to a pool.
+        pickable={!prefill && !parsePoolRef(places[side].account)}
       />
     </div>
   )
@@ -234,7 +236,7 @@ export function DualPane({
                 ) : both ? (
                   'Compare files in these folders only'
                 ) : (
-                  'Choose an account on each side.'
+                  'Choose a location on each side.'
                 )}
               </p>
             </div>,

@@ -94,17 +94,13 @@ func createTransfer(c fiber.Ctx, t transferCall) error {
 		FileConflict   string         `json:"file_conflict"`
 		FolderConflict string         `json:"folder_conflict"`
 		BandwidthBPS   *int64         `json:"bandwidth_bps"`
-		Destination    struct {
-			Account uuid.UUID `json:"account_id"`
-			ID      string    `json:"id"`
-			Key     string    `json:"key"`
-		} `json:"destination"`
+		Destination    transferPlace  `json:"destination"`
 	}
 	if err := transferBody(c, 512<<10, &in); err != nil {
 		return err
 	}
 	id, created, err := t.submit(t.ctx, TransferSubmission{Workspace: t.ws, User: t.user, Key: in.Key, Origin: "manual", Operation: in.Operation, Source: in.Source,
-		Items: in.Items, Destination: in.Destination.Account, Parent: TransferItem{ID: in.Destination.ID, Key: in.Destination.Key, Folder: true},
+		Items: in.Items, Destination: in.Destination.Account, VirtualPool: in.Destination.VirtualPool, SharedPool: in.Destination.SharedPool, Parent: TransferItem{ID: in.Destination.ID, Key: in.Destination.Key, Folder: true},
 		FileConflict: in.FileConflict, FolderConflict: in.FolderConflict, BandwidthBPS: in.BandwidthBPS})
 	if err != nil {
 		return err

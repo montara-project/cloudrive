@@ -6,6 +6,7 @@ import type {
 } from '@cloudrive/shared/types'
 import type { AxiosResponse } from 'axios'
 
+import type { CreateS3BucketDto } from '../../dtos/s3/schema'
 import type { Models } from '../../models'
 
 export type S3CredentialResources = {
@@ -20,10 +21,7 @@ export type S3CredentialResources = {
 export type S3BucketResources = {
   config: () => Promise<AxiosItemResponse<{ endpoint?: string; region?: string }>>
   list: (wsId: string, params?: PaginateDto) => Promise<AxiosListResponse<Models.S3Bucket>>
-  create: (
-    wsId: string,
-    reqBody: { name: string; storage_account_id: string; root_prefix?: string }
-  ) => Promise<AxiosItemResponse<Models.S3Bucket>>
+  create: (wsId: string, reqBody: CreateS3BucketDto) => Promise<AxiosItemResponse<Models.S3Bucket>>
   delete: (wsId: string, bucketId: string) => Promise<AxiosDeleteResponse>
   recentFiles: (wsId: string, params?: PaginateDto) => Promise<AxiosListResponse<S3RecentFile>>
 }
@@ -210,6 +208,8 @@ export type DriveAction = {
   | {
       action: 'upload'
       file: File
+      /** One per file, the same on every retry. Only pools use it. */
+      uploadId?: string
       keepBoth?: boolean
       replace?: boolean
       onSaved?: (key: string) => void

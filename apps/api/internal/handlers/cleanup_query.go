@@ -17,14 +17,14 @@ const cleanupShortcutMime = "application/vnd.google-apps.shortcut"
 
 // owned holds each Google file once, even when two connected accounts are the
 // same Google user. $1 is the workspace, $2 an optional account.
-const cleanupOwned = `WITH scope AS MATERIALIZED (
+var cleanupOwned = `WITH scope AS MATERIALIZED (
  SELECT a.id,COALESCE(NULLIF(a.account_email,''),a.display_name) AS label,p.slug,s.root_id,s.account_id IS NOT NULL AS scanned
  FROM storage_accounts a JOIN providers p ON p.id=a.provider_id
  LEFT JOIN cleanup_scans s ON s.account_id=a.id AND s.epoch=a.category_epoch AND p.slug='google_drive'
  WHERE a.workspace_id=$1 AND ` + activeCategoryAccount + ` AND ($2::uuid IS NULL OR a.id=$2)
 ), owned AS NOT MATERIALIZED (
  SELECT i.*,s.root_id,s.label,s.slug FROM cleanup_items i JOIN scope s ON s.id=i.account_id AND s.scanned
- WHERE i.scoped AND NOT EXISTS(SELECT FROM cleanup_items d JOIN scope o ON o.id=d.account_id AND o.scanned
+ WHERE i.scoped AND` + notVirtualBlob("i.name") + `AND NOT EXISTS(SELECT FROM cleanup_items d JOIN scope o ON o.id=d.account_id AND o.scanned
   WHERE d.file_id=i.file_id AND d.scoped AND d.account_id<i.account_id)
 )`
 
@@ -40,8 +40,8 @@ var cleanupCategories = map[string]struct{ where, local, rank string }{
  AND NOT EXISTS(SELECT FROM storage_pools sp WHERE sp.folder_id=owned.file_id)`, "", "quota_bytes"},
 }
 
-const cleanupLocal = `(SELECT f.account_id,f.object_key,f.entry,s.label,s.slug,(f.entry->>'size')::bigint AS size,(f.entry->>'last_modified')::timestamptz AS modified_at
- FROM category_local_files f JOIN scope s ON s.id=f.account_id) l`
+var cleanupLocal = `(SELECT f.account_id,f.object_key,f.entry,s.label,s.slug,(f.entry->>'size')::bigint AS size,(f.entry->>'last_modified')::timestamptz AS modified_at
+ FROM category_local_files f JOIN scope s ON s.id=f.account_id WHERE` + notVirtualBlob("concat(f.entry->>'prefix',f.entry->>'name')") + `) l`
 
 // groups are sets of byte-identical files. The copy that stays is shared
 // before private, then the oldest, so existing links keep working.

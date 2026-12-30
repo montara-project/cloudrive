@@ -22,11 +22,12 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
-import { CreateS3BucketSchema } from '@/lib/api/dtos/s3/schema'
+import { CreateS3BucketSchema, s3BucketBody } from '@/lib/api/dtos/s3/schema'
+import { parsePoolRef } from '@/lib/api/pool-ref'
 import { queries } from '@/lib/api/queries'
 
 import { ProviderLogo } from '../manager/manager-account'
-import { rootScope, type Account } from './bucket-model'
+import { rootScope, type BucketDestination } from './bucket-model'
 
 export const primary =
   'h-[42px] rounded-full bg-[#0078d4] px-5 font-extrabold text-white shadow-none hover:bg-[#0068ba] max-md:h-11'
@@ -37,10 +38,10 @@ const help = 'mt-2 text-[13.5px] leading-5 text-[#465f7c] dark:text-muted-foregr
 type Props = {
   wsId: string
   workspace: string
-  accounts: Account[]
+  destinations: BucketDestination[]
   rows: Models.S3Bucket[]
   operation: 'create' | Models.S3Bucket
-  account?: Account
+  account?: BucketDestination
   close: () => void
   created: (id: string) => void
 }
@@ -48,7 +49,7 @@ type Props = {
 export function BucketDialog({
   wsId,
   workspace,
-  accounts,
+  destinations,
   rows,
   operation,
   account,
@@ -64,7 +65,7 @@ export function BucketDialog({
   )
   const deleting = operation !== 'create'
   const form = useAppForm({
-    defaultValues: { name: '', storage_account_id: '', root_prefix: '' },
+    defaultValues: { name: '', destination: '', root_prefix: '' },
     onSubmit: async ({ value }) => {
       if (pending) return
       try {
@@ -75,13 +76,10 @@ export function BucketDialog({
           if (
             !CreateS3BucketSchema.safeParse(value).success ||
             value.name === conflict ||
-            !accounts.some((a) => a.id === value.storage_account_id)
+            !destinations.some((a) => a.id === value.destination)
           )
             return
-          const res = await create.mutateAsync({
-            ...value,
-            root_prefix: value.root_prefix || undefined,
-          })
+          const res = await create.mutateAsync(s3BucketBody(value))
           created(res.data.id)
           toast.success('Bucket created')
         }
@@ -115,7 +113,7 @@ export function BucketDialog({
         >
           <form.Subscribe selector={(s) => s.values}>
             {(value) => {
-              const selected = accounts.find((a) => a.id === value.storage_account_id)
+              const selected = destinations.find((a) => a.id === value.destination)
               const validName = CreateS3BucketSchema.shape.name.safeParse(value.name).success
               const taken = conflict === value.name
               const prefix = rootScope(value.root_prefix)
@@ -129,7 +127,7 @@ export function BucketDialog({
                       </DialogTitle>
                       <DialogDescription className="text-[15px] leading-[23px] text-[#465f7c] dark:text-muted-foreground">
                         {deleting
-                          ? `S3 clients will immediately lose access through this bucket. The files in ${account?.label || 'the connected account'} will stay in ${account?.providerName || 'their original storage location'}.`
+                          ? `S3 clients will immediately lose access through this bucket. The files in ${account?.label || 'the mapped destination'} will stay in ${account?.providerName || 'their original storage location'}.`
                           : `Choose which files S3 clients can access in ${workspace}.`}
                       </DialogDescription>
                     </div>
@@ -138,7 +136,7 @@ export function BucketDialog({
                         <IconFolders size={18} />
                         <span className="mr-auto">{operation.name}</span>
                         <span className="whitespace-pre-wrap text-muted-foreground">
-                          {rootScope(operation.root_prefix) || '(account root)'}
+                          {rootScope(operation.root_prefix) || '(root)'}
                         </span>
                       </div>
                     ) : (
@@ -181,27 +179,28 @@ export function BucketDialog({
                         </div>
                         <div>
                           <label htmlFor="bucket-account" className={label}>
-                            Storage account <span className="text-red-600">*</span>
+                            Destination <span className="text-red-600">*</span>
                           </label>
                           <Select
-                            value={value.storage_account_id}
+                            value={value.destination}
                             disabled={pending}
-                            onValueChange={(id) => form.setFieldValue('storage_account_id', id)}
+                            onValueChange={(id) => form.setFieldValue('destination', id)}
                           >
                             <SelectTrigger
                               id="bucket-account"
                               aria-required
                               className="w-full min-w-0 rounded-[10px] border-[#cddbed] font-bold shadow-none h-[50px] [&>span]:min-w-0 dark:border-border"
                             >
-                              <SelectValue placeholder="Select a storage account" />
+                              <SelectValue placeholder="Select an account or pool" />
                             </SelectTrigger>
                             <SelectContent>
-                              {accounts.map((a) => (
+                              {destinations.map((a) => (
                                 <SelectItem key={a.id} value={a.id}>
                                   <span className="flex min-w-0 items-center gap-2.5">
                                     <ProviderLogo slug={a.slug ?? ''} />
                                     <span className="truncate">
                                       {a.label}
+                                      {parsePoolRef(a.id) && ' · ' + a.providerName}
                                       {a.account_email && a.account_email !== a.label
                                         ? ' · ' + a.account_email
                                         : ''}
@@ -234,7 +233,8 @@ export function BucketDialog({
                             />
                           </div>
                           <p id="prefix-help" className={help}>
-                            End the prefix with /. Leave it blank to expose the entire account.
+                            End the prefix with /. Leave it blank to expose the entire account or
+                            pool.
                           </p>
                         </div>
                         {selected && (
@@ -257,7 +257,7 @@ export function BucketDialog({
                                 s3://{value.name || 'bucket-name'}/
                               </code>
                               <IconArrowRight size={16} />
-                              {selected.label} / {prefix || '(account root)'}
+                              {selected.label} / {prefix || '(root)'}
                             </p>
                           </div>
                         )}

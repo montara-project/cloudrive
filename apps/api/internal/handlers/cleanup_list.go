@@ -276,8 +276,8 @@ func (h *s3GatewayHandler) cleanupFolders(c fiber.Ctx) error {
 }
 
 // UNION drops repeated folders, so a cycle in stale rows cannot loop.
-const cleanupUsage = `WITH RECURSIVE own AS NOT MATERIALIZED (
- SELECT i.*,i.mime_type='` + cleanupFolderMime + `' AS folder FROM cleanup_items i WHERE i.account_id=$1 AND i.scoped AND NOT i.trashed
+var cleanupUsage = `WITH RECURSIVE own AS NOT MATERIALIZED (
+ SELECT i.*,i.mime_type='` + cleanupFolderMime + `' AS folder FROM cleanup_items i WHERE i.account_id=$1 AND i.scoped AND NOT i.trashed AND` + notVirtualBlob("i.name") + `
 ), at AS (
  SELECT COALESCE(NULLIF($2::text,''),s.root_id) AS id,s.root_id FROM cleanup_scans s JOIN storage_accounts a ON a.id=s.account_id AND a.category_epoch=s.epoch WHERE s.account_id=$1
 ), tree(top,id) AS (
@@ -295,9 +295,9 @@ const cleanupUsage = `WITH RECURSIVE own AS NOT MATERIALIZED (
 UNION ALL SELECT true,'',NULL,'',count(o.file_id),0,COALESCE(sum(o.quota_bytes),0)::bigint FROM own o JOIN at ON o.parent_id=at.id WHERE NOT o.folder`
 
 // Other providers store full paths, and folders exist only as prefixes.
-const cleanupLocalUsage = `WITH files AS (
+var cleanupLocalUsage = `WITH files AS (
  SELECT substr(COALESCE(entry->>'prefix',''),length($2::text)+1) AS rest,(entry->>'size')::bigint AS size FROM category_local_files
- WHERE account_id=$1 AND starts_with(COALESCE(entry->>'prefix',''),$2)
+ WHERE account_id=$1 AND starts_with(COALESCE(entry->>'prefix',''),$2) AND` + notVirtualBlob("concat(entry->>'prefix',entry->>'name')") + `
 ), usage AS (
  SELECT split_part(rest,'/',1) AS name,count(*) AS files,count(DISTINCT rest) FILTER (WHERE strpos(rest,'/')<length(rest)) AS folders,COALESCE(sum(size),0)::bigint AS size FROM files GROUP BY 1
 )

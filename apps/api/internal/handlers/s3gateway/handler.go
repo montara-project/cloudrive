@@ -10,10 +10,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/connectors"
 	"cloudrive/api/internal/lib/sigv4"
 	"cloudrive/api/internal/models"
@@ -26,6 +28,9 @@ import (
 type Service struct {
 	Repos    Repos
 	Registry *connectors.Registry
+	// Pool opens the virtual or shared folder pool behind a bucket for the
+	// user who owns the credential.
+	Pool func(ctx context.Context, bucket *models.S3Bucket, user uuid.UUID) (connectors.Connector, error)
 	// Logger receives internal errors before they are collapsed into the
 	// generic XML response; nil disables logging.
 	Logger *slog.Logger
@@ -117,16 +122,14 @@ func (h *handler) dispatch(c fiber.Ctx) error {
 	return h.objectOps(c, credential, bucket, key)
 }
 
-// authenticate verifies the SigV4 signature against the decrypted secret of
-// the access key named in the request. Presigned requests carry the
-// signature in the query string; header-signed ones in Authorization.
+// authenticate verifies header and query SigV4 signatures against the stored key.
 func (h *handler) authenticate(c fiber.Ctx) (*models.S3Credential, error) {
 	req := rebuildRequest(c)
 
 	// First pass extracts the access key id (secret unused yet).
 	res, err := sigv4.Verify(req, []byte{})
 	if err != nil && !errors.Is(err, sigv4.ErrSignatureMismatch) {
-		return nil, err
+		return nil, errAccessDenied
 	}
 
 	credential, secret, err := h.service.Repos.S3CredentialByAccessKey(c.Context(), res.AccessKeyID)
@@ -135,7 +138,7 @@ func (h *handler) authenticate(c fiber.Ctx) (*models.S3Credential, error) {
 	}
 
 	if _, err := sigv4.Verify(rebuildRequest(c), secret); err != nil {
-		return nil, err
+		return nil, errSignatureMismatch
 	}
 
 	h.service.Repos.S3CredentialTouch(c.Context(), credential.ID)
@@ -172,6 +175,46 @@ func rebuildRequest(c fiber.Ctx) *http.Request {
 	return req
 }
 
+// object resolves a request to its connector and the key inside it. Pools name
+// files as the web app does, so their keys lose the URL encoding here. Buckets
+// on a single account keep the raw form that their existing objects have.
+func (h *handler) object(ctx context.Context, credential *models.S3Credential, bucketName, key string) (connectors.Connector, *models.S3Bucket, string, error) {
+	conn, bucket, err := h.connectorFor(ctx, credential, bucketName)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if bucket.Pooled() {
+		if key, err = url.PathUnescape(key); err != nil || slices.Contains(strings.Split(key, "/"), "..") {
+			return nil, nil, "", errInvalidArgument
+		}
+	}
+	return conn, bucket, scopeKey(rootScope(bucket), key), nil
+}
+
+// payload returns the raw object bytes and their declared size.
+func payload(c fiber.Ctx, bucket *models.S3Bucket) (io.Reader, int64, error) {
+	size := int64(c.Request().Header.ContentLength())
+	body := requestBody(c)
+	// Streaming-signature clients (aws-cli, minio-go) send aws-chunked
+	// bodies: decode them so connectors receive the raw payload.
+	if isAWSChunked(c.Get("X-Amz-Content-Sha256"), c.Get("Content-Encoding")) {
+		decoded := decodedContentLength(c.Get("X-Amz-Decoded-Content-Length"))
+		if decoded >= 0 {
+			size = decoded
+		} else if bucket.Pooled() {
+			return nil, 0, errMissingLength
+		}
+		body = newAWSChunkedReader(body)
+		if size < 0 {
+			size = 0
+		}
+	}
+	if size < 0 && bucket.Pooled() {
+		return nil, 0, errMissingLength
+	}
+	return body, size, nil
+}
+
 // connectorFor resolves bucket → storage account → provider → connector with
 // freshly decrypted credentials, enforcing that the signed credential's
 // workspace owns the bucket and the backing account is active.
@@ -185,7 +228,18 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		return nil, nil, errAccessDenied
 	}
 
-	account, provider, err := h.service.Repos.StorageAccountWithProvider(ctx, bucket.StorageAccountID)
+	if bucket.Pooled() {
+		if h.service.Pool == nil {
+			return nil, nil, errNotImplemented
+		}
+		conn, err := h.service.Pool(ctx, bucket, credential.UserID)
+		if errors.Is(err, apperr.ErrNotFound) {
+			err = errAccessDenied
+		}
+		return conn, bucket, err
+	}
+
+	account, provider, err := h.service.Repos.StorageAccountWithProvider(ctx, bucket.StorageAccountID.UUID)
 	if err != nil {
 		return nil, nil, errAccessDenied
 	}
@@ -203,7 +257,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		return nil, nil, errAccessDenied
 	}
 
-	return conn, bucket, nil
+	return connectors.WithoutVirtualBlobs(conn), bucket, nil
 }
 
 // --- ListBuckets (GET /) ---
@@ -269,7 +323,11 @@ func (h *handler) listObjects(c fiber.Ctx, credential *models.S3Credential, buck
 		maxKeys = 1000
 	}
 
-	ctx, cancel := context.WithTimeout(c.Context(), 30*time.Second)
+	timeout := 30 * time.Second
+	if bucket.Pooled() { // several provider calls
+		timeout = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), timeout)
 	defer cancel()
 
 	scope := rootScope(bucket)
@@ -346,89 +404,32 @@ func (h *handler) objectOps(c fiber.Ctx, credential *models.S3Credential, bucket
 	}
 }
 
-func (h *handler) getObject(c fiber.Ctx, credential *models.S3Credential, bucketName, key string) error {
-	conn, bucket, err := h.connectorFor(c.Context(), credential, bucketName)
-	if err != nil {
-		return h.sendError(c, err)
-	}
-	scopedKey := scopeKey(rootScope(bucket), key)
-
-	// The response body streams after this handler returns, so the context
-	// must not be cancelled when the handler finishes.
-	ctx := context.WithoutCancel(c.Context())
-
-	if string(c.Method()) == http.MethodHead {
-		obj, err := conn.StatObject(ctx, scopedKey)
-		if err != nil {
-			return h.sendError(c, errNoSuchKey)
-		}
-
-		c.Set("ETag", `"`+obj.ETag+`"`)
-		c.Set("Last-Modified", obj.LastModified.UTC().Format(http.TimeFormat))
-		if obj.ContentType != "" {
-			c.Set("Content-Type", obj.ContentType)
-		}
-		// fasthttp computes Content-Length from the (empty) body; set it
-		// explicitly on the response header instead. SendStatus is avoided:
-		// it fills the body with the status text ("OK", 2 bytes), which
-		// would override the advertised length.
-		c.Response().Header.SetContentLength(int(obj.Size))
-		c.Response().ResetBody()
-		c.Response().SetStatusCode(fiber.StatusOK)
-		return nil
-	}
-
-	reader, obj, err := conn.GetObject(ctx, scopedKey)
-	if err != nil {
-		return h.sendError(c, errNoSuchKey)
-	}
-
-	c.Set("ETag", `"`+obj.ETag+`"`)
-	c.Set("Last-Modified", obj.LastModified.UTC().Format(http.TimeFormat))
-	if obj.ContentType != "" {
-		c.Set("Content-Type", obj.ContentType)
-	}
-
-	// fasthttp closes the stream after writing the response.
-	return c.SendStream(reader, int(obj.Size))
-}
-
 func (h *handler) putObject(c fiber.Ctx, credential *models.S3Credential, bucketName, key string) error {
-	conn, bucket, err := h.connectorFor(c.Context(), credential, bucketName)
+	// A copy has no body: storing it would leave an empty object.
+	if c.Get("X-Amz-Copy-Source") != "" {
+		return h.sendError(c, errNotImplemented)
+	}
+	conn, bucket, scopedKey, err := h.object(c.Context(), credential, bucketName, key)
 	if err != nil {
 		return h.sendError(c, err)
 	}
-	scopedKey := scopeKey(rootScope(bucket), key)
 
 	contentType := c.Get("Content-Type")
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
 
-	size := int64(c.Request().Header.ContentLength())
-	body := io.Reader(requestBody(c))
-
-	// Streaming-signature clients (aws-cli, minio-go) send aws-chunked
-	// bodies: decode them so connectors receive the raw payload.
-	if isAWSChunked(c.Get("X-Amz-Content-Sha256"), c.Get("Content-Encoding")) {
-		if decoded := decodedContentLength(c.Get("X-Amz-Decoded-Content-Length")); decoded >= 0 {
-			size = decoded
-		}
-		body = newAWSChunkedReader(body)
-		if size < 0 {
-			size = 0
-		}
-		if h.service.Logger != nil {
-			h.service.Logger.Debug("s3 put object", "key", key, "content_length", c.Request().Header.ContentLength(), "decoded", c.Get("X-Amz-Decoded-Content-Length"), "size", size)
-		}
+	body, size, err := payload(c, bucket)
+	if err != nil {
+		return h.sendError(c, err)
 	}
 
 	ctx, cancel := context.WithTimeout(c.Context(), 30*time.Minute)
 	defer cancel()
 
-	obj, err := conn.PutObject(ctx, scopedKey, body, size, contentType)
+	obj, err := putConditional(c, ctx, conn, bucket, scopedKey, body, size, contentType)
 	if err != nil {
-		return h.sendError(c, (err))
+		return h.sendError(c, err)
 	}
 	if h.service.Logger != nil {
 		h.service.Logger.Debug("s3 put object done", "key", key, "stored_size", obj.Size, "etag", obj.ETag)
@@ -436,6 +437,36 @@ func (h *handler) putObject(c fiber.Ctx, credential *models.S3Credential, bucket
 
 	c.Set("ETag", `"`+obj.ETag+`"`)
 	return c.SendStatus(200)
+}
+
+// putConditional honours "create only" on pools. Other conditions are refused
+// there instead of ignored, because ignoring one can lose data.
+func putConditional(c fiber.Ctx, ctx context.Context, conn connectors.Connector, bucket *models.S3Bucket, key string, body io.Reader, size int64, contentType string) (connectors.Object, error) {
+	if !bucket.Pooled() || c.Get("If-None-Match") == "" && c.Get("If-Match") == "" {
+		return conn.PutObject(ctx, key, body, size, contentType)
+	}
+	pool, ok := conn.(interface {
+		CreateObject(ctx context.Context, key string, r io.Reader, size int64, contentType, token string) (connectors.Object, error)
+	})
+	if !ok || c.Get("If-None-Match") != "*" || c.Get("If-Match") != "" {
+		return connectors.Object{}, errNotImplemented
+	}
+	obj, err := pool.CreateObject(ctx, key, body, size, contentType, uuid.NewString())
+	if errors.Is(err, connectors.ErrCollision) {
+		err = errPrecondition
+	}
+	return obj, err
+}
+
+// uploadError reads "missing" and "invalid" as the upload and its part list.
+func uploadError(err error) error {
+	switch {
+	case errors.Is(err, connectors.ErrMissing):
+		return errNoSuchUpload
+	case errors.Is(err, connectors.ErrInvalidPath):
+		return errInvalidPart
+	}
+	return err
 }
 
 // requestBody returns the request body as a reader without triggering
@@ -449,16 +480,19 @@ func requestBody(c fiber.Ctx) io.Reader {
 }
 
 func (h *handler) deleteObject(c fiber.Ctx, credential *models.S3Credential, bucketName, key string) error {
-	conn, bucket, err := h.connectorFor(c.Context(), credential, bucketName)
+	conn, bucket, scopedKey, err := h.object(c.Context(), credential, bucketName, key)
 	if err != nil {
 		return h.sendError(c, err)
 	}
-	scopedKey := scopeKey(rootScope(bucket), key)
 
-	ctx, cancel := context.WithTimeout(c.Context(), 30*time.Second)
+	timeout := 30 * time.Second
+	if bucket.Pooled() { // several provider calls
+		timeout = 2 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(c.Context(), timeout)
 	defer cancel()
 
-	if err := conn.DeleteObject(ctx, scopedKey); err != nil {
+	if err := conn.DeleteObject(ctx, scopedKey); err != nil && !missing(err) {
 		// S3 DeleteObject succeeds idempotently even when the key is absent.
 		return h.sendError(c, (err))
 	}
@@ -469,9 +503,15 @@ func (h *handler) deleteObject(c fiber.Ctx, credential *models.S3Credential, buc
 // --- multipart operations ---
 
 func (h *handler) multipartOps(c fiber.Ctx, credential *models.S3Credential, bucketName, key string) error {
-	conn, bucket, err := h.connectorFor(c.Context(), credential, bucketName)
+	if c.Get("X-Amz-Copy-Source") != "" { // UploadPartCopy
+		return h.sendError(c, errNotImplemented)
+	}
+	conn, bucket, scopedKey, err := h.object(c.Context(), credential, bucketName, key)
 	if err != nil {
 		return h.sendError(c, err)
+	}
+	if bucket.Pooled() {
+		key = unscopeKey(rootScope(bucket), scopedKey)
 	}
 
 	ctx := context.WithoutCancel(c.Context())
@@ -481,7 +521,7 @@ func (h *handler) multipartOps(c fiber.Ctx, credential *models.S3Credential, buc
 
 	// POST /{bucket}/{key}?uploads — initiate.
 	if hasQuery("uploads") && string(c.Method()) == http.MethodPost {
-		info, err := conn.CreateMultipartUpload(ctx, scopeKey(rootScope(bucket), key), c.Get("Content-Type"))
+		info, err := conn.CreateMultipartUpload(ctx, scopedKey, c.Get("Content-Type"))
 		if err != nil {
 			return h.sendError(c, (err))
 		}
@@ -499,21 +539,14 @@ func (h *handler) multipartOps(c fiber.Ctx, credential *models.S3Credential, buc
 			return h.sendError(c, errInvalidArgument)
 		}
 
-		size := int64(c.Request().Header.ContentLength())
-		body := io.Reader(requestBody(c))
-		if isAWSChunked(c.Get("X-Amz-Content-Sha256"), c.Get("Content-Encoding")) {
-			if decoded := decodedContentLength(c.Get("X-Amz-Decoded-Content-Length")); decoded >= 0 {
-				size = decoded
-			}
-			body = newAWSChunkedReader(body)
-			if size < 0 {
-				size = 0
-			}
+		body, size, err := payload(c, bucket)
+		if err != nil {
+			return h.sendError(c, err)
 		}
 
-		etag, err := conn.UploadPart(ctx, scopeKey(rootScope(bucket), key), uploadID, partNumber, body, size)
+		etag, err := conn.UploadPart(ctx, scopedKey, uploadID, partNumber, body, size)
 		if err != nil {
-			return h.sendError(c, (err))
+			return h.sendError(c, uploadError(err))
 		}
 
 		c.Set("ETag", `"`+etag+`"`)
@@ -532,9 +565,9 @@ func (h *handler) multipartOps(c fiber.Ctx, credential *models.S3Credential, buc
 			parts = append(parts, connectors.CompletedPart{PartNumber: p.PartNumber, ETag: p.ETag})
 		}
 
-		obj, err := conn.CompleteMultipartUpload(ctx, scopeKey(rootScope(bucket), key), uploadID, parts)
+		obj, err := conn.CompleteMultipartUpload(ctx, scopedKey, uploadID, parts)
 		if err != nil {
-			return h.sendError(c, (err))
+			return h.sendError(c, uploadError(err))
 		}
 
 		return h.sendXML(c, 200, completeMultipartUploadResult{
@@ -547,8 +580,8 @@ func (h *handler) multipartOps(c fiber.Ctx, credential *models.S3Credential, buc
 
 	// DELETE /{bucket}/{key}?uploadId=… — abort.
 	if string(c.Method()) == http.MethodDelete && hasQuery("uploadId") {
-		if err := conn.AbortMultipartUpload(ctx, scopeKey(rootScope(bucket), key), uploadID); err != nil {
-			return h.sendError(c, (err))
+		if err := conn.AbortMultipartUpload(ctx, scopedKey, uploadID); err != nil {
+			return h.sendError(c, uploadError(err))
 		}
 		return c.Status(204).Send(nil)
 	}

@@ -7,7 +7,7 @@ import {
   SidebarMenuSkeleton,
   useSidebar,
 } from '@cloudrive/shared/ui'
-import { IconDatabase } from '@tabler/icons-react'
+import { IconDatabase, IconStack2 } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -18,8 +18,10 @@ import type { Pool } from '@/lib/api/models/pools'
 
 import { poolViewHref, sortPoolsByName } from '@/components/block/pools/pool-model'
 import { isDenied } from '@/components/block/pools/pool-parts'
+import { virtualPoolHref } from '@/components/block/virtual-pools/model'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { poolQueries } from '@/lib/api/queries/pools'
+import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
 function readOpen(key: string) {
   try {
@@ -58,6 +60,8 @@ function VirtualDrives({ userId, orgId, wsId }: { userId: string; orgId: string;
   const { setOpenMobile } = useSidebar()
   const pathname = useLocation().pathname.replace(/\/$/, '')
   const [selectedPool] = useQueryState('pool')
+  const [selectedVirtual] = useQueryState('vpool')
+  const virtual = useQuery(virtualPoolQueries.list(wsId))
   const list = useQuery({
     ...poolQueries.list(wsId),
     refetchOnWindowFocus: false,
@@ -65,6 +69,7 @@ function VirtualDrives({ userId, orgId, wsId }: { userId: string; orgId: string;
 
   if (isDenied(list.error)) return null
   const pools = list.data ? sortPoolsByName(list.data) : []
+  const virtualPools = virtual.isError ? [] : sortPoolsByName(virtual.data ?? [])
 
   const toggle = () => {
     const next = !open
@@ -94,6 +99,33 @@ function VirtualDrives({ userId, orgId, wsId }: { userId: string; orgId: string;
       </div>
       {open && (
         <SidebarMenu className="mt-1 gap-0.5">
+          {virtualPools.map((pool) => {
+            const active = pathname === '/pools' && selectedVirtual === pool.id
+            return (
+              <SidebarMenuItem key={pool.id} data-sidebar-virtual-pool={pool.id}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={active}
+                  tooltip={pool.name}
+                  className="h-8 gap-2 rounded-md px-2 text-sm data-active:bg-primary/10! data-active:text-primary!"
+                >
+                  <Link
+                    {...hrefToLocation(virtualPoolHref(pool.id, orgId, wsId))}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <IconStack2 className="size-4 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{pool.name}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+          {virtual.isError && (
+            <li className="px-2 py-1 text-xs text-muted-foreground">
+              Could not load virtual pools.
+            </li>
+          )}
           {list.isPending ? (
             <SidebarMenuItem>
               <SidebarMenuSkeleton showIcon className="h-8" />
@@ -102,7 +134,7 @@ function VirtualDrives({ userId, orgId, wsId }: { userId: string; orgId: string;
             <li className="px-2 py-1 text-xs text-muted-foreground">
               Could not load virtual drives.
             </li>
-          ) : pools.length === 0 ? (
+          ) : pools.length === 0 && virtualPools.length > 0 ? null : pools.length === 0 ? (
             <li className="px-2 py-1 text-xs text-muted-foreground">
               <Link
                 {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}

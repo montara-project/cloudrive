@@ -170,6 +170,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	registerDrive703(v1, app)
 	registerDrive704(v1, app)
 	registerVirtualPools(v1, app)
+	handlers.RegisterVirtualPools(v1, app, m.Authorization)
 	registerPoolFiles(v1, app)
 	registerPoolStats(v1, app)
 	registerPools(v1, app)
@@ -179,6 +180,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	h.S3Gateway.RegisterTransfer(v1, m.Authorization)
 	h.S3Gateway.RegisterBalance(v1, m.Authorization)
 	handlers.RegisterCapacitySampler(r, app)
+	handlers.RegisterVirtualSweeper(r, app)
 	handlers.StartBalance(r, app)
 
 	v1.Get("/workspaces/:wsId/drive", m.Authorization, h.S3Gateway.Drive)

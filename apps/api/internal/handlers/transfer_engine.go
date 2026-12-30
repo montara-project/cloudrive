@@ -36,6 +36,7 @@ type transferPage struct {
 type transferEndpoint struct {
 	Account accountWithProvider
 	Epoch   uuid.UUID
+	Pool    bool // Account then only carries a name; the pool reserves its own space
 	Conn    connectors.Connector
 }
 
@@ -93,6 +94,7 @@ type transferHolds interface {
 var (
 	newTransferEngine func(*app.Application) transferEngine
 	newTransferHolds  func(*app.Application) transferHolds
+	transferPools     = map[string]transferPoolOpener{}
 )
 
 var (
@@ -113,6 +115,7 @@ func transferReason(err error) (code string, final bool) {
 		{errTransferAccount, "account_changed", true},
 		{errTransferRole, "denied", true},
 		{errTransferFull, "storage_full", true},
+		{ErrCapacityFull, "storage_full", true},
 		{connectors.ErrMoverCopyChanged, "copy_changed", true},
 		{connectors.ErrMoverUnconfirmed, "unconfirmed", true}, // also an ErrTransferChanged
 		{connectors.ErrTransferNative, "native_file", true},
@@ -122,6 +125,7 @@ func transferReason(err error) (code string, final bool) {
 		{fs.ErrExist, "collision", true},
 		{connectors.ErrMissing, "missing", true},
 		{fs.ErrNotExist, "missing", true},
+		{connectors.ErrVirtualBlob, "pool_file", true},         // also an ErrDenied
 		{connectors.ErrMoverAudience, "sharing_changed", true}, // also an ErrDenied
 		{connectors.ErrDenied, "denied", true},
 		{connectors.ErrGoogleAccountDenied, "denied", true},
@@ -162,6 +166,8 @@ var transferMessages = map[string]string{
 	"unavailable":      "The storage provider did not complete the request.",
 	"limit":            "The selection exceeds the transfer limits.",
 	"not_empty":        "The source folder was kept because it still has content.",
+	"pool_file":        "This file stores data of a storage pool. Transfer it from the pool instead.",
+	"empty_folder":     "A pool cannot store an empty folder. The source folder was kept.",
 	"parent":           "The parent folder was not transferred.",
 	"canceled":         "Canceled before this item was transferred.",
 	"internal":         "Unexpected error.",

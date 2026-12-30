@@ -146,6 +146,9 @@ func (p *transferPlan) scan(ctx context.Context, c transferDrive, key, id string
 	if !localPath(key) || len(key) > 1024 || strings.Count(key, "/") > 32 || len(p.nodes) >= 500 {
 		return ErrTransferLimit
 	}
+	if IsVirtualBlob(key) {
+		return ErrVirtualBlob
+	}
 	if p.seen[key] {
 		return ErrCollision
 	}
@@ -410,6 +413,9 @@ func (s *s3Connector) transferRemove(ctx context.Context, n transferNode) error 
 }
 
 func (n transferNode) remove(ctx context.Context, src transferDrive) error {
+	if IsVirtualBlob(n.Key) {
+		return ErrVirtualBlob
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

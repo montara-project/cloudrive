@@ -1,4 +1,4 @@
-CREATE TABLE account_directory_preferences (
+CREATE TABLE IF NOT EXISTS account_directory_preferences (
     workspace_id uuid NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     preferences jsonb NOT NULL,

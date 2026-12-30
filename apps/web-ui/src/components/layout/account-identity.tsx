@@ -1,5 +1,6 @@
 import ProviderIcon from '@cloudrive/shared/block/provider-icon'
 import { cn } from '@cloudrive/shared/lib'
+import { IconDatabase, IconStack2 } from '@tabler/icons-react'
 
 import aws from '@/assets/s3/aws.svg'
 import b2 from '@/assets/s3/b2.png'
@@ -25,10 +26,14 @@ export function AccountIcon({
   const logo = logos.get(brand ?? '')
   const title =
     (brand && logo && s3Guides.get(brand)?.name) || provider || providerTitle(slug) || 'Storage'
+  const PoolIcon =
+    slug === 'virtual_pool' ? IconStack2 : slug === 'shared_pool' ? IconDatabase : null
   const s3 = brand || slug?.startsWith('s3')
   return (
     <span role="img" aria-label={title} title={title} className="inline-flex shrink-0 align-middle">
-      {logo ? (
+      {PoolIcon ? (
+        <PoolIcon className="size-[16px] text-primary" />
+      ) : logo ? (
         <img
           src={logo}
           alt=""

@@ -28,7 +28,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
-import { rememberDestination } from './drive-destination'
+import { rememberDestination } from './destination-folder'
 import { DriveUploads } from './drive-uploads'
 import { Files701Panel, Files701Menu, useFiles701 } from './files701'
 import { useStarred, starredId, syncStars } from './starred-store'

@@ -111,7 +111,7 @@ func (b *balanceHandler) indexed(ctx context.Context, account uuid.UUID, p balan
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT f.id FROM (SELECT entry->>'id' AS id,(entry->>'size')::bigint AS size,(entry->>'last_modified')::timestamptz AS modified
- FROM category_files WHERE account_id=$1 AND scan_drive='' AND COALESCE(entry->>'source','my_drive')='my_drive') f
+ FROM category_files WHERE account_id=$1 AND scan_drive='' AND COALESCE(entry->>'source','my_drive')='my_drive' AND`+notVirtualBlob("search_name")+`) f
  WHERE f.size>=$2 AND f.modified<=now()-make_interval(days=>$3)
  AND NOT EXISTS(SELECT FROM balance_ownerships o WHERE o.file_id=f.id AND o.state NOT IN ('completed','canceled','failed'))
  AND NOT EXISTS(SELECT FROM balance_items i JOIN balance_proposals p ON p.id=i.proposal_id
@@ -134,7 +134,7 @@ func (b *balanceHandler) indexed(ctx context.Context, account uuid.UUID, p balan
 
 // balanceMovable reports whether the live file may leave its account.
 func balanceMovable(f connectors.BalanceFile, owner string) bool {
-	return f.OwnedByMe && f.Owner == owner && !f.Folder && !strings.HasPrefix(f.MimeType, "application/vnd.google-apps.") &&
+	return f.OwnedByMe && f.Owner == owner && !f.Folder && !connectors.IsVirtualBlob(f.Name) && !strings.HasPrefix(f.MimeType, "application/vnd.google-apps.") &&
 		f.Size > 0 && f.MD5 != ""
 }
 

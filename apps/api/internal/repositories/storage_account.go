@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"cloudrive/api/internal/lib"
+	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/secretbox"
 	"cloudrive/api/internal/models"
 
@@ -322,16 +323,31 @@ func (r *StorageAccountRepository) Count(ctx context.Context) (int64, error) {
 
 // Delete soft-removes one account by stamping deleted_at.
 func (r *StorageAccountRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	res, err := r.execContext(ctx, `
-		UPDATE storage_accounts
-		SET deleted_at = now(), updated_at = now()
-		WHERE id = $1 AND deleted_at IS NULL`,
-		id,
-	)
+	db, err := r.pool()
 	if err != nil {
 		return err
 	}
-	return requireAffected(res, "storage account")
+	return lib.WithTransaction(ctx, db, func(tx *sql.Tx) error {
+		// Pool membership takes FOR SHARE on this account. Wait for it before
+		// checking in a fresh snapshot. Roll back if disconnect would strand data.
+		res, err := tx.ExecContext(ctx, `UPDATE storage_accounts
+ SET deleted_at = now(), updated_at = now()
+ WHERE id = $1 AND deleted_at IS NULL`, id)
+		if err != nil {
+			return err
+		}
+		if err = requireAffected(res, "storage account"); err != nil {
+			return err
+		}
+		var linked bool
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM virtual_pool_members WHERE account_id=$1)`, id).Scan(&linked); err != nil {
+			return err
+		}
+		if linked {
+			return apperr.New(apperr.KindConflict, "Remove this account from its virtual storage pools before disconnecting it.")
+		}
+		return nil
+	})
 }
 
 // Restore clears deleted_at on a soft-deleted account, returning ErrNotFound

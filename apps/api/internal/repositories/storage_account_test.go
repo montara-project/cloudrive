@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"cloudrive/api/internal/config"
+	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/secretbox"
 	"cloudrive/api/internal/models"
 
@@ -197,5 +198,38 @@ func TestLocalFolderReservations(t *testing.T) {
 	}
 	if repo.StorageAccount.Restore(t.Context(), sibling) == nil {
 		t.Fatal("restore overlapped")
+	}
+}
+
+func TestVirtualMemberDisconnect(t *testing.T) {
+	db, err := sql.Open("pgx", reposDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	truncateAccountTables(t, db)
+	user, org, ws, p := seedAccountFixtures(t, db)
+	box, _ := secretbox.NewSecretBox(vaultKeySpec(t))
+	repo := New(config.ConfigApp{}, db, box)
+	id := uuid.New()
+	ctx := t.Context()
+	if err = repo.StorageAccount.Create(ctx, models.StorageAccount{ID: id, OrganizationID: org, WorkspaceID: ws, ProviderID: p, OwnerUserID: user, DisplayName: "member", ExternalAccountID: id.String(), Status: "active"}, []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`WITH pool AS (INSERT INTO virtual_pools(workspace_id,name) VALUES ($1,'Vault') RETURNING id)
+ INSERT INTO virtual_pool_members(pool_id,account_id) SELECT id,$2 FROM pool`, ws, id); err != nil {
+		t.Fatal(err)
+	}
+	if status, msg := apperr.From(repo.StorageAccount.Delete(ctx, id)); status != 409 {
+		t.Fatalf("disconnect: %d %s", status, msg)
+	}
+	if _, err = repo.StorageAccount.Get(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("DELETE FROM virtual_pools WHERE workspace_id=$1", ws); err != nil {
+		t.Fatal(err)
+	}
+	if err = repo.StorageAccount.Delete(ctx, id); err != nil {
+		t.Fatal(err)
 	}
 }
