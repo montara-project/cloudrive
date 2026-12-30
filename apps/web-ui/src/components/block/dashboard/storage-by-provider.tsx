@@ -30,26 +30,24 @@ export default function StorageByProvider({
 
   return (
     <section className="flex min-w-0 flex-col rounded-xl border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3.5 md:px-5">
-        <h2 className="text-[17px] font-extrabold tracking-tight text-foreground sm:text-[19px]">
-          Storage
-        </h2>
+      <header className="flex items-center justify-between gap-3 border-b px-4 py-3.5 md:px-5">
+        <h2 className="font-extrabold text-foreground">Storage</h2>
         <a
           {...hrefToLocation('/storage')}
-          className="rounded-md text-[13px] font-bold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="rounded-md text-sm text-[#006AC0] dark:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Manage storage
         </a>
-      </div>
+      </header>
 
       <div className="flex flex-col gap-3 border-b px-4 py-4 md:px-5">
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
           {accountTotal ? (
             <>
-              <span className="text-[30px] leading-none font-black tracking-tight text-foreground tabular-nums">
+              <span className="text-[31px] leading-[1.2] font-black tracking-[-0.9px] text-foreground tabular-nums">
                 {formatBytes(used)}
               </span>
-              <span className="text-[13px] font-bold text-muted-foreground">
+              <span className="text-[15px] font-bold text-muted-foreground">
                 used across {plural(accountTotal, 'account')}
               </span>
             </>
@@ -90,7 +88,7 @@ export default function StorageByProvider({
               >
                 <ProviderIcon slug={group.slug} protocol={group.protocol} className="size-6" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-extrabold text-foreground">
+                  <span className="block text-[15px] font-extrabold text-[#14243D] wrap-anywhere dark:text-foreground">
                     {group.name}
                   </span>
                   <span className="block text-xs font-semibold text-muted-foreground">
@@ -98,7 +96,7 @@ export default function StorageByProvider({
                   </span>
                 </span>
                 <span className="text-right">
-                  <span className="flex items-center justify-end gap-1.5 text-sm font-extrabold text-foreground tabular-nums">
+                  <span className="flex items-center justify-end gap-1.5 text-[15px] font-extrabold text-[#14243D] dark:text-foreground tabular-nums">
                     <span
                       aria-hidden="true"
                       style={{ backgroundColor: PROVIDER_COLORS[index % PROVIDER_COLORS.length] }}
@@ -119,7 +117,7 @@ export default function StorageByProvider({
           ))}
         </ul>
       ) : (
-        <p className="px-4 py-6 text-sm font-medium text-muted-foreground md:px-5">
+        <p className="px-4 py-6 text-sm font-semibold text-muted-foreground md:px-5">
           Connect an account to see how its storage is used.
         </p>
       )}
@@ -128,7 +126,7 @@ export default function StorageByProvider({
         <button
           type="button"
           onClick={onConnect}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-[13px] font-bold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-sm font-extrabold text-[#006AC0] dark:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Connect another account
           <IconPlus aria-hidden="true" className="size-4" />

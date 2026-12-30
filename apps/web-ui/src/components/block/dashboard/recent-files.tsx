@@ -52,26 +52,24 @@ export default function RecentFiles() {
 
   return (
     <section className="@container flex min-w-0 flex-col rounded-xl border bg-card">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3 md:px-5">
+      <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3 md:px-5">
         <div className="min-w-0">
-          <h2 className="text-[17px] font-extrabold tracking-tight text-foreground sm:text-[19px]">
-            Recent files
-          </h2>
+          <h2 className="font-extrabold text-foreground">Recent files</h2>
           <p className="mt-0.5 text-[13px] font-semibold text-muted-foreground">
             Top-level files from connected accounts
           </p>
         </div>
         <Link
           {...hrefToLocation(driveLink())}
-          className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-bold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="inline-flex items-center gap-1.5 rounded-md text-sm text-[#006AC0] dark:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Open All Files
         </Link>
-      </div>
+      </header>
 
       {files.length ? (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)_28px] items-center gap-3 border-y bg-muted/40 px-4 py-2 text-xs font-bold tracking-wide text-muted-foreground md:px-5 @2xl:grid-cols-[minmax(0,1fr)_132px_78px_132px_28px]">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-y bg-muted/40 px-4 py-2 text-xs font-extrabold text-muted-foreground md:px-5 @2xl:grid-cols-[minmax(0,1fr)_132px_78px_132px_28px]">
             <span>Name</span>
             <span className="hidden @2xl:block">Account</span>
             <span className="hidden text-right @2xl:block">Size</span>
@@ -79,7 +77,7 @@ export default function RecentFiles() {
               type="button"
               onClick={() => setNewestFirst((value) => !value)}
               aria-label={`Sort by modified, ${newestFirst ? 'newest' : 'oldest'} first`}
-              className="hidden cursor-pointer items-center gap-1 rounded-sm text-left font-bold hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none @2xl:flex"
+              className="hidden cursor-pointer items-center gap-1 rounded-sm text-left font-extrabold hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none @2xl:flex"
             >
               Modified
               {newestFirst ? (
@@ -94,7 +92,7 @@ export default function RecentFiles() {
             {files.map((file) => (
               <li
                 key={entryKey(file)}
-                className="grid grid-cols-[minmax(0,1fr)_28px] items-center gap-3 border-b px-4 py-2.5 last:border-b-0 hover:bg-muted/40 md:px-5 @2xl:grid-cols-[minmax(0,1fr)_132px_78px_132px_28px]"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-2.5 last:border-b-0 hover:bg-muted/40 md:px-5 @2xl:grid-cols-[minmax(0,1fr)_132px_78px_132px_28px]"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <ShortcutIcon shortcut={file.shortcut}>
@@ -104,18 +102,15 @@ export default function RecentFiles() {
                       <FileIcon fileName={file.name} contentType={file.content_type} />
                     )}
                   </ShortcutIcon>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 text-[15px] font-extrabold [&>a]:font-extrabold">
                     {file.read_only ? (
                       <GoogleReadLink entry={file} />
                     ) : (
-                      <p
-                        className="text-sm font-semibold wrap-anywhere @2xl:truncate"
-                        title={file.name}
-                      >
+                      <p className="wrap-anywhere @2xl:truncate" title={file.name}>
                         {file.name}
                       </p>
                     )}
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground @2xl:hidden">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-semibold text-muted-foreground @2xl:hidden">
                       <AccountIdentity
                         wrap
                         name={file.account_name}
@@ -129,17 +124,17 @@ export default function RecentFiles() {
                     </p>
                   </div>
                 </div>
-                <span className="hidden min-w-0 text-[13px] font-semibold text-foreground/80 @2xl:block">
+                <span className="hidden min-w-0 text-sm font-bold text-[#354B65] dark:text-foreground/80 @2xl:block">
                   <AccountIdentity
                     name={file.account_name}
                     brand={actions.byAccount.get(file.account_id)?.brand}
                     slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
                   />
                 </span>
-                <span className="hidden text-right text-[13px] font-semibold text-muted-foreground tabular-nums @2xl:block">
+                <span className="hidden text-right text-sm font-semibold text-muted-foreground tabular-nums @2xl:block">
                   {file.shortcut ? '—' : formatBytes(file.size)}
                 </span>
-                <span className="hidden text-[13px] font-semibold text-muted-foreground @2xl:block">
+                <span className="hidden text-sm font-semibold text-muted-foreground @2xl:block">
                   {modified(file.last_modified)}
                 </span>
                 <DriveMenu entries={files} entry={file} actions={actions} />
@@ -173,10 +168,10 @@ function EmptyRecent({ isError }: { isError: boolean }) {
         height={836}
         className="h-32 w-auto rounded-lg object-contain dark:opacity-80"
       />
-      <p className="text-base font-extrabold text-foreground">
+      <p className="text-[18px] font-extrabold text-foreground">
         {isError ? 'Recent files could not load' : 'No recent files yet'}
       </p>
-      <p className="max-w-[42ch] text-sm font-medium text-muted-foreground">
+      <p className="max-w-[42ch] text-sm leading-[1.55] font-semibold text-muted-foreground">
         {isError
           ? 'Refresh the page, or open All Files to check the account listing directly.'
           : 'After you connect an account, recently modified files from its top-level folder appear here.'}

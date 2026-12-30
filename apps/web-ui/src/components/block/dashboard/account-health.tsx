@@ -42,9 +42,14 @@ export default function AccountHealthStrip({
   const items: HealthItem[] = [
     {
       key: 'healthy',
-      icon: <IconCircleCheck className="size-4.5" aria-hidden="true" />,
+      icon: (
+        <IconCircleCheck
+          className="size-4.5 text-[#08794F] dark:text-[#6EDBB1]"
+          aria-hidden="true"
+        />
+      ),
       label: plural(health.healthy, 'healthy account'),
-      tone: 'text-[#08794F] dark:text-[#6EDBB1]',
+      tone: 'text-[#14243D] dark:text-foreground',
       href: link('active'),
     },
   ]
@@ -78,7 +83,9 @@ export default function AccountHealthStrip({
       aria-label="Account health"
       className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-3.5 md:px-5"
     >
-      <h2 className="text-[15px] font-extrabold tracking-tight text-foreground">Account health</h2>
+      <h2 className="text-[17px] font-extrabold text-[#14243D] dark:text-foreground">
+        Account health
+      </h2>
       <span aria-hidden="true" className="hidden h-5 w-px bg-border md:block" />
       <ul className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
         {items.map((item) => (
@@ -86,7 +93,7 @@ export default function AccountHealthStrip({
             <a
               {...hrefToLocation(item.href)}
               className={cn(
-                'group inline-flex items-center gap-1.5 rounded-md text-[13px] font-bold whitespace-nowrap hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                'group inline-flex items-center gap-1.5 rounded-md text-[15px] font-bold whitespace-nowrap hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                 item.tone
               )}
             >
@@ -102,7 +109,7 @@ export default function AccountHealthStrip({
       </ul>
       <a
         {...hrefToLocation(link())}
-        className="ms-auto inline-flex items-center gap-1.5 rounded-md text-[13px] font-bold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="ms-auto inline-flex items-center gap-1.5 rounded-md text-sm font-extrabold text-[#0067BB] dark:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         View all {plural(health.total, 'account')}
         <IconChevronRight aria-hidden="true" className="size-4" />

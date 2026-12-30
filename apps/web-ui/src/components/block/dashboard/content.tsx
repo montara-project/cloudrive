@@ -1,12 +1,13 @@
-import { IconPlugConnected } from '@tabler/icons-react'
+import { cn } from '@cloudrive/shared/lib'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { ConnectStorageAccountForm } from '@/components/block/storage/form'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
 import { DriveToolbar, useDriveActions } from '../drive/drive-actions'
+import { ConnectAccountButton } from '../storage/connect-account-button'
+import { ConnectionDialog } from '../storage/connection-dialog'
 import AccountHealthStrip from './account-health'
 import { accountHealth, providerUsage, storageUsed } from './dashboard-model'
 import RecentFiles from './recent-files'
@@ -32,25 +33,26 @@ export default function DashboardContent() {
   const groups = providerUsage(rows, providers.data?.data ?? [])
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4 font-nunito leading-[1.4] [--muted-foreground:#52657D] dark:[--muted-foreground:#afc1db]">
       <WelcomeHeader
         actions={
           actions.targets.length ? (
             <DriveToolbar actions={actions} variant="hero" />
           ) : (
-            <button
-              type="button"
-              onClick={() => setConnecting(true)}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[#0078D4] px-4.5 text-[15px] font-bold text-white transition-colors hover:bg-[#0069BF] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 dark:bg-[#4C9EFF] dark:text-[#081929]"
-            >
-              <IconPlugConnected className="size-4.5" aria-hidden="true" />
-              Connect storage
-            </button>
+            <ConnectAccountButton onClick={() => setConnecting(true)} />
           )
         }
       />
       <AccountHealthStrip health={health} orgId={orgId} wsId={wsId} />
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_27.5rem]">
+      <div
+        className={cn(
+          'grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_27.5rem]',
+          '[&_h2]:text-[18px] [&_h2]:tracking-[-0.3px]',
+          health.total > 0
+            ? 'sm:[&_h2]:text-[21px] sm:[&_h2]:tracking-[-0.4px] [&_header_a]:font-extrabold'
+            : '[&_header_a]:font-bold'
+        )}
+      >
         <RecentFiles />
         <StorageByProvider
           groups={groups}
@@ -59,8 +61,8 @@ export default function DashboardContent() {
           onConnect={() => setConnecting(true)}
         />
       </div>
-      {wsId && (
-        <ConnectStorageAccountForm wsId={wsId} open={connecting} onOpenChange={setConnecting} />
+      {wsId && connecting && (
+        <ConnectionDialog key={wsId} wsId={wsId} onDismiss={() => setConnecting(false)} />
       )}
     </div>
   )

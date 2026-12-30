@@ -1,12 +1,6 @@
 import { formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import {
-  IconAlertTriangle,
-  IconChevronRight,
-  IconPlus,
-  IconRefresh,
-  IconX,
-} from '@tabler/icons-react'
+import { IconAlertTriangle, IconChevronRight, IconRefresh, IconX } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
@@ -17,6 +11,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import type { useDriveActions } from './drive-actions'
 
 import { accountHealth, plural } from '../dashboard/dashboard-model'
+import { ConnectAccountButton } from '../storage/connect-account-button'
 import { ConnectionDialog } from '../storage/connection-dialog'
 import { connectionProviders } from '../storage/connection-providers'
 
@@ -54,10 +49,7 @@ export function FirstConnection({ wsId, categories }: { wsId: string; categories
           Your files stay with their original providers.
         </p>
         <ConnectionDialog wsId={wsId}>
-          <Button className="mt-3 h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white hover:bg-[#0069BF]">
-            <IconPlus />
-            Connect account
-          </Button>
+          <ConnectAccountButton className="mt-3" />
         </ConnectionDialog>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 font-bold text-muted-foreground">
           {Array.from(connectionProviders.values(), ({ src, name }) => (

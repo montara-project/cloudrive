@@ -31,10 +31,10 @@ export default function WelcomeHeader({ actions }: { actions?: React.ReactNode }
   return (
     <section className="relative isolate flex min-h-40 items-center overflow-hidden rounded-2xl bg-[#EFF6FF] dark:bg-[#101D31]">
       <div className="relative z-10 flex min-w-0 flex-col gap-2 py-7 pr-4 pl-6 md:pl-8">
-        <h1 className="font-nunito text-[26px] leading-[1.25] font-extrabold tracking-tight text-[#0F172B] wrap-anywhere sm:text-[28px] dark:text-[#EEF2F7]">
+        <h1 className="text-[26px] leading-[1.2] font-extrabold tracking-[-0.65px] text-[#0F172B] wrap-anywhere sm:text-[28px] dark:text-[#EEF2F7]">
           {firstName ? `Welcome back, ${firstName}` : 'Welcome back'}
         </h1>
-        <p className="max-w-[46ch] text-[15px] leading-[1.45] font-semibold text-[#49607B] wrap-anywhere dark:text-[#9FB0C9]">
+        <p className="max-w-[46ch] text-[15px] leading-[1.55] font-semibold text-[#49607B] wrap-anywhere dark:text-[#9FB0C9]">
           {connected}
         </p>
         {actions && <div className="mt-2.5 flex flex-wrap items-center gap-3">{actions}</div>}
