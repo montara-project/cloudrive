@@ -62,7 +62,13 @@ export default function S3GatewayContent() {
                     Ask your server administrator to configure the S3 endpoint and signing region.{' '}
                     {canManage
                       ? 'You can create a key now, but clients can’t connect until the endpoint is available.'
-                      : 'Clients can’t connect until the endpoint is available.'}
+                      : 'Clients can’t connect until the endpoint is available.'}{' '}
+                    {canManage && (
+                      <>
+                        Set <code>S3_PUBLIC_ENDPOINT</code> and <code>S3_REGION</code> for the API,
+                        then restart it.
+                      </>
+                    )}
                   </p>
                 )}
               </div>

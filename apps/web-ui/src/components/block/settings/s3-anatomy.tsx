@@ -53,6 +53,61 @@ export default function S3Anatomy({
         </div>
       </dl>
       <ExampleRequest endpoint={endpoint} bucket={bucket} />
+      <ClientSetup endpoint={endpoint} region={region} bucket={bucket ?? 'your-bucket'} />
+    </div>
+  )
+}
+
+function ClientSetup({
+  endpoint,
+  region,
+  bucket,
+}: {
+  endpoint: string
+  region: string
+  bucket: string
+}) {
+  const clients = [
+    {
+      name: 'aws-cli',
+      text: `export AWS_ACCESS_KEY_ID=<access key ID>
+export AWS_SECRET_ACCESS_KEY=<secret key>
+export AWS_DEFAULT_REGION=${region}
+export AWS_ENDPOINT_URL=${endpoint}
+aws s3 sync ./folder s3://${bucket}/folder`,
+    },
+    {
+      name: 'rclone',
+      text: `# rclone.conf
+[cloudrive]
+type = s3
+provider = Other
+access_key_id = <access key ID>
+secret_access_key = <secret key>
+region = ${region}
+endpoint = ${endpoint}
+force_path_style = true
+
+# Compare with the time of the upload
+rclone sync --update --use-server-modtime ./folder cloudrive:${bucket}/folder`,
+    },
+  ]
+  return (
+    <div className="grid gap-4 border-t p-4 @lg:px-6 @min-[760px]:grid-cols-2">
+      {clients.map(({ name, text }) => (
+        <section key={name} className="min-w-0">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="font-extrabold">Sync with {name}</h3>
+            <CopyButton label={name + ' setup'} text={text} />
+          </div>
+          <pre
+            aria-label={name + ' setup'}
+            className="rounded-[10px] bg-[#142943] whitespace-pre-wrap wrap-anywhere p-4 font-geist-mono text-[13px] leading-6 text-white"
+          >
+            {text}
+          </pre>
+        </section>
+      ))}
     </div>
   )
 }

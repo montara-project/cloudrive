@@ -33,6 +33,7 @@ import { ProviderLogo } from '../manager/manager-account'
 import { ExampleRequest } from '../settings/s3-anatomy'
 import { ConnectionDialog } from '../storage/connection-dialog'
 import { usePoolDestinations } from '../virtual-pools/use-pool-destinations'
+import AccountAccess from './account-access'
 import { BucketDialog, primary } from './bucket-dialog'
 import { rootScope, type Accounts, type BucketDestination } from './bucket-model'
 
@@ -59,6 +60,7 @@ export default function BucketsTab({
 }: Props) {
   const [selected, setSelected] = useState<string>()
   const [operation, setOperation] = useState<'create' | Models.S3Bucket>()
+  const [enabling, setEnabling] = useState<BucketDestination>()
   const bucket = rows.find((b) => b.id === selected) ?? rows[0]
   const { pools, loading } = usePoolDestinations(wsId, canManage || rows.some(rowPoolRef))
   const poolOptions = pools.map(({ id, name, slug, provider }) => ({
@@ -104,6 +106,18 @@ export default function BucketsTab({
   return (
     <div className="space-y-6">
       {accounts.failed && <p role="alert">Storage accounts unavailable. Reload to try again.</p>}
+      {!accounts.failed && accounts.links.length > 0 && (
+        <AccountAccess
+          accounts={accounts.links}
+          rows={rows}
+          canManage={canManage}
+          disable={setOperation}
+          enable={(account) => {
+            setEnabling(account)
+            setOperation('create')
+          }}
+        />
+      )}
       {!bucket ? (
         <section className="relative flex min-h-[228px] items-center overflow-hidden rounded-[16px] bg-[#eff6ff] p-6 @3xl:px-8 dark:bg-primary/10">
           <img
@@ -113,13 +127,13 @@ export default function BucketsTab({
           />
           <div className="relative max-w-[490px] @4xl:w-[48%]">
             <h2 className="text-[26px] leading-9 font-black tracking-tight">
-              Set up your first S3 bucket
+              {accounts.links.length ? 'Share one folder or a pool' : 'Set up your first S3 bucket'}
             </h2>
             <p className="mt-2 mb-5 text-base leading-6 text-muted-foreground">
               {!canManage
                 ? 'Ask an organization owner or admin to set up a bucket.'
                 : active.length || loading
-                  ? 'Choose an account, pool or folder to make available through S3.'
+                  ? 'Create a bucket for a single folder or a storage pool, instead of a whole account.'
                   : `Connect a storage account to ${workspace}, then choose a folder to make available through S3.`}{' '}
               Your files stay where they are.
             </p>
@@ -297,8 +311,11 @@ export default function BucketsTab({
           destinations={active}
           rows={rows}
           operation={operation}
-          account={operation === 'create' ? undefined : destinationFor(operation)}
-          close={() => setOperation(undefined)}
+          account={operation === 'create' ? enabling : destinationFor(operation)}
+          close={() => {
+            setOperation(undefined)
+            setEnabling(undefined)
+          }}
           created={setSelected}
         />
       )}

@@ -27,7 +27,7 @@ import { parsePoolRef } from '@/lib/api/pool-ref'
 import { queries } from '@/lib/api/queries'
 
 import { ProviderLogo } from '../manager/manager-account'
-import { rootScope, type BucketDestination } from './bucket-model'
+import { rootScope, suggestBucketName, type BucketDestination } from './bucket-model'
 
 export const primary =
   'h-[42px] rounded-full bg-[#0078d4] px-5 font-extrabold text-white shadow-none hover:bg-[#0068ba] max-md:h-11'
@@ -41,6 +41,7 @@ type Props = {
   destinations: BucketDestination[]
   rows: Models.S3Bucket[]
   operation: 'create' | Models.S3Bucket
+  /** The mapped destination, or the account to enable as a whole. */
   account?: BucketDestination
   close: () => void
   created: (id: string) => void
@@ -60,12 +61,15 @@ export function BucketDialog({
   const remove = useMutation(queries.s3.buckets.delete(wsId))
   const pending = create.isPending || remove.isPending
   const [conflict, setConflict] = useState<string>()
-  const suggestion = ['production-assets', 'team-assets', 'client-exports'].find(
-    (name) => name !== conflict && !rows.some((row) => row.name === name)
-  )
+  const names = rows.map((row) => row.name)
   const deleting = operation !== 'create'
+  const enabling = !deleting && account
   const form = useAppForm({
-    defaultValues: { name: '', destination: '', root_prefix: '' },
+    defaultValues: {
+      name: enabling ? suggestBucketName(enabling.label, names) : '',
+      destination: enabling ? enabling.id : '',
+      root_prefix: '',
+    },
     onSubmit: async ({ value }) => {
       if (pending) return
       try {
@@ -81,7 +85,7 @@ export function BucketDialog({
             return
           const res = await create.mutateAsync(s3BucketBody(value))
           created(res.data.id)
-          toast.success('Bucket created')
+          toast.success(enabling ? `S3 enabled for ${enabling.label}` : 'Bucket created')
         }
         close()
       } catch (error) {
@@ -123,12 +127,18 @@ export function BucketDialog({
                   <div className="space-y-[18px] p-5 sm:p-7">
                     <div>
                       <DialogTitle className="mb-3 pr-8 text-2xl font-black tracking-tight">
-                        {deleting ? 'Delete S3 bucket?' : 'Create S3 bucket'}
+                        {deleting
+                          ? 'Delete S3 bucket?'
+                          : enabling
+                            ? `Enable S3 for ${enabling.label}`
+                            : 'Create S3 bucket'}
                       </DialogTitle>
                       <DialogDescription className="text-[15px] leading-[23px] text-[#465f7c] dark:text-muted-foreground">
                         {deleting
                           ? `S3 clients will immediately lose access through this bucket. The files in ${account?.label || 'the mapped destination'} will stay in ${account?.providerName || 'their original storage location'}.`
-                          : `Choose which files S3 clients can access in ${workspace}.`}
+                          : enabling
+                            ? 'S3 clients reach the files in this account through a bucket. Choose its name.'
+                            : `Choose which files S3 clients can access in ${workspace}.`}
                       </DialogDescription>
                     </div>
                     {deleting ? (
@@ -173,70 +183,78 @@ export function BucketDialog({
                             className={cn(help, invalid && 'text-destructive dark:text-red-300')}
                           >
                             {taken
-                              ? `The bucket name “${value.name}” is already in use. Try a more specific name${suggestion ? `, such as “${suggestion}”` : ''}.`
+                              ? `The bucket name “${value.name}” is already in use. Try a more specific name, such as “${suggestBucketName(value.name, [...names, value.name])}”.`
                               : 'Use 3–63 lowercase letters, numbers, dots or hyphens. Start and end with a letter or number. The name must be unique across the gateway.'}
                           </p>
                         </div>
-                        <div>
-                          <label htmlFor="bucket-account" className={label}>
-                            Destination <span className="text-red-600">*</span>
-                          </label>
-                          <Select
-                            value={value.destination}
-                            disabled={pending}
-                            onValueChange={(id) => form.setFieldValue('destination', id)}
-                          >
-                            <SelectTrigger
-                              id="bucket-account"
-                              aria-required
-                              className="w-full min-w-0 rounded-[10px] border-[#cddbed] font-bold shadow-none h-[50px] [&>span]:min-w-0 dark:border-border"
-                            >
-                              <SelectValue placeholder="Select an account or pool" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {destinations.map((a) => (
-                                <SelectItem key={a.id} value={a.id}>
-                                  <span className="flex min-w-0 items-center gap-2.5">
-                                    <ProviderLogo slug={a.slug ?? ''} />
-                                    <span className="truncate">
-                                      {a.label}
-                                      {parsePoolRef(a.id) && ' · ' + a.providerName}
-                                      {a.account_email && a.account_email !== a.label
-                                        ? ' · ' + a.account_email
-                                        : ''}
-                                    </span>
-                                  </span>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div>
-                          <label htmlFor="bucket-prefix" className={label}>
-                            Root prefix{' '}
-                            <span className="font-semibold text-muted-foreground">(optional)</span>
-                          </label>
-                          <div className="relative">
-                            <IconFolder
-                              size={18}
-                              className="absolute top-3.5 left-3.5 text-muted-foreground"
-                            />
-                            <Input
-                              id="bucket-prefix"
-                              aria-describedby="prefix-help"
-                              spellCheck={false}
-                              disabled={pending}
-                              value={value.root_prefix}
-                              onChange={(e) => form.setFieldValue('root_prefix', e.target.value)}
-                              placeholder="For example, Campaign assets/"
-                              className={control}
-                            />
-                          </div>
-                          <p id="prefix-help" className={help}>
-                            End the prefix with /. Leave it blank to expose the entire account or
-                            pool.
-                          </p>
-                        </div>
+                        {!enabling && (
+                          <>
+                            <div>
+                              <label htmlFor="bucket-account" className={label}>
+                                Destination <span className="text-red-600">*</span>
+                              </label>
+                              <Select
+                                value={value.destination}
+                                disabled={pending}
+                                onValueChange={(id) => form.setFieldValue('destination', id)}
+                              >
+                                <SelectTrigger
+                                  id="bucket-account"
+                                  aria-required
+                                  className="w-full min-w-0 rounded-[10px] border-[#cddbed] font-bold shadow-none h-[50px] [&>span]:min-w-0 dark:border-border"
+                                >
+                                  <SelectValue placeholder="Select an account or pool" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {destinations.map((a) => (
+                                    <SelectItem key={a.id} value={a.id}>
+                                      <span className="flex min-w-0 items-center gap-2.5">
+                                        <ProviderLogo slug={a.slug ?? ''} />
+                                        <span className="truncate">
+                                          {a.label}
+                                          {parsePoolRef(a.id) && ' · ' + a.providerName}
+                                          {a.account_email && a.account_email !== a.label
+                                            ? ' · ' + a.account_email
+                                            : ''}
+                                        </span>
+                                      </span>
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div>
+                              <label htmlFor="bucket-prefix" className={label}>
+                                Root prefix{' '}
+                                <span className="font-semibold text-muted-foreground">
+                                  (optional)
+                                </span>
+                              </label>
+                              <div className="relative">
+                                <IconFolder
+                                  size={18}
+                                  className="absolute top-3.5 left-3.5 text-muted-foreground"
+                                />
+                                <Input
+                                  id="bucket-prefix"
+                                  aria-describedby="prefix-help"
+                                  spellCheck={false}
+                                  disabled={pending}
+                                  value={value.root_prefix}
+                                  onChange={(e) =>
+                                    form.setFieldValue('root_prefix', e.target.value)
+                                  }
+                                  placeholder="For example, Campaign assets/"
+                                  className={control}
+                                />
+                              </div>
+                              <p id="prefix-help" className={help}>
+                                End the prefix with /. Leave it blank to expose the entire account
+                                or pool.
+                              </p>
+                            </div>
+                          </>
+                        )}
                         {selected && (
                           <div
                             role="status"
@@ -251,6 +269,12 @@ export function BucketDialog({
                               {prefix
                                 ? `S3 clients can access files under ${prefix} only.`
                                 : `This bucket would expose all files in ${selected.label}.`}
+                            </p>
+                            <p>
+                              Every access key of this workspace can read, overwrite and delete
+                              them.
+                              {selected.slug === 'google_drive' &&
+                                ' Files deleted through S3 skip the Google Drive trash.'}
                             </p>
                             <p className="flex flex-wrap items-center gap-2 whitespace-pre-wrap">
                               <code className={cn('font-geist-mono', prefix && 'text-primary')}>
@@ -289,7 +313,7 @@ export function BucketDialog({
                       ) : (
                         <>
                           <IconPlus />
-                          Create bucket
+                          {enabling ? 'Enable S3' : 'Create bucket'}
                         </>
                       )}
                     </Button>
