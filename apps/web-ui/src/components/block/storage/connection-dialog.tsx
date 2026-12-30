@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
+import { useQuery } from '@tanstack/react-query'
 import {
   ArrowUpRight,
   ChevronRight,
@@ -44,17 +45,18 @@ import { useState, type ReactElement } from 'react'
 import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { queries } from '@/lib/api/queries'
 
-import { connectionConfig, connectionFields, s3Endpoint } from './connection-fields'
-import { ProviderName } from './connection-provider-name'
+import { CloudDriveSetup } from './cloud-drive-setup'
+import { cloudDrive, cloudOptions } from './cloud-drives'
+import { connectionConfig, connectionFields, inputStyle, s3Endpoint } from './connection-fields'
+import { ProviderSelect } from './connection-provider-select'
 import { connectionProviders } from './connection-providers'
 import { ProviderSetup } from './provider-setup'
 import { s3Guides } from './s3-guides'
 import { useStorageConnection } from './use-storage-connection'
 
 const labelStyle = 'text-[14.5px] font-extrabold leading-5'
-const inputStyle =
-  'h-11 rounded-[10px] border-[#C6D8F0] font-semibold shadow-none text-base sm:text-[14.5px] dark:border-input focus-visible:ring-2'
 const required = (
   <span className="text-[#B72D3C] dark:text-red-400" aria-hidden>
     *
@@ -78,9 +80,18 @@ export function ConnectionDialog({
   const [open, setOpen] = useState(!children)
   const { workspace } = useWorkspaceContext()
   const { available, providers, busy, connect } = useStorageConnection()
-  const [id, setId] = useState(initialProviderId)
+  const presets = useQuery({ ...queries.providers.presets(wsId), enabled: open && !!wsId })
+  const initialId =
+    preset && cloudDrive(preset.kind) ? preset.kind + ':' + initialProviderId : initialProviderId
+  const [id, setId] = useState(initialId)
+  const options = cloudOptions(
+    available,
+    preset ? [preset, ...(presets.data ?? [])] : (presets.data ?? [])
+  )
+  const selected = options.find((option) => option.id === id)
+  const drive = selected?.drive
   const provider = id
-    ? available.find((p) => p.id === id)
+    ? (selected?.provider ?? available.find((p) => p.id === id))
     : (available.find((p) => p.slug === 'google_drive') ?? available[0])
   const info = provider && connectionProviders.get(provider.slug)
   const oauth = provider?.auth_type === 'oauth2'
@@ -89,17 +100,22 @@ export function ConnectionDialog({
   const local = provider?.protocol === 'local'
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
-  const defaults = {
-    ...connectionFields,
-    endpoint: preset?.endpoint ?? '',
-    region: preset?.region ?? '',
-    brand: preset?.kind === 'b2' ? 'b2' : 'auto',
+  function defaults(key: string) {
+    const initial = key === initialId ? preset : undefined
+    const cloud = options.find((option) => option.id === key)?.drive
+    return {
+      ...connectionFields,
+      display_name: cloud?.name ?? '',
+      endpoint: initial?.endpoint ?? '',
+      region: initial?.region ?? (cloud?.remote ? 'us-east-1' : ''),
+      brand: initial?.kind === 'b2' ? 'b2' : 'auto',
+    }
   }
   const form = useAppForm({
-    defaultValues: defaults,
+    defaultValues: defaults(id),
     onSubmit: async ({ value }) => {
       if (!provider || busy || (!s3 && !smb && !oauth && !local)) return
-      const config = connectionConfig(provider.protocol, value)
+      const config = connectionConfig(provider.protocol, value, drive?.kind)
       if (!config) {
         setError('Enter the S3 service host without a bucket, path or credentials.')
         document.getElementById('connect-endpoint')?.focus()
@@ -124,14 +140,14 @@ export function ConnectionDialog({
     },
   })
   function changeProvider(next: string) {
-    form.reset(next === initialProviderId ? defaults : connectionFields)
+    form.reset(defaults(next))
     setVisible(false)
     setError('')
     setId(next)
   }
   function close() {
     setOpen(false)
-    changeProvider(initialProviderId)
+    changeProvider(initialId)
     onDismiss?.()
   }
   function field(
@@ -294,64 +310,20 @@ export function ConnectionDialog({
                 <label htmlFor="connect-provider" className={labelStyle}>
                   Provider {required}
                 </label>
-                <Select
-                  indicatorPosition="right"
-                  value={provider?.id ?? ''}
-                  onValueChange={changeProvider}
-                  disabled={busy || !available.length}
-                  required
-                >
-                  <SelectTrigger
-                    id="connect-provider"
-                    className={cn(
-                      inputStyle,
-                      'h-[50px] px-[15px] text-left font-bold data-[state=open]:border-[#0078D4] data-[state=open]:ring-1 data-[state=open]:ring-[#0078D4] [&[data-state=open]>svg]:rotate-180 sm:text-[15px]'
-                    )}
-                  >
-                    <SelectValue
-                      placeholder={providers.isLoading ? 'Loading providers…' : 'Select provider'}
-                    >
-                      {provider && (
-                        <ProviderName
-                          provider={provider}
-                          title={provider.id === initialProviderId ? preset?.name : undefined}
-                        />
-                      )}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent
-                    collisionPadding={12}
-                    className="w-(--radix-select-trigger-width) rounded-[13px] font-nunito shadow-[0_10px_32px_#0D203C24]"
-                  >
-                    {available.map((p) => (
-                      <SelectItem
-                        key={p.id}
-                        value={p.id}
-                        textValue={connectionProviders.get(p.slug)?.name ?? p.name}
-                        className="min-h-[54px] rounded-lg ps-3 text-[15px] font-extrabold text-[#14243D] not-first:mt-0.5 data-[state=checked]:bg-[#EAF4FF] data-[state=checked]:text-[#006ABF] dark:text-foreground dark:data-[state=checked]:bg-primary/10 dark:data-[state=checked]:text-primary"
-                      >
-                        <ProviderName provider={p} option />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {providers.isError ? (
-                  <p role="alert">
-                    Could not load providers.{' '}
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => void providers.refetch()}
-                    >
-                      Retry
-                    </button>
-                  </p>
-                ) : providers.isSuccess && !available.length ? (
-                  <p role="status">No storage providers are available in this workspace.</p>
-                ) : null}
+                <ProviderSelect
+                  provider={provider}
+                  selected={selected}
+                  title={id === initialId ? preset?.name : undefined}
+                  options={options}
+                  available={available}
+                  providers={providers}
+                  busy={busy}
+                  onChange={changeProvider}
+                />
               </div>
+              {drive && <CloudDriveSetup key={'setup:' + id} drive={drive} local={local} />}
               {(s3 || smb || local) && (
-                <div key={provider?.id} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div key={id || provider?.id} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {field(
                     'display_name',
                     'Display name',
@@ -367,9 +339,21 @@ export function ConnectionDialog({
                   {s3 && (
                     <>
                       <div className="sm:col-span-2">
-                        {field('endpoint', 'Endpoint', Globe, 'https://s3.us-east-1.amazonaws.com')}
+                        {field(
+                          'endpoint',
+                          'Endpoint',
+                          Globe,
+                          drive
+                            ? 'https://gateway.example.com'
+                            : 'https://s3.us-east-1.amazonaws.com'
+                        )}
                       </div>
-                      {field('bucket', 'Bucket name', Database, 'team-archive')}
+                      {field(
+                        'bucket',
+                        'Bucket name',
+                        Database,
+                        drive ? 'cloudrive' : 'team-archive'
+                      )}
                       {field('region', 'Region', MapPin, 'us-east-1')}
                       <div className="sm:col-span-2">
                         {field('access_key_id', 'Access key ID', KeyRound, 'Enter access key ID')}
@@ -388,8 +372,18 @@ export function ConnectionDialog({
                     <>
                       {field('host', 'Server', Server, 'nas.office.local')}
                       {field('share', 'Share name', Folder, 'Studio')}
-                      {field('username', 'Username', UserRound, 'Username')}
-                      {field('password', 'Password', LockKeyhole, 'Enter password')}
+                      {field(
+                        'username',
+                        drive ? 'SMB username' : 'Username',
+                        UserRound,
+                        'Username'
+                      )}
+                      {field(
+                        'password',
+                        drive ? 'SMB password' : 'Password',
+                        LockKeyhole,
+                        'Enter password'
+                      )}
                     </>
                   )}
                 </div>
@@ -401,7 +395,7 @@ export function ConnectionDialog({
                     <strong className="font-extrabold text-[#006ABF] dark:text-primary">
                       Advanced settings
                     </strong>
-                    <span>Account email, {s3 ? 'custom settings' : 'root folder'}</span>
+                    <span>Account email, {s3 && !drive ? 'custom settings' : 'root folder'}</span>
                   </summary>
                   <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {field('account_email', 'Account email', Mail, 'Optional', true)}
@@ -412,7 +406,7 @@ export function ConnectionDialog({
                         {field('domain', 'Domain', Globe, 'Optional', true)}
                       </>
                     )}
-                    {s3 && (
+                    {s3 && !drive && (
                       <form.Field name="brand">
                         {(input) => (
                           <div className="flex flex-col gap-1.5 sm:col-span-2">
@@ -491,7 +485,7 @@ export function ConnectionDialog({
               ) : (
                 <>
                   <Plug />
-                  Connect account
+                  {drive && !drive.remote ? 'Link folder' : 'Connect account'}
                 </>
               )}
             </Button>

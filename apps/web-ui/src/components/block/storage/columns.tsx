@@ -14,6 +14,7 @@ import { accountLabels } from '@/components/layout/account-labels'
 
 import type { useRowActions } from './row-actions'
 
+import { cloudDrive } from './cloud-drives'
 import { connectionProviders } from './connection-providers'
 import { StorageStatus } from './status'
 import { accountBrand, sourceLabel } from './storage-source'
@@ -92,7 +93,15 @@ export function columns(
   workspace: Account[] = []
 ): Column[] {
   const provider = (a: Account) => providers.find((p) => p.id === a.provider_id)
-  const brand = (a: Account) => providerBrandName(provider(a)?.slug, provider(a)?.name)
+  const brand = (a: Account) => {
+    const p = provider(a)
+    const drive = cloudDrive(accountBrand(a, p?.slug, p?.protocol))
+    return drive
+      ? drive.name +
+          ' · ' +
+          (p?.slug === 's3_compatible' ? 'S3' : p?.slug === 'smb' ? 'SMB' : 'Local')
+      : providerBrandName(p?.slug, p?.name)
+  }
   const all = new Map([...workspace, ...rows].map((a) => [a.id, a]))
   const labels = accountLabels([...all.values()], providers)
   return [
@@ -102,7 +111,8 @@ export function columns(
       cell: ({ row }) => {
         const a = row.original,
           p = provider(a)
-        const logo = p && connectionProviders.get(p.slug)?.src
+        const accountIcon = accountBrand(a, p?.slug, p?.protocol)
+        const logo = !cloudDrive(accountIcon) && p && connectionProviders.get(p.slug)?.src
         const identity = a.source
           ? sourceLabel(a.source, a.settings?.brand)
           : a.account_email || a.external_account_id || brand(a)
@@ -112,7 +122,7 @@ export function columns(
               <img src={logo} width={19} height={19} alt="" className="shrink-0 max-sm:hidden" />
             ) : (
               <AccountIcon
-                brand={accountBrand(a, p?.slug, p?.protocol)}
+                brand={accountIcon}
                 slug={p?.slug}
                 provider={p?.name}
                 protocol={p?.protocol}

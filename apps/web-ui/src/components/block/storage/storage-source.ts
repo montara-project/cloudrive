@@ -1,5 +1,6 @@
 import { accountName } from '@/components/layout/account-name'
 
+import { cloudDrive } from './cloud-drives'
 import { s3Guides } from './s3-guides'
 
 export function brandFor(host = '', saved?: unknown) {
@@ -28,6 +29,8 @@ export function accountBrand(
   slug?: string,
   protocol?: string
 ) {
+  const drive = cloudDrive(account.settings?.cloud_drive)
+  if (drive?.transports.includes(protocol ?? slug ?? '')) return drive.kind
   if (slug === 'b2') return 'b2'
   if (slug?.startsWith('s3') || protocol === 's3_compatible' || (!slug && account.source))
     return brandFor(account.source?.endpoint, account.settings?.brand)

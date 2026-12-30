@@ -23,7 +23,10 @@ type providerPreset struct {
 	Region   string `json:"region,omitempty"`
 }
 
-var presetNames = map[string]string{"b2": "Backblaze B2", "mega": "MEGA", "terabox": "TeraBox"}
+var presetNames = map[string]string{
+	"b2": "Backblaze B2", "mega": "MEGA", "terabox": "TeraBox",
+	"proton_drive": "Proton Drive", "pcloud": "pCloud", "cloudgate": "CloudGate",
+}
 var regionName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
 
 func (p *providerPreset) normalize() bool {

@@ -32,6 +32,7 @@ import type { Models } from '@/lib/api/models'
 
 import { queries } from '@/lib/api/queries'
 
+import { cloudDrive } from '../storage/cloud-drives'
 import { s3Endpoint } from '../storage/connection-fields'
 import { connectionProviders } from '../storage/connection-providers'
 import { connectClass } from '../storage/setup'
@@ -138,8 +139,12 @@ function ProviderForm({
     ...extras.map((p) => ({
       name: p.name,
       src: logos[p.kind],
-      description: p.kind === 'b2' ? 'S3-compatible storage' : 'Cloud drive',
-      value: presets.some((item) => item.kind === p.kind) ? undefined : p,
+      description: cloudDrive(p.kind)?.method ?? 'S3-compatible storage',
+      value: presets.some(
+        (item) => item.kind === p.kind || item.name.toLowerCase() === p.name.toLowerCase()
+      )
+        ? undefined
+        : p,
     })),
     ...providers.map((p) => {
       const info = connectionProviders.get(p.slug)

@@ -17,6 +17,27 @@ func TestProviderPresetEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudProviderPresets(t *testing.T) {
+	for kind, name := range map[string]string{
+		"proton_drive": "Proton Drive", "pcloud": "pCloud", "cloudgate": "CloudGate",
+		"mega": "MEGA", "terabox": "TeraBox",
+	} {
+		p := providerPreset{Kind: kind, Name: "ignored"}
+		if !p.normalize() || p.Name != name {
+			t.Errorf("unexpected preset for %s: %+v", kind, p)
+		}
+		p.Endpoint = "https://example.com"
+		if p.normalize() {
+			t.Errorf("%s allowed a custom endpoint", kind)
+		}
+		custom := providerPreset{Kind: "s3", Name: strings.ToLower(name), Endpoint: p.Endpoint, Region: "us-east-1"}
+		if custom.normalize() {
+			t.Errorf("accepted reserved name %s", name)
+		}
+	}
+}
+
 func TestProviderPresets(t *testing.T) {
 	f := setupScale(t)
 	f.app.DB = f.db

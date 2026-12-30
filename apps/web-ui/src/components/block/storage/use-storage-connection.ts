@@ -47,7 +47,6 @@ export function useStorageConnection() {
           ...value,
           credentials: JSON.stringify({ subfolder: value.external_account_id }),
           account_email: '',
-          settings: '',
         }
       }
       const dto = ConnectStorageAccountSchema.parse(value)

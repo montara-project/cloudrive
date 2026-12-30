@@ -1,4 +1,8 @@
+import { cloudDrive } from './cloud-drives'
 import { brandFor } from './storage-source'
+
+export const inputStyle =
+  'h-11 rounded-[10px] border-[#C6D8F0] font-semibold shadow-none text-base sm:text-[14.5px] dark:border-input focus-visible:ring-2'
 
 export const connectionFields = {
   display_name: '',
@@ -31,7 +35,10 @@ export function s3Endpoint(input: string) {
   }
 }
 
-export function connectionConfig(protocol: string, value: typeof connectionFields) {
+export function connectionConfig(protocol: string, value: typeof connectionFields, kind?: string) {
+  const drive = cloudDrive(kind)
+  if (kind && !drive?.transports.includes(protocol)) return
+  const cloud_drive = drive?.kind
   const root_prefix = value.root_prefix.trim()
   if (protocol === 's3_compatible') {
     const endpoint = s3Endpoint(value.endpoint)
@@ -45,6 +52,7 @@ export function connectionConfig(protocol: string, value: typeof connectionField
         secret_access_key: value.secret_access_key,
       }),
       settings: JSON.stringify({
+        cloud_drive,
         region: value.region.trim(),
         secure: endpoint.secure,
         root_prefix,
@@ -62,8 +70,12 @@ export function connectionConfig(protocol: string, value: typeof connectionField
         domain: value.domain.trim(),
         port: value.port || '445',
       }),
-      settings: JSON.stringify({ root_prefix }),
+      settings: JSON.stringify({ root_prefix, cloud_drive }),
     }
   }
-  return { brand: 'other', credentials: '', settings: '' }
+  return {
+    brand: 'other',
+    credentials: '',
+    settings: cloud_drive ? JSON.stringify({ cloud_drive }) : '',
+  }
 }

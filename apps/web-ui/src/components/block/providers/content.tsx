@@ -9,9 +9,11 @@ import type { Models } from '@/lib/api/models'
 
 import { queries } from '@/lib/api/queries'
 
+import { cloudDrive, cloudOptions } from '../storage/cloud-drives'
 import { connectionProviders } from '../storage/connection-providers'
 import { providerGuide } from '../storage/provider-guides'
 import { StorageStatus } from '../storage/status'
+import { accountBrand } from '../storage/storage-source'
 import { AddProvider } from './add-provider'
 import { logos, providerUsage } from './model'
 
@@ -97,10 +99,14 @@ export default function ProviderContent({ wsId, name, providers, connect }: Prop
   const connected = groups.filter((g) => g.rows.length)
   const hasAccounts = connected.length > 0
   const s3 = providers.find((p) => p.slug === 's3_compatible')
+  const options = cloudOptions(sorted, presets.data ?? [])
   const available: { provider?: Models.Provider; preset?: ProviderPreset }[] = [
     ...groups.filter((g) => !g.rows.length && g.provider.auth_type === 'oauth2'),
     ...(presets.data ?? []).map((preset) => ({
-      provider: preset.kind === 's3' || preset.kind === 'b2' ? s3 : undefined,
+      provider:
+        preset.kind === 's3' || preset.kind === 'b2'
+          ? s3
+          : options.find((item) => item.drive.kind === preset.kind)?.provider,
       preset,
     })),
     ...groups.filter((g) => !g.rows.length && g.provider.auth_type !== 'oauth2'),
@@ -145,12 +151,21 @@ export default function ProviderContent({ wsId, name, providers, connect }: Prop
               <span>Account status</span>
             </div>
             {connected.map(({ provider, rows }) => {
+              const drives = new Set(
+                rows
+                  .map((a) => cloudDrive(accountBrand(a, provider.slug, provider.protocol))?.name)
+                  .filter(Boolean)
+              )
               const statuses = [...new Set(rows.map((a) => a.status))]
               return (
                 <div className={cn(grid, connectedGrid, 'min-h-[74px]')} key={provider.id}>
                   <ProviderLabel
                     provider={provider}
-                    method={connectionProviders.get(provider.slug)?.method}
+                    method={
+                      drives.size
+                        ? [...drives].join(', ')
+                        : connectionProviders.get(provider.slug)?.method
+                    }
                   />
                   <div className="min-w-0">
                     <strong>
@@ -210,12 +225,14 @@ export default function ProviderContent({ wsId, name, providers, connect }: Prop
             {!hasAccounts && <span>Status</span>}
           </div>
           {available.map(({ provider: p, preset }) => {
+            const drive = cloudDrive(preset?.kind)
             const enabled = p?.is_active && !p.connect_restricted && providerGuide(p.slug)
             const info = p && connectionProviders.get(p.slug)
             const object =
-              p?.protocol === 's3_compatible' || preset?.kind === 's3' || preset?.kind === 'b2'
-            const smb = p?.protocol === 'smb'
-            const local = p?.protocol === 'local'
+              !drive &&
+              (p?.protocol === 's3_compatible' || preset?.kind === 's3' || preset?.kind === 'b2')
+            const smb = !drive && p?.protocol === 'smb'
+            const local = !drive && p?.protocol === 'local'
             return (
               <div
                 key={preset?.name ?? p?.id}
@@ -238,9 +255,16 @@ export default function ProviderContent({ wsId, name, providers, connect }: Prop
                       ? 'Username and password'
                       : local
                         ? 'Local folder'
-                        : (info?.method ?? (preset ? 'Sign in with ' + preset.name : '—'))}
+                        : (drive?.method ?? info?.method ?? '—')}
                   {p?.auth_type === 'oauth2' && (
                     <span className="text-sm text-muted-foreground"> (OAuth 2.0)</span>
+                  )}
+                  {drive && (
+                    <p className="text-sm text-muted-foreground">
+                      {drive.remote
+                        ? 'S3 access keys required'
+                        : 'Folder access only · No direct sign-in'}
+                    </p>
                   )}
                   {(object || smb) && (
                     <p className="text-sm text-muted-foreground">
@@ -254,7 +278,13 @@ export default function ProviderContent({ wsId, name, providers, connect }: Prop
                 </div>
                 {!hasAccounts && (
                   <div>
-                    {enabled ? <StorageStatus status="active" /> : 'Connection unavailable'}
+                    {!enabled ? (
+                      'Connection unavailable'
+                    ) : drive ? (
+                      'Setup required'
+                    ) : (
+                      <StorageStatus status="active" />
+                    )}
                   </div>
                 )}
                 {p && enabled ? (
@@ -264,7 +294,7 @@ export default function ProviderContent({ wsId, name, providers, connect }: Prop
                     onClick={() => connect(p.id, preset)}
                   >
                     <Plus />
-                    Connect
+                    {drive && !drive.remote ? 'Link folder' : 'Connect'}
                   </Button>
                 ) : (
                   <span className="text-sm text-muted-foreground">
