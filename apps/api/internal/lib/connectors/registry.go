@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
+	"golang.org/x/sync/singleflight"
 )
 
 // Credentials is the decrypted content of a storage account's vault row,
@@ -122,6 +123,9 @@ type Registry struct {
 
 	mu    sync.RWMutex
 	cache map[uuid.UUID]entry
+
+	folders    folderCache        // continued S3 listings
+	completing singleflight.Group // running CompleteMultipartUpload calls
 }
 
 // For returns a cached connector for the account, building it from freshly

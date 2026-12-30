@@ -5,14 +5,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +39,7 @@ const driveAPI = "https://www.googleapis.com/drive/v3"
 // tree, so the connector keeps an in-memory path → file-id cache built lazily
 // from Drive's name-based search.
 type gdriveConnector struct {
+	noMultipart
 	reg           *Registry
 	accountID     string
 	rootFolder    string // Drive folder id acting as the bucket root
@@ -49,8 +48,10 @@ type gdriveConnector struct {
 
 	edit    sync.Mutex
 	uploads map[string]driveReservation // guarded by edit
+	folders sync.Mutex                  // one folder creation at a time
 	mu      sync.Mutex
 	paths   map[string]driveFile // key → resolved file/folder
+	pathsAt time.Time            // see expirePaths
 }
 
 type driveFile struct {
@@ -192,8 +193,79 @@ func (c *gdriveConnector) PutObject(ctx context.Context, key string, r io.Reader
 	if err != nil {
 		return Object{}, err
 	}
+	if IsVirtualBlob(key) { // the name is new
+		return c.upload(ctx, client, key, parentID, r, size, contentType)
+	}
 
-	return c.upload(ctx, client, key, parentID, r, size, contentType)
+	// Two writers of a new key would create two files with that name.
+	c.edit.Lock()
+	if _, busy := c.uploads[key]; busy {
+		c.edit.Unlock()
+		return Object{}, ErrCollision
+	}
+	if c.uploads == nil {
+		c.uploads = make(map[string]driveReservation)
+	}
+	c.uploads[key] = driveReservation{}
+	c.edit.Unlock()
+	defer func() { c.edit.Lock(); delete(c.uploads, key); c.edit.Unlock() }()
+
+	if err := c.recheck(ctx, key); err != nil {
+		return Object{}, err
+	}
+	file, exists, err := c.lookup(ctx, client, key, parentID)
+	if err != nil {
+		return Object{}, err
+	}
+	if !exists {
+		return c.upload(ctx, client, key, parentID, r, size, contentType)
+	}
+	if googleOnly(file.MimeType) {
+		return Object{}, ErrCollision
+	}
+	if size == 0 {
+		r = http.NoBody
+	}
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	if err := c.replaceMedia(ctx, client, file.ID, DriveOperation{Body: r, Size: size, ContentType: contentType}); err != nil {
+		return Object{}, err
+	}
+	if err := c.readMetadata(ctx, client, file.ID, url.Values{"fields": {driveFileFields}}, &file); err != nil {
+		return Object{}, err
+	}
+	c.remember(key, file)
+	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+}
+
+const driveFileFields = "id,name,mimeType,size,modifiedTime,trashed,parents"
+
+// recheck drops a cached file that is no longer at its key. It asks by ID,
+// because Google's search lags behind writes.
+func (c *gdriveConnector) recheck(ctx context.Context, key string) error {
+	known, ok := c.cached(key)
+	if !ok {
+		return nil
+	}
+	client, err := c.client(ctx)
+	if err != nil {
+		return err
+	}
+	var now driveFile
+	err = c.readMetadata(ctx, client, known.ID, url.Values{"fields": {driveFileFields}}, &now)
+	if err != nil && !errors.Is(err, ErrMissing) {
+		return err
+	}
+	parent, found := driveFile{ID: c.rootFolder}, true
+	if dir := pathDir(key); dir != "" {
+		parent, found = c.cached(dir)
+	}
+	// Google never names the parent "root", so there only the name is compared.
+	if err != nil || now.Trashed || now.Name != baseName(key) || !found || parent.ID != "root" && !slices.Contains(now.Parents, parent.ID) {
+		c.forget(key)
+	}
+	return nil
 }
 
 func (c *gdriveConnector) upload(ctx context.Context, client *http.Client, key, parentID string, r io.Reader, size int64, contentType string) (Object, error) {
@@ -208,7 +280,7 @@ func (c *gdriveConnector) upload(ctx context.Context, client *http.Client, key, 
 	head := fmt.Sprintf("--%s\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n%s\r\n--%s\r\nContent-Type: %s\r\n\r\n", boundary, meta, boundary, contentType)
 	tail := "\r\n--" + boundary + "--\r\n"
 	body := io.MultiReader(strings.NewReader(head), r, strings.NewReader(tail))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,modifiedTime", body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime", body)
 	if err != nil {
 		return Object{}, err
 	}
@@ -239,6 +311,8 @@ func (c *gdriveConnector) upload(ctx context.Context, client *http.Client, key, 
 // resolve walks the key's path segments, creating missing folders, and
 // returns the id of the immediate parent folder.
 func (c *gdriveConnector) ensureParent(ctx context.Context, client *http.Client, key string) (string, error) {
+	c.folders.Lock()
+	defer c.folders.Unlock()
 	segments := strings.Split(pathDir(key), "/")
 	parent := c.rootFolder
 
@@ -262,6 +336,8 @@ func (c *gdriveConnector) ensureParent(ctx context.Context, client *http.Client,
 				return "", err
 			}
 			file = created
+		} else if file.MimeType != folderMime {
+			return "", ErrCollision
 		}
 		parent = file.ID
 		c.remember(current, file)
@@ -359,7 +435,9 @@ func (c *gdriveConnector) GetObject(ctx context.Context, key string) (io.ReadClo
 		return nil, Object{}, errNotFound(key)
 	}
 
-	return c.download(ctx, client, key, file, "?alt=media")
+	body, obj, err := c.download(ctx, client, key, file, "?alt=media")
+	obj.ContentType = file.MimeType
+	return body, obj, err
 }
 
 func (c *gdriveConnector) download(ctx context.Context, client *http.Client, key string, file driveFile, suffix string) (io.ReadCloser, Object, error) {
@@ -378,6 +456,9 @@ func (c *gdriveConnector) download(ctx context.Context, client *http.Client, key
 		return nil, Object{}, c.driveError(resp, "download")
 	}
 
+	if file.Size >= 0 && resp.ContentLength > 0 { // the cached size can be old
+		file.Size = resp.ContentLength
+	}
 	return resp.Body, Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
 }
 
@@ -395,7 +476,7 @@ func (c *gdriveConnector) StatObject(ctx context.Context, key string) (Object, e
 		return Object{}, errNotFound(key)
 	}
 
-	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, LastModified: file.ModTime}, nil
+	return Object{ID: file.ID, Key: key, Size: file.Size, ETag: file.ID, ContentType: file.MimeType, LastModified: file.ModTime}, nil
 }
 
 func (c *gdriveConnector) DeleteObject(ctx context.Context, key string) error {
@@ -511,144 +592,13 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	return page, nil
 }
 
-// Multipart on Drive is staged locally: parts are written to StagingDir and
-// joined on Complete, then uploaded as one file. Staging files survive across
-// gateway requests because the upload ID doubles as the staging directory
-// name.
-
-type gdriveStagingKey struct {
-	UploadID string
-}
-
-// uploadIDPattern matches exactly what newUploadID mints: 16 random bytes as
-// lowercase hex. stagingDir joins the client-supplied uploadId into a
-// filesystem path, so anything outside this shape is rejected before it can
-// traverse out of the staging root.
-var uploadIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
-
-func (c *gdriveConnector) stagingDir(uploadID string) (string, error) {
-	if !uploadIDPattern.MatchString(uploadID) {
-		return "", fmt.Errorf("invalid upload id")
-	}
-	base := c.reg.StagingDir
-	if base == "" {
-		base = os.TempDir()
-	}
-	return filepath.Join(base, "cloudrive-gdrive-multipart", uploadID), nil
-}
-
-func (c *gdriveConnector) CreateMultipartUpload(ctx context.Context, key, contentType string) (MultipartInfo, error) {
-	uploadID, err := newUploadID()
-	if err != nil {
-		return MultipartInfo{}, err
-	}
-
-	dir, err := c.stagingDir(uploadID)
-	if err != nil {
-		return MultipartInfo{}, err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return MultipartInfo{}, (err)
-	}
-
-	if err := os.WriteFile(filepath.Join(dir, "key"), []byte(key), 0o600); err != nil {
-		return MultipartInfo{}, (err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "content_type"), []byte(contentType), 0o600); err != nil {
-		return MultipartInfo{}, (err)
-	}
-
-	return MultipartInfo{UploadID: uploadID}, nil
-}
-
-func (c *gdriveConnector) UploadPart(ctx context.Context, key, uploadID string, partNumber int, r io.Reader, size int64) (string, error) {
-	dir, err := c.stagingDir(uploadID)
-	if err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, fmt.Sprintf("part-%05d", partNumber))
-
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return "", (err)
-	}
-	defer f.Close()
-
-	written, err := io.Copy(f, r)
-	if err != nil {
-		return "", (err)
-	}
-
-	// The etag returned to the client is the staging filename's checksum-free
-	// identifier; completeness is verified by part presence on Complete.
-	return fmt.Sprintf("part-%05d", partNumber), validatePartSize(written, size)
-}
-
-func (c *gdriveConnector) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []CompletedPart) (Object, error) {
-	dir, err := c.stagingDir(uploadID)
-	if err != nil {
-		return Object{}, err
-	}
-
-	storedKey, err := os.ReadFile(filepath.Join(dir, "key"))
-	if err != nil {
-		return Object{}, fmt.Errorf("unknown upload id %s", uploadID)
-	}
-	if string(storedKey) != key {
-		return Object{}, fmt.Errorf("upload id %s does not match key %q", uploadID, key)
-	}
-
-	sort.Slice(parts, func(i, j int) bool { return parts[i].PartNumber < parts[j].PartNumber })
-
-	joined, err := os.CreateTemp(dir, "joined-*")
-	if err != nil {
-		return Object{}, (err)
-	}
-	defer os.Remove(joined.Name())
-	defer joined.Close()
-
-	var total int64
-	for _, p := range parts {
-		partPath := filepath.Join(dir, fmt.Sprintf("part-%05d", p.PartNumber))
-		partFile, err := os.Open(partPath)
-		if err != nil {
-			return Object{}, fmt.Errorf("missing part %d", p.PartNumber)
-		}
-		n, err := io.Copy(joined, partFile)
-		partFile.Close()
-		if err != nil {
-			return Object{}, (err)
-		}
-		total += n
-	}
-
-	if _, err := joined.Seek(0, io.SeekStart); err != nil {
-		return Object{}, (err)
-	}
-
-	contentTypeBytes, err := os.ReadFile(filepath.Join(dir, "content_type"))
-	if err != nil {
-		contentTypeBytes = []byte("application/octet-stream")
-	}
-
-	obj, err := c.PutObject(ctx, key, joined, total, string(contentTypeBytes))
-	if err != nil {
-		return Object{}, err
-	}
-
-	_ = os.RemoveAll(dir)
-	return obj, nil
-}
-
-func (c *gdriveConnector) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
-	dir, err := c.stagingDir(uploadID)
-	if err != nil {
-		return err
-	}
-	return os.RemoveAll(dir)
-}
-
 // --- path helpers and the path → file cache ---
+
+func (c *gdriveConnector) expirePaths() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	expire(c.paths, &c.pathsAt)
+}
 
 func (c *gdriveConnector) cached(key string) (driveFile, bool) {
 	c.mu.Lock()
@@ -681,13 +631,6 @@ func pathDir(key string) string {
 		return key[:i]
 	}
 	return ""
-}
-
-func validatePartSize(written, expected int64) error {
-	if expected > 0 && written != expected {
-		return fmt.Errorf("part size mismatch: expected %d bytes, read %d", expected, written)
-	}
-	return nil
 }
 
 func newUploadID() (string, error) {

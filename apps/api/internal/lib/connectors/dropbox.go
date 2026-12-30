@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"golang.org/x/oauth2"
 )
@@ -27,11 +27,13 @@ const (
 // connector keeps an in-memory path → metadata cache built from
 // list_folder/get_metadata, mirroring the gdrive connector's approach.
 type dropboxConnector struct {
+	noMultipart
 	tokenSrc  oauth2.TokenSource
 	accountID string
 	rootPath  string
 	mu        sync.Mutex
 	paths     map[string]dropboxEntry
+	pathsAt   time.Time // see expirePaths
 }
 
 type dropboxEntry struct {
@@ -108,7 +110,25 @@ func (c *dropboxConnector) rpcError(resp *http.Response, op string) error {
 			return ErrCategoryQuota
 		}
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return ErrCategoryQuota
+	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode == http.StatusConflict {
+		// "path/not_found/..": the summary of a lookup that found nothing.
+		var reply struct {
+			Summary string `json:"error_summary"`
+		}
+		_ = json.Unmarshal(body, &reply)
+		for _, gone := range []string{"path/not_found", "path/not_file", "path/not_folder"} {
+			if strings.HasPrefix(reply.Summary, gone) {
+				return fmt.Errorf("dropbox %s: %w", op, ErrMissing)
+			}
+		}
+		if strings.Contains(reply.Summary, "insufficient_space") {
+			return ErrPoolStorageFull
+		}
+	}
 	return fmt.Errorf("dropbox %s failed: status %d: %s", op, resp.StatusCode, strings.TrimSpace(string(body)))
 }
 
@@ -142,21 +162,13 @@ func (c *dropboxConnector) rpc(ctx context.Context, client *http.Client, path st
 }
 
 // lookup resolves one key to its Dropbox metadata, using and filling the
-// path cache. Paths are resolved top-down via list_folder on the parent so
-// folders materialize in the cache along the way.
+// path cache.
 func (c *dropboxConnector) lookup(ctx context.Context, client *http.Client, key string) (dropboxEntry, bool, error) {
 	if entry, ok := c.cached(key); ok {
 		return entry, true, nil
 	}
 
-	// List the parent folder; that fills the cache for the child.
-	dir := pathDir(key)
-	if _, err := c.listChildren(ctx, client, dir, 0); err != nil {
-		return dropboxEntry{}, false, err
-	}
-
-	entry, ok := c.cached(key)
-	return entry, ok, nil
+	return c.lookupFresh(ctx, client, key)
 }
 
 // listChildren lists one Dropbox folder into the cache. When limit > 0 the
@@ -252,38 +264,99 @@ func (c *dropboxConnector) PutObject(ctx context.Context, key string, r io.Reade
 		}
 	}
 
-	args, _ := json.Marshal(map[string]any{
-		"path":            c.dropboxFull(key),
-		"mode":            "overwrite",
-		"autorename":      false,
-		"mute":            true,
-		"strict_conflict": false,
-	})
+	if size > dropboxMaxPut {
+		return c.putLarge(ctx, client, key, r, size)
+	}
+	var entry dropboxEntry
+	if err := c.content(ctx, client, "/files/upload", c.commit(key), r, size, &entry); err != nil {
+		return Object{}, err
+	}
+	return c.stored(key, entry), nil
+}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+"/files/upload", r)
+func (c *dropboxConnector) commit(key string) map[string]any {
+	return map[string]any{"path": c.dropboxFull(key), "mode": "overwrite", "autorename": false, "mute": true, "strict_conflict": false}
+}
+
+func (c *dropboxConnector) stored(key string, entry dropboxEntry) Object {
+	entry.Tag = "file" // uploads answer without a tag
+	c.remember(key, entry)
+	return Object{Key: key, Size: entry.Size, ETag: entry.ID, LastModified: entry.ServerModified}
+}
+
+// Dropbox takes at most 150 MiB per request and appends in order.
+const (
+	dropboxMaxPut = 150_000_000
+	dropboxChunk  = 64 << 20
+)
+
+func (c *dropboxConnector) putLarge(ctx context.Context, client *http.Client, key string, r io.Reader, size int64) (Object, error) {
+	var session struct {
+		ID string `json:"session_id"`
+	}
+	if err := c.content(ctx, client, "/files/upload_session/start", map[string]any{"close": false}, nil, 0, &session); err != nil {
+		return Object{}, err
+	}
+	cursor := func(offset int64) map[string]any {
+		return map[string]any{"session_id": session.ID, "offset": offset}
+	}
+	for offset := int64(0); offset < size; offset += dropboxChunk {
+		n := min(dropboxChunk, size-offset)
+		if err := c.content(ctx, client, "/files/upload_session/append_v2", map[string]any{"cursor": cursor(offset), "close": false}, io.LimitReader(r, n), n, nil); err != nil {
+			return Object{}, err
+		}
+	}
+	var entry dropboxEntry
+	if err := c.content(ctx, client, "/files/upload_session/finish", map[string]any{"cursor": cursor(size), "commit": c.commit(key)}, nil, 0, &entry); err != nil {
+		return Object{}, err
+	}
+	return c.stored(key, entry), nil
+}
+
+// content calls an upload endpoint, which takes its arguments in a header.
+func (c *dropboxConnector) content(ctx context.Context, client *http.Client, op string, args any, r io.Reader, size int64, out any) error {
+	if size == 0 {
+		r = http.NoBody
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+op, r)
 	if err != nil {
-		return Object{}, (err)
+		return err
+	}
+	if size > 0 {
+		req.ContentLength = size
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Dropbox-API-Arg", string(args))
-
+	req.Header.Set("Dropbox-API-Arg", dropboxHeader(args))
 	resp, err := client.Do(req)
 	if err != nil {
-		return Object{}, (err)
+		return err
 	}
 	defer resp.Body.Close()
-
 	if resp.StatusCode >= 300 {
-		return Object{}, c.rpcError(resp, "upload")
+		return c.rpcError(resp, op)
 	}
-
-	var entry dropboxEntry
-	if err := json.NewDecoder(resp.Body).Decode(&entry); err != nil {
-		return Object{}, (err)
+	if out == nil {
+		return nil
 	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
 
-	c.remember(key, entry)
-	return Object{Key: key, Size: entry.Size, ETag: entry.ID, LastModified: entry.ServerModified}, nil
+// dropboxHeader is JSON for a header: everything outside ASCII is escaped.
+func dropboxHeader(args any) string {
+	raw, _ := json.Marshal(args)
+	var b strings.Builder
+	for _, r := range string(raw) {
+		switch {
+		case r < 0x7f:
+			b.WriteRune(r)
+		case r > 0xffff:
+			hi, lo := utf16.EncodeRune(r)
+			fmt.Fprintf(&b, `\u%04x\u%04x`, hi, lo)
+		default:
+			fmt.Fprintf(&b, `\u%04x`, r)
+		}
+	}
+	return b.String()
 }
 
 // ensureDir resolves or creates each path segment, mirroring the gdrive
@@ -385,20 +458,11 @@ func (c *dropboxConnector) lookupFresh(ctx context.Context, client *http.Client,
 func (c *dropboxConnector) GetObject(ctx context.Context, key string) (io.ReadCloser, Object, error) {
 	client := c.client(ctx)
 
-	entry, ok, err := c.lookup(ctx, client, key)
-	if err != nil {
-		return nil, Object{}, err
-	}
-	if !ok || entry.isFolder() {
-		return nil, Object{}, errNotFound(key)
-	}
-
-	args, _ := json.Marshal(map[string]string{"path": c.dropboxFull(key)})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+"/files/download", nil)
 	if err != nil {
 		return nil, Object{}, (err)
 	}
-	req.Header.Set("Dropbox-API-Arg", string(args))
+	req.Header.Set("Dropbox-API-Arg", dropboxHeader(map[string]string{"path": c.dropboxFull(key)}))
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -407,9 +471,15 @@ func (c *dropboxConnector) GetObject(ctx context.Context, key string) (io.ReadCl
 
 	if resp.StatusCode >= 300 {
 		defer resp.Body.Close()
-		return nil, Object{}, c.rpcError(resp, "download")
+		return nil, Object{}, c.rpcError(resp, "/files/download")
 	}
 
+	// The answer describes exactly the version that it carries.
+	var entry dropboxEntry
+	if err := json.Unmarshal([]byte(resp.Header.Get("Dropbox-API-Result")), &entry); err != nil {
+		resp.Body.Close()
+		return nil, Object{}, fmt.Errorf("dropbox download metadata: %w", err)
+	}
 	return resp.Body, Object{Key: key, Size: entry.Size, ETag: entry.ID, LastModified: entry.ServerModified}, nil
 }
 
@@ -579,162 +649,13 @@ func decodeDropboxCursor(token string) (string, string, error) {
 	return prefix, cursor, nil
 }
 
-// Multipart on Dropbox maps onto the upload session API: start opens a
-// session, each part appends, and finish commits. Session IDs survive across
-// gateway requests.
-
-func (c *dropboxConnector) CreateMultipartUpload(ctx context.Context, key, contentType string) (MultipartInfo, error) {
-	client := c.client(ctx)
-
-	payload, _ := json.Marshal(map[string]any{
-		"close": false,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+"/files/upload_session/start", strings.NewReader("{}"))
-	if err != nil {
-		return MultipartInfo{}, (err)
-	}
-	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Dropbox-API-Arg", string(payload))
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return MultipartInfo{}, (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return MultipartInfo{}, c.rpcError(resp, "upload_session/start")
-	}
-
-	var started struct {
-		SessionID string `json:"session_id"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&started); err != nil {
-		return MultipartInfo{}, (err)
-	}
-
-	return MultipartInfo{UploadID: started.SessionID}, nil
-}
-
-func (c *dropboxConnector) UploadPart(ctx context.Context, key, uploadID string, partNumber int, r io.Reader, size int64) (string, error) {
-	client := c.client(ctx)
-
-	// Dropbox appends sequentially — parts must arrive in order, and the
-	// session's next offset lives in the package-level store (connectors are
-	// per request, so a struct field could never survive across parts).
-	multipartOffsets.Lock()
-	offset := multipartOffsets.next[uploadID]
-	multipartOffsets.Unlock()
-
-	args, _ := json.Marshal(map[string]any{
-		"close": false,
-		"cursor": map[string]any{
-			"session_id": uploadID,
-			"offset":     offset,
-		},
-	})
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+"/files/upload_session/append_v2", r)
-	if err != nil {
-		return "", (err)
-	}
-	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Dropbox-API-Arg", string(args))
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return "", c.rpcError(resp, "upload_session/append")
-	}
-
-	multipartOffsets.Lock()
-	multipartOffsets.next[uploadID] = offset + size
-	multipartOffsets.Unlock()
-
-	return fmt.Sprintf("part-%05d", partNumber), nil
-}
-
-func (c *dropboxConnector) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []CompletedPart) (Object, error) {
-	client := c.client(ctx)
-
-	multipartOffsets.Lock()
-	offset := multipartOffsets.next[uploadID]
-	delete(multipartOffsets.next, uploadID)
-	multipartOffsets.Unlock()
-
-	sort.Slice(parts, func(i, j int) bool { return parts[i].PartNumber < parts[j].PartNumber })
-
-	args, _ := json.Marshal(map[string]any{
-		"cursor": map[string]any{
-			"session_id": uploadID,
-			"offset":     offset,
-		},
-		"commit": map[string]any{
-			"path":            c.dropboxFull(key),
-			"mode":            "overwrite",
-			"autorename":      false,
-			"mute":            true,
-			"strict_conflict": false,
-		},
-	})
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+"/files/upload_session/finish", strings.NewReader(""))
-	if err != nil {
-		return Object{}, (err)
-	}
-	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("Dropbox-API-Arg", string(args))
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return Object{}, (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return Object{}, c.rpcError(resp, "upload_session/finish")
-	}
-
-	var entry dropboxEntry
-	if err := json.NewDecoder(resp.Body).Decode(&entry); err != nil {
-		return Object{}, (err)
-	}
-
-	c.remember(key, entry)
-	return Object{Key: key, Size: entry.Size, ETag: entry.ID, LastModified: entry.ServerModified}, nil
-}
-
-func (c *dropboxConnector) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
-	client := c.client(ctx)
-
-	multipartOffsets.Lock()
-	delete(multipartOffsets.next, uploadID)
-	multipartOffsets.Unlock()
-
-	payload, _ := json.Marshal(map[string]string{"session_id": uploadID})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, dropboxContent+"/files/upload_session/abort", strings.NewReader(string(payload)))
-	if err != nil {
-		return (err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 && resp.StatusCode != http.StatusNotFound {
-		return c.rpcError(resp, "upload_session/abort")
-	}
-	return nil
-}
-
 // --- path cache ---
+
+func (c *dropboxConnector) expirePaths() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	expire(c.paths, &c.pathsAt)
+}
 
 func (c *dropboxConnector) cached(key string) (dropboxEntry, bool) {
 	c.mu.Lock()

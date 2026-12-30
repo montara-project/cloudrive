@@ -126,8 +126,8 @@ func TestGatewayPoolBucket(t *testing.T) {
 	if err := put("new", "y", match); status(err) != 501 || pool.files["s3/new"] != "x" {
 		t.Fatal("condition was ignored", err)
 	}
-	if _, err := c.CopyObject(ctx, minio.CopyDestOptions{Bucket: "pool-bucket", Object: "new"}, minio.CopySrcOptions{Bucket: "pool-bucket", Object: "my docs/ä+b.txt"}); err == nil || pool.files["s3/new"] != "x" {
-		t.Fatal("copy emptied the object", err)
+	if _, err := c.CopyObject(ctx, minio.CopyDestOptions{Bucket: "pool-bucket", Object: "new"}, minio.CopySrcOptions{Bucket: "pool-bucket", Object: "my docs/ä+b.txt"}); err != nil || pool.files["s3/new"] != "body" {
+		t.Fatal("copy", err, pool.files)
 	}
 	if err := put("a/%2e%2e/%2e%2e/x", "x", minio.PutObjectOptions{}); err != nil && status(err) != 400 {
 		t.Fatal(err)

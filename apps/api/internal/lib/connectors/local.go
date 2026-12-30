@@ -16,7 +16,10 @@ import (
 	"github.com/google/uuid"
 )
 
-type localConnector struct{ folder string }
+type localConnector struct {
+	noMultipart
+	folder string
+}
 
 const localTempPrefix = ".cloudrive-upload-"
 
@@ -176,6 +179,9 @@ func (c *localConnector) Drive(ctx context.Context, op DriveOperation) (io.ReadC
 	}
 	defer root.Close()
 	if op.Action == "upload" {
+		if op.Size > 64<<20 {
+			return nil, Object{}, ErrInvalidPath
+		}
 		obj, err := localUpload(ctx, root, op, op.Replace)
 		return nil, obj, err
 	}
@@ -236,11 +242,19 @@ func (c *localConnector) PutObject(ctx context.Context, key string, r io.Reader,
 		return Object{}, err
 	}
 	defer root.Close()
+	// Unlike the web app, an object key brings its folders with it.
+	if dir := path.Dir(key); localPath(key) && dir != "." {
+		if _, err := localInfo(root, dir); errors.Is(err, ErrMissing) {
+			if err := root.MkdirAll(dir, 0o750); err != nil {
+				return Object{}, ErrCollision
+			}
+		}
+	}
 	return localUpload(ctx, root, DriveOperation{Key: key, Body: r, Size: size}, true)
 }
 
 func localUpload(ctx context.Context, root *os.Root, op DriveOperation, replace bool) (Object, error) {
-	if op.Size < 0 || op.Size > 64<<20 || op.Body == nil {
+	if op.Size < 0 || op.Body == nil {
 		return Object{}, ErrInvalidPath
 	}
 	info, err := localInfo(root, op.Key)
@@ -314,17 +328,4 @@ func localUpload(ctx context.Context, root *os.Root, op DriveOperation, replace 
 		return Object{}, err
 	}
 	return localObject(op.Key, info), nil
-}
-
-func (c *localConnector) CreateMultipartUpload(context.Context, string, string) (MultipartInfo, error) {
-	return MultipartInfo{}, ErrNotSupported
-}
-func (c *localConnector) UploadPart(context.Context, string, string, int, io.Reader, int64) (string, error) {
-	return "", ErrNotSupported
-}
-func (c *localConnector) CompleteMultipartUpload(context.Context, string, string, []CompletedPart) (Object, error) {
-	return Object{}, ErrNotSupported
-}
-func (c *localConnector) AbortMultipartUpload(context.Context, string, string) error {
-	return ErrNotSupported
 }

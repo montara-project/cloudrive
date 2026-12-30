@@ -72,13 +72,17 @@ func CategoryObjects(ctx context.Context, conn Connector, prefix, token string, 
 }
 
 func (c *dropboxConnector) categoryPage(ctx context.Context, prefix, token string, limit int) (ListPage, error) {
+	return c.folderPage(ctx, prefix, token, limit, false)
+}
+
+func (c *dropboxConnector) folderPage(ctx context.Context, prefix, token string, limit int, mounted bool) (ListPage, error) {
 	var result struct {
 		Entries []dropboxEntry `json:"entries"`
 		Cursor  string         `json:"cursor"`
 		More    bool           `json:"has_more"`
 	}
 	op := "/files/list_folder"
-	body := map[string]any{"path": strings.TrimRight(c.dropboxFull(prefix), "/"), "limit": limit, "include_mounted_folders": false}
+	body := map[string]any{"path": strings.TrimRight(c.dropboxFull(prefix), "/"), "limit": limit, "include_mounted_folders": mounted}
 	if token != "" {
 		op += "/continue"
 		body = map[string]any{"cursor": token}

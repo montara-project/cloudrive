@@ -211,7 +211,13 @@ func (c *s3Connector) listObjects(prefix, delimiter, continuationToken string, m
 		maxKeys = 1000
 	}
 
-	result, err := c.core.ListObjectsV2(c.bucket, c.fullPrefix(prefix), "", continuationToken, delimiter, maxKeys)
+	after, found := strings.CutPrefix(continuationToken, s3After)
+	if found {
+		after, continuationToken = c.fullKey(after), ""
+	} else {
+		after = ""
+	}
+	result, err := c.core.ListObjectsV2(c.bucket, c.fullPrefix(prefix), after, continuationToken, delimiter, maxKeys)
 	if err != nil {
 		return ListPage{}, (err)
 	}

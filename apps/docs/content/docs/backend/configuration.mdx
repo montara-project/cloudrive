@@ -73,13 +73,20 @@ must use HTTPS unless its host is `localhost`; otherwise that provider stays off
 
 ## S3 gateway
 
-| Variable         | Default | Notes                                                         |
-| ---------------- | ------- | ------------------------------------------------------------- |
-| `S3_API_PORT`    | `9000`  | `0` disables the gateway listener.                            |
-| `S3_STAGING_DIR` |         | Where multipart parts are staged for non-S3 backends (Drive). |
+| Variable               | Default  | Notes                                                                                                        |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `S3_API_PORT`          | `9000`   | `0` disables the gateway listener.                                                                           |
+| `S3_GATEWAY_MODE`      | `public` | `public` shows `S3_PUBLIC_ENDPOINT` to clients. `internal` shows `S3_INTERNAL_ENDPOINT`.                     |
+| `S3_PUBLIC_ENDPOINT`   |          | Origin that clients connect to, without a path. Local example: `http://localhost:9000`.                      |
+| `S3_INTERNAL_ENDPOINT` |          | Origin inside a private network, used when the mode is `internal`.                                           |
+| `S3_REGION`            |          | Signing region that clients use, for example `us-east-1`.                                                    |
+| `S3_STAGING_DIR`       |          | Where multipart parts wait on the gateway's disk for accounts without an S3 API and for shared folder pools. |
 
-`S3_CLIENT_ID`, `S3_CLIENT_SECRET`, `S3_REGION`, `S3_ENDPOINT` and `S3_TOKEN` are parsed
-into the config but not used by the current handlers.
+**Settings → S3 Gateway** shows "S3 endpoint unavailable" until the endpoint and `S3_REGION` are
+both set. Restart the API after a change.
+
+`S3_CLIENT_ID`, `S3_CLIENT_SECRET`, `S3_ENDPOINT` and `S3_TOKEN` are parsed into the config but
+not used by the current handlers.
 
 ## Cloudflare Turnstile
 

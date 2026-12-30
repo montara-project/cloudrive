@@ -1,6 +1,7 @@
 package s3gateway
 
 import (
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -56,6 +57,8 @@ var (
 	errNoSpace           = apiError{code: "InsufficientStorage", status: 507, message: "No storage account has enough free space."}
 	errSlowDown          = apiError{code: "SlowDown", status: 503, message: "The storage provider is limiting requests. Try again later."}
 	errUnavailable       = apiError{code: "ServiceUnavailable", status: 503, message: "The storage did not confirm the request. Try again."}
+	errBodyHash          = apiError{code: "XAmzContentSHA256Mismatch", status: 400, message: "The provided 'x-amz-content-sha256' header does not match what was computed."}
+	errBucketOwned       = apiError{code: "BucketAlreadyOwnedByYou", status: 409, message: "The bucket already exists and is owned by you."}
 	errInvalidArgument   = apiError{code: "InvalidArgument", status: 400, message: "Invalid Argument"}
 )
 
@@ -110,13 +113,13 @@ func providerError(err error) apiError {
 		return errInvalidArgument
 	case errors.Is(err, connectors.ErrCollision):
 		return errConflict
-	case errors.Is(err, connectors.ErrGoogleQuota):
+	case errors.Is(err, connectors.ErrGoogleQuota), errors.Is(err, connectors.ErrCategoryQuota):
 		return errSlowDown
 	case errors.Is(err, connectors.ErrPoolStorageFull):
 		return errNoSpace
 	case errors.Is(err, connectors.ErrNotSupported):
 		return errNotImplemented
-	case errors.Is(err, connectors.ErrPoolUnavailable), errors.Is(err, connectors.ErrPoolUploadUnclear):
+	case errors.Is(err, connectors.ErrPoolUnavailable), errors.Is(err, connectors.ErrPoolUploadUnclear), errors.Is(err, context.DeadlineExceeded):
 		return errUnavailable
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		return errIncompleteBody
@@ -148,32 +151,6 @@ type owner struct {
 type bucketX struct {
 	Name         string    `xml:"Name"`
 	CreationDate time.Time `xml:"CreationDate"`
-}
-
-type listBucketResult struct {
-	XMLName               xml.Name  `xml:"ListBucketResult"`
-	Name                  string    `xml:"Name"`
-	Prefix                string    `xml:"Prefix"`
-	Delimiter             string    `xml:"Delimiter,omitempty"`
-	KeyCount              int       `xml:"KeyCount"`
-	MaxKeys               int       `xml:"MaxKeys"`
-	IsTruncated           bool      `xml:"IsTruncated"`
-	ContinuationToken     string    `xml:"ContinuationToken,omitempty"`
-	NextContinuationToken string    `xml:"NextContinuationToken,omitempty"`
-	Contents              []objectX `xml:"Contents"`
-	CommonPrefixes        []prefixX `xml:"CommonPrefixes"`
-}
-
-type objectX struct {
-	Key          string    `xml:"Key"`
-	Size         int64     `xml:"Size"`
-	ETag         string    `xml:"ETag"`
-	StorageClass string    `xml:"StorageClass"`
-	LastModified time.Time `xml:"LastModified"`
-}
-
-type prefixX struct {
-	Prefix string `xml:"Prefix"`
 }
 
 type initiateMultipartUploadResult struct {
