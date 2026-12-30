@@ -1,153 +1,157 @@
-import type { BaseAbstractForm } from '@cloudrive/shared/types'
-
-import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { toastAxiosError } from '@cloudrive/shared/lib'
+import { Input } from '@cloudrive/shared/ui'
+import { IconPlus } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
-import slugify from 'slugify'
+import { toast } from 'sonner'
+import z from 'zod'
 
-import type {
-  CreateOrganizationDto,
-  UpdateOrganizationDto,
-} from '@/lib/api/dtos/organization/schema'
 import type { Models } from '@/lib/api/models'
 
 import {
+  type CreateOrganizationDto,
   CreateOrganizationSchema,
   UpdateOrganizationSchema,
 } from '@/lib/api/dtos/organization/schema'
 import { queries } from '@/lib/api/queries'
 
-type TModel = CreateOrganizationDto
-type TMutation = CreateOrganizationDto
-type TDto = CreateOrganizationDto | UpdateOrganizationDto
-type TResponse = Models.Organization
+import { nextSlug } from '../common/name-slug'
+import SettingsFormDialog, { control, DialogField } from '../common/settings-form-dialog'
 
-type AbstractFormProps = Omit<BaseAbstractForm<TModel, TMutation, TDto, TResponse>, 'mutation'> & {
-  mutation: {
-    mutateAsync: (value: TMutation) => Promise<unknown>
-    isPending: boolean
-  }
+const editSchema = UpdateOrganizationSchema.extend({ slug: z.string() })
+
+type DialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-function AbstractForm({
+export function AddOrganizationForm({ open, onOpenChange }: DialogProps) {
+  const create = useMutation(queries.organizations.create())
+  return (
+    open && (
+      <OrganizationForm
+        pending={create.isPending}
+        save={create.mutateAsync}
+        close={() => onOpenChange(false)}
+      />
+    )
+  )
+}
+
+export function EditOrganizationForm({
   open,
   onOpenChange,
-  defaultValues,
-  schema,
-  mutation,
-  isEdit,
-}: AbstractFormProps) {
+  record,
+}: DialogProps & { record: Models.Organization }) {
+  const update = useMutation(queries.organizations.update(record.id))
+  return (
+    open && (
+      <OrganizationForm
+        key={record.id}
+        record={record}
+        pending={update.isPending}
+        save={({ name, logo }) => update.mutateAsync({ name, logo })}
+        close={() => onOpenChange(false)}
+      />
+    )
+  )
+}
+
+function OrganizationForm({
+  record,
+  pending,
+  save,
+  close,
+}: {
+  record?: Models.Organization
+  pending: boolean
+  save: (data: CreateOrganizationDto) => Promise<unknown>
+  close: () => void
+}) {
   const form = useAppForm({
-    defaultValues,
-    validators: {
-      onSubmit: schema,
-      onChange: schema,
-    },
+    defaultValues: { name: record?.name ?? '', slug: record?.slug ?? '', logo: record?.logo ?? '' },
+    validators: { onSubmit: record ? editSchema : CreateOrganizationSchema },
     onSubmit: async ({ value }) => {
       try {
-        await mutation.mutateAsync(value)
+        await save({ ...value, name: value.name.trim(), logo: value.logo.trim() })
+        toast.success(record ? 'Organization saved' : 'Organization created')
+        close()
       } catch (error) {
         toastAxiosError(error)
-      } finally {
-        form.reset()
-        onOpenChange(false)
       }
     },
   })
 
   return (
-    <SimpleAlertScrollableDialogForm
-      onSubmit={(e) => {
-        e.preventDefault()
-        form.handleSubmit()
-      }}
-      open={open}
-      onOpenChange={onOpenChange}
-      title={`${isEdit ? 'Edit' : 'Create'} Organization`}
-      description="Organizations group workspaces, members and storage."
-      confirmText={isEdit ? 'Update' : 'Save'}
-      loading={mutation.isPending}
-      size="md"
+    <form.Subscribe
+      selector={({ values }) =>
+        !!record && values.name.trim() === record.name && values.logo.trim() === (record.logo ?? '')
+      }
     >
-      <form.AppField
-        name="name"
-        children={(field) => (
-          <field.TextField
-            label="Name"
-            placeholder="Acme Inc."
-            asterisk
-            onChange={(v) => {
-              if (v) {
-                const slug = slugify(v.toString(), {
-                  lower: true,
-                  strict: true,
-                })
-                form.setFieldValue('slug', slug)
-              }
-            }}
-          />
-        )}
-      />
-
-      <form.AppField
-        name="slug"
-        children={(field) => <field.TextField label="Slug" placeholder="acme" asterisk disabled />}
-      />
-
-      <form.AppField
-        name="logo"
-        children={(field) => <field.TextField label="Logo URL" placeholder="https://…" />}
-      />
-    </SimpleAlertScrollableDialogForm>
-  )
-}
-
-type AddOrganizationFormProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}
-
-export function AddOrganizationForm({ open, onOpenChange }: AddOrganizationFormProps) {
-  const mutation = useMutation(queries.organizations.create())
-
-  return (
-    <AbstractForm
-      open={open}
-      onOpenChange={onOpenChange}
-      defaultValues={{
-        name: '',
-        slug: '',
-        logo: '',
-      }}
-      schema={CreateOrganizationSchema}
-      mutation={mutation}
-    />
-  )
-}
-
-type EditOrganizationFormProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  record: Models.Organization
-}
-
-export function EditOrganizationForm({ open, onOpenChange, record }: EditOrganizationFormProps) {
-  const mutation = useMutation(queries.organizations.update(record.id))
-
-  return (
-    <AbstractForm
-      open={open}
-      onOpenChange={onOpenChange}
-      defaultValues={{
-        ...record,
-        logo: record.logo ?? '',
-      }}
-      schema={UpdateOrganizationSchema}
-      mutation={mutation}
-      isEdit
-    />
+      {(unchanged) => (
+        <SettingsFormDialog
+          disabled={unchanged}
+          title={record ? 'Edit organization' : 'New organization'}
+          description={
+            record
+              ? 'Update the name and logo shown across your workspaces. The slug stays the same.'
+              : 'Create an organization to manage workspaces, members and storage.'
+          }
+          submit={
+            record ? (
+              'Save changes'
+            ) : (
+              <>
+                <IconPlus />
+                Create organization
+              </>
+            )
+          }
+          busy={record ? 'Saving…' : 'Creating…'}
+          pending={pending}
+          close={close}
+          onSubmit={form.handleSubmit}
+        >
+          {(['name', 'slug', 'logo'] as const).map((key) => (
+            <form.Field key={key} name={key}>
+              {(field) => {
+                const id = 'organization-' + key
+                const errors = field.state.meta.errors
+                return (
+                  <DialogField
+                    id={id}
+                    label={{ name: 'Organization name', slug: 'Slug', logo: 'Logo URL' }[key]}
+                    optional={key === 'logo'}
+                    errors={errors}
+                  >
+                    <Input
+                      id={id}
+                      required={key !== 'logo'}
+                      readOnly={!!record && key === 'slug'}
+                      placeholder={{ name: 'Acme Inc.', slug: 'acme-inc', logo: 'https://…' }[key]}
+                      className={control + ' h-[46px]'}
+                      value={field.state.value}
+                      aria-invalid={!!errors.length}
+                      aria-describedby={errors.length ? id + '-error' : undefined}
+                      onBlur={field.handleBlur}
+                      onChange={(e) => {
+                        const value = key === 'name' ? e.target.value.trimStart() : e.target.value
+                        if (!record && key === 'name') {
+                          form.setFieldValue(
+                            'slug',
+                            nextSlug(field.state.value, form.getFieldValue('slug'), value)
+                          )
+                        }
+                        field.handleChange(value)
+                      }}
+                    />
+                  </DialogField>
+                )
+              }}
+            </form.Field>
+          ))}
+        </SettingsFormDialog>
+      )}
+    </form.Subscribe>
   )
 }

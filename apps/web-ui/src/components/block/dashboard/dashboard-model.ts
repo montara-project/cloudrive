@@ -6,7 +6,7 @@ export const NEAR_CAPACITY_RATIO = 0.9
 
 // Statuses that ask the person to sign in again; an error is separate because
 // reconnecting does not always fix it.
-const signInStatuses = ['expired', 'revoked', 'pending_auth'] as const
+export const signInStatuses: readonly string[] = ['expired', 'revoked', 'pending_auth']
 
 export type AccountHealth = {
   total: number

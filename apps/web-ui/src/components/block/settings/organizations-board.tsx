@@ -1,10 +1,7 @@
-import { useAppForm } from '@cloudrive/shared/hooks'
-import { toastAxiosError } from '@cloudrive/shared/lib'
-import { Button, Input, Skeleton } from '@cloudrive/shared/ui'
+import { Button, Skeleton } from '@cloudrive/shared/ui'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CreditCard, Mail, Pencil, UserPlus, UserCheck } from 'lucide-react'
 import { useState } from 'react'
-import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
@@ -14,6 +11,7 @@ import { queries } from '@/lib/api/queries'
 
 import MemberDialog from '../common/member-dialog'
 import { organizationDate, recentActivity } from '../organizations/directory'
+import { EditOrganizationForm } from '../organizations/form'
 import InvitationDialog from '../organizations/invitation-dialog'
 import OrganizationDirectory from '../organizations/organization-directory'
 
@@ -172,97 +170,34 @@ function OrganizationSettings({
   manage: boolean
 }) {
   const [editing, setEditing] = useState(false)
-  const update = useMutation(queries.organizations.update(organization.id))
-  const form = useAppForm({
-    defaultValues: { name: organization.name },
-    onSubmit: async ({ value }) => {
-      if (!value.name.trim() || value.name.trim() === organization.name) return
-      try {
-        await update.mutateAsync({ name: value.name.trim(), logo: organization.logo ?? '' })
-        setEditing(false)
-        toast.success('Organization saved')
-      } catch (error) {
-        toastAxiosError(error)
-      }
-    },
-  })
   return (
     <section>
       <h2 className="mb-[14px] text-[20px] leading-[28px] font-extrabold">Organization settings</h2>
       <div className="divide-y rounded-[14px] ring-1 ring-border ring-inset">
-        {manage && editing ? (
-          <form
-            className="flex flex-col gap-3 p-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void form.handleSubmit()
-            }}
+        <div className="flex min-h-[100px] flex-wrap items-center gap-[13px] px-[20px] py-4">
+          <span
+            className="grid size-[44px] shrink-0 place-items-center rounded-[12px] bg-[#0078d4] text-[20px] font-extrabold text-white"
+            aria-hidden
           >
-            <form.Field name="name">
-              {(field) => (
-                <label htmlFor="org-name" className="flex flex-col gap-2">
-                  Organization name
-                  <Input
-                    id="org-name"
-                    required
-                    autoFocus
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    className="h-10 rounded-lg shadow-none"
-                  />
-                </label>
-              )}
-            </form.Field>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className={outline}
-                disabled={update.isPending}
-                onClick={() => setEditing(false)}
-              >
-                Cancel
-              </Button>
-              <form.Subscribe selector={(state) => state.values.name.trim()}>
-                {(next) => (
-                  <Button
-                    type="submit"
-                    className={primary}
-                    disabled={update.isPending || !next || next === organization.name}
-                  >
-                    {update.isPending ? 'Saving…' : 'Save'}
-                  </Button>
-                )}
-              </form.Subscribe>
-            </div>
-          </form>
-        ) : (
-          <div className="flex min-h-[100px] flex-wrap items-center gap-[13px] px-[20px] py-4">
-            <span
-              className="grid size-[44px] shrink-0 place-items-center rounded-[12px] bg-[#0078d4] text-[20px] font-extrabold text-white"
-              aria-hidden
-            >
-              {Array.from(organization.name)[0]?.toUpperCase()}
-            </span>
-            <div className="min-w-[110px] flex-1">
-              <strong className="text-[17px] font-extrabold">{organization.name}</strong>
-              <p className="text-[14px] text-muted-foreground">{organization.slug}</p>
-            </div>
-            {manage && (
-              <Button
-                variant="outline"
-                className="h-[36px] rounded-full border-border px-[14px] text-[14px] font-extrabold shadow-none"
-                onClick={() => {
-                  form.reset({ name: organization.name })
-                  setEditing(true)
-                }}
-              >
-                <Pencil />
-                Edit name
-              </Button>
-            )}
+            {Array.from(organization.name)[0]?.toUpperCase()}
+          </span>
+          <div className="min-w-[110px] flex-1">
+            <strong className="text-[17px] font-extrabold">{organization.name}</strong>
+            <p className="text-[14px] text-muted-foreground">{organization.slug}</p>
           </div>
+          {manage && (
+            <Button
+              variant="outline"
+              className="h-[36px] rounded-full border-border px-[14px] text-[14px] font-extrabold shadow-none"
+              onClick={() => setEditing(true)}
+            >
+              <Pencil />
+              Edit organization
+            </Button>
+          )}
+        </div>
+        {manage && editing && (
+          <EditOrganizationForm record={organization} open onOpenChange={setEditing} />
         )}
         <p className="flex min-h-[68px] items-center gap-[10px] px-[20px] py-3 text-[14px] text-muted-foreground">
           <CreditCard size={17} className="shrink-0" />

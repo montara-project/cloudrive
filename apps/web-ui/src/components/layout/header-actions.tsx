@@ -3,7 +3,7 @@ import { IconCloudUpload } from '@tabler/icons-react'
 
 import { usePoolUploads } from '@/components/block/pools/pool-upload-context'
 
-import { WorkspaceIndexing } from './indexing-status'
+import NotificationsMenu from './notifications-menu'
 import ThemeToggle from './theme-toggle'
 import UserMenu from './user-menu'
 
@@ -29,8 +29,8 @@ export default function HeaderActions({
           <TooltipContent>Upload to a storage pool</TooltipContent>
         </Tooltip>
       )}
-      <WorkspaceIndexing />
       <ThemeToggle showOnMobile={showMobileTheme} />
+      <NotificationsMenu />
       <UserMenu />
     </div>
   )
