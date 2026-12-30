@@ -9,15 +9,40 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"cloudrive/api/internal/config"
 	"cloudrive/api/internal/lib"
 	"cloudrive/api/internal/seeders"
 )
 
-func connectDB(cfg *config.ConfigDB) (*sql.DB, error) {
-	db, err := lib.OpenDB(cfg.DSN)
+// connectDB opens an application pool. Migrations use lib.OpenDB, since they
+// may need more time than these limits allow.
+func connectDB(cfg *config.ConfigDB, searchPath string) (*sql.DB, error) {
+	conn, err := pgx.ParseConfig(cfg.DSN)
 	if err != nil {
+		return nil, err
+	}
+	// A DSN can override both. Idle must exceed the longest provider call made
+	// under tryProviderLock (90s), or that lock is lost halfway.
+	for name, value := range map[string]string{
+		"statement_timeout":                   "5min",
+		"idle_in_transaction_session_timeout": "2min",
+	} {
+		if _, ok := conn.RuntimeParams[name]; !ok {
+			conn.RuntimeParams[name] = value
+		}
+	}
+	if searchPath != "" {
+		conn.RuntimeParams["search_path"] = searchPath
+	}
+
+	db := stdlib.OpenDB(*conn)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
 
@@ -46,7 +71,7 @@ func repairHint(failed uint) string {
 // migrateUp applies pending migrations on a dedicated connection, because
 // closing the migrator also closes the *sql.DB it was given.
 func migrateUp(cfg *config.ConfigDB, logger *slog.Logger) error {
-	db, err := connectDB(&config.ConfigDB{DSN: cfg.DSN, MaxOpenConns: 1, MaxIdleConns: 1})
+	db, err := lib.OpenDB(cfg.DSN)
 	if err != nil {
 		return fmt.Errorf("connect for migrations: %w", err)
 	}
@@ -60,6 +85,7 @@ func migrateUp(cfg *config.ConfigDB, logger *slog.Logger) error {
 
 	m, err := lib.NewMigrator(db)
 	if err != nil {
+		_ = db.Close()
 		return err
 	}
 	defer m.Close()

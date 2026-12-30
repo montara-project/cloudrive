@@ -66,7 +66,7 @@ func (r *WorkspaceRepository) ListByOrganization(ctx context.Context, organizati
 	query := fmt.Sprintf(`
 		SELECT %s FROM workspaces
 		WHERE organization_id = $1 AND deleted_at IS NULL
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		workspaceColumns,
 		resolveOrder(p.Sorted, workspaceSortColumns, "created_at DESC"))

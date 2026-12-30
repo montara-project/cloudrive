@@ -69,22 +69,10 @@ func newAuthulaDB(cfg config.Config) (*bun.DB, error) {
 		return nil, err
 	}
 
-	dsn := cfg.DB.DSN
-	if strings.Contains(dsn, "?") {
-		dsn += "&search_path=" + authulaSchema
-	} else {
-		dsn += "?search_path=" + authulaSchema
-	}
-
-	sqldb, err := sql.Open("pgx", dsn)
+	sqldb, err := connectDB(&cfg.DB, authulaSchema)
 	if err != nil {
 		return nil, err
 	}
-
-	sqldb.SetMaxOpenConns(cfg.DB.MaxOpenConns)
-	sqldb.SetMaxIdleConns(cfg.DB.MaxIdleConns)
-	sqldb.SetConnMaxIdleTime(cfg.DB.MaxIdleTime)
-
 	return bun.NewDB(sqldb, pgdialect.New()), nil
 }
 

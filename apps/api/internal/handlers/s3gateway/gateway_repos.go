@@ -2,6 +2,7 @@ package s3gateway
 
 import (
 	"context"
+	"math"
 
 	"cloudrive/api/internal/models"
 	"cloudrive/api/internal/repositories"
@@ -63,9 +64,10 @@ func (a RepoAdapter) BucketByName(ctx context.Context, name string) (*models.S3B
 	return &bucket, nil
 }
 
-// BucketsByWorkspace lists the bucket mappings of one workspace.
+// BucketsByWorkspace lists every bucket mapping of one workspace: ListBuckets
+// has no pages here, so a limit would hide buckets.
 func (a RepoAdapter) BucketsByWorkspace(ctx context.Context, workspaceID uuid.UUID) ([]*models.S3Bucket, error) {
-	buckets, err := a.S3Buckets.ListByWorkspace(ctx, workspaceID, repositories.ListParams{Limit: 100})
+	buckets, err := a.S3Buckets.ListByWorkspace(ctx, workspaceID, repositories.ListParams{Limit: math.MaxInt32})
 	if err != nil {
 		return nil, err
 	}

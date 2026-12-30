@@ -185,19 +185,14 @@ func (h *s3GatewayHandler) cleanupKeep(ctx context.Context, o cleanupOwner, src 
 	if err != nil {
 		return nil, nil, errCleanupKeep
 	}
-	tx, err := h.app.DB.BeginTx(ctx, nil)
+	unlock, locked, err := tryProviderLock(ctx, h.app.DB, "cleanup:"+target.MD5)
 	if err != nil {
 		return nil, nil, err
 	}
-	var locked bool
-	if err = tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtextextended('cleanup:'||$1::text,0))", target.MD5).Scan(&locked); err == nil && !locked {
-		err = errCleanupBusy
+	if !locked {
+		return nil, nil, errCleanupBusy
 	}
-	if err != nil {
-		tx.Rollback()
-		return nil, nil, err
-	}
-	return func() { tx.Rollback() }, func(ctx context.Context) error {
+	return unlock, func(ctx context.Context) error {
 		copy, err := other.CleanupInspect(ctx, i.Keep.FileID)
 		if errors.Is(err, connectors.ErrGoogleQuota) || errors.Is(err, context.DeadlineExceeded) {
 			return err

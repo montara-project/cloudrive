@@ -319,3 +319,27 @@ func TestS3BucketDestinations(t *testing.T) {
 	f.call("DELETE", "/"+f.pool.String(), nil, 200, nil)
 	f.exec("DELETE FROM s3_buckets WHERE workspace_id=$1", f.ws)
 }
+
+// Expiring the listing needs a connection, so the folder lock must be gone by then.
+func TestSharedPoolFolderReleasesLock(t *testing.T) {
+	f := setupShared(t)
+	root, srcs, err := f.open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := f.uploads.db
+	if _, err = db.Exec(`INSERT INTO storage_pool_folders(pool_id,folder_id,scanned_at,partial) VALUES($1,$2,now(),false)
+ ON CONFLICT(pool_id,folder_id) DO UPDATE SET scanned_at=now()`, f.pool, root); err != nil {
+		t.Fatal(err)
+	}
+	limit := db.Stats().MaxOpenConnections
+	db.SetMaxOpenConns(1)
+	defer db.SetMaxOpenConns(limit)
+	if _, err = f.createFolder(t.Context(), root, srcs, "one connection"); err != nil {
+		t.Fatal(err)
+	}
+	var expired bool
+	if err = db.QueryRow(`SELECT scanned_at='epoch' FROM storage_pool_folders WHERE pool_id=$1 AND folder_id=$2`, f.pool, root).Scan(&expired); err != nil || !expired {
+		t.Fatal("the listing was not expired", err)
+	}
+}

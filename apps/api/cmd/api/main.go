@@ -30,7 +30,7 @@ func main() {
 		Level: loggerLevel,
 	}))
 
-	db, err := connectDB(&cfg.DB)
+	db, err := connectDB(&cfg.DB, "")
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err.Error())
 		os.Exit(1)

@@ -104,7 +104,7 @@ func (r *S3CredentialRepository) ListByWorkspace(ctx context.Context, workspaceI
 	query := fmt.Sprintf(`
 		SELECT %s FROM s3_credentials
 		WHERE workspace_id = $1
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		s3CredentialColumns,
 		resolveOrder(p.Sorted, s3CredentialSortColumns, "created_at DESC"))
@@ -131,7 +131,7 @@ func (r *S3CredentialRepository) TouchLastUsed(ctx context.Context, id uuid.UUID
 	_, err := r.execContext(ctx, `
 		UPDATE s3_credentials
 		SET last_used_at = now()
-		WHERE id = $1`,
+		WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`,
 		id,
 	)
 	return err

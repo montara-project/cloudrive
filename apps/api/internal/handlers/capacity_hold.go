@@ -38,15 +38,17 @@ type CapacityHold struct {
 // after an hour and has to fit again when it resumes. Only an upload whose
 // last byte was announced can have left a file.
 const capacityWrites = `(SELECT id,identity,size,created_at,final_md5<>'' AS committing,state='uploading' AND updated_at>now()-interval '1 hour' AS open,
- CASE WHEN state IN ('completed','failed') AND final_md5<>'' THEN finished_at END AS finished_at FROM storage_pool_uploads WHERE identity<>''
- UNION ALL SELECT id,identity,bytes,created_at,committing,finished_at IS NULL AND expires_at>now(),finished_at FROM storage_capacity_holds)`
+ CASE WHEN state IN ('completed','failed') AND final_md5<>'' THEN finished_at END AS finished_at,
+ finished_at AS ended FROM storage_pool_uploads WHERE identity<>''
+ UNION ALL SELECT id,identity,bytes,created_at,committing,finished_at IS NULL AND expires_at>now(),finished_at,finished_at FROM storage_capacity_holds)`
 
 // capacityHeld sums the other writes per quota owner. Writes finished after
 // checked are not yet part of the usage read then. Before a commit, last lets
 // the older of two writes win: it ignores younger ones that are not
 // committing, and those count it. The caller holds lockPoolUploads.
 func capacityHeld(ctx context.Context, q poolExec, id uuid.UUID, checked time.Time, last bool) (map[string]int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT identity,sum(size)::bigint FROM `+capacityWrites+` x WHERE id<>$1 AND (finished_at>$2 OR open
+	// ended repeats the bound on a bare column, so finished uploads use their index.
+	rows, err := q.QueryContext(ctx, `SELECT identity,sum(size)::bigint FROM `+capacityWrites+` x WHERE id<>$1 AND (ended>$2 OR open) AND (finished_at>$2 OR open
  AND (NOT $3 OR committing OR (created_at,id)<(SELECT o.created_at,o.id FROM `+capacityWrites+` o WHERE o.id=$1))) GROUP BY identity`, id, checked, last)
 	if err != nil {
 		return nil, err
