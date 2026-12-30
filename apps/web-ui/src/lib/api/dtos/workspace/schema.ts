@@ -18,5 +18,10 @@ export const UpdateWorkspaceSchema = z.object({
   description: z.string(),
 })
 
+export const AddWorkspaceMemberSchema = z.object({
+  user_id: requiredString('user id'),
+  role: requiredString('role'),
+})
+
 export type CreateWorkspaceDto = z.infer<typeof CreateWorkspaceSchema>
 export type UpdateWorkspaceDto = z.infer<typeof UpdateWorkspaceSchema>

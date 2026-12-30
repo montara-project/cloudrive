@@ -6,7 +6,6 @@ import type {
 } from '@cloudrive/shared/types'
 
 import type {
-  AddMemberDto,
   CreateInvitationDto,
   CreateOrganizationDto,
   UpdateOrganizationDto,
@@ -29,10 +28,6 @@ export type OrganizationMemberResources = {
     orgId: string,
     params?: PaginateDto
   ) => Promise<AxiosListResponse<Models.OrganizationMember>>
-  add: (
-    orgId: string,
-    reqBody: AddMemberDto
-  ) => Promise<AxiosItemResponse<Models.OrganizationMember>>
   update: (
     orgId: string,
     userId: string,

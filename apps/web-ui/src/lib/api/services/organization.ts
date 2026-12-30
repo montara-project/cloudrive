@@ -40,9 +40,6 @@ const organizationMemberResources = (): OrganizationMemberResources => {
     list: (orgId, params) => {
       return api.get(`/v1/organizations/${orgId}/members`, { params })
     },
-    add: (orgId, reqBody) => {
-      return api.post(`/v1/organizations/${orgId}/members`, reqBody)
-    },
     update: (orgId, userId, reqBody) => {
       return api.patch(`/v1/organizations/${orgId}/members/${userId}`, reqBody)
     },

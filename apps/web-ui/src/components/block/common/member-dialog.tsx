@@ -11,7 +11,7 @@ import {
 import { UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { AddMemberSchema } from '@/lib/api/dtos/organization/schema'
+import { AddWorkspaceMemberSchema } from '@/lib/api/dtos/workspace/schema'
 
 import SettingsFormDialog, { control, DialogField } from './settings-form-dialog'
 
@@ -32,7 +32,7 @@ export default function MemberDialog({
 }: MemberDialogProps) {
   const form = useAppForm({
     defaultValues: { user_id: '', role: roles[0]?.value ?? 'member' },
-    validators: { onSubmit: AddMemberSchema },
+    validators: { onSubmit: AddWorkspaceMemberSchema },
     onSubmit: async ({ value }) => {
       try {
         await onSubmit(value)

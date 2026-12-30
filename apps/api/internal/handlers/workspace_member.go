@@ -104,7 +104,7 @@ func (h *workspaceMemberHandler) Add(c fiber.Ctx) error {
 		return err
 	}
 
-	req := &dtos.AddMemberRequest{}
+	req := &dtos.AddWorkspaceMemberRequest{}
 	if err := lib.ValidateRequestBody(c, req); err != nil {
 		return err
 	}

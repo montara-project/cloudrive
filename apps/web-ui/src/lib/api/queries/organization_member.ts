@@ -5,8 +5,6 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
 import { getQueryClient } from '@/lib/providers/query-client'
 
-import type { AddMemberDto } from '../dtos/organization/schema'
-
 import { services } from '../services'
 import { loadAccounts } from './load-accounts'
 
@@ -33,17 +31,6 @@ const list = (orgId: string, params?: PaginateDto) =>
       return res.data
     },
     enabled: !!orgId,
-  })
-
-const add = (orgId: string) =>
-  mutationOptions({
-    mutationFn: async (reqBody: AddMemberDto) => {
-      const res = await services.organization.members.add(orgId, reqBody)
-      return res.data
-    },
-    onSuccess: () => {
-      getQueryClient().invalidateQueries({ queryKey: ['organizations/members', orgId] })
-    },
   })
 
 const update = (orgId: string) =>
@@ -76,7 +63,6 @@ export const organizationMemberQueries = {
       enabled: !!id,
     }),
   list,
-  add,
   update,
   remove,
 } as const

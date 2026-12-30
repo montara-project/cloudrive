@@ -1,6 +1,6 @@
 import { Button, Skeleton } from '@cloudrive/shared/ui'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { CreditCard, Mail, Pencil, UserPlus, UserCheck } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { CreditCard, Mail, Pencil, UserCheck } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Models } from '@/lib/api/models'
@@ -9,14 +9,11 @@ import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
-import MemberDialog from '../common/member-dialog'
 import { organizationDate, recentActivity } from '../organizations/directory'
 import { EditOrganizationForm } from '../organizations/form'
 import InvitationDialog from '../organizations/invitation-dialog'
 import OrganizationDirectory from '../organizations/organization-directory'
 
-const outline =
-  'h-[42px] rounded-full border-border px-[18px] text-[14.5px] font-extrabold shadow-none'
 const primary =
   'h-[42px] rounded-full bg-[#0078d4] px-[19px] text-[14.5px] font-extrabold text-white shadow-none hover:bg-[#0069bb]'
 export default function OrganizationsBoard() {
@@ -50,8 +47,7 @@ function Board({ organization }: { organization: Models.Organization }) {
     retry: false,
   })
   const invites = manage && !invitations.isError ? (invitations.data?.data ?? []) : []
-  const add = useMutation(queries.organizations.members.add(orgId))
-  const [dialog, setDialog] = useState<'add' | 'invite'>()
+  const [inviting, setInviting] = useState(false)
   const activity = recentActivity(rows, invites, user?.id)
 
   return (
@@ -65,23 +61,10 @@ function Board({ organization }: { organization: Models.Organization }) {
             </p>
           </div>
           {manage && (
-            <div className="flex flex-wrap items-center gap-[12px] max-sm:w-full">
-              <Button
-                variant="outline"
-                className={outline + ' max-sm:grow max-sm:px-3'}
-                onClick={() => setDialog('add')}
-              >
-                <UserPlus />
-                Add by user ID
-              </Button>
-              <Button
-                className={primary + ' max-sm:grow max-sm:px-3'}
-                onClick={() => setDialog('invite')}
-              >
-                <Mail />
-                Invite member
-              </Button>
-            </div>
+            <Button className={primary + ' max-sm:w-full'} onClick={() => setInviting(true)}>
+              <Mail />
+              Invite member
+            </Button>
           )}
         </div>
         {members.isError ? (
@@ -137,25 +120,8 @@ function Board({ organization }: { organization: Models.Organization }) {
             </div>
           </>
         )}
-        {manage && dialog === 'invite' && (
-          <InvitationDialog
-            orgId={orgId}
-            name={name}
-            open
-            onOpenChange={() => setDialog(undefined)}
-          />
-        )}
-        {manage && dialog === 'add' && (
-          <MemberDialog
-            open
-            onOpenChange={() => setDialog(undefined)}
-            title="Add by user ID"
-            roles={[
-              { value: 'member', label: 'Member' },
-              { value: 'admin', label: 'Admin' },
-            ]}
-            onSubmit={(body) => add.mutateAsync(body)}
-          />
+        {manage && inviting && (
+          <InvitationDialog orgId={orgId} name={name} open onOpenChange={setInviting} />
         )}
       </div>
     </div>

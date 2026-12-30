@@ -106,7 +106,6 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Organization members.
 	v1.Get("/organizations/:orgId/members", m.Authorization, h.OrganizationMember.List)
-	v1.Post("/organizations/:orgId/members", m.Authorization, m.Idempotency, h.OrganizationMember.Add)
 	v1.Patch("/organizations/:orgId/members/:userId", m.Authorization, m.Idempotency, h.OrganizationMember.UpdateRole)
 	v1.Delete("/organizations/:orgId/members/:userId", m.Authorization, m.Idempotency, h.OrganizationMember.Remove)
 

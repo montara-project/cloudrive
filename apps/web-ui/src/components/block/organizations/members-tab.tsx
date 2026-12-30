@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconPlus, IconTrash, IconUsers } from '@tabler/icons-react'
+import { IconTrash, IconUsers } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -25,7 +25,6 @@ import type { Models } from '@/lib/api/models'
 
 import { queries } from '@/lib/api/queries'
 
-import MemberDialog from '../common/member-dialog'
 import TableLimitNote from '../common/table-limit-note'
 import TableSkeleton from '../common/table-skeleton'
 
@@ -33,9 +32,7 @@ type ColumnType = ColumnDef<typeof features, Models.OrganizationMember, unknown>
 
 export default function MembersTab({ orgId }: { orgId: string }) {
   const members = useQuery(queries.organizations.members.list(orgId, { limit: 100 }))
-  const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<Models.OrganizationMember | null>(null)
-  const add = useMutation(queries.organizations.members.add(orgId))
   const updateRole = useMutation(queries.organizations.members.update(orgId))
   const remove = useMutation(queries.organizations.members.remove(orgId))
 
@@ -123,21 +120,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
   }, [updateRole])
 
   return (
-    <SectionCardPanel
-      icon={IconUsers}
-      title="Members"
-      toolbar={
-        <Button
-          variant="primary"
-          size="sm"
-          autoHeight
-          className="max-w-full whitespace-normal max-sm:gap-[6px] max-sm:px-[6px]"
-          onClick={() => setAdding(true)}
-        >
-          <IconPlus className="size-4 max-sm:size-[16px]" /> Add member
-        </Button>
-      }
-    >
+    <SectionCardPanel icon={IconUsers} title="Members">
       {members.isError && (
         <EmptyState
           icon={IconUsers}
@@ -172,17 +155,6 @@ export default function MembersTab({ orgId }: { orgId: string }) {
           <TableLimitNote shown={rows.length} total={total} />
         </>
       )}
-
-      <MemberDialog
-        open={adding}
-        onOpenChange={setAdding}
-        title="Add member"
-        roles={[
-          { value: 'admin', label: 'Admin' },
-          { value: 'member', label: 'Member' },
-        ]}
-        onSubmit={(body) => add.mutateAsync(body)}
-      />
 
       <SimpleAlertDialog
         open={!!removing}
