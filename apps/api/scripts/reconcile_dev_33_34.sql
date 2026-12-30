@@ -1,5 +1,5 @@
--- Run once before upgrading a pre-PR #27 dev database, with the API stopped.
--- Replay main from the last common version. Migrations 39 and 40 keep the existing dev tables.
+-- Only for pre-PR #27 dev databases, with the API stopped.
+-- After this script, run the previous release (5e83162) through version 40.
 UPDATE public.schema_migrations SET version = 32
 WHERE NOT dirty AND version IN (33, 34)
   AND to_regclass('public.account_directory_preferences') IS NOT NULL

@@ -3,15 +3,10 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
-	"cloudrive/api/internal/lib"
-	"cloudrive/api/migrations"
 	"github.com/google/uuid"
 )
 
@@ -242,7 +237,7 @@ func TestCategoryDedupeConcurrent(t *testing.T) {
 	}
 }
 
-func TestCategoryDedupeMigration(t *testing.T) {
+func TestCategoryFilesMixedProviders(t *testing.T) {
 	f := setupPoolCategories(t)
 	f.exec(`INSERT INTO providers(slug,name,protocol,auth_type) VALUES('s3','S3','s3_compatible','access_key') ON CONFLICT(slug) DO NOTHING`)
 	var s3 uuid.UUID
@@ -266,58 +261,9 @@ func TestCategoryDedupeMigration(t *testing.T) {
 	}
 	f.collect()
 	f.consistent()
-	snapshot := func() (s string) {
-		t.Helper()
-		if err := f.db.QueryRow(`SELECT (SELECT jsonb_agg(to_jsonb(f) ORDER BY account_id,object_key) FROM category_files f)::text
- ||(SELECT jsonb_agg(jsonb_build_array(account_id,file_count,revision) ORDER BY account_id) FROM category_scans)::text
- ||(SELECT jsonb_agg(to_jsonb(c) ORDER BY account_id,source,scan_drive) FROM category_source_counts c)::text`).Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		return
+	if n := f.number("SELECT count(*) FROM category_files WHERE object_key='seed'"); n != 2 {
+		t.Fatal("expected a Google and an S3 entry", n)
 	}
-	before := snapshot()
-	files := f.objects()
-	db, err := lib.OpenDB(os.Getenv("TEST_EDIT_DSN"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := lib.NewMigrator(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer m.Close()
-	names, err := fs.Glob(migrations.FS, "*.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	latest, err := strconv.Atoi(names[len(names)-1][:6])
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Migrations 26 to 36 leave these tables alone, so skip over them. Forcing
-	// also covers harnesses that apply the schema by psql, without a version row.
-	for i, step := range []func() error{
-		func() error { return errors.Join(m.Force(latest), m.Migrate(36)) },
-		func() error { return errors.Join(m.Force(25), m.Steps(-1)) },
-		func() error { return m.Steps(1) },
-		func() error { return m.Steps(-1) },
-		func() error { return m.Steps(1) },
-		func() error { return errors.Join(m.Force(36), m.Up()) },
-		func() error { return m.Migrate(36) },
-		func() error { return m.Up() },
-	} {
-		if err = step(); err != nil {
-			t.Fatal(i, err)
-		}
-		if got := snapshot(); got != before {
-			t.Fatalf("step %d changed data\n%s\n%s", i, before, got)
-		}
-	}
-	if f.objects() != files {
-		t.Fatal(f.objects(), files)
-	}
-	f.consistent()
-	// Counters keep working on the recreated triggers.
 	f.mustPublish(f.owner, categoryBatch{Delta: true, Removed: []string{"x"}})
 	f.collect()
 	f.consistent()

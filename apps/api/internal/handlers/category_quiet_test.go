@@ -114,11 +114,6 @@ func TestCategoryQuietPostgres(t *testing.T) {
 		t.Fatal("missing account")
 	}
 	bucket := newBucket(900)
-	// Migration 25 turns category_files into a view without row versions.
-	var table string
-	if err := f.db.QueryRow("SELECT COALESCE(to_regclass('category_local_files'),'category_files'::regclass)::text").Scan(&table); err != nil {
-		t.Fatal(err)
-	}
 	cycle := func() int {
 		t.Helper()
 		f.exec("UPDATE category_scans SET next_at=now() WHERE account_id=$1", id)
@@ -137,7 +132,7 @@ func TestCategoryQuietPostgres(t *testing.T) {
 		}
 		var rows, written, counted int
 		if err := f.db.QueryRow(`SELECT count(*),count(*) FILTER(WHERE xmin::text::bigint>$2::bigint),
- (SELECT file_count FROM category_scans WHERE account_id=$1) FROM `+table+` WHERE account_id=$1`, id, before).Scan(&rows, &written, &counted); err != nil {
+ (SELECT file_count FROM category_scans WHERE account_id=$1) FROM category_local_files WHERE account_id=$1`, id, before).Scan(&rows, &written, &counted); err != nil {
 			t.Fatal(err)
 		}
 		if rows != len(bucket.keys) || counted != rows {

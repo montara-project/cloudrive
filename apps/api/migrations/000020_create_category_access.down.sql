@@ -1,0 +1,10 @@
+DROP VIEW category_files;
+DROP FUNCTION insert_category_file();
+DROP TABLE category_access;
+DROP FUNCTION count_access_sources();
+DROP FUNCTION collect_category_paths(int);
+DROP FUNCTION queue_category_paths();
+DROP TABLE category_path_orphans;
+DROP FUNCTION collect_category_objects(int);
+DROP FUNCTION queue_category_orphans();
+DROP TABLE category_orphans;

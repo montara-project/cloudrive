@@ -31,7 +31,8 @@ func parseFlag(cfg *config) {
 	// Defaults to DB_DSN so `make` targets and the container need no argument.
 	flag.StringVar(&cfg.dbDSN, "db-dsn", os.Getenv("DB_DSN"), "PostgreSQL DSN (default $DB_DSN)")
 	flag.StringVar(&cfg.seed, "seed", "", "seed")
-	flag.IntVar(&cfg.version, "version", -1, "schema version to force (mode force)")
+	// -1 is a valid, explicit request to clear the migration version.
+	flag.IntVar(&cfg.version, "version", -2, "schema version to force (mode force)")
 
 	flag.Parse()
 	validateFlag(cfg)

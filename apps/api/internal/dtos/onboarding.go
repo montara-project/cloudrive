@@ -2,9 +2,7 @@ package dtos
 
 import "cloudrive/api/internal/lib/validator"
 
-// ReferralSources enumerates the accepted answers for "where did you hear
-// about Cloudrive?". Must stay in sync with the CHECK constraint on
-// onboarding_surveys.referral_source (migration 000005).
+// Keep ReferralSources in sync with the onboarding_surveys.referral_source check.
 var ReferralSources = []string{
 	"search_engine",
 	"social_media",

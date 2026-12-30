@@ -64,7 +64,7 @@ db/migrations/refresh/seed:
 ## db/migrations/force version=$1: force the schema version (clears a dirty state)
 .PHONY: db/migrations/force
 db/migrations/force:
-	@go run ./cmd/migrate --db-dsn=$(DB_DSN) force --version=$(version)
+	@go run ./cmd/migrate --version=$(version) force
 
 # ==================================================================================== #
 # BUILD
