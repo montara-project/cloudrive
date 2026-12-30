@@ -91,15 +91,15 @@ Invite new members by email. They join when they accept the invitation through `
 
 ## S3 gateway management and drive
 
-| Method | Path                                                | Role   | Notes                                               |
-| ------ | --------------------------------------------------- | ------ | --------------------------------------------------- |
-| POST   | `/v1/workspaces/:wsId/s3/credentials`               | admin  | `label?`; the response includes `secret_key` once   |
-| GET    | `/v1/workspaces/:wsId/s3/credentials`               | member |                                                     |
-| DELETE | `/v1/workspaces/:wsId/s3/credentials/:credentialId` | admin  | Revoke                                              |
+| Method | Path                                                | Role   | Notes                                                                                    |
+| ------ | --------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------- |
+| POST   | `/v1/workspaces/:wsId/s3/credentials`               | admin  | `label?`; the response includes `secret_key` once                                        |
+| GET    | `/v1/workspaces/:wsId/s3/credentials`               | member |                                                                                          |
+| DELETE | `/v1/workspaces/:wsId/s3/credentials/:credentialId` | admin  | Revoke                                                                                   |
 | POST   | `/v1/workspaces/:wsId/s3/buckets`                   | admin  | `name`, one of `storage_account_id`, `virtual_pool_id`, `shared_pool_id`, `root_prefix?` |
-| GET    | `/v1/workspaces/:wsId/s3/buckets`                   | member |                                                     |
-| DELETE | `/v1/workspaces/:wsId/s3/buckets/:bucketId`         | admin  | Removes the mapping only                            |
-| GET    | `/v1/workspaces/:wsId/s3/recent-files`              | member | `limit` (default 10, max 50)                        |
-| GET    | `/v1/workspaces/:wsId/drive`                        | member | `prefix`, `account`, `limit` (default 200, max 500) |
+| GET    | `/v1/workspaces/:wsId/s3/buckets`                   | member |                                                                                          |
+| DELETE | `/v1/workspaces/:wsId/s3/buckets/:bucketId`         | admin  | Removes the mapping only                                                                 |
+| GET    | `/v1/workspaces/:wsId/s3/recent-files`              | member | `limit` (default 10, max 50)                                                             |
+| GET    | `/v1/workspaces/:wsId/drive`                        | member | `prefix`, `account`, `limit` (default 200, max 500)                                      |
 
 The S3 protocol itself (port 9000) is described in [S3 gateway](/backend/s3-gateway).
