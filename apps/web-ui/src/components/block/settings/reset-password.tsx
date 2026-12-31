@@ -1,10 +1,10 @@
+import { CloudriveLogo } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { BusyLabel, Button, Input } from '@cloudrive/shared/ui'
 import { IconAlertCircle, IconLink, IconLock, IconEye, IconEyeOff } from '@tabler/icons-react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import PageHeader from '@/components/layout/page-header'
 import { authClient } from '@/lib/auth/client'
 
 import { passwordIssues, resetToken, readToken } from './password-model'
@@ -160,7 +160,7 @@ export function ChangePassword({ token, onChanged }: { token?: string; onChanged
                 <Button
                   variant="primary"
                   type="submit"
-                  className={securityButton}
+                  className={securityButton + (token ? ' w-full' : '')}
                   disabled={pending || !!(issues.link || issues.password || issues.confirm)}
                 >
                   {pending ? <BusyLabel>Saving…</BusyLabel> : 'Change password'}
@@ -177,13 +177,26 @@ export function ChangePassword({ token, onChanged }: { token?: string; onChanged
 export default function ResetPassword() {
   const token = useLocation({ select: (location) => readToken(location.hash) })
   return (
-    <main className="mx-auto mt-12 flex max-w-md flex-col gap-4 rounded-xl border bg-card p-3 font-nunito sm:p-5">
-      <PageHeader title="Set a new password" />
-      {token ? (
-        <ChangePassword key={token} token={token} />
-      ) : (
-        <p>Open the complete password reset link from your email.</p>
-      )}
+    <main className="bg-finegrid grid min-h-svh place-items-center bg-[#f2f6fa] p-3 font-nunito sm:p-6 dark:bg-background">
+      <section className="flex w-full max-w-md min-w-0 flex-col gap-4 wrap-anywhere rounded-[20px] bg-white p-5 ring-1 ring-border ring-inset sm:p-8 dark:bg-card">
+        <div className="flex flex-col items-center gap-[10px] text-center">
+          <CloudriveLogo size="lg" className="max-w-full flex-wrap justify-center" />
+          <p className="text-[15px] leading-[22px] font-semibold text-muted-foreground">
+            All your clouds. One drive.
+          </p>
+        </div>
+        <div>
+          <h1 className="text-2xl font-black tracking-tight sm:text-[28px]">Set a new password</h1>
+          <p className="mt-1 text-[15px] font-semibold text-muted-foreground">
+            Choose a new password for your Cloudrive account.
+          </p>
+        </div>
+        {token ? (
+          <ChangePassword key={token} token={token} />
+        ) : (
+          <p>Open the complete password reset link from your email.</p>
+        )}
+      </section>
     </main>
   )
 }

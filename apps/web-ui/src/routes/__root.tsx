@@ -92,7 +92,7 @@ function RootError({ error }: ErrorComponentProps) {
         <button
           type="button"
           onClick={() => void router.invalidate()}
-          className="rounded-xl border border-border bg-card px-5 py-3 text-sm font-semibold text-foreground transition-colors duration-200 hover:border-primary/40"
+          className="h-11 rounded-full border border-border bg-card px-5 text-sm font-extrabold text-foreground transition-colors duration-200 hover:border-primary/40 sm:h-[42px]"
         >
           Try again
         </button>

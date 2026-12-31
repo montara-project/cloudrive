@@ -19,7 +19,7 @@ export default function StatusPage({ code, title, description, action }: StatusP
           {action}
           <Link
             to="/"
-            className="rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-colors duration-200 hover:bg-primary/90"
+            className="inline-flex h-11 items-center rounded-full bg-[#0078D4] px-5 text-sm font-extrabold whitespace-normal text-white shadow-none transition-colors duration-200 hover:bg-[#0068ba] sm:h-[42px]"
           >
             Back to home
           </Link>
