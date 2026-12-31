@@ -15,7 +15,6 @@ export function VirtualPoolUploads() {
       jobs={jobs}
       queue={virtual.queue}
       send={virtual.send}
-      label="Virtual pool uploads"
       title="Virtual pool uploads"
       hint="You can use other pages. Closing this tab or signing out stops uploads."
       // The server has no numbered copies for pools.

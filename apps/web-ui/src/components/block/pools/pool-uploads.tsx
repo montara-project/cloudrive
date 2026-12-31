@@ -1,11 +1,10 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button, Progress } from '@cloudrive/shared/ui'
-import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import { Button } from '@cloudrive/shared/ui'
 import { useState } from 'react'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-import { UploadToast } from '../drive/upload-toast'
+import { uploadAction, UploadRow, UploadToast } from '../drive/upload-toast'
 import { reasonLabel } from './pool-model'
 import { canRetryJob, isPending, type PoolJob, type PoolQueue } from './pool-queue'
 import { usePoolUploads } from './pool-upload-context'
@@ -55,73 +54,55 @@ export function PoolUploads() {
   const failed = jobs.filter((job) => job.state === 'failed' || job.state === 'interrupted').length
   return (
     <UploadToast
-      label="Uploads"
+      title="Virtual Drive uploads"
+      total={jobs.length}
+      done={jobs.filter((job) => job.state === 'completed').length}
+      issues={failed}
+      hint={
+        open > 0
+          ? 'You can use other pages. Closing this tab or signing out stops uploads.'
+          : undefined
+      }
       finished={jobs.every((job) => job.state === 'completed')}
+      collapsed={collapsed}
+      onToggle={() => setCollapsed(!collapsed)}
+      onClear={jobs.length > open ? () => queue.clear(wsId) : undefined}
       onClose={() => queue.clear(wsId)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-1 px-2 pt-2 pb-1">
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          Virtual Drive uploads · {open ? `${open} open` : 'finished'}
-          {failed > 0 && <span className="text-destructive">({failed} need attention)</span>}
-          {collapsed ? <IconChevronUp /> : <IconChevronDown />}
-        </Button>
-        {jobs.length > open && (
-          <Button size="sm" variant="ghost" onClick={() => queue.clear(wsId)}>
-            Clear finished
-          </Button>
-        )}
-      </div>
-      {!collapsed && (
-        <div className="max-h-[35dvh] overflow-y-auto px-3">
-          {open > 0 && (
-            <p className="text-xs text-muted-foreground">
-              You can use other pages. Closing this tab or signing out stops uploads.
-            </p>
-          )}
-          <ul className="divide-y">
-            {jobs.map((job) => (
-              <Row key={job.id} job={job} queue={queue} />
-            ))}
-          </ul>
-        </div>
-      )}
+      {jobs.map((job) => (
+        <Row key={job.id} job={job} queue={queue} />
+      ))}
     </UploadToast>
   )
 }
 
 function Row({ job, queue }: { job: PoolJob; queue: PoolQueue }) {
   const { upload, file } = job
-  const problem = job.state === 'failed' || job.state === 'interrupted'
   return (
-    <li
+    <UploadRow
       data-pool-upload={file.name}
       data-state={job.state}
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
+      file={file}
+      place={job.place + (upload ? ` → ${upload.account_name || upload.account_email}` : '')}
+      status={
+        `${formatBytes(file.size)} · ${status(job)}` +
+        (upload?.failovers
+          ? ` · Moved to another account ${upload.failovers === 1 ? 'once' : `${upload.failovers} times`}`
+          : '')
+      }
+      tone={
+        job.state === 'completed'
+          ? 'done'
+          : job.state === 'failed' || job.state === 'interrupted'
+            ? 'error'
+            : undefined
+      }
+      progress={isPending(job) ? progress(job) : undefined}
     >
-      <div className="min-w-[min(12rem,100%)] flex-1 space-y-1 wrap-anywhere">
-        <p className="font-medium">
-          {file.name}{' '}
-          <span className="font-normal text-muted-foreground">{formatBytes(file.size)}</span>
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {job.place}
-          {upload && ` → ${upload.account_name || upload.account_email}`}
-        </p>
-        {isPending(job) && <Progress aria-label={file.name} value={progress(job)} />}
-        <p role="status" className={problem ? 'text-xs text-destructive' : 'text-xs'}>
-          {status(job)}
-          {!!upload?.failovers &&
-            ` · Moved to another account ${upload.failovers === 1 ? 'once' : `${upload.failovers} times`}`}
-        </p>
-      </div>
       {job.state === 'interrupted' && (
         <Button
           variant="outline"
+          className={uploadAction}
           aria-label={`Resume ${file.name}`}
           onClick={() => void queue.resume(job.id)}
         >
@@ -131,6 +112,7 @@ function Row({ job, queue }: { job: PoolJob; queue: PoolQueue }) {
       {canRetryJob(job) && (
         <Button
           variant="outline"
+          className={uploadAction}
           aria-label={`Retry ${file.name}`}
           onClick={() => void queue.resume(job.id)}
         >
@@ -140,6 +122,7 @@ function Row({ job, queue }: { job: PoolJob; queue: PoolQueue }) {
       {(isPending(job) || job.state === 'interrupted') && (
         <Button
           variant="outline"
+          className={uploadAction}
           aria-label={`Cancel ${file.name}`}
           disabled={job.state === 'canceling'}
           onClick={() => queue.cancel(job.id)}
@@ -147,6 +130,6 @@ function Row({ job, queue }: { job: PoolJob; queue: PoolQueue }) {
           Cancel
         </Button>
       )}
-    </li>
+    </UploadRow>
   )
 }

@@ -1,12 +1,11 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button, Progress } from '@cloudrive/shared/ui'
-import { IconChevronDown, IconChevronUp, IconCloudUpload } from '@tabler/icons-react'
+import { Button } from '@cloudrive/shared/ui'
 import { useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 
 import { type Job, pending, type Send, type UploadQueue } from './upload-queue'
-import { UploadToast } from './upload-toast'
+import { uploadAction, UploadRow, UploadToast } from './upload-toast'
 
 function status(job: Job, keepBoth: boolean) {
   switch (job.state) {
@@ -37,7 +36,6 @@ export function UploadPanel({
   jobs,
   queue,
   send,
-  label = 'Upload queue',
   title = 'Uploads',
   hint = 'Stay on this page until finished',
   keepBoth = true,
@@ -45,7 +43,6 @@ export function UploadPanel({
   jobs: Job[]
   queue: UploadQueue
   send: Send
-  label?: string
   title?: string
   hint?: string
   /** Whether the destination can store a numbered copy next to a taken name. */
@@ -62,32 +59,27 @@ export function UploadPanel({
   const collapsed = collapsedAt === token
   const clear = () => queue.clear(jobs[0].target.workspace)
   return (
-    <UploadToast label={label} finished={complete} onClose={clear}>
-      <div className="flex flex-wrap items-center gap-1 px-2 pt-2 pb-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-auto min-w-0 flex-1 flex-wrap justify-start whitespace-normal wrap-anywhere"
-          aria-expanded={!collapsed}
-          onClick={() => collapse(collapsed ? undefined : token)}
-        >
-          <IconCloudUpload className="text-primary" /> {complete ? `${title} finished` : title} ·{' '}
-          {jobs.length}{' '}
-          {issues > 0 && <span className="text-destructive">({issues} unresolved)</span>}
-          {collapsed ? <IconChevronUp /> : <IconChevronDown />}
-        </Button>
-        {jobs.some((j) => !pending(j)) && (
-          <Button size="sm" variant="ghost" onClick={clear}>
-            Clear finished
-          </Button>
-        )}
-      </div>
-      <div hidden={collapsed} className="scrollbar-seamless max-h-[35dvh] overflow-auto px-3">
-        {jobs.some(pending) && <p className="pb-2 text-xs text-muted-foreground">{hint}</p>}
-        {jobs.map((job) => (
-          <div key={job.id} className="flex flex-wrap items-center gap-3 border-t py-2">
-            <div className="min-w-[min(8rem,100%)] flex-1">
-              <p className="wrap-anywhere" title={job.key}>
+    <UploadToast
+      title={title}
+      total={jobs.length}
+      done={jobs.filter((j) => j.state === 'accepted' || j.state === 'skipped').length}
+      issues={issues}
+      hint={jobs.some(pending) ? hint : undefined}
+      finished={complete}
+      collapsed={collapsed}
+      onToggle={() => collapse(collapsed ? undefined : token)}
+      onClear={jobs.some((j) => !pending(j)) ? clear : undefined}
+      onClose={clear}
+    >
+      {jobs.map((job) => {
+        const slash = job.key.lastIndexOf('/')
+        return (
+          <UploadRow
+            key={job.id}
+            file={job.file}
+            name={job.key.slice(slash + 1)}
+            place={
+              <>
                 <AccountIdentity
                   wrap
                   name={job.target.name}
@@ -95,23 +87,25 @@ export function UploadPanel({
                   brand={job.target.brand}
                   provider={job.target.provider}
                 />
-                / {job.key}
-              </p>
-              <p role="status" className="break-words text-xs text-muted-foreground">
-                {formatBytes(job.file.size)} · {status(job, keepBoth)}
-              </p>
-              {job.state === 'sending' && (
-                <Progress
-                  aria-label={job.file.name}
-                  value={(100 * job.sent) / (job.file.size || 1)}
-                  className="mt-1.5"
-                />
-              )}
-            </div>
+                {slash > 0 && ` / ${job.key.slice(0, slash).replaceAll('/', ' / ')}`}
+              </>
+            }
+            status={`${formatBytes(job.file.size)} · ${status(job, keepBoth)}`}
+            tone={
+              job.state === 'accepted'
+                ? 'done'
+                : job.state === 'conflict'
+                  ? 'warning'
+                  : job.state === 'failed' || job.state === 'oversize'
+                    ? 'error'
+                    : undefined
+            }
+            progress={job.state === 'sending' ? (100 * job.sent) / (job.file.size || 1) : undefined}
+          >
             {(job.state === 'failed' || job.state === 'canceled') && (
               <Button
-                size="sm"
                 variant="outline"
+                className={uploadAction}
                 onClick={() => void queue.resume(job.controller, send)}
               >
                 Retry
@@ -121,20 +115,24 @@ export function UploadPanel({
               <>
                 {job.canReplace && (
                   <Button
-                    size="sm"
                     variant="destructive"
+                    className={uploadAction}
                     onClick={() => void queue.resume(job.controller, send, 'replace')}
                   >
                     Replace
                   </Button>
                 )}
-                <Button size="sm" variant="outline" onClick={() => queue.skip(job.controller)}>
+                <Button
+                  variant="outline"
+                  className={uploadAction}
+                  onClick={() => queue.skip(job.controller)}
+                >
                   Skip
                 </Button>
                 {keepBoth && (
                   <Button
-                    size="sm"
                     variant="outline"
+                    className={uploadAction}
                     onClick={() => void queue.keepBoth(job.controller, send)}
                   >
                     Keep Both
@@ -143,13 +141,17 @@ export function UploadPanel({
               </>
             )}
             {pending(job) && (
-              <Button size="sm" variant="outline" onClick={() => queue.cancel(job.controller)}>
+              <Button
+                variant="outline"
+                className={uploadAction}
+                onClick={() => queue.cancel(job.controller)}
+              >
                 Cancel
               </Button>
             )}
-          </div>
-        ))}
-      </div>
+          </UploadRow>
+        )
+      })}
     </UploadToast>
   )
 }
