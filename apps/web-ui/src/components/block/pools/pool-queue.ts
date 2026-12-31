@@ -14,8 +14,9 @@ export type PoolJob = PoolTarget & {
   key: string
   /** Modified time of the file the open session began with. */
   modified: number
-  /** Content of the file the open session began with. */
+  /** Content of the file the open session began with. Missing until it is read. */
   fingerprint?: string
+  reading?: boolean
   /** Continues an upload from before a page reload. */
   restored?: boolean
   controller: AbortController
@@ -214,6 +215,21 @@ export class PoolQueue {
     if (!this.jobs.some((j) => j.poolId === job.poolId && isPending(j))) this.settled(job)
   }
 
+  /** Reads the file while it uploads, so that a later page can prove it is the same. */
+  private async identify(job: PoolJob) {
+    if (job.fingerprint || job.reading) return
+    job.reading = true
+    try {
+      const ended = () => !isPending(job) && job.state !== 'interrupted'
+      job.fingerprint = await fingerprint(job.file, ended)
+      this.timer ??= setTimeout(() => this.update(), NOTIFY_MS)
+    } catch {
+      // Without a fingerprint the upload starts over after a reload.
+    } finally {
+      job.reading = false
+    }
+  }
+
   private async run(job: PoolJob) {
     if (job.state === 'queued') job.state = 'active'
     this.update()
@@ -234,14 +250,20 @@ export class PoolQueue {
         },
       })
     try {
-      const print = signal.aborted ? job.fingerprint : await fingerprint(job.file)
+      let print = job.fingerprint
+      if (job.restored && print)
+        print = await fingerprint(job.file, () => signal.aborted).catch((error) => {
+          if (signal.aborted) return job.fingerprint
+          throw error
+        })
       const restart = () => {
         renew(job)
         job.fingerprint = print
+        void this.identify(job)
       }
-      if (!job.restored) job.fingerprint = print
+      if (!job.restored) void this.identify(job)
       // Bytes of a changed file must never continue the session of the old one.
-      const other = job.fingerprint !== print
+      const other = !!job.restored && (!print || job.fingerprint !== print)
       const changed = other || job.modified !== job.file.lastModified
       const stale = changed && !!job.upload
       if (changed && !stale) restart()

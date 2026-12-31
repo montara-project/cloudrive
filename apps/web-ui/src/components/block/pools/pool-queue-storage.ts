@@ -12,7 +12,7 @@ export type PendingUpload = PoolTarget & {
   fileName: string
   fileSize: number
   fileLastModified: number
-  /** Missing until the upload has started, and in rows of older versions. */
+  /** Missing until the whole file was read once. */
   fingerprint?: string
   offset: number
   state: PoolJob['state']
@@ -155,51 +155,26 @@ export class PendingUploads {
   }
 }
 
-const alike = (row: PendingUpload, file: File) =>
-  row.fileName === file.name && row.fileSize === file.size
-const exact = (row: PendingUpload, file: File) =>
-  alike(row, file) && row.fileLastModified === file.lastModified
-
 /**
- * Finds the file for each upload. Phones can give a photo a new modified time
- * each time it is chosen, so name and size also match when only one file and
- * one modified time fit. The queue then sends that file from the start.
+ * Finds the file for each upload by its content. A file with other or unknown
+ * content is taken only when no second upload or file has its name and size.
  */
 export async function matchFiles(rows: PendingUpload[], files: File[]) {
-  const spare = files.filter((file) => !rows.some((row) => exact(row, file)))
-  const used = new Set<File>()
-  // Tells files apart that agree in name, size and modified time.
+  const alike = (row: PendingUpload, file: File) =>
+    row.fileName === file.name && row.fileSize === file.size
   const prints = new Map<File, string>()
   for (const file of files)
-    if (!spare.includes(file)) prints.set(file, await fingerprint(file).catch(() => ''))
-  const known = new Set(rows.map((row) => row.fingerprint))
-  const pick = (row: PendingUpload) => {
-    const same = files.filter((file) => exact(row, file))
-    const own = same.find((file) => row.fingerprint && prints.get(file) === row.fingerprint)
-    // The file of another upload must not take this one's place.
-    const free = same.filter((file) => !known.has(prints.get(file)))
-    return (
-      own ??
-      free.find((file) => !used.has(file)) ??
-      free[0] ??
-      (row.fingerprint ? undefined : same[0])
-    )
-  }
+    if (rows.some((row) => row.fingerprint && alike(row, file)))
+      prints.set(file, await fingerprint(file).catch(() => ''))
+  const used = new Set<File>()
   const found: { row: PendingUpload; file: File }[] = []
-  // Two different files can share a name and size, so guess only when nothing else fits.
-  const guess = (row: PendingUpload) => {
-    const options = spare.filter((file) => alike(row, file))
-    const rivals = rows.filter(
-      (other) =>
-        other.fileName === row.fileName &&
-        other.fileSize === row.fileSize &&
-        other.fileLastModified !== row.fileLastModified &&
-        !files.some((file) => exact(other, file))
-    )
-    return options.length === 1 && !rivals.length ? options[0] : undefined
-  }
   for (const row of rows) {
-    const file = pick(row) ?? guess(row)
+    const options = files.filter((file) => alike(row, file))
+    const same = options.find((file) => row.fingerprint && prints.get(file) === row.fingerprint)
+    // The queue sends such a file from the start, as a new upload.
+    const only =
+      options.length === 1 && rows.filter((other) => alike(other, options[0])).length === 1
+    const file = same ?? (only ? options[0] : undefined)
     if (!file) continue
     used.add(file)
     found.push({ row, file })

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { poolKey } from '@/lib/api/queries/pools'
@@ -83,13 +83,15 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
-  useEffect(
-    () => () => {
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
       queue.cancel()
       virtualQueue.cancel()
-    },
-    [queue, virtualQueue]
-  )
+    }
+  }, [queue, virtualQueue])
   const lost = allowed ? rows.filter((row) => row.wsId === wsId) : []
   const forget = (gone: PendingUpload[]) =>
     setRows((rows) => rows.filter((row) => !gone.includes(row)))
@@ -105,6 +107,7 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
               rows: lost,
               resume: async (files) => {
                 const { found, unmatched } = await matchFiles(lost, files)
+                if (!mounted.current) return 0
                 forget(found.map(({ row }) => row))
                 void queue.restore(found)
                 return unmatched

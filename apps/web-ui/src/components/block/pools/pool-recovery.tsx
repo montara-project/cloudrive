@@ -13,10 +13,13 @@ export function PoolRecovery() {
   const { recovery } = usePoolUploads()
   const input = useRef<HTMLInputElement>(null)
   const [collapsed, setCollapsed] = useState(true)
+  const [checking, setChecking] = useState(false)
   if (!recovery) return null
   const { rows, resume, clear } = recovery
   const choose = async (files: File[]) => {
-    const unmatched = files.length ? await resume(files) : 0
+    if (!files.length) return
+    setChecking(true)
+    const unmatched = await resume(files).finally(() => setChecking(false))
     if (unmatched)
       toast.warning(
         `Skipped ${unmatched} ${unmatched === 1 ? 'file' : 'files'} not on the interrupted list.`
@@ -31,7 +34,7 @@ export function PoolRecovery() {
       finished={false}
       collapsed={collapsed}
       onToggle={() => setCollapsed(!collapsed)}
-      onClose={clear}
+      onClose={() => !checking && clear()}
       summary={
         <div className="border-t px-4 py-2 text-[13px] text-muted-foreground">
           <p>From your previous session. Choose the same files again to resume.</p>
@@ -47,15 +50,16 @@ export function PoolRecovery() {
             }}
           />
           <div className="mt-2 flex flex-wrap justify-end gap-2">
-            <Button variant="outline" className={uploadAction} onClick={clear}>
+            <Button variant="outline" className={uploadAction} disabled={checking} onClick={clear}>
               Clear
             </Button>
             <Button
               variant="outline"
               className={uploadAction}
+              disabled={checking}
               onClick={() => input.current?.click()}
             >
-              Choose files
+              {checking ? 'Checking files…' : 'Choose files'}
             </Button>
           </div>
         </div>

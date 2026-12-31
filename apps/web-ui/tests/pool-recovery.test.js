@@ -114,51 +114,114 @@ test('only this user, lost pages and the last week are offered, and refused stor
   await Bun.sleep(1)
 })
 
-test('files match by metadata, and by name and size only when there is one candidate', async () => {
-  const match = async (rows, files) => {
-    const { found, unmatched } = await matchFiles(rows, files)
-    return [found.map(({ row, file }) => [row.id, file.lastModified]), unmatched]
-  }
-  const twin = (id, modified) => row(id, { fileName: 'x.jpg', fileLastModified: modified })
-  expect(await match([row('a')], [file('a.jpg'), file('z.jpg')])).toEqual([[['a', 1]], 1])
+const match = async (rows, files) => {
+  const { found, unmatched } = await matchFiles(rows, files)
+  return [found.map(({ row, file }) => [row.id, file]), unmatched]
+}
+const twin = (id, fingerprint) => row(id, { fileName: 'x.jpg', fingerprint })
+
+test('files match by content, and by name and size only when nothing else could fit', async () => {
+  const mine = file('a.jpg')
+  expect(await match([row('a')], [mine, file('z.jpg')])).toEqual([[['a', mine]], 1])
   expect(await match([row('a')], [file('a.jpg', 1, 'other size')])).toEqual([[], 1])
-  expect(await match([row('a')], [file('a.jpg', 9)])).toEqual([[['a', 9]], 0])
-  // The file of one twin must not be taken for the other.
-  expect(await match([twin('a', 1), twin('b', 2)], [file('x.jpg', 2)])).toEqual([[['b', 2]], 0])
-  expect(await match([twin('a', 1), twin('b', 2)], [file('x.jpg', 9)])).toEqual([[], 1])
-  expect(await match([twin('a', 1)], [file('x.jpg', 8), file('x.jpg', 9)])).toEqual([[], 2])
-  // One file that was going to two folders continues in both.
-  expect((await match([twin('a', 1), twin('b', 1)], [file('x.jpg', 1)]))[0]).toHaveLength(2)
+  // Phones change the modified time. A file that never started has no fingerprint.
+  const later = file('a.jpg', 9)
+  expect(await match([row('a')], [later])).toEqual([[['a', later]], 0])
+  expect(await match([row('a', { fingerprint: undefined })], [mine])).toEqual([[['a', mine]], 0])
 })
 
 test('files that agree in name, size and time go to the upload with their content', async () => {
   const other = file('x.jpg', 1, 'fghij')
   const mine = file('x.jpg')
-  const twin = (id, fingerprint) => row(id, { fileName: 'x.jpg', fingerprint })
-  const match = async (rows, files) =>
-    (await matchFiles(rows, files)).found.map(({ row, file }) => [row.id, file])
   const rows = [twin('a', print), twin('b', await fingerprint(other))]
   expect(await match(rows, [other, mine])).toEqual([
-    ['a', mine],
-    ['b', other],
+    [
+      ['a', mine],
+      ['b', other],
+    ],
+    0,
   ])
   // The file of the first upload is not sent to the folder of the second.
-  expect(await match(rows, [mine])).toEqual([['a', mine]])
-  expect(await match([twin('a', print), twin('old')], [mine, other])).toEqual([
-    ['a', mine],
-    ['old', other],
+  expect(await match(rows, [mine])).toEqual([[['a', mine]], 0])
+  expect(await match([twin('a', print), twin('b')], [mine, other])).toEqual([[['a', mine]], 1])
+})
+
+test('one file never goes to two saved destinations unless both had its content', async () => {
+  const one = file('x.jpg', 1, 'fghij')
+  for (const prints of [
+    [undefined, undefined],
+    [print, undefined],
+    [print, print],
+  ])
+    expect(await match([twin('a', prints[0]), twin('b', prints[1])], [one])).toEqual([[], 1])
+  expect(await match([twin('a')], [one, file('x.jpg')])).toEqual([[], 2])
+  const same = file('x.jpg')
+  expect(await match([twin('a', print), twin('b', print)], [same])).toEqual([
+    [
+      ['a', same],
+      ['b', same],
+    ],
+    0,
   ])
 })
 
-test('a fingerprint covers the start, middle and end of a large file', async () => {
-  const bytes = new Uint8Array(1 << 20)
-  const prints = new Set([await fingerprint(new File([bytes], 'x'))])
-  for (const at of [0, bytes.length / 2, bytes.length - 1]) {
-    const next = bytes.slice()
-    next[at] = 1
-    prints.add(await fingerprint(new File([next], 'x')))
+test('a single changed byte anywhere starts over instead of continuing the session', async () => {
+  const large = (at, size = 4 << 20) => {
+    const bytes = new Uint8Array(size)
+    if (at !== undefined) bytes[at] = 1
+    return new File([bytes], 'a.jpg', { lastModified: 1 })
   }
-  expect(prints.size).toBe(4)
+  const original = await fingerprint(large())
+  expect(await fingerprint(large())).toBe(original)
+  const saved = row('a', { fileSize: 4 << 20, fingerprint: original })
+  for (const at of [300_000, 3_000_000]) {
+    const changed = large(at)
+    expect(await fingerprint(changed)).not.toBe(original)
+    const { queue, log } = restore({
+      cancel: [answer('canceled')],
+      create: [answer('completed')],
+    })
+    await queue.restore((await matchFiles([saved], [changed])).found)
+    expect(log.map(([name]) => name)).toEqual(['cancel', 'create'])
+    expect(log[1][1]).not.toBe('key-a')
+  }
+  // Also beyond the first slice.
+  const size = 9 << 20
+  const prints = await Promise.all(
+    [undefined, 5 << 20, size - 1].map((at) => fingerprint(large(at, size)))
+  )
+  expect(new Set(prints).size).toBe(3)
+})
+
+test('the fingerprint is stored while the upload runs and does not delay it', async () => {
+  let finish
+  let jobs
+  const queue = new PoolQueue(
+    () => ({
+      create: () => new Promise((resolve) => (finish = resolve)),
+    }),
+    (next) => (jobs = next),
+    () => {}
+  )
+  const all = queue.add([file('a.jpg')], target)
+  await Bun.sleep(200)
+  expect(jobs[0]).toMatchObject({ state: 'active', fingerprint: print })
+  finish(answer('completed'))
+  await all
+})
+
+test('canceling while a restored file is read closes its session', async () => {
+  const { queue, log, jobs } = restore({ cancel: [answer('canceled')] })
+  let read
+  const slow = file('a.jpg')
+  slow.slice = () => ({ arrayBuffer: () => new Promise((_, reject) => (read = reject)) })
+  const all = queue.restore([{ row: row('a'), file: slow }])
+  await Bun.sleep(5)
+  queue.cancel('a')
+  read(new Error('stopped'))
+  await all
+  expect(log).toEqual([['cancel', 's-a']])
+  expect(jobs()[0].state).toBe('canceled')
 })
 
 function restore(answers) {
@@ -226,7 +289,7 @@ test('other or unknown content never continues a session, whatever its state', a
     await queue.restore([{ row: row('a', { fingerprint }), file: file('a.jpg') }])
     expect(log.map(([name]) => name)).toEqual(['cancel', 'create'])
     expect(log[1][1]).not.toBe('key-a')
-    expect(jobs()[0]).toMatchObject({ state: 'completed', fingerprint: print })
+    expect(jobs()[0].state).toBe('completed')
   }
   // Without a session only the key is new.
   const { queue, log } = restore({ create: [answer('completed')] })

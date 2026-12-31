@@ -24,14 +24,27 @@ export function uploadError(error: unknown): Failure {
   }
 }
 
-const SAMPLE = 64 * 1024
+const SLICE = 4 * 1024 * 1024
+// A chosen file never changes, so matching and resuming read it only once.
+const known = new WeakMap<File, string>()
 
-/** Tells files with the same name, size and time apart without reading them whole. */
-export async function fingerprint(file: File) {
-  const starts = [0, Math.floor((file.size - SAMPLE) / 2), file.size - SAMPLE]
-  const samples = starts.map((at) => file.slice(Math.max(0, at), Math.max(0, at) + SAMPLE))
-  const hash = await crypto.subtle.digest('SHA-256', await new Blob(samples).arrayBuffer())
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+/**
+ * SHA-256 over the SHA-256 of every slice, because browsers cannot hash a stream.
+ * It covers every byte with one slice in memory, and throws once `stopped`.
+ */
+export async function fingerprint(file: File, stopped = () => false) {
+  const done = known.get(file)
+  if (done) return done
+  const parts: ArrayBuffer[] = []
+  for (let at = 0; at < file.size; at += SLICE) {
+    if (stopped()) throw new Error('stopped')
+    const slice = await file.slice(at, at + SLICE).arrayBuffer()
+    parts.push(await crypto.subtle.digest('SHA-256', slice))
+  }
+  const hash = await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())
+  const print = new Uint8Array(hash).reduce((hex, b) => hex + b.toString(16).padStart(2, '0'), '')
+  known.set(file, print)
+  return print
 }
 
 const canRetry = ({ status, code }: Failure) =>
