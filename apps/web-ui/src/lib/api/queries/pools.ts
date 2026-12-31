@@ -13,7 +13,7 @@ import type {
   TrashPoolFileDto,
   UpdatePoolDto,
 } from '../dtos/pools'
-import type { Pool } from '../models/pools'
+import type { Pool, PoolFileSort } from '../models/pools'
 
 import { poolServices } from '../services/pools'
 
@@ -56,14 +56,19 @@ export const poolQueries = {
       queryKey: [...poolKey(wsId, id), 'detail'],
       queryFn: ({ signal }) => poolServices.get(wsId, id, signal),
     }),
-  files: (wsId: string, id: string, folder?: string) =>
+  files: (wsId: string, id: string, folder?: string, sort: PoolFileSort = 'name') =>
     infiniteQueryOptions({
       ...live,
       refetchOnWindowFocus: false,
-      queryKey: [...poolKey(wsId, id), 'files', folder],
+      queryKey: [...poolKey(wsId, id), 'files', folder, sort],
       initialPageParam: 0,
       queryFn: ({ pageParam, signal }) =>
-        poolServices.files(wsId, id, { folder_id: folder, offset: pageParam, limit: PAGE }, signal),
+        poolServices.files(
+          wsId,
+          id,
+          { folder_id: folder, sort, offset: pageParam, limit: PAGE },
+          signal
+        ),
       getNextPageParam: ({ metadata, data }) => {
         const next = metadata.offset + data.length
         return data.length && next < metadata.total ? next : undefined

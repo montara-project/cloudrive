@@ -35,6 +35,8 @@ export const fileColumns =
 
 type RowProps = {
   file: PoolFile
+  /** Show the Cloudrive upload time in place of the modified time. */
+  showUploaded: boolean
   names: Map<string, string>
   emails: Map<string, string | null>
   downloading: boolean
@@ -49,6 +51,7 @@ type RowProps = {
 
 export function FileRow({
   file,
+  showUploaded,
   names,
   emails,
   downloading,
@@ -151,8 +154,10 @@ export function FileRow({
       </div>
       <div className="flex flex-wrap gap-2 text-muted-foreground tabular-nums @min-[37rem]:contents">
         <span>
-          <span className="sr-only">Modified </span>
-          {poolTime(file.modified_at, 'files')}
+          <span className={showUploaded ? '@min-[37rem]:sr-only' : 'sr-only'}>
+            {showUploaded ? 'Uploaded ' : 'Modified '}
+          </span>
+          {poolTime(showUploaded ? file.uploaded_at : file.modified_at, 'files')}
         </span>
         <span className="text-right">
           {file.is_folder ? (

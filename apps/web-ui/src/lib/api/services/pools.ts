@@ -20,6 +20,7 @@ import type {
   PoolDistribution,
   PoolEvent,
   PoolFiles,
+  PoolFileSort,
   PoolFolder,
   PoolLocations,
   PoolSuggestions,
@@ -111,7 +112,7 @@ export const poolServices = {
   files: async (
     wsId: string,
     id: string,
-    params: { folder_id?: string; offset: number; limit: number },
+    params: { folder_id?: string; sort: PoolFileSort; offset: number; limit: number },
     signal: AbortSignal
   ) => (await api.get<PoolFiles>(base(wsId, `/${id}/files`), { params, signal })).data,
   distribution: async (wsId: string, id: string, folder_id: string, signal: AbortSignal) =>

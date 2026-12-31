@@ -10,6 +10,8 @@ import {
   IconChevronRight,
   IconFolderPlus,
   IconRefresh,
+  IconSortAscending,
+  IconSortDescending,
   IconUpload,
 } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
@@ -17,7 +19,7 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 
-import type { Pool, PoolFile } from '@/lib/api/models/pools'
+import type { Pool, PoolFile, PoolFileSort } from '@/lib/api/models/pools'
 
 import { PageEmpty, PageLoading } from '@/components/block/common/page-status'
 import { distinctLabels } from '@/components/layout/account-labels'
@@ -26,7 +28,7 @@ import { poolServices } from '@/lib/api/services/pools'
 
 import type { PoolTarget } from './pool-queue'
 
-import { primaryButton } from '../drive/shared-controls'
+import { Choice, primaryButton } from '../drive/shared-controls'
 import { ConnectionDialog } from '../storage/connection-dialog'
 import { PoolMoveDialog, PoolNewFolderDialog, PoolRenameDialog } from './pool-file-dialogs'
 import { FileRow, fileColumns } from './pool-file-row'
@@ -52,6 +54,12 @@ type FileDialogState =
   | { kind: 'trash'; file: PoolFile }
   | { kind: 'preview'; file: PoolFile }
 
+const sorts = new Map<string, string>([
+  ['name', 'Name'],
+  ['modified', 'Modified'],
+  ['uploaded', 'Latest uploaded'],
+] satisfies [PoolFileSort, string][])
+
 export function PoolFiles({
   wsId,
   pool,
@@ -65,7 +73,8 @@ export function PoolFiles({
   const input = useRef<HTMLInputElement>(null)
   const [dialog, setDialog] = useState<FileDialogState>()
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
-  const query = useInfiniteQuery(poolQueries.files(wsId, pool.id, folder ?? undefined))
+  const [sort, setSort] = useState<PoolFileSort>('name')
+  const query = useInfiniteQuery(poolQueries.files(wsId, pool.id, folder ?? undefined, sort))
   const { trashFile } = usePoolFileMutations(wsId, pool.id)
   const denied = isDenied(query.error)
   const pages = denied || query.isRefetchError ? [] : (query.data?.pages ?? [])
@@ -162,6 +171,13 @@ export function PoolFiles({
             )
           )}
         </nav>
+        <Choice
+          label="Sort by"
+          icon={sort === 'name' ? IconSortAscending : IconSortDescending}
+          options={sorts}
+          value={sort}
+          change={(next) => setSort(next as PoolFileSort)}
+        />
         <Button
           variant="ghost"
           size="icon"
@@ -245,7 +261,7 @@ export function PoolFiles({
             <span>Name</span>
             <span>Owner</span>
             <span>Access</span>
-            <span>Modified</span>
+            <span>{sort === 'uploaded' ? 'Uploaded' : 'Modified'}</span>
             <span className="text-right">Size</span>
           </div>
           <ul className="divide-y">
@@ -253,6 +269,7 @@ export function PoolFiles({
               <FileRow
                 key={file.id}
                 file={file}
+                showUploaded={sort === 'uploaded'}
                 names={names}
                 emails={emails}
                 downloading={downloadingId === file.id}

@@ -139,6 +139,8 @@ export type PoolDiscovery = {
   accounts: PoolCandidate[]
 }
 
+export type PoolFileSort = 'name' | 'modified' | 'uploaded'
+
 export type PoolFile = {
   id: string
   name: string
@@ -146,6 +148,8 @@ export type PoolFile = {
   is_folder: boolean
   size_bytes: number | null
   modified_at: string | null
+  /** When Cloudrive last finished uploading this file. Null for files added another way. */
+  uploaded_at: string | null
   owner: (Person & { account_id: string | null }) | null
   account_ids: string[]
 }
