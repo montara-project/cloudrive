@@ -30,13 +30,13 @@ export function usePoolFolder(wsId: string, pool: Pool, folderId: string) {
 
 type Props = {
   view: ReturnType<typeof usePoolFolder>
-  /** A folder that cannot be a destination, such as the item being moved. */
-  exclude?: string
+  /** Folders that cannot be a destination, such as the items being moved. */
+  exclude?: string[]
   open: (folderId: string) => void
 }
 
 export function PoolFolderBrowser({ view: { query, crumbs, folders }, exclude, open }: Props) {
-  const shown = folders.filter((folder) => folder.id !== exclude)
+  const shown = folders.filter((folder) => !exclude?.includes(folder.id))
   return (
     <>
       <nav aria-label="Destination path" className="flex flex-wrap items-center gap-0.5 text-xs">

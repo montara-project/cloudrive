@@ -154,7 +154,7 @@ export function PoolMoveDialog({ wsId, pool, sourceFolderId, file, close }: Move
       size="md"
     >
       <div className="space-y-3">
-        <PoolFolderBrowser view={view} exclude={file.id} open={setBrowseId} />
+        <PoolFolderBrowser view={view} exclude={[file.id]} open={setBrowseId} />
 
         <div className="flex flex-wrap justify-end gap-2.5 pt-1">
           <Button

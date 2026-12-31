@@ -15,6 +15,7 @@ const (
 	KindForbidden       Kind = http.StatusForbidden
 	KindNotFound        Kind = http.StatusNotFound
 	KindConflict        Kind = http.StatusConflict
+	KindGone            Kind = http.StatusGone
 	KindUnprocessable   Kind = http.StatusUnprocessableEntity
 	KindTooManyRequests Kind = http.StatusTooManyRequests
 	KindInternal        Kind = http.StatusInternalServerError

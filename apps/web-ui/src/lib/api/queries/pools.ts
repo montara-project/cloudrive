@@ -174,6 +174,7 @@ export function usePoolFileMutations(wsId: string, poolId: string) {
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'history'] })
   }
   return {
+    refresh: invalidate,
     createFolder: useMutation({
       retry: false,
       mutationFn: (body: CreatePoolFolderDto) => poolServices.createFolder(wsId, poolId, body),

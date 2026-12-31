@@ -1,16 +1,17 @@
 import { SimpleDialog } from '@cloudrive/shared/block'
 import { AUTH_STORAGE_KEYS } from '@cloudrive/shared/constants'
-import { BusyLabel, Button, Input } from '@cloudrive/shared/ui'
+import { useAppForm } from '@cloudrive/shared/hooks'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
+import { useSelector } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { CopyLink, LinkLifetime, pillPrimary } from '@/components/block/common/link-parts'
 import { env } from '@/config/env'
 import { ClientFetchApi } from '@/lib/api/client-fetch'
+import { PublicLinkSchema } from '@/lib/api/dtos/link-guards'
 import { publicLinksKey } from '@/lib/api/queries/public-links'
-
-const pillPrimary =
-  'h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]'
 
 const api = new ClientFetchApi({ baseURL: env.API_URL, storageKey: AUTH_STORAGE_KEYS.AUTH_STORAGE })
   .default
@@ -29,35 +30,29 @@ export function ShareDialog({
   fileId: string
   close: () => void
 }) {
-  const [days, setDays] = useState(7)
   const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
   const client = useQueryClient()
-  async function create() {
-    setBusy(true)
-    try {
-      const res = await api.post<{ data: { token: string } }>(path(ws), {
-        account_id: account,
-        key: fileKey,
-        file_id: fileId,
-        days,
-      })
-      setUrl(window.location.origin + '/share#' + res.data.data.token)
-      void client.invalidateQueries({ queryKey: publicLinksKey(ws) })
-    } catch {
-      toast.error('Could not share this file. Refresh the folder and try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success('Link copied')
-    } catch {
-      toast.error('Select and copy the link manually.')
-    }
-  }
+  const form = useAppForm({
+    defaultValues: { days: 7, password: '', max_downloads: '' },
+    validators: { onSubmit: PublicLinkSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        const res = await api.post<{ data: { token: string } }>(path(ws), {
+          account_id: account,
+          key: fileKey,
+          file_id: fileId,
+          days: value.days,
+          password: value.password || undefined,
+          max_downloads: value.max_downloads ? Number(value.max_downloads) : undefined,
+        })
+        setUrl(window.location.origin + '/share#' + res.data.data.token)
+        void client.invalidateQueries({ queryKey: publicLinksKey(ws) })
+      } catch {
+        toast.error('Could not share this file. Refresh the folder and try again.')
+      }
+    },
+  })
+  const busy = useSelector(form.store, (state) => state.isSubmitting)
   return (
     <SimpleDialog
       open
@@ -72,46 +67,52 @@ export function ShareDialog({
         {url ? (
           <>
             <p>Copy this link now. You can revoke it in Settings → Sharing &amp; Links.</p>
-            <Input
-              className="h-11 border-border"
-              aria-label="Public link"
-              readOnly
-              value={url}
-              onFocus={(event) => event.target.select()}
-            />
-            <div className="flex flex-wrap justify-end gap-2.5">
-              <Button type="button" className={pillPrimary} onClick={copy}>
-                Copy link
-              </Button>
-            </div>
+            <CopyLink label="Public link" url={url} />
           </>
         ) : (
-          <>
-            <fieldset disabled={busy}>
-              <legend className="mb-2 font-bold">Expires after</legend>
-              <div className="flex flex-wrap gap-2">
-                {[1, 7, 30].map((n) => (
-                  <label key={n} className="cursor-pointer">
-                    <input
-                      type="radio"
-                      name="share-days"
-                      className="peer sr-only"
-                      checked={days === n}
-                      onChange={() => setDays(n)}
-                    />
-                    <span className="flex min-h-11 items-center rounded-full border border-border px-5 font-bold shadow-none peer-checked:border-[#0078D4] peer-checked:bg-[#0078D4] peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background dark:peer-checked:border-[#0078D4]">
-                      {n} {n === 1 ? 'day' : 'days'}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void form.handleSubmit()
+            }}
+          >
+            <form.Field
+              name="days"
+              children={(field) => (
+                <LinkLifetime
+                  value={field.state.value}
+                  change={field.handleChange}
+                  disabled={busy}
+                />
+              )}
+            />
+            <form.AppField
+              name="password"
+              children={(field) => (
+                <field.PasswordField
+                  label="Password (optional)"
+                  autoComplete="new-password"
+                  placeholder="At least 8 characters"
+                />
+              )}
+            />
+            <form.AppField
+              name="max_downloads"
+              children={(field) => (
+                <field.TextField
+                  label="Download limit (optional)"
+                  inputMode="numeric"
+                  placeholder="No limit"
+                />
+              )}
+            />
             <div className="flex flex-wrap justify-end gap-2.5">
-              <Button type="button" className={pillPrimary} disabled={busy} onClick={create}>
+              <Button type="submit" className={pillPrimary} disabled={busy}>
                 {busy ? <BusyLabel>Creating…</BusyLabel> : 'Create public link'}
               </Button>
             </div>
-          </>
+          </form>
         )}
       </div>
     </SimpleDialog>
