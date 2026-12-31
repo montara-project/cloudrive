@@ -27,6 +27,7 @@ type Selection = {
 }
 export function useRowActions(wsId: string, refresh: (id: string) => void) {
   const [selected, select] = useState<Selection>()
+  const [opener, setOpener] = useState<HTMLElement | null>(null)
   const disconnect = useMutation(queries.storageAccounts.disconnect(wsId))
   const renew = useMutation(queries.storageAccounts.refreshOAuth(wsId))
   const close = () => select(undefined)
@@ -38,6 +39,8 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
           <button
             type="button"
             aria-label="Account actions"
+            onPointerDown={(e) => setOpener(e.currentTarget)}
+            onKeyDown={(e) => setOpener(e.currentTarget)}
             className="core-action flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-primary/10 aria-expanded:text-primary"
           >
             <IconDots className="size-4" />
@@ -106,6 +109,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
           <EditStorageAccountForm
             wsId={wsId}
             open
+            opener={opener}
             onOpenChange={close}
             record={selected.account}
             provider={selected.provider}

@@ -7,6 +7,7 @@ import {
   SelectItem,
 } from '@cloudrive/shared/ui'
 import { IconCopy, IconExternalLink } from '@tabler/icons-react'
+import { Info } from 'lucide-react'
 import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
@@ -42,14 +43,19 @@ function RedirectURL({ url }: { url: string }) {
   )
 }
 
+const infoBoxStyle =
+  'flex items-start gap-3 rounded-[11px] bg-[#F0F6FF] px-4 py-[15px] text-[14.5px] font-semibold leading-[22px] text-[#365673] dark:bg-primary/10 dark:text-primary'
+
 export function ProviderSetup({
   provider,
   brand = 'other',
   onBrand,
+  infoBox = false,
 }: {
   provider: Models.Provider
   brand?: string
   onBrand?: (brand: string) => void
+  infoBox?: boolean
 }) {
   const session = useSession()
   // The optimistic cookie may describe a previous role. Wait for /v1/me.
@@ -58,11 +64,17 @@ export function ProviderSetup({
       ? session.data?.user.role
       : undefined
   if (!canShowSetup(provider.slug, role)) {
-    return (
+    const sentence = provider.oauth?.configured
+      ? 'Sign in to give Cloudrive access to your Google Drive.'
+      : 'Google Drive sign-in is currently unavailable.'
+    return infoBox ? (
+      <p role="status" className={infoBoxStyle}>
+        <Info className="mt-0.5 size-[17px] shrink-0 text-[#0078D4] dark:text-primary" />
+        {sentence}
+      </p>
+    ) : (
       <p role="status" className="text-sm">
-        {provider.oauth?.configured
-          ? 'Sign in to give Cloudrive access to your Google Drive.'
-          : 'Google Drive sign-in is currently unavailable.'}
+        {sentence}
       </p>
     )
   }
@@ -70,17 +82,22 @@ export function ProviderSetup({
   if (!guide) return null
   const oauth = provider.auth_type === 'oauth2'
   const setup = provider.oauth
+  const oauthSentence = !setup
+    ? 'Server configuration is unavailable. Ask your administrator to check the API.'
+    : setup.configured
+      ? `Continue with ${provider.name} to sign in and grant access. Cloudrive stores encrypted tokens and needs a refresh token to stay connected.`
+      : `${provider.name} OAuth is not configured on this server. Ask your administrator to complete setup and restart the API, then reload this page.`
   return (
     <section className="space-y-3 text-sm [overflow-wrap:anywhere]">
-      {oauth && (
-        <p role="status">
-          {!setup
-            ? 'Server configuration is unavailable. Ask your administrator to check the API.'
-            : setup.configured
-              ? `Continue with ${provider.name} to sign in and grant access. Cloudrive stores encrypted tokens and needs a refresh token to stay connected.`
-              : `${provider.name} OAuth is not configured on this server. Ask your administrator to complete setup and restart the API, then reload this page.`}
-        </p>
-      )}
+      {oauth &&
+        (infoBox ? (
+          <p role="status" className={infoBoxStyle}>
+            <Info className="mt-0.5 size-[17px] shrink-0 text-[#0078D4] dark:text-primary" />
+            {oauthSentence}
+          </p>
+        ) : (
+          <p role="status">{oauthSentence}</p>
+        ))}
       <details className="rounded-lg border bg-muted/30 p-3" open={!setup?.configured}>
         <summary className="cursor-pointer font-medium">
           {provider.name} {oauth ? 'server setup' : 'setup'}
