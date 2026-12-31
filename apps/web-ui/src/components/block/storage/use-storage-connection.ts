@@ -9,6 +9,7 @@ import {
 } from '@/lib/api/dtos/storage-account/schema'
 import { queries } from '@/lib/api/queries'
 
+import { useDuplicateSourceDialog } from './duplicate-source-dialog'
 import { providerGuide } from './provider-guides'
 import { confirmSource } from './storage-source'
 
@@ -21,6 +22,7 @@ export function useStorageConnection() {
   const mutation = useMutation(queries.storageAccounts.connect())
   const probe = useMutation(queries.storageAccounts.testConnection())
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
+  const duplicate = useDuplicateSourceDialog()
 
   const available = (providers.data?.data ?? []).filter(
     (p) => p.is_active && !p.connect_restricted && providerGuide(p.slug)
@@ -56,21 +58,23 @@ export function useStorageConnection() {
       }
       const dto = ConnectStorageAccountSchema.parse(value)
       if (
-        !(await confirmSource((confirm_duplicate) =>
-          mutation.mutateAsync({
-            confirm_duplicate,
-            workspace_id: dto.workspace_id,
-            provider_id: dto.provider_id,
-            display_name: dto.display_name,
-            external_account_id: dto.external_account_id,
-            credentials: dto.credentials,
-            ...(dto.account_email ? { account_email: dto.account_email } : {}),
-            ...(provider.protocol === 's3_compatible'
-              ? { settings: { ...dto.settings, brand } }
-              : dto.settings
-                ? { settings: dto.settings }
-                : {}),
-          })
+        !(await confirmSource(
+          (confirm_duplicate) =>
+            mutation.mutateAsync({
+              confirm_duplicate,
+              workspace_id: dto.workspace_id,
+              provider_id: dto.provider_id,
+              display_name: dto.display_name,
+              external_account_id: dto.external_account_id,
+              credentials: dto.credentials,
+              ...(dto.account_email ? { account_email: dto.account_email } : {}),
+              ...(provider.protocol === 's3_compatible'
+                ? { settings: { ...dto.settings, brand } }
+                : dto.settings
+                  ? { settings: dto.settings }
+                  : {}),
+            }),
+          duplicate.ask
         ))
       )
         return
@@ -114,5 +118,6 @@ export function useStorageConnection() {
     testConnection,
     testing: probe.isPending,
     busy: mutation.isPending || authorize.isPending,
+    duplicateDialog: duplicate.dialog,
   }
 }

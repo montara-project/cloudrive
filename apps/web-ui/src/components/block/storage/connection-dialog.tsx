@@ -1,36 +1,9 @@
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { cn } from '@cloudrive/shared/lib'
-import {
-  Button,
-  BusyLabel,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@cloudrive/shared/ui'
+import { Button, BusyLabel } from '@cloudrive/shared/ui'
 import { useQuery } from '@tanstack/react-query'
-import {
-  ArrowUpRight,
-  ChevronRight,
-  CircleCheck,
-  Database,
-  Folder,
-  Globe,
-  Hash,
-  KeyRound,
-  LockKeyhole,
-  Mail,
-  MapPin,
-  Network,
-  Plug,
-  PlugZap,
-  Server,
-  Info,
-  Tag,
-  UserRound,
-} from 'lucide-react'
-import { useRef, useState, type ReactElement } from 'react'
+import { ArrowUpRight, Hash, Plug, Info, Tag } from 'lucide-react'
+import { useState, type ReactElement } from 'react'
 
 import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
 
@@ -41,11 +14,12 @@ import { CloudDriveSetup } from './cloud-drive-setup'
 import { cloudDrive, cloudOptions } from './cloud-drives'
 import { createConnectionField, labelStyle, required } from './connection-dialog-field'
 import { ConnectionDialogShell } from './connection-dialog-shell'
-import { connectionConfig, connectionFields, inputStyle } from './connection-fields'
+import { connectionConfig, connectionFields } from './connection-fields'
 import { ProviderSelect } from './connection-provider-select'
 import { connectionProviders } from './connection-providers'
+import { AdvancedFields, SourceFields } from './connection-source-fields'
+import { ConnectionTestButton, ConnectionTestStatus, useConnectionTest } from './connection-test'
 import { ProviderSetup } from './provider-setup'
-import { s3Guides } from './s3-guides'
 import { useStorageConnection } from './use-storage-connection'
 
 export function ConnectionDialog({
@@ -64,7 +38,8 @@ export function ConnectionDialog({
   const [opener] = useState(() => (children ? null : document.activeElement))
   const [open, setOpen] = useState(!children)
   const { workspace } = useWorkspaceContext()
-  const { available, providers, busy, connect, testConnection, testing } = useStorageConnection()
+  const { available, providers, busy, connect, testConnection, testing, duplicateDialog } =
+    useStorageConnection()
   const presets = useQuery({ ...queries.providers.presets(wsId), enabled: open && !!wsId })
   const initialId =
     preset && cloudDrive(preset.kind) ? preset.kind + ':' + initialProviderId : initialProviderId
@@ -85,8 +60,7 @@ export function ConnectionDialog({
   const local = provider?.protocol === 'local'
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
-  const testAbort = useRef<AbortController | null>(null)
+  const test = useConnectionTest(testConnection)
   function defaults(key: string) {
     const initial = key === initialId ? preset : undefined
     const cloud = options.find((option) => option.id === key)?.drive
@@ -142,41 +116,20 @@ export function ConnectionDialog({
       return
     }
     setError('')
-    setTestResult(null)
-    const { brand, ...source } = config
-    const controller = new AbortController()
-    testAbort.current = controller
-    const failure = await testConnection(
-      {
-        workspace_id: wsId,
-        provider_id: provider.id,
-        ...source,
-      },
-      brand,
-      controller.signal
-    )
-    // Closed (or superseded) while testing: drop the late result.
-    if (testAbort.current !== controller) return
-    testAbort.current = null
-    setTestResult(
-      failure
-        ? { ok: false, message: failure }
-        : {
-            ok: true,
-            message: 'Connection successful. Connect account will save these settings.',
-          }
+    await test.run(
+      { workspace_id: wsId, provider_id: provider.id, ...config },
+      'Connection successful. Connect account will save these settings.'
     )
   }
   function changeProvider(next: string) {
     form.reset(defaults(next))
     setVisible(false)
     setError('')
-    setTestResult(null)
+    test.clear()
     setId(next)
   }
   function close() {
-    testAbort.current?.abort()
-    testAbort.current = null
+    test.cancel()
     setOpen(false)
     changeProvider(initialId)
     onDismiss?.()
@@ -187,7 +140,7 @@ export function ConnectionDialog({
     setVisible,
     error,
     clearError: () => setError(''),
-    clearTestResult: () => setTestResult(null),
+    clearTestResult: test.clear,
   })
 
   return (
@@ -213,45 +166,15 @@ export function ConnectionDialog({
         e.preventDefault()
         void form.handleSubmit()
       }}
-      status={
-        <p
-          role={testResult && !testResult.ok ? 'alert' : 'status'}
-          aria-live="polite"
-          className={cn(
-            'shrink-0 text-sm font-semibold',
-            testResult ? 'px-4 py-2.5 sm:px-7' : 'px-4 py-0 sm:px-7',
-            testResult?.ok
-              ? 'bg-[#EAF7EE] text-[#146C2E] dark:bg-emerald-500/10 dark:text-emerald-300'
-              : testResult
-                ? 'bg-[#FDECEC] text-destructive dark:bg-destructive/10'
-                : ''
-          )}
-        >
-          {testResult?.ok && (
-            <CircleCheck className="mr-1.5 inline size-4 -translate-y-px" aria-hidden />
-          )}
-          {testResult?.message}
-        </p>
-      }
+      status={<ConnectionTestStatus result={test.result} />}
       footer={
         <>
           {s3 && (
-            <Button
-              type="button"
-              variant="outline"
+            <ConnectionTestButton
+              testing={testing}
               disabled={busy || testing || !provider}
               onClick={() => void onTest()}
-              className="mr-auto h-11 rounded-full border-border px-[18px] font-bold shadow-none max-[479px]:basis-full sm:h-[42px] sm:text-[14.5px]"
-            >
-              {testing ? (
-                <BusyLabel>Testing…</BusyLabel>
-              ) : (
-                <>
-                  <PlugZap />
-                  Test Connection
-                </>
-              )}
-            </Button>
+            />
           )}
           <Button
             type="button"
@@ -313,96 +236,19 @@ export function ConnectionDialog({
               Hash,
               s3 ? 'team-archive' : local ? 'teams/design' : 'nas-studio'
             )}
-            {s3 && (
-              <>
-                <div className="sm:col-span-2">
-                  {field(
-                    'endpoint',
-                    'Endpoint',
-                    Globe,
-                    drive ? 'https://gateway.example.com' : 'https://s3.us-east-1.amazonaws.com'
-                  )}
-                </div>
-                {field('bucket', 'Bucket name', Database, drive ? 'cloudrive' : 'team-archive')}
-                {field('region', 'Region', MapPin, 'us-east-1')}
-                <div className="sm:col-span-2">
-                  {field('access_key_id', 'Access key ID', KeyRound, 'Enter access key ID')}
-                </div>
-                <div className="sm:col-span-2">
-                  {field(
-                    'secret_access_key',
-                    'Secret access key',
-                    LockKeyhole,
-                    'Enter secret access key'
-                  )}
-                </div>
-              </>
-            )}
-            {smb && (
-              <>
-                {field('host', 'Server', Server, 'nas.office.local')}
-                {field('share', 'Share name', Folder, 'Studio')}
-                {field('username', drive ? 'SMB username' : 'Username', UserRound, 'Username')}
-                {field(
-                  'password',
-                  drive ? 'SMB password' : 'Password',
-                  LockKeyhole,
-                  'Enter password'
-                )}
-              </>
-            )}
+            <SourceFields field={field} s3={s3} smb={smb} drive={drive} />
           </div>
         )}
         {(s3 || smb) && (
-          <details key={provider?.slug} className="group">
-            <summary className="flex min-h-[26px] cursor-pointer flex-wrap items-center gap-x-2 text-[14.5px] font-semibold text-[#526781] dark:text-muted-foreground max-sm:min-h-11">
-              <ChevronRight className="size-4 text-[#0078D4] group-open:rotate-90" />
-              <strong className="font-extrabold text-[#006ABF] dark:text-primary">
-                Advanced settings
-              </strong>
-              <span>Account email, {s3 && !drive ? 'custom settings' : 'root folder'}</span>
-            </summary>
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {field('account_email', 'Account email', Mail, 'Optional', true)}
-              {field('root_prefix', 'Root folder', Folder, 'Optional', true)}
-              {smb && (
-                <>
-                  {field('port', 'Port', Network, '445', true)}
-                  {field('domain', 'Domain', Globe, 'Optional', true)}
-                </>
-              )}
-              {s3 && !drive && (
-                <form.Field name="brand">
-                  {(input) => (
-                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                      <label className={labelStyle} htmlFor="connect-brand">
-                        S3 service
-                      </label>
-                      <Select
-                        value={input.state.value}
-                        onValueChange={(next) => {
-                          input.handleChange(next)
-                          setTestResult(null)
-                        }}
-                      >
-                        <SelectTrigger id="connect-brand" className={inputStyle}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="auto">Detect from endpoint</SelectItem>
-                          {Array.from(s3Guides, ([key, item]) => (
-                            <SelectItem key={key} value={key}>
-                              {item.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
-                </form.Field>
-              )}
-            </div>
-          </details>
+          <AdvancedFields
+            key={provider?.slug}
+            field={field}
+            Field={form.Field}
+            smb={smb}
+            brand={s3 && !drive}
+            accountEmail
+            onBrand={test.clear}
+          />
         )}
         {provider && (local || (oauth && !provider.oauth?.configured)) ? (
           <ProviderSetup provider={provider} />
@@ -430,6 +276,7 @@ export function ConnectionDialog({
           )
         )}
       </fieldset>
+      {duplicateDialog}
     </ConnectionDialogShell>
   )
 }

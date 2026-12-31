@@ -24,6 +24,8 @@ type ConnectionFieldComponent = ComponentType<{
   children: (input: ConnectionFieldApi) => ReactNode
 }>
 
+export type ConnectionField = ReturnType<typeof createConnectionField>
+
 export function createConnectionField({
   Field,
   visible,

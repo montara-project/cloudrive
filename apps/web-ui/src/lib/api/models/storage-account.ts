@@ -24,7 +24,14 @@ export interface StorageAccount {
     quota_group?: string
     checked_at: string
   }
-  source?: { endpoint: string; bucket: string; region: string }
+  source?: { endpoint: string; bucket: string; region: string; insecure?: boolean }
+  folder_source?: {
+    host?: string
+    share?: string
+    port?: string
+    domain?: string
+    subfolder?: string
+  }
   settings?: Record<string, unknown>
   status: StorageAccountStatus
   last_synced_at?: ISO8601DateString | null

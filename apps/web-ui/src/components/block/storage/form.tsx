@@ -3,17 +3,14 @@ import { cn, toastAxiosError } from '@cloudrive/shared/lib'
 import {
   Button,
   BusyLabel,
-  FieldError,
-  Input,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Textarea,
 } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
-import { Tag } from 'lucide-react'
+import { Hash, Info, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import z from 'zod'
@@ -25,17 +22,22 @@ import { UpdateStorageAccountSchema } from '@/lib/api/dtos/storage-account/schem
 import { queries } from '@/lib/api/queries'
 
 import { logos } from '../providers/model'
+import { accountEdit, editFields, replacesLogin } from './account-edit'
 import { cloudDrive } from './cloud-drives'
-import { labelStyle, required } from './connection-dialog-field'
+import { createConnectionField, labelStyle, type ConnectionField } from './connection-dialog-field'
 import { ConnectionDialogShell } from './connection-dialog-shell'
 import { inputStyle } from './connection-fields'
 import { ProviderName } from './connection-provider-name'
+import { AdvancedFields, SourceFields } from './connection-source-fields'
+import { ConnectionTestButton, ConnectionTestStatus, useConnectionTest } from './connection-test'
+import { useDuplicateSourceDialog } from './duplicate-source-dialog'
 import { ProviderSetup } from './provider-setup'
-import { accountBrand, brandFor, confirmSource, sourceLabel } from './storage-source'
+import { accountBrand, confirmSource } from './storage-source'
+import { useStorageConnection } from './use-storage-connection'
 
 const helpStyle =
   'text-[14.5px] leading-[22px] font-semibold text-[#526781] dark:text-muted-foreground'
-const textareaStyle = cn(inputStyle, 'h-auto min-h-30 px-3 py-2.5')
+const loginNames = ['access_key_id', 'secret_access_key', 'username', 'password']
 const outlineButtonStyle =
   'h-11 rounded-full border-border px-[18px] font-bold shadow-none sm:h-[42px] sm:text-[14.5px]'
 
@@ -59,56 +61,95 @@ export function EditStorageAccountForm({
   const update = useMutation(queries.storageAccounts.update(wsId))
   const rotate = useMutation(queries.storageAccounts.rotate(wsId))
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
+  const duplicate = useDuplicateSourceDialog()
   const oauth = provider.auth_type === 'oauth2'
   const saving = update.isPending || rotate.isPending
   const [savedOpener] = useState(() => opener ?? document.activeElement)
   const cloud = cloudDrive(accountBrand(record, provider.slug, provider.protocol))
-  const initialBrand = brandFor(record.source?.endpoint, record.settings?.brand)
-  const [brand, setBrand] = useState(initialBrand)
-  const initialSettings = JSON.stringify(record.settings ?? {}, null, 2)
-  const defaultValues: z.input<typeof UpdateStorageAccountSchema> = {
-    display_name: record.display_name,
-    status: record.status as UpdateStorageAccountDto['status'],
-    settings: initialSettings,
-    credentials: '',
-  }
+  const s3 = provider.protocol === 's3_compatible'
+  const smb = provider.protocol === 'smb'
+  const local = provider.protocol === 'local'
+  const { testConnection, testing } = useStorageConnection()
+  const test = useConnectionTest(testConnection)
+  const [visible, setVisible] = useState(false)
+  const [error, setError] = useState('')
+  // A background refetch must not move the baseline while the form is open.
+  const [initial] = useState(() => editFields(record))
   const form = useAppForm({
-    defaultValues,
-    validators: {
-      onSubmit: UpdateStorageAccountSchema,
-      onChange: UpdateStorageAccountSchema,
-    },
+    defaultValues: { ...initial, status: record.status as UpdateStorageAccountDto['status'] },
     onSubmit: async ({ value }) => {
+      if (saving || testing) return
+      const source = accountEdit(provider.protocol, initial, value, record.settings)
+      if (!source) return invalidEndpoint()
       try {
-        const { credentials, settings, ...fields } = UpdateStorageAccountSchema.parse(value)
-        const edit = {
-          accountId: record.id,
-          ...fields,
-          ...(brand !== initialBrand
-            ? { settings: { ...(settings ?? record.settings), brand } }
-            : value.settings !== initialSettings && settings
-              ? { settings }
-              : {}),
-        }
+        const { credentials, ...fields } = UpdateStorageAccountSchema.parse({
+          display_name: value.display_name.trim(),
+          status: value.status,
+          ...source,
+        })
+        const edit = { accountId: record.id, ...fields }
         if (
-          !(await confirmSource((confirm_duplicate) =>
-            !oauth && credentials
-              ? rotate.mutateAsync({
-                  ...edit,
-                  credentials,
-                  confirm_duplicate,
-                })
-              : update.mutateAsync({ ...edit, confirm_duplicate })
+          !(await confirmSource(
+            (confirm_duplicate) =>
+              credentials
+                ? rotate.mutateAsync({ ...edit, credentials, confirm_duplicate })
+                : update.mutateAsync({ ...edit, confirm_duplicate }),
+            duplicate.ask
           ))
         )
           return
         toast.success('Storage account updated')
         onOpenChange(false)
       } catch (error) {
-        toastAxiosError(error)
+        if (error instanceof z.ZodError) toast.error(error.issues[0].message)
+        else toastAxiosError(error)
       }
     },
   })
+  function invalidEndpoint() {
+    setError('Enter the S3 service host without a bucket, path or credentials.')
+    document.getElementById('connect-endpoint')?.focus()
+  }
+  async function onTest() {
+    const value = form.state.values
+    const blank = (['access_key_id', 'secret_access_key'] as const).find((name) => !value[name])
+    if (blank) {
+      test.fail('Enter the access key ID and secret access key to test this connection.')
+      document.getElementById('connect-' + blank)?.focus()
+      return
+    }
+    for (const name of ['endpoint', 'bucket', 'region']) {
+      const el = document.getElementById('connect-' + name)
+      if (el instanceof HTMLInputElement && !el.reportValidity()) return
+    }
+    const source = accountEdit(provider.protocol, initial, value, record.settings)
+    if (!source?.credentials) return invalidEndpoint()
+    const { credentials, settings = '{}' } = source
+    const { brand } = JSON.parse(settings)
+    await test.run(
+      { workspace_id: wsId, provider_id: provider.id, credentials, settings, brand },
+      'Connection successful. Update will save these settings.'
+    )
+  }
+  const baseField = createConnectionField({
+    Field: form.Field,
+    visible,
+    setVisible,
+    error,
+    clearError: () => setError(''),
+    clearTestResult: test.clear,
+  })
+  // A blank login keeps the saved one. Starting to replace it makes every part required.
+  const editField =
+    (replacing: boolean): ConnectionField =>
+    (name, label, Icon, placeholder, optional) =>
+      baseField(
+        name,
+        label,
+        Icon,
+        !replacing && loginNames.includes(name) ? 'Leave blank to keep' : placeholder,
+        optional || (!initial[name] && !replacing)
+      )
 
   return (
     <ConnectionDialogShell
@@ -118,22 +159,39 @@ export function EditStorageAccountForm({
       }}
       open={open}
       onOpenChange={(next) => {
-        if (next || !saving) onOpenChange(next)
+        if (!next && saving) return
+        if (!next) test.cancel()
+        onOpenChange(next)
       }}
       opener={savedOpener}
       blockOutsideClick
-      wide={provider.protocol === 's3_compatible' || provider.protocol === 'smb'}
+      wide={s3 || smb}
       oauth={oauth}
       busy={saving}
       title="Edit storage account"
-      description="Update this storage account's name, status and settings."
+      description={
+        oauth
+          ? "Update this storage account's name and status."
+          : "Update this storage account's name, status and connection."
+      }
+      status={<ConnectionTestStatus result={test.result} />}
       footer={
         <>
+          {s3 && (
+            <ConnectionTestButton
+              testing={testing}
+              disabled={saving || testing}
+              onClick={() => void onTest()}
+            />
+          )}
           <Button
             type="button"
             variant="outline"
             disabled={saving}
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              test.cancel()
+              onOpenChange(false)
+            }}
             className={outlineButtonStyle}
           >
             Cancel
@@ -141,7 +199,7 @@ export function EditStorageAccountForm({
           <Button
             type="submit"
             aria-busy={saving}
-            disabled={saving || authorize.isPending}
+            disabled={saving || testing || authorize.isPending}
             className="h-11 rounded-full bg-[#0078D4] px-[19px] font-extrabold text-white hover:bg-[#0069BF] sm:h-[42px] sm:text-[15px] sm:px-5!"
           >
             {saving ? <BusyLabel>Updating…</BusyLabel> : 'Update'}
@@ -150,7 +208,7 @@ export function EditStorageAccountForm({
       }
     >
       <fieldset
-        disabled={saving}
+        disabled={saving || testing}
         className={cn('flex min-w-0 flex-col', oauth ? 'mt-[19px] gap-[19px]' : 'mt-4 gap-4')}
       >
         <div className="flex flex-col gap-2">
@@ -177,32 +235,7 @@ export function EditStorageAccountForm({
             />
           </div>
         </div>
-        <form.AppField
-          name="display_name"
-          children={(field) => (
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label className={labelStyle} htmlFor="display_name">
-                Display name {required}
-              </label>
-              <div className="relative flex items-center">
-                <Tag
-                  className="pointer-events-none absolute left-[13px] size-[17px] text-[#526781] dark:text-muted-foreground"
-                  aria-hidden
-                />
-                <Input
-                  id="display_name"
-                  name="display_name"
-                  value={field.state.value}
-                  onChange={(e) => field.handleChange(e.target.value)}
-                  onBlur={field.handleBlur}
-                  aria-invalid={!!field.state.meta.errors?.length}
-                  className={cn(inputStyle, 'pl-10')}
-                />
-              </div>
-              <FieldError errors={field.state.meta.errors} />
-            </div>
-          )}
-        />
+        {editField(false)('display_name', 'Display name', Tag, 'Studio files')}
         <form.AppField
           name="status"
           children={(field) => (
@@ -218,7 +251,6 @@ export function EditStorageAccountForm({
               >
                 <SelectTrigger
                   id="status"
-                  aria-invalid={!!field.state.meta.errors?.length}
                   className={cn(
                     inputStyle,
                     'h-[50px] px-[15px] text-left font-bold data-[state=open]:border-[#0078D4] data-[state=open]:ring-1 data-[state=open]:ring-[#0078D4] [&[data-state=open]>svg]:rotate-180 sm:text-[15px]'
@@ -247,45 +279,49 @@ export function EditStorageAccountForm({
                   ))}
                 </SelectContent>
               </Select>
-              <FieldError errors={field.state.meta.errors} />
             </div>
           )}
         />
-        {record.source && (
-          <p className="text-sm font-semibold text-[#526781] [overflow-wrap:anywhere] dark:text-muted-foreground">
-            {sourceLabel(record.source, record.settings?.brand)}
-          </p>
+        {(s3 || smb || local) && (
+          <form.Subscribe
+            selector={(state) => replacesLogin(provider.protocol, initial, state.values)}
+          >
+            {(replacing) => {
+              const field = editField(replacing)
+              return (
+                <>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {local && (
+                      <div className="sm:col-span-2">
+                        {field('external_account_id', 'Relative subfolder', Hash, 'teams/design')}
+                      </div>
+                    )}
+                    <SourceFields field={field} s3={s3} smb={smb} drive={cloud} />
+                  </div>
+                  {!local && (
+                    <AdvancedFields
+                      field={field}
+                      Field={form.Field}
+                      smb={smb}
+                      brand={s3 && !cloud}
+                      onBrand={test.clear}
+                    />
+                  )}
+                </>
+              )
+            }}
+          </form.Subscribe>
         )}
-        <ProviderSetup provider={provider} brand={brand} onBrand={setBrand} infoBox />
-        <form.AppField
-          name="settings"
-          children={(field) => (
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label className={labelStyle} htmlFor="settings">
-                Settings (JSON)
-              </label>
-              <Textarea
-                id="settings"
-                name="settings"
-                value={field.state.value}
-                onChange={(e) => field.handleChange(e.target.value)}
-                onBlur={field.handleBlur}
-                aria-invalid={!!field.state.meta.errors?.length}
-                rows={4}
-                className={textareaStyle}
-              />
-              <FieldError errors={field.state.meta.errors} />
-            </div>
-          )}
-        />
-        <p className={helpStyle}>
-          Settings are visible to workspace members. Never paste secrets here. Leave blank to keep
-          current settings or enter <code>{'{}'}</code> to clear them.
-          {provider.protocol === 's3_compatible' &&
-            ' Bucket and region here override credentials. To change the endpoint, replace the complete credentials below.'}
-          {provider.protocol === 'local' && ' To change the subfolder, replace credentials below.'}
-        </p>
-        {oauth ? (
+        {(s3 || smb) && (
+          <div className="flex items-start gap-3 rounded-[11px] bg-[#F0F6FF] p-3 text-[14.5px] font-semibold leading-[22px] text-[#365673] dark:bg-primary/10 dark:text-primary">
+            <Info className="mt-0.5 size-[17px] shrink-0 text-[#0078D4] dark:text-primary" />
+            {s3
+              ? 'Saved keys are never shown. Leave both blank to keep them. A new endpoint needs both keys again.'
+              : 'The saved username and password are never shown. Leave both blank to keep them. A new server, port or domain needs both again.'}
+          </div>
+        )}
+        {(local || (oauth && !provider.oauth?.configured)) && <ProviderSetup provider={provider} />}
+        {oauth && (
           <>
             <p className={helpStyle}>
               Save edits first. Choose the same account when reconnecting.
@@ -305,44 +341,9 @@ export function EditStorageAccountForm({
               {authorize.isPending ? <BusyLabel>Connecting…</BusyLabel> : 'Reconnect'}
             </Button>
           </>
-        ) : (
-          <>
-            <form.AppField
-              name="credentials"
-              children={(field) => (
-                <div className="flex min-w-0 flex-col gap-1.5">
-                  <label className={labelStyle} htmlFor="credentials">
-                    Replace credentials (JSON)
-                  </label>
-                  <Textarea
-                    id="credentials"
-                    name="credentials"
-                    value={field.state.value}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onBlur={field.handleBlur}
-                    aria-invalid={!!field.state.meta.errors?.length}
-                    rows={4}
-                    placeholder={credentialExamples[provider.protocol]}
-                    className={textareaStyle}
-                  />
-                  <FieldError errors={field.state.meta.errors} />
-                </div>
-              )}
-            />
-            <p className={helpStyle}>
-              Stored credentials are never shown. Leave blank to keep them unchanged. To replace
-              them, enter the complete JSON object, including all required secrets.
-            </p>
-          </>
         )}
       </fieldset>
+      {duplicate.dialog}
     </ConnectionDialogShell>
   )
-}
-
-const credentialExamples: Record<string, string> = {
-  local: '{"subfolder":"team-documents"}',
-  smb: '{"host":"server","share":"media","username":"user","password":"…"}',
-  s3_compatible:
-    '{"endpoint":"s3.example.org","access_key_id":"…","secret_access_key":"…","bucket":"my-bucket"}',
 }

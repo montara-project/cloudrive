@@ -53,7 +53,7 @@ export function sourceLabel(
 }
 export async function confirmSource(
   save: (confirm_duplicate: boolean) => Promise<unknown>,
-  ask: (message: string) => boolean = window.confirm.bind(window)
+  ask: (message: string) => boolean | Promise<boolean>
 ) {
   try {
     await save(false)
@@ -61,11 +61,11 @@ export async function confirmSource(
     const res = (error as { response?: { status: number; data?: { message?: string } } }).response
     const message = res?.data?.message
     if (res?.status !== 409 || !message?.startsWith('Duplicate source:')) throw error
-    const prompt = message.replace(
+    const text = message.replace(
       /^Duplicate source: "([^"]+)" /,
       (_, name: string) => `Duplicate source: "${accountName(name)}" `
     )
-    if (!ask(prompt)) return false
+    if (!(await ask(text))) return false
     await save(true)
   }
   return true

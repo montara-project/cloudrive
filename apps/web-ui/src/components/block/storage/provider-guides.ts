@@ -73,7 +73,7 @@ const guides = new Map<string, Guide>([
         'Uploads are limited to 64 MiB. Deletion is permanent. Only empty folders can be removed. Quota covers the entire filesystem.',
       ],
       troubleshooting:
-        'Confirm that the subfolder exists and the API can read and write it. To change folders, rotate credentials using {"subfolder":"teams/design"}.',
+        'Confirm that the subfolder exists and the API can read and write it. To change folders, edit the account and enter another relative subfolder.',
     },
   ],
 ])
