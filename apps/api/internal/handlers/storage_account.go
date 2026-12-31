@@ -185,7 +185,7 @@ func (h *storageAccountHandler) List(c fiber.Ctx) error {
 		return err
 	}
 
-	if err = h.repo().DescribeS3(c.Context(), accounts); err != nil {
+	if err = h.repo().DescribeSources(c.Context(), accounts); err != nil {
 		return err
 	}
 	return dtos.List(c, accounts, dtos.ListMeta(int(total), q.Offset, q.Limit))

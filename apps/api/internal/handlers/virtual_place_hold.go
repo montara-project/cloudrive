@@ -118,7 +118,7 @@ func virtualTargetOf(ctx context.Context, a *app.Application, account capacityAc
 	switch account.Provider.Protocol {
 	case "s3_compatible":
 		list := []models.StorageAccount{account.StorageAccount}
-		if err := a.Repositories.StorageAccount.DescribeS3(ctx, list); err != nil {
+		if err := a.Repositories.StorageAccount.DescribeSources(ctx, list); err != nil {
 			return out, err
 		}
 		if list[0].Source == nil {
