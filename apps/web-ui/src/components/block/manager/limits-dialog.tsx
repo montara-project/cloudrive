@@ -65,7 +65,7 @@ export default function LimitsDialog({
     >
       <DialogContent
         showCloseButton={!busy}
-        className="max-h-[94dvh] max-w-[632px] overflow-y-auto rounded-[20px] p-0 font-nunito text-sm text-[#14243c] [--muted-foreground:#465f7c] sm:rounded-[20px] dark:text-foreground dark:[--muted-foreground:#cbd5e1]"
+        className="scrollbar-seamless max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] max-w-[632px] overflow-y-auto rounded-[20px] p-0 font-nunito text-sm text-[#14243c] [--muted-foreground:#465f7c] sm:rounded-[20px] dark:text-foreground dark:[--muted-foreground:#cbd5e1] [&>button]:end-3 [&>button]:top-3 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
       >
         <form
           onSubmit={(e) => {
@@ -113,7 +113,7 @@ export default function LimitsDialog({
                             className={
                               'flex h-14 items-center gap-2 rounded-xl border px-3 ' +
                               (values.use_default === isDefault
-                                ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500 dark:bg-blue-950'
+                                ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500 dark:bg-blue-950 dark:text-blue-100'
                                 : '')
                             }
                           >
@@ -158,8 +158,8 @@ export default function LimitsDialog({
                         className={
                           'flex items-center gap-3 rounded-xl p-4 ' +
                           (blocked
-                            ? 'bg-orange-50 text-amber-900'
-                            : 'bg-emerald-50 text-emerald-900')
+                            ? 'bg-orange-50 text-amber-900 dark:bg-orange-950 dark:text-amber-200'
+                            : 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200')
                         }
                       >
                         {blocked ? (

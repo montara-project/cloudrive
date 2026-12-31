@@ -33,6 +33,12 @@ type Row = {
 }
 type Location = { id: string; name: string; prefix: string }
 
+const pillOutline = 'h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]'
+const pillPrimary =
+  'h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]'
+const pillDestructive =
+  'h-11 rounded-full bg-[#c52e3b] px-5 font-extrabold text-white shadow-none hover:bg-[#a32431] sm:h-[42px]'
+
 export function Transfer702(props: Props) {
   return <TransferDialog key={props.wsId} {...props} />
 }
@@ -178,127 +184,163 @@ function TransferDialog({ wsId, prefix, entries, clearSelection }: Props) {
     >
       <DialogContent
         showCloseButton={!running}
-        className="max-h-[calc(100dvh-1rem)] w-[calc(100%-24px)] gap-4 overflow-y-auto p-4 sm:p-6"
+        className="flex max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] flex-col gap-0 overflow-hidden rounded-[20px] p-0 font-nunito sm:rounded-[20px] [&>button]:end-3 [&>button]:top-3 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
       >
-        <DialogHeader className="pe-8 text-start">
-          <DialogTitle>
-            {phase === 'move'
-              ? 'Confirm move'
-              : phase === 'finished'
-                ? 'Transfer results'
-                : moving
-                  ? 'Move between accounts'
-                  : 'Copy between accounts'}
-          </DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            {location
-              ? `To ${location.name} /${location.prefix}`
-              : 'Select sources that leave another active account available as a destination.'}
-          </DialogDescription>
-        </DialogHeader>
-        <ul className="max-h-[40dvh] min-w-0 divide-y overflow-y-auto rounded-md border text-sm">
-          {rows.map(({ entry, key, status, cancelled, error }, i) => (
-            <li key={entryKey(entry, prefix)} className="space-y-1 p-3 wrap-anywhere">
-              <p className="font-medium">
-                {entry.account_name} /{key}
-              </p>
-              {status && status.count > 1 && (
-                <p>
-                  {status.index} / {status.count} · {status.current}
+        <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+          <DialogHeader className="mb-0 pe-10 text-start">
+            <DialogTitle className="text-[22px] font-black tracking-tight sm:text-2xl">
+              {phase === 'move'
+                ? 'Confirm move'
+                : phase === 'finished'
+                  ? 'Transfer results'
+                  : moving
+                    ? 'Move between accounts'
+                    : 'Copy between accounts'}
+            </DialogTitle>
+            <DialogDescription className="wrap-anywhere text-[15px] font-semibold text-[#526781] dark:text-muted-foreground">
+              {location
+                ? `To ${location.name} /${location.prefix}`
+                : 'Select sources that leave another active account available as a destination.'}
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="scrollbar-seamless mt-4 max-h-[40dvh] min-w-0 divide-y overflow-y-auto rounded-[11px] border border-[#C6D8F0] text-sm dark:border-input">
+            {rows.map(({ entry, key, status, cancelled, error }, i) => (
+              <li key={entryKey(entry, prefix)} className="space-y-1 p-3 wrap-anywhere">
+                <p className="font-medium">
+                  {entry.account_name} /{key}
                 </p>
-              )}
-              {running && status?.state === 'running' && !error && (
-                <progress
-                  className="w-full"
-                  aria-label={key}
-                  max={status.total || 1}
-                  value={status.total ? status.bytes : undefined}
-                />
-              )}
-              {(running || phase === 'finished') && (
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span
-                    className={
-                      error || status?.state === 'failed'
-                        ? 'text-destructive'
-                        : 'text-muted-foreground'
-                    }
+                {status && status.count > 1 && (
+                  <p>
+                    {status.index} / {status.count} · {status.current}
+                  </p>
+                )}
+                {running && status?.state === 'running' && !error && (
+                  <div
+                    role="progressbar"
+                    aria-label={key}
+                    aria-valuemin={0}
+                    aria-valuemax={status.total || 1}
+                    aria-valuenow={status.total ? status.bytes : undefined}
+                    className="h-2 overflow-hidden rounded-full bg-[#d6e2ef] dark:bg-muted"
                   >
-                    {error ??
-                      status?.message ??
-                      (cancelled
-                        ? status?.state === 'running'
-                          ? 'Cancelling…'
-                          : 'Cancelled'
-                        : status
-                          ? 'Transferring…'
-                          : 'Queued')}
-                  </span>
-                  {running && !error && !cancelled && (!status || status.state === 'running') && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={'Cancel ' + key}
-                      onClick={() => {
-                        controllers.current[i]?.abort()
-                        patch(i, { cancelled: true })
+                    <div
+                      className="h-full rounded-full bg-[#0078D4] transition-[width]"
+                      style={{
+                        width: status.total
+                          ? `${Math.min(100, (status.bytes / status.total) * 100)}%`
+                          : '0%',
                       }}
+                    />
+                  </div>
+                )}
+                {(running || phase === 'finished') && (
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span
+                      className={
+                        error || status?.state === 'failed'
+                          ? 'text-destructive'
+                          : 'text-muted-foreground'
+                      }
                     >
-                      Cancel
-                    </Button>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-        {unsupported ? (
-          <p role="alert">
-            Select writable files or folders. Export native Google files first and exclude
-            shortcuts.
-          </p>
-        ) : phase === 'review' ? (
-          <p className="text-sm">
-            Conflicting names stop that transfer. Each copy is verified before a move removes the
-            source. Folders can contain up to 500 entries. Local destinations accept files up to 64
-            MiB.
-          </p>
-        ) : phase === 'move' ? (
-          <p role="alert" className="text-sm font-medium">
-            Move all listed items including folder contents? Google originals go to Trash.{' '}
-            {permanent && 'All other originals will be permanently deleted.'}
-          </p>
-        ) : phase === 'finished' ? (
-          <p role="status" className="text-sm">
-            {rows.filter((r) => r.status?.state === 'done').length} of {rows.length} verified. Check
-            both locations for partial changes after cancellation or failure.
-          </p>
-        ) : null}
-        <div className="flex flex-wrap justify-end gap-2">
+                      {error ??
+                        status?.message ??
+                        (cancelled
+                          ? status?.state === 'running'
+                            ? 'Cancelling…'
+                            : 'Cancelled'
+                          : status
+                            ? 'Transferring…'
+                            : 'Queued')}
+                    </span>
+                    {running && !error && !cancelled && (!status || status.state === 'running') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-10 rounded-full border-border px-4 font-bold shadow-none max-sm:h-11"
+                        aria-label={'Cancel ' + key}
+                        onClick={() => {
+                          controllers.current[i]?.abort()
+                          patch(i, { cancelled: true })
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4">
+            {unsupported ? (
+              <p role="alert">
+                Select writable files or folders. Export native Google files first and exclude
+                shortcuts.
+              </p>
+            ) : phase === 'review' ? (
+              <p className="text-sm">
+                Conflicting names stop that transfer. Each copy is verified before a move removes
+                the source. Folders can contain up to 500 entries. Local destinations accept files
+                up to 64 MiB.
+              </p>
+            ) : phase === 'move' ? (
+              <p role="alert" className="text-sm font-medium">
+                Move all listed items including folder contents? Google originals go to Trash.{' '}
+                {permanent && 'All other originals will be permanently deleted.'}
+              </p>
+            ) : phase === 'finished' ? (
+              <p role="status" className="text-sm">
+                {rows.filter((r) => r.status?.state === 'done').length} of {rows.length} verified.
+                Check both locations for partial changes after cancellation or failure.
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t bg-[#F8FAFD] px-5 py-4 sm:px-6 dark:bg-card">
           {running ? (
             <span role="status">
               <BusyLabel>Transferring and verifying…</BusyLabel>
             </span>
           ) : (
             <>
-              <Button variant="outline" onClick={close}>
+              <Button type="button" variant="outline" className={pillOutline} onClick={close}>
                 {phase === 'finished' ? 'Done' : 'Cancel'}
               </Button>
               {phase === 'review' && !unsupported && (
                 <>
-                  <Button variant="outline" onClick={() => setPhase('pick')}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={pillOutline}
+                    onClick={() => setPhase('pick')}
+                  >
                     Change destination
                   </Button>
                   {moving && (owner || !permanent) && (
-                    <Button variant="outline" onClick={() => setPhase('move')}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={pillOutline}
+                      onClick={() => setPhase('move')}
+                    >
                       Move…
                     </Button>
                   )}
-                  {!moving && <Button onClick={() => void start(false)}>Copy</Button>}
+                  {!moving && (
+                    <Button type="button" className={pillPrimary} onClick={() => void start(false)}>
+                      Copy
+                    </Button>
+                  )}
                 </>
               )}
               {phase === 'move' && (
-                <Button variant="destructive" onClick={() => void start(true)}>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className={pillDestructive}
+                  onClick={() => void start(true)}
+                >
                   Confirm move
                 </Button>
               )}

@@ -1,3 +1,4 @@
+import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { formatBytes } from '@cloudrive/shared/lib'
 import {
   BusyLabel,
@@ -10,6 +11,7 @@ import {
 } from '@cloudrive/shared/ui'
 import { IconInfoCircle, IconFolder, IconLock, IconChevronDown } from '@tabler/icons-react'
 import { useQuery, useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { Change703, Item703, Scope703 } from '@/lib/api/dtos/access703'
@@ -57,6 +59,10 @@ export function Panel({
 }: { target: Target; close: () => void } & Details) {
   const query = useQuery(accessQueries703.item(target, target.id))
   const mutation = useMutation(accessQueries703.change(target))
+  const [pending, setPending] = useState<{
+    request: Change703
+    message: string
+  } | null>(null)
   const item = query.data
   if (query.isError || (item && item.id !== target.id))
     return (
@@ -68,21 +74,27 @@ export function Panel({
   const manage = drive ? cap.canManageMembers : cap.canShare
   const permissions = item.permissions ?? []
   const change: Change = (request, message) => {
-    if (mutation.isPending || !window.confirm(message + '\n“' + item.name + '” (' + item.id + ')'))
-      return
-    mutation.mutate(
-      { ...request, id: item.id, confirm: item.name, parent: item.parents?.[0] },
-      {
-        onSuccess: () => {
-          toast.success('Google Drive updated')
-          close()
-        },
-        onError: () =>
-          toast.error(
-            'Could not confirm the change. Refresh and check Google permissions and organization policies before retrying.'
-          ),
-      }
-    )
+    if (mutation.isPending) return
+    // Keep the item the user is shown. A refetch may rename it before they confirm.
+    setPending({
+      request: { ...request, id: item.id, confirm: item.name, parent: item.parents?.[0] },
+      message: message + ' “' + item.name + '” (' + item.id + ')',
+    })
+  }
+  const runPending = () => {
+    if (!pending || mutation.isPending) return
+    const { request } = pending
+    setPending(null)
+    mutation.mutate(request, {
+      onSuccess: () => {
+        toast.success('Google Drive updated')
+        close()
+      },
+      onError: () =>
+        toast.error(
+          'Could not confirm the change. Refresh and check Google permissions and organization policies before retrying.'
+        ),
+    })
   }
   return (
     <fieldset
@@ -177,7 +189,7 @@ export function Panel({
                         <p className="font-bold">
                           {(p.self && accountName) || p.displayName || who}
                           {p.self && (
-                            <span className="ml-1 text-[11px] text-primary bg-primary/10 rounded px-1.5 py-0.5">
+                            <span className="ml-1 text-[11px] text-[#006ABF] bg-primary/10 dark:text-primary rounded px-1.5 py-0.5">
                               Connected account
                             </span>
                           )}
@@ -373,6 +385,20 @@ export function Panel({
         </>
       )}
       {(item.driveId || item.incoming) && <Operations item={item} change={change} scope={target} />}
+      <SimpleAlertDialog
+        open={!!pending}
+        onOpenChange={(next) => !next && setPending(null)}
+        onCancel={() => setPending(null)}
+        onConfirm={runPending}
+        title="Confirm Google Drive change?"
+        description={pending?.message ?? ''}
+        confirmText="Yes, continue"
+        variant={
+          pending && ['remove', 'trash', 'deleteDrive'].includes(pending.request.action)
+            ? 'destructive'
+            : 'primary'
+        }
+      />
     </fieldset>
   )
 }

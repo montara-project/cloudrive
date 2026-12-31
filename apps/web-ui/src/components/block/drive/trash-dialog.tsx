@@ -66,12 +66,18 @@ export function TrashDialog({
     >
       <DialogContent
         showCloseButton={!busy}
-        className="max-w-[600px] max-h-[94dvh] gap-0 overflow-y-auto rounded-[20px] p-0 font-nunito text-[#14243c] sm:rounded-[20px] dark:text-foreground"
+        className="scrollbar-seamless max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] max-w-[600px] gap-0 overflow-y-auto rounded-[20px] p-0 font-nunito text-[#14243c] sm:rounded-[20px] dark:text-foreground [&>button]:end-3 [&>button]:top-3 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
       >
         <div className="min-w-0 space-y-4 p-4 sm:px-7 sm:py-6">
-          <DialogTitle className="flex items-center gap-3 pr-6 text-xl font-black sm:text-2xl">
+          <DialogTitle className="flex items-center gap-3 pr-11 text-xl font-black sm:text-2xl">
             <span
-              className={`grid size-11 shrink-0 place-items-center rounded-xl ${failures ? 'bg-amber-100 text-amber-700' : deleting ? 'bg-red-100 text-red-600' : 'bg-blue-100 text-blue-600'}`}
+              className={`grid size-11 shrink-0 place-items-center rounded-xl ${
+                failures
+                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                  : deleting
+                    ? 'bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400'
+                    : 'bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400'
+              }`}
             >
               <Status size={22} />
             </span>
@@ -88,7 +94,7 @@ export function TrashDialog({
             <span className="text-muted-foreground">{account.email}</span>
             <span className="ml-auto">{summary(entries)}</span>
           </div>
-          <ul className="max-h-[42dvh] divide-y overflow-auto rounded-xl border text-sm">
+          <ul className="scrollbar-seamless max-h-[42dvh] divide-y overflow-auto rounded-xl border text-sm">
             {entries.map((item, i) => {
               const reason = failures?.get(i)
               return (
@@ -110,7 +116,11 @@ export function TrashDialog({
                   </div>
                   {failures ? (
                     <span
-                      className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold ${reason ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}
+                      className={`flex items-center gap-1 rounded-md px-2 py-1 text-xs font-bold ${
+                        reason
+                          ? 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
+                          : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                      }`}
                     >
                       {reason ? (
                         <>
@@ -132,7 +142,7 @@ export function TrashDialog({
             })}
           </ul>
         </div>
-        <div className="flex flex-wrap justify-end gap-2 border-t bg-muted/40 p-4 sm:px-7 sm:py-5 sm:[&_button]:h-10 sm:[&_a]:h-10 [&_button]:rounded-full">
+        <div className="flex flex-wrap justify-end gap-2 border-t bg-muted/40 p-4 sm:px-7 sm:py-5 [&_a]:h-11 [&_button]:h-11 [&_button]:rounded-full sm:[&_a]:h-10 sm:[&_button]:h-10">
           <Button
             className="border-border shadow-none"
             variant="outline"
@@ -142,7 +152,7 @@ export function TrashDialog({
             {failures ? 'Close' : 'Cancel'}
           </Button>
           {failures ? (
-            <Button asChild className="rounded-full bg-[#0078d4] text-white">
+            <Button asChild className="rounded-full bg-[#0078d4] text-white hover:bg-[#0069BF]">
               <a
                 href={
                   'https://drive.google.com/drive/my-drive?' +

@@ -50,7 +50,7 @@ export function ConfirmDialog({
       description={description}
     >
       <form
-        className="max-h-[65dvh] space-y-4 overflow-y-auto p-0.5"
+        className="space-y-4 p-0.5"
         onSubmit={(event) => {
           event.preventDefault()
           void form.handleSubmit()
@@ -68,13 +68,24 @@ export function ConfirmDialog({
             )}
           </form.AppField>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={close}>
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]"
+            disabled={pending}
+            onClick={close}
+          >
             Cancel
           </Button>
           <Button
             type="submit"
             variant={destructive ? 'destructive' : 'primary'}
+            className={
+              destructive
+                ? 'h-11 rounded-full bg-[#c52e3b] px-5 font-extrabold text-white shadow-none hover:bg-[#a32431] sm:h-[42px]'
+                : 'h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]'
+            }
             disabled={pending || disabled}
           >
             {pending ? <BusyLabel>Working…</BusyLabel> : confirmText}

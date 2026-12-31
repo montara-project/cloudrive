@@ -101,7 +101,7 @@ export function Role703({
       <form.Subscribe selector={(s) => s.values.email}>
         {(email) => (
           <Button
-            className="h-10 rounded-[10px] font-bold disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 max-md:h-11"
+            className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 sm:h-[42px]"
             type="submit"
             disabled={invite && !email.trim()}
           >
@@ -143,7 +143,11 @@ export function Name703({
           {(field) => <field.TextField label={label + ' name'} required />}
         </form.AppField>
       </div>
-      <Button variant="outline" type="submit">
+      <Button
+        variant="outline"
+        type="submit"
+        className="h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]"
+      >
         {label}
       </Button>
     </form>

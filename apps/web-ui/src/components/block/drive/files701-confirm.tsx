@@ -11,6 +11,12 @@ import { changeQuery701, childrenQuery701 } from '@/lib/api/queries/files701'
 import { titles, type Directory, type State, type Request701 } from './files701'
 import { TrashDialog, type TrashAccount } from './trash-dialog'
 
+const pillOutline = 'h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]'
+const pillPrimary =
+  'h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]'
+const pillDestructive =
+  'h-11 rounded-full bg-[#c52e3b] px-5 font-extrabold text-white shadow-none hover:bg-[#a32431] sm:h-[42px]'
+
 export default function Confirmation({
   trashAccount,
   files,
@@ -122,7 +128,7 @@ export default function Confirmation({
       }
     >
       <form
-        className="space-y-3 text-sm max-h-[65dvh] overflow-y-auto"
+        className="space-y-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault()
           void form.handleSubmit()
@@ -131,7 +137,7 @@ export default function Confirmation({
         <p className="break-all font-medium">
           {first.account_name} · {entries.length} selected
         </p>
-        <ul className="max-h-32 overflow-y-auto break-all">
+        <ul className="scrollbar-seamless max-h-32 overflow-y-auto break-all rounded-[11px] border border-border p-2">
           {entries.map((item) => (
             <li key={item.id}>
               {item.prefix}
@@ -161,6 +167,7 @@ export default function Confirmation({
               <form.Field name="name">
                 {(field) => (
                   <Input
+                    className="h-11 border-border"
                     aria-label="New name"
                     disabled={busy}
                     required
@@ -177,10 +184,11 @@ export default function Confirmation({
               </p>
             )}
             {pick && (
-              <div className="max-h-44 overflow-auto rounded-md border p-1">
+              <div className="scrollbar-seamless max-h-44 overflow-auto rounded-[11px] border border-border p-1">
                 <Button
                   type="button"
                   variant="ghost"
+                  className="h-11 w-full justify-start rounded-full px-4 font-bold text-primary"
                   disabled={busy || !folder.id}
                   onClick={() => setFolder({ id: '', prefix: '' })}
                 >
@@ -197,7 +205,7 @@ export default function Confirmation({
                   .map((e) => (
                     <Button
                       type="button"
-                      className="flex w-full justify-start"
+                      className="flex h-auto min-h-11 w-full justify-start rounded-full px-4 py-2 wrap-anywhere"
                       variant="ghost"
                       key={e.id}
                       disabled={busy || entries.some((item) => item.id === e.id)}
@@ -210,6 +218,8 @@ export default function Confirmation({
                 {listing.hasNextPage && (
                   <Button
                     type="button"
+                    variant="outline"
+                    className={pillOutline}
                     disabled={listing.isFetching || busy}
                     onClick={() => void listing.fetchNextPage()}
                   >
@@ -220,14 +230,21 @@ export default function Confirmation({
             )}
           </>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" disabled={busy} onClick={files.close}>
+        <div className="flex flex-wrap justify-end gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            className={pillOutline}
+            disabled={busy}
+            onClick={files.close}
+          >
             {failures ? 'Close' : 'Cancel'}
           </Button>
           {!failures && (
             <Button
               type="submit"
               variant={action === 'delete' || action === 'trash' ? 'destructive' : 'primary'}
+              className={action === 'delete' || action === 'trash' ? pillDestructive : pillPrimary}
               disabled={busy || (pick && !listing.isSuccess)}
             >
               {busy ? (

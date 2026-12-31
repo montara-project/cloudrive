@@ -25,6 +25,11 @@ import { approvable, count, reasonLabel, removal, states } from './model'
 import { Problem } from './parts'
 import { Space } from './space'
 
+const pillPrimary =
+  'h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]'
+const pillOutline = 'h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]'
+const pillSmall = 'h-10 rounded-full border-border px-4 font-bold shadow-none max-sm:h-11'
+
 export function ReviewDialog({
   wsId,
   jobId,
@@ -38,25 +43,27 @@ export function ReviewDialog({
   const job = query.data
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-2xl gap-4 p-4 sm:p-6">
-        <DialogHeader className="mb-0 pe-8 text-start">
-          <DialogTitle className="text-lg">
-            {job?.status === 'review' ? 'Review transfer' : 'Transfer'}
-          </DialogTitle>
-          <DialogDescription>
-            {job
-              ? `${job.source.name} to ${job.destination.name} /${job.destination.key}`
-              : 'Loading the transfer.'}
-          </DialogDescription>
-        </DialogHeader>
-        {job ? (
-          <Review wsId={wsId} job={job} close={close} />
-        ) : query.isError ? (
-          <Problem error={query.error} retry={() => void query.refetch()} />
-        ) : (
-          <BusyLabel>Loading…</BusyLabel>
-        )}
-        {job && query.isError && <Problem error={query.error} retry={() => void query.refetch()} />}
+      <DialogContent className="scrollbar-seamless flex max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] max-w-2xl flex-col gap-0 overflow-y-auto rounded-[20px] p-0 font-nunito sm:rounded-[20px] [&>button]:end-3 [&>button]:top-3 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center">
+        <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+          <DialogHeader className="mb-0 pe-10 text-start">
+            <DialogTitle className="text-[22px] font-black tracking-tight sm:text-2xl">
+              {job?.status === 'review' ? 'Review transfer' : 'Transfer'}
+            </DialogTitle>
+            <DialogDescription className="wrap-anywhere text-[15px] font-semibold text-[#526781] dark:text-muted-foreground">
+              {job
+                ? `${job.source.name} to ${job.destination.name} /${job.destination.key}`
+                : 'Loading the transfer.'}
+            </DialogDescription>
+          </DialogHeader>
+        </div>
+        <div className="grid gap-4 px-5 pt-4 pb-5 sm:px-6">
+          {query.isError && <Problem error={query.error} retry={() => void query.refetch()} />}
+          {job ? (
+            <Review wsId={wsId} job={job} close={close} />
+          ) : (
+            !query.isError && <BusyLabel>Loading…</BusyLabel>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   )
@@ -79,7 +86,9 @@ export function Review({
   const busy = approve.isPending || control.isPending || forceMove.isPending || resolve.isPending
   const cancel = job.actions.includes('cancel') && (
     <Button
+      type="button"
       variant="outline"
+      className={pillOutline}
       disabled={busy}
       onClick={() =>
         control.mutate(
@@ -103,7 +112,9 @@ export function Review({
         </div>
         <Footer>
           {cancel}
-          <Button onClick={close}>Close</Button>
+          <Button type="button" className={pillPrimary} onClick={close}>
+            Close
+          </Button>
         </Footer>
       </>
     )
@@ -114,7 +125,9 @@ export function Review({
           {states[job.status].label}. {job.message || reasonLabel(job.reason)}
         </p>
         <Footer>
-          <Button onClick={close}>Close</Button>
+          <Button type="button" className={pillPrimary} onClick={close}>
+            Close
+          </Button>
         </Footer>
       </>
     )
@@ -162,23 +175,39 @@ export function Review({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted-foreground">All undecided:</span>
                 <Button
+                  type="button"
                   size="sm"
                   variant="outline"
+                  className={pillSmall}
                   disabled={busy}
                   onClick={() => settle('rename')}
                 >
                   Keep both
                 </Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => settle('skip')}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className={pillSmall}
+                  disabled={busy}
+                  onClick={() => settle('skip')}
+                >
                   Skip
                 </Button>
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => settle('merge')}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className={pillSmall}
+                  disabled={busy}
+                  onClick={() => settle('merge')}
+                >
                   Merge folders, keep both files
                 </Button>
               </div>
             )}
           </div>
-          <div className="max-h-64 overflow-y-auto">
+          <div className="scrollbar-seamless max-h-64 overflow-y-auto">
             <ItemList wsId={wsId} job={job} filter="conflicts" empty="No open conflicts." />
           </div>
         </section>
@@ -188,7 +217,7 @@ export function Review({
           <h3 className="border-b p-3 text-sm font-medium">
             {count(job.unsupported, 'item')} cannot be transferred and will stay in place
           </h3>
-          <div className="max-h-48 overflow-y-auto">
+          <div className="scrollbar-seamless max-h-48 overflow-y-auto">
             <ItemList wsId={wsId} job={job} filter="unsupported" empty="Nothing here." />
           </div>
         </section>
@@ -222,11 +251,13 @@ export function Review({
       )}
       <Footer>
         {cancel}
-        <Button variant="outline" onClick={close}>
+        <Button type="button" variant="outline" className={pillOutline} onClick={close}>
           Decide later
         </Button>
         <Button
+          type="button"
           variant="primary"
+          className={pillPrimary}
           disabled={!ready || busy}
           onClick={() =>
             approve.mutate(job, {
@@ -252,5 +283,7 @@ export function Review({
 }
 
 const Footer = ({ children }: { children: React.ReactNode }) => (
-  <div className="flex flex-wrap justify-end gap-2 border-t pt-4">{children}</div>
+  <div className="-mx-5 -mb-5 flex flex-wrap justify-end gap-2.5 border-t bg-[#F8FAFD] px-5 py-4 sm:-mx-6 sm:px-6 dark:bg-card">
+    {children}
+  </div>
 )

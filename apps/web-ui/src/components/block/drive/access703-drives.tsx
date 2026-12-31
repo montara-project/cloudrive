@@ -1,4 +1,4 @@
-import { SimpleDialog } from '@cloudrive/shared/block'
+import { SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
 import { BusyLabel, Button, LoadingRows } from '@cloudrive/shared/ui'
 import {
   IconArrowDown,
@@ -141,6 +141,7 @@ function DriveList({ name, ...scope }: Scope703 & { name: string }) {
   const { owner, editable } = useAccessRole703()
   const [trail, set] = useState<Entry703[]>([])
   const [open, setOpen] = useState(false)
+  const [pendingName, setPendingName] = useState('')
   const [term, search] = useState('')
   const sort = useSharedSort('name')
   const current = trail.at(-1)
@@ -204,28 +205,38 @@ function DriveList({ name, ...scope }: Scope703 & { name: string }) {
           <Name703
             label="Create shared drive"
             submit={(driveName) => {
-              if (
-                !create.isPending &&
-                window.confirm('Create shared drive “' + driveName + '” in ' + name + '?')
-              )
-                create.mutate(
-                  { action: 'createDrive', name: driveName, confirm: driveName },
-                  {
-                    onSuccess: () => {
-                      setOpen(false)
-                      toast.success('Shared drive created')
-                    },
-                    onError: () =>
-                      toast.error(
-                        'Could not confirm creation. Check your Google Workspace policy and refresh before retrying.'
-                      ),
-                  }
-                )
+              if (!create.isPending) setPendingName(driveName)
             }}
           />
           {create.isPending && <BusyLabel>Creating drive…</BusyLabel>}
         </fieldset>
       </SimpleDialog>
+      <SimpleAlertDialog
+        open={!!pendingName}
+        onOpenChange={(next) => !next && setPendingName('')}
+        onCancel={() => setPendingName('')}
+        onConfirm={() => {
+          const driveName = pendingName
+          setPendingName('')
+          create.mutate(
+            { action: 'createDrive', name: driveName, confirm: driveName },
+            {
+              onSuccess: () => {
+                setOpen(false)
+                toast.success('Shared drive created')
+              },
+              onError: () =>
+                toast.error(
+                  'Could not confirm creation. Check your Google Workspace policy and refresh before retrying.'
+                ),
+            }
+          )
+        }}
+        title="Create shared drive?"
+        description={'Create shared drive “' + pendingName + '” in ' + name + '?'}
+        confirmText="Create shared drive"
+        variant="primary"
+      />
       <div className="flex flex-wrap gap-3 items-center px-5 py-4">
         <Search
           className="mr-auto max-w-[335px] flex-[1_1_220px]"

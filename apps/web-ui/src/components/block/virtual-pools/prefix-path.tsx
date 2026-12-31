@@ -77,11 +77,20 @@ export function NewFolderButton({
             name="name"
             children={(field) => <field.TextField label="Folder name" asterisk />}
           />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setNaming(false)}>
+          <div className="flex flex-wrap justify-end gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]"
+              onClick={() => setNaming(false)}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
+            <Button
+              type="submit"
+              variant="primary"
+              className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
+            >
               Open folder
             </Button>
           </div>

@@ -130,7 +130,7 @@ export function PoolCreate({
       <DialogContent
         showCloseButton={false}
         className={
-          'max-h-[95dvh] w-[calc(100%-1.5rem)] overflow-hidden rounded-[18px] sm:rounded-[18px] p-0 text-sm font-nunito text-[#14243c] [--muted-foreground:#465f7c] [--primary:#0078d4] dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff] ' +
+          'max-h-[95dvh] w-[calc(100%-1.5rem)] overflow-hidden rounded-[20px] sm:rounded-[20px] p-0 text-sm font-nunito text-[#14243c] [--muted-foreground:#465f7c] [--primary:#0078d4] dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff] ' +
           (account ? 'max-w-[684px]' : 'max-w-[588px]')
         }
       >
@@ -170,7 +170,7 @@ export function PoolCreate({
               >
                 <div
                   key={found?.folder_id}
-                  className="min-h-0 overflow-y-auto px-4 pb-5 sm:px-7 sm:pb-6 space-y-[18px]"
+                  className="scrollbar-seamless min-h-0 overflow-y-auto px-4 pb-5 sm:px-7 sm:pb-6 space-y-[18px]"
                 >
                   {failed ? (
                     <p role="alert">
@@ -178,7 +178,7 @@ export function PoolCreate({
                     </p>
                   ) : !account ? (
                     <div className="flex gap-3.5 items-center rounded-xl border border-primary/15 bg-primary/[0.06] p-4">
-                      <span className="grid size-11 place-items-center shrink-0 rounded-xl bg-white [&_img]:size-6">
+                      <span className="grid size-11 place-items-center shrink-0 rounded-xl bg-white dark:bg-muted [&_img]:size-6">
                         <GoogleAccount />
                       </span>
                       <div>
