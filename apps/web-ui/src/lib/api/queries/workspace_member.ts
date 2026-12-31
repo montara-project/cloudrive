@@ -5,6 +5,8 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 
 import { getQueryClient } from '@/lib/providers/query-client'
 
+import type { AddWorkspaceMemberDto } from '../dtos/workspace/schema'
+
 import { services } from '../services'
 import { loadAccounts } from './load-accounts'
 
@@ -35,12 +37,16 @@ const list = (wsId: string, params?: PaginateDto) =>
 
 const add = (wsId: string) =>
   mutationOptions({
-    mutationFn: async (reqBody: { user_id: string; role: string }) => {
+    // The response may carry a one-time invitation token; never cache it.
+    gcTime: 0,
+    mutationFn: async (reqBody: AddWorkspaceMemberDto) => {
       const res = await services.workspaces.members.add(wsId, reqBody)
       return res.data
     },
     onSuccess: () => {
-      getQueryClient().invalidateQueries({ queryKey: ['workspaces/members', wsId] })
+      const client = getQueryClient()
+      client.invalidateQueries({ queryKey: ['workspaces/members', wsId] })
+      client.invalidateQueries({ queryKey: ['organizations/invitations'] })
     },
   })
 

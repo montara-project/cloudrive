@@ -246,17 +246,19 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
       <EditWorkspaceForm open={editing} onOpenChange={setEditing} record={ws} />
 
-      <MemberDialog
-        open={addingMember}
-        onOpenChange={setAddingMember}
-        title="Add member"
-        roles={[
-          { value: 'admin', label: 'Admin' },
-          { value: 'member', label: 'Member' },
-          { value: 'viewer', label: 'Viewer' },
-        ]}
-        onSubmit={(body) => addMember.mutateAsync(body)}
-      />
+      {addingMember && (
+        <MemberDialog
+          open
+          onOpenChange={setAddingMember}
+          title="Add member"
+          roles={[
+            { value: 'admin', label: 'Admin' },
+            { value: 'member', label: 'Member' },
+            { value: 'viewer', label: 'Viewer' },
+          ]}
+          onSubmit={(body) => addMember.mutateAsync(body).finally(addMember.reset)}
+        />
+      )}
 
       <SimpleAlertDialog
         open={deleting}

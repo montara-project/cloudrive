@@ -56,57 +56,64 @@ func (h *organizationInvitationHandler) Create(c fiber.Ctx) error {
 		req.Role = "member"
 	}
 
-	// Inviting someone who is already a member is a conflict, not a new row.
-	if user, err := h.app.Repositories.User.GetByEmail(c.Context(), req.Email); err == nil {
-		if _, memberErr := h.app.Repositories.OrganizationMember.Get(c.Context(), orgID, user.ID); memberErr == nil {
-			return apperr.New(apperr.KindConflict, "User is already a member of this organization")
-		}
+	if _, err := h.app.Repositories.OrganizationMember.UserIDByEmail(c.Context(), orgID, req.Email); err == nil {
+		return apperr.New(apperr.KindConflict, "User is already a member of this organization")
+	} else if !isNotFound(err) {
+		return err
 	}
+	return createInvitation(c, h.app, models.OrganizationInvitation{
+		OrganizationID: orgID, Email: req.Email, Role: req.Role, InvitedBy: userID,
+	}, "as "+req.Role)
+}
 
+func createInvitation(c fiber.Ctx, application *app.Application, invitation models.OrganizationInvitation, grant string) error {
 	token := make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {
 		return err
 	}
-
-	invitation := models.OrganizationInvitation{
-		OrganizationID: orgID,
-		Email:          req.Email,
-		Role:           req.Role,
-		Status:         "pending",
-		Token:          hex.EncodeToString(token),
-		InvitedBy:      userID,
-		ExpiresAt:      time.Now().Add(invitationExpiresIn),
-	}
-	if invitation.ID, err = uuid.NewV7(); err != nil {
-		return err
-	}
-
-	if err := h.repo().Create(c.Context(), invitation); err != nil {
-		return err
-	}
-
-	// Re-read so the response carries the DB-set timestamps.
-	invitation, err = h.repo().Get(c.Context(), invitation.ID)
+	id, err := uuid.NewV7()
 	if err != nil {
 		return err
 	}
+	invitation.ID = id
+	invitation.Status = "pending"
 	invitation.Token = hex.EncodeToString(token)
-	c.Set("Cache-Control", "no-store")
-	sent := false
-	cfg := h.app.Config
-	if cfg.Resend.Enabled() {
-		ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
-		defer cancel()
-		_, err := resend.NewClient(cfg.Resend.ApiKey).Emails.SendWithContext(ctx, &resend.SendEmailRequest{
-			From: cfg.Resend.FromEmail, To: []string{invitation.Email}, Subject: "Cloudrive organization invitation",
-			Text: "Sign in with this email address to join as " + invitation.Role + ". This link expires in seven days.\n" + cfg.App.WebURL + "/invite#" + invitation.Token,
-		})
-		sent = err == nil
+	invitation.ExpiresAt = time.Now().Add(invitationExpiresIn)
+	repo := &application.Repositories.OrganizationInvitation
+	if err := repo.Create(c.Context(), invitation); err != nil {
+		if status, _ := apperr.From(err); status == int(apperr.KindConflict) {
+			return errInvitationPending
+		}
+		return err
 	}
+	result, err := repo.Get(c.Context(), id)
+	if err != nil {
+		return err
+	}
+	result.Token = invitation.Token
+	c.Set("Cache-Control", "no-store")
+	sent := sendInvitationEmail(c.Context(), application, result.Email,
+		"Sign in with this email address to join "+grant+". This link expires in seven days.\n"+application.Config.App.WebURL+"/invite#"+result.Token)
 	return dtos.Created(c, struct {
 		models.OrganizationInvitation
 		EmailSent bool `json:"email_sent"`
-	}{invitation, sent}, "Invitation created")
+	}{result, sent}, "Invitation created")
+}
+
+// sendInvitationEmail delivers an invitation text; false when mail is not
+// configured or delivery fails (the link can still be shared directly).
+func sendInvitationEmail(ctx context.Context, app *app.Application, to, text string) bool {
+	cfg := app.Config
+	if !cfg.Resend.Enabled() {
+		return false
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_, err := resend.NewClient(cfg.Resend.ApiKey).Emails.SendWithContext(callCtx, &resend.SendEmailRequest{
+		From: cfg.Resend.FromEmail, To: []string{to}, Subject: "Cloudrive organization invitation",
+		Text: text,
+	})
+	return err == nil
 }
 
 // Accept uses the authenticated account, never an email supplied by the caller.
@@ -121,11 +128,11 @@ func (h *organizationInvitationHandler) Accept(c fiber.Ctx) error {
 	if err := c.Bind().Body(&req); err != nil || len(req.Token) != 64 {
 		return apperr.New(apperr.KindBadRequest, "Invalid invitation token")
 	}
-	member, err := h.repo().Accept(c.Context(), req.Token, uid)
+	result, err := h.repo().Accept(c.Context(), req.Token, uid)
 	if err != nil {
 		return err
 	}
-	return dtos.OK(c, member)
+	return dtos.OK(c, result)
 }
 
 // List returns invitations without their secret tokens.

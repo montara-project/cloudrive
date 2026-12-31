@@ -7,12 +7,16 @@ import (
 )
 
 type AddWorkspaceMemberRequest struct {
-	UserID uuid.UUID `json:"user_id"`
-	Role   string    `json:"role"`
+	UserID *uuid.UUID `json:"user_id"`
+	Email  string     `json:"email"`
+	Role   string     `json:"role"`
 }
 
 func (dto AddWorkspaceMemberRequest) Validate(v *validator.MapValidator) {
-	v.Field("user_id").Required().UUID()
+	// Either user_id (existing member) or email (looked up server-side) is
+	// required; the handler rejects requests carrying neither or both.
+	v.Field("user_id").UUID()
+	v.Field("email").String()
 	v.Field("role").String()
 }
 

@@ -10,8 +10,10 @@ import {
 } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
 import { Check, CircleCheck, Copy, Mail, TriangleAlert } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import { toast } from 'sonner'
+
+import type { Models } from '@/lib/api/models'
 
 import {
   CreateInvitationSchema,
@@ -21,6 +23,79 @@ import { queries } from '@/lib/api/queries'
 
 import SettingsFormDialog, { control, DialogField } from '../common/settings-form-dialog'
 import { organizationDate } from './directory'
+
+export type InvitationResult = Models.OrganizationInvitation & { email_sent: boolean }
+
+export function useInvitationCopy() {
+  const [copied, setCopied] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  async function copy() {
+    if (!input.current) return
+    try {
+      await navigator.clipboard.writeText(input.current.value)
+      setCopied(true)
+      toast.success('Link copied')
+    } catch {
+      input.current?.select()
+      toast.error('Select the link and copy it manually.')
+    }
+  }
+  return { copied, input, copy }
+}
+
+export function InvitationResultView({
+  result,
+  inputRef,
+}: {
+  result: InvitationResult
+  inputRef: RefObject<HTMLInputElement | null>
+}) {
+  return (
+    <>
+      {result.email_sent ? (
+        <p
+          role="status"
+          className="flex gap-3 rounded-[11px] bg-emerald-50 p-4 font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+        >
+          <CircleCheck className="size-5 shrink-0" />
+          Invitation email accepted for delivery.
+        </p>
+      ) : (
+        <p
+          role="status"
+          className="flex items-start gap-[12px] rounded-[11px] bg-[#fff6e5] px-[16px] py-[15px] text-[14.5px] leading-[22px] font-semibold text-[#884500] dark:bg-amber-950 dark:text-amber-200"
+        >
+          <TriangleAlert className="mt-0.5 size-[17px] shrink-0" />
+          The invitation email wasn’t sent. Copy the link before closing and share it directly with
+          the invitee.
+        </p>
+      )}
+      <label htmlFor="invitation-link" className="flex flex-col gap-2 text-sm font-extrabold">
+        Invitation link
+        <Input
+          ref={inputRef}
+          id="invitation-link"
+          autoFocus
+          readOnly
+          className={
+            control +
+            ' h-[50px] font-geist-mono font-medium! read-only:bg-background! sm:text-[14px]!'
+          }
+          value={window.location.origin + '/invite#' + result.token}
+          onFocus={(e) => e.target.select()}
+        />
+      </label>
+    </>
+  )
+}
+
+export function invitationDescription(result: InvitationResult) {
+  return (
+    <>
+      Only {result.email} can use this link. It expires on {organizationDate(result.expires_at)}.
+    </>
+  )
+}
 
 export default function InvitationDialog({
   orgId,
@@ -34,8 +109,7 @@ export default function InvitationDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const create = useMutation(queries.organizations.invitations.create(orgId))
-  const [copied, setCopied] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const { copied, input, copy } = useInvitationCopy()
   const result = create.data?.data
   const form = useAppForm({
     defaultValues: { email: '', role: 'member' } as CreateInvitationDto,
@@ -47,27 +121,13 @@ export default function InvitationDialog({
   const close = () => {
     if (!create.isPending) onOpenChange(false)
   }
-  async function copy() {
-    if (!input.current) return
-    try {
-      await navigator.clipboard.writeText(input.current.value)
-      setCopied(true)
-      toast.success('Link copied')
-    } catch {
-      input.current?.select()
-      toast.error('Select the link and copy it manually.')
-    }
-  }
   return (
     open && (
       <SettingsFormDialog
         title={result ? 'Invitation created' : 'Invite member'}
         description={
           result ? (
-            <>
-              Only {result.email} can use this link. It expires on{' '}
-              {organizationDate(result.expires_at)}.
-            </>
+            invitationDescription(result)
           ) : (
             <>
               Create a one-time invitation to join {name || 'this organization'}. The link expires
@@ -102,41 +162,7 @@ export default function InvitationDialog({
         }
       >
         {result ? (
-          <>
-            {result.email_sent ? (
-              <p
-                role="status"
-                className="flex gap-3 rounded-[11px] bg-emerald-50 p-4 font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-              >
-                <CircleCheck className="size-5 shrink-0" />
-                Invitation email accepted for delivery.
-              </p>
-            ) : (
-              <p
-                role="status"
-                className="flex items-start gap-[12px] rounded-[11px] bg-[#fff6e5] px-[16px] py-[15px] text-[14.5px] leading-[22px] font-semibold text-[#884500] dark:bg-amber-950 dark:text-amber-200"
-              >
-                <TriangleAlert className="mt-0.5 size-[17px] shrink-0" />
-                The invitation email wasn’t sent. Copy the link before closing and share it directly
-                with the invitee.
-              </p>
-            )}
-            <label htmlFor="invitation-link" className="flex flex-col gap-2 text-sm font-extrabold">
-              Invitation link
-              <Input
-                ref={input}
-                id="invitation-link"
-                autoFocus
-                readOnly
-                className={
-                  control +
-                  ' h-[50px] font-geist-mono font-medium! read-only:bg-background! sm:text-[14px]!'
-                }
-                value={window.location.origin + '/invite#' + result.token}
-                onFocus={(e) => e.target.select()}
-              />
-            </label>
-          </>
+          <InvitationResultView result={result} inputRef={input} />
         ) : (
           <>
             <form.Field name="email">

@@ -1,4 +1,4 @@
-import { requiredString } from '@cloudrive/shared/lib'
+import { requiredEmail, requiredString } from '@cloudrive/shared/lib'
 import z from 'zod'
 
 const slug = requiredString('slug').regex(
@@ -19,9 +19,10 @@ export const UpdateWorkspaceSchema = z.object({
 })
 
 export const AddWorkspaceMemberSchema = z.object({
-  user_id: requiredString('user id'),
-  role: requiredString('role'),
+  email: requiredEmail('email'),
+  role: z.enum(['admin', 'member', 'viewer']),
 })
 
 export type CreateWorkspaceDto = z.infer<typeof CreateWorkspaceSchema>
 export type UpdateWorkspaceDto = z.infer<typeof UpdateWorkspaceSchema>
+export type AddWorkspaceMemberDto = z.infer<typeof AddWorkspaceMemberSchema>

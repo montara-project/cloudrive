@@ -32,7 +32,15 @@ export default function AcceptInvitation() {
         </>
       ) : accept.isSuccess ? (
         <>
-          <p>You joined the organization.</p>
+          <p>
+            {accept.data.data.workspace_name
+              ? 'You joined the organization and the ' +
+                accept.data.data.workspace_name +
+                ' workspace' +
+                (accept.data.data.workspace_role ? ' as ' + accept.data.data.workspace_role : '') +
+                '.'
+              : 'You joined the organization.'}
+          </p>
           <Button asChild>
             <Link to="/organizations/$orgId" params={{ orgId: accept.data.data.organization_id }}>
               View organization

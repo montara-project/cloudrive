@@ -124,9 +124,10 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Patch("/workspaces/:wsId", m.Authorization, m.Idempotency, h.Workspace.Update)
 	v1.Delete("/workspaces/:wsId", m.Authorization, m.Idempotency, h.Workspace.Delete)
 
-	// Workspace members.
+	// Workspace members. Adding by email may create an invitation, so this
+	// route never goes through the idempotency cache (one-time token).
 	v1.Get("/workspaces/:wsId/members", m.Authorization, h.WorkspaceMember.List)
-	v1.Post("/workspaces/:wsId/members", m.Authorization, m.Idempotency, h.WorkspaceMember.Add)
+	v1.Post("/workspaces/:wsId/members", m.Authorization, h.WorkspaceMember.Add)
 	v1.Patch("/workspaces/:wsId/members/:userId", m.Authorization, m.Idempotency, h.WorkspaceMember.UpdateRole)
 	v1.Delete("/workspaces/:wsId/members/:userId", m.Authorization, m.Idempotency, h.WorkspaceMember.Remove)
 

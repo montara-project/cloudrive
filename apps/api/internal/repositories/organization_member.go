@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/models"
 
 	"github.com/google/uuid"
@@ -92,6 +93,20 @@ func (r *OrganizationMemberRepository) ListByUser(ctx context.Context, userID uu
 		return nil, err
 	}
 	return collectRows(rows, scanOrganizationMember)
+}
+
+// Find only members of this organization so both kinds of outsider take the same path.
+func (r *OrganizationMemberRepository) UserIDByEmail(ctx context.Context, orgID uuid.UUID, email string) (uuid.UUID, error) {
+	var id uuid.UUID
+	var matches int
+	err := r.queryRowContext(ctx, `
+ SELECT m.user_id, count(*) OVER () FROM organization_members m
+ JOIN users u ON u.id = m.user_id
+ WHERE m.organization_id = $1 AND lower(u.email) = $2`, orgID, email).Scan(&id, &matches)
+	if err == nil && matches > 1 {
+		return uuid.Nil, apperr.New(apperr.KindConflict, "Multiple organization members share this email address. Resolve the duplicate accounts first.")
+	}
+	return id, translateNotFound("organization_members", err)
 }
 
 // Get returns one membership by its (organization, user) pair.

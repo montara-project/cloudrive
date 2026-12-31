@@ -1,5 +1,5 @@
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { toastAxiosError } from '@cloudrive/shared/lib'
+import { axiosErrorMessage } from '@cloudrive/shared/lib'
 import {
   Input,
   Select,
@@ -8,11 +8,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { UserPlus } from 'lucide-react'
+import { Check, Copy, UserPlus } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
-import { AddWorkspaceMemberSchema } from '@/lib/api/dtos/workspace/schema'
+import {
+  AddWorkspaceMemberSchema,
+  type AddWorkspaceMemberDto,
+} from '@/lib/api/dtos/workspace/schema'
 
+import {
+  InvitationResultView,
+  invitationDescription,
+  useInvitationCopy,
+  type InvitationResult,
+} from '../organizations/invitation-dialog'
+import { invitationFromAddResult } from './member-dialog-model'
 import SettingsFormDialog, { control, DialogField } from './settings-form-dialog'
 
 interface MemberDialogProps {
@@ -20,7 +31,7 @@ interface MemberDialogProps {
   onOpenChange: (open: boolean) => void
   title: string
   roles: { value: string; label: string }[]
-  onSubmit: (body: { user_id: string; role: string }) => Promise<unknown>
+  onSubmit: (body: AddWorkspaceMemberDto) => Promise<unknown>
 }
 
 export default function MemberDialog({
@@ -30,79 +41,135 @@ export default function MemberDialog({
   roles,
   onSubmit,
 }: MemberDialogProps) {
+  const [result, setResult] = useState<InvitationResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const { copied, input, copy } = useInvitationCopy()
   const form = useAppForm({
-    defaultValues: { user_id: '', role: roles[0]?.value ?? 'member' },
+    defaultValues: { email: '', role: roles[0]?.value ?? 'member' } as AddWorkspaceMemberDto,
     validators: { onSubmit: AddWorkspaceMemberSchema },
     onSubmit: async ({ value }) => {
+      setError(null)
       try {
-        await onSubmit(value)
-        toast.success('Member added')
-        onOpenChange(false)
-        form.reset()
-      } catch (error) {
-        toastAxiosError(error)
+        const body = await onSubmit(value)
+        const invitation = invitationFromAddResult(body)
+        if (invitation) {
+          setResult(invitation)
+        } else {
+          toast.success('Member added')
+          form.reset()
+          onOpenChange(false)
+        }
+      } catch (submitError) {
+        setError(axiosErrorMessage(submitError))
       }
     },
   })
+  const close = () => {
+    setResult(null)
+    setError(null)
+    form.reset()
+    onOpenChange(false)
+  }
 
   return (
     open && (
       <form.Subscribe selector={(state) => state.isSubmitting}>
         {(pending) => (
           <SettingsFormDialog
-            title={title}
-            description="Enter an existing user’s ID and choose their access level."
-            close={() => {
-              form.reset()
-              onOpenChange(false)
-            }}
-            pending={pending}
+            title={result ? 'Invitation created' : title}
+            description={
+              result
+                ? invitationDescription(result)
+                : 'Organization members are added right away; anyone else receives an invitation to join the organization and this workspace.'
+            }
+            close={close}
+            cancel={result ? 'Done' : 'Cancel'}
+            pending={result ? false : pending}
             submit={
-              <>
-                <UserPlus />
-                Add member
-              </>
+              result ? (
+                copied ? (
+                  <>
+                    <Check />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy />
+                    Copy link
+                  </>
+                )
+              ) : (
+                <>
+                  <UserPlus />
+                  Add member
+                </>
+              )
             }
             busy="Adding…"
-            onSubmit={form.handleSubmit}
+            onSubmit={result ? copy : form.handleSubmit}
           >
-            <form.Field name="user_id">
-              {(field) => (
-                <DialogField id="member-id" label="User ID" errors={field.state.meta.errors}>
-                  <Input
-                    id="member-id"
-                    required
-                    placeholder="UUID of the user"
-                    className={control + ' h-[46px]'}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(e) => field.handleChange(e.target.value.trim())}
-                    aria-invalid={!!field.state.meta.errors.length}
-                    aria-describedby={
-                      field.state.meta.errors.length ? 'member-id-error' : undefined
-                    }
-                  />
-                </DialogField>
-              )}
-            </form.Field>
-            <form.Field name="role">
-              {(field) => (
-                <DialogField id="member-role" label="Role" errors={field.state.meta.errors}>
-                  <Select required value={field.state.value} onValueChange={field.handleChange}>
-                    <SelectTrigger id="member-role" className={control + ' h-[46px]'}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {roles.map(({ value, label }) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </DialogField>
-              )}
-            </form.Field>
+            {result ? (
+              <InvitationResultView result={result} inputRef={input} />
+            ) : (
+              <>
+                <form.Field name="email">
+                  {(field) => (
+                    <DialogField
+                      id="member-email"
+                      label="Email address"
+                      errors={field.state.meta.errors}
+                    >
+                      <Input
+                        id="member-email"
+                        type="email"
+                        required
+                        autoComplete="off"
+                        placeholder="teammate@example.com"
+                        className={control + ' h-[46px]'}
+                        value={field.state.value}
+                        onBlur={field.handleBlur}
+                        onChange={(e) => field.handleChange(e.target.value.trim())}
+                        aria-invalid={!!field.state.meta.errors.length}
+                        aria-describedby={
+                          field.state.meta.errors.length ? 'member-email-error' : undefined
+                        }
+                      />
+                    </DialogField>
+                  )}
+                </form.Field>
+                <form.Field name="role">
+                  {(field) => (
+                    <DialogField id="member-role" label="Role" errors={field.state.meta.errors}>
+                      <Select
+                        required
+                        value={field.state.value}
+                        onValueChange={(role) =>
+                          field.handleChange(
+                            role === 'admin' ? 'admin' : role === 'viewer' ? 'viewer' : 'member'
+                          )
+                        }
+                      >
+                        <SelectTrigger id="member-role" className={control + ' h-[46px]'}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {roles.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </DialogField>
+                  )}
+                </form.Field>
+                {error && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+              </>
+            )}
           </SettingsFormDialog>
         )}
       </form.Subscribe>

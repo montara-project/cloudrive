@@ -4,6 +4,8 @@ export interface OrganizationMember {
   id: string
   organization_id: string
   user_id: string
+  workspace_name?: string
+  workspace_role?: string
   display_name?: string
   role: 'owner' | 'admin' | 'member' | string
   created_at: ISO8601DateString

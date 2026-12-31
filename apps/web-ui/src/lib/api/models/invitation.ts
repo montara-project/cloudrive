@@ -5,6 +5,8 @@ export interface OrganizationInvitation {
   organization_id: string
   email: string
   role: string
+  workspace_id?: string | null
+  workspace_role?: string | null
   status: 'pending' | 'accepted' | 'rejected' | 'revoked' | 'expired' | string
   token: string
   invited_by: string

@@ -67,9 +67,16 @@ const del = (orgId: string) =>
 
 const accept = () =>
   mutationOptions({
+    gcTime: 0,
     mutationFn: async (token: string) =>
       (await services.organization.invitations.accept(token)).data,
-    onSuccess: () => getQueryClient().invalidateQueries({ queryKey: ['organizations'] }),
+    onSuccess: ({ data }) => {
+      const client = getQueryClient()
+      client.invalidateQueries({ queryKey: ['organizations/members', data.organization_id] })
+      client.invalidateQueries({ queryKey: ['organizations/invitations', data.organization_id] })
+      if (data.workspace_name) client.invalidateQueries({ queryKey: ['workspaces/members'] })
+      return client.invalidateQueries({ queryKey: ['organizations'] })
+    },
   })
 
 export const organizationInvitationQueries = {

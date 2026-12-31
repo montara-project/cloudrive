@@ -209,7 +209,7 @@ export function WorkspaceDetails({
                   {editable
                     ? 'Add people from ' +
                       organization +
-                      ' by user ID and choose their workspace roles.'
+                      ' by email address and choose their workspace roles.'
                     : people.length
                       ? 'Only one member in this workspace.'
                       : 'No members yet.'}
@@ -281,7 +281,7 @@ export function WorkspaceDetails({
           title="Add member"
           onOpenChange={setAdding}
           roles={roles}
-          onSubmit={(v) => add.mutateAsync(v)}
+          onSubmit={(v) => add.mutateAsync(v).finally(add.reset)}
         />
       )}
       {removing && editable && (
