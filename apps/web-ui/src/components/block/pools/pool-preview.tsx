@@ -19,6 +19,7 @@ import { PoolPreviewError, poolServices } from '@/lib/api/services/pools'
 import { getStoredUser } from '@/lib/auth/token-storage'
 
 import FileIcon from '../dashboard/file-icon'
+import PreviewAudio from '../drive/preview-audio'
 import { Pager, Tool } from '../drive/preview-controls'
 import { mediaAllowed, step } from '../drive/preview-format'
 import { PreviewLoading } from '../drive/preview-loading'
@@ -178,16 +179,7 @@ function PoolMedia({
             <PreviewVideo src={src} label={name} loaded={loadedMetadata} fail={fail} />
           </Suspense>
         ) : (
-          // oxlint-disable-next-line jsx-a11y/media-has-caption -- User files ship no caption track.
-          <audio
-            aria-label={name}
-            controls
-            preload="metadata"
-            className="max-h-full w-full"
-            src={src}
-            onLoadedMetadata={loadedMetadata}
-            onError={fail}
-          />
+          <PreviewAudio src={src} label={name} loaded={loadedMetadata} fail={fail} />
         ))}
     </div>
   )

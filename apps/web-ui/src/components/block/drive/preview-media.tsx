@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { mediaStream, PreviewConflictError } from '@/lib/api/services/drive-preview'
 import { getStoredUser } from '@/lib/auth/token-storage'
 
+import PreviewAudio from './preview-audio'
 import { mediaAllowed } from './preview-format'
 
 const PreviewVideo = lazy(() => import('./preview-video'))
@@ -139,16 +140,7 @@ export default function Media({
             <PreviewVideo src={src} label={fileKey} loaded={loadedMetadata} fail={fail} />
           </Suspense>
         ) : (
-          // oxlint-disable-next-line jsx-a11y/media-has-caption -- User files ship no caption track.
-          <audio
-            aria-label={fileKey}
-            controls
-            preload="metadata"
-            className="max-h-full w-full"
-            src={src}
-            onLoadedMetadata={loadedMetadata}
-            onError={fail}
-          />
+          <PreviewAudio src={src} label={fileKey} loaded={loadedMetadata} fail={fail} />
         ))}
     </div>
   )

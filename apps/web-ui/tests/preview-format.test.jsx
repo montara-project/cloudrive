@@ -4,7 +4,12 @@ import { lexer } from 'marked'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { archiveXml, readArchive } from '../src/components/block/drive/preview-archive'
-import { format, mediaAllowed, step } from '../src/components/block/drive/preview-format'
+import {
+  format,
+  formatClock,
+  mediaAllowed,
+  step,
+} from '../src/components/block/drive/preview-format'
 import { markdown, source, tableRows } from '../src/components/block/drive/preview-text'
 
 for (const [kind, extensions] of Object.entries({
@@ -55,6 +60,13 @@ test('navigation preserves normal player and input shortcuts', () => {
   expect(step('ArrowRight', 'DIV')).toBe(1)
   for (const el of ['VIDEO', 'AUDIO', 'INPUT']) expect(step('ArrowRight', el)).toBe(0)
   for (const el of ['BUTTON', 'DIV']) expect(step('ArrowRight', el, true)).toBe(0)
+})
+test('clock floors, pads and guards non-finite durations', () => {
+  expect(formatClock(0)).toBe('0:00')
+  expect(formatClock(75.9)).toBe('1:15')
+  expect(formatClock(3725)).toBe('1:02:05')
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -5])
+    expect(formatClock(bad)).toBe('0:00')
 })
 test('media grants reject another user, another file, logout and expiration', () => {
   const grant = { user: 'u', url: 'a', until: 123 }
