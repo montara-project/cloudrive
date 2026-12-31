@@ -11,11 +11,11 @@ const SelectContext = React.createContext<{
   indicatorPosition: 'left' | 'right'
   indicatorVisibility: boolean
   indicator: ReactNode
-}>({ indicatorPosition: 'left', indicator: null, indicatorVisibility: true })
+}>({ indicatorPosition: 'right', indicator: null, indicatorVisibility: true })
 
 // Root Component
 const Select = ({
-  indicatorPosition = 'left',
+  indicatorPosition = 'right',
   indicatorVisibility = true,
   indicator,
   ...props
@@ -157,7 +157,7 @@ function SelectLabel({ className, ...props }: React.ComponentProps<typeof Select
   return (
     <SelectPrimitive.Label
       data-slot="select-label"
-      className={cn('text-muted-foreground py-1.5 ps-8 pe-2 text-xs font-medium', className)}
+      className={cn('text-muted-foreground px-2 py-1.5 text-xs font-medium', className)}
       {...props}
     />
   )

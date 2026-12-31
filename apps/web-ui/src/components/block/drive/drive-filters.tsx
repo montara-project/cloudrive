@@ -163,7 +163,7 @@ function Multi({
           />
         )}
         <DropdownMenuItem
-          className={panel || compact ? cn(menuRowStyle, 'px-[13px]') : undefined}
+          className={panel || compact ? menuRowStyle : undefined}
           onSelect={() => change('')}
         >
           All {label}
