@@ -215,6 +215,26 @@ export function DrivePreview({
   useEffect(() => {
     if (sheet) closeDetails.current?.focus()
   }, [sheet])
+  // Capture `i` at the dialog so the player hotkey (PiP) never sees it.
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'i'
+      )
+        return
+      if (['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)) return
+      event.stopPropagation()
+      if (!event.repeat) toggleDetails()
+    }
+    el.addEventListener('keydown', onKey, true)
+    return () => el.removeEventListener('keydown', onKey, true)
+  })
   function toggleDetails() {
     if (info) requestAnimationFrame(() => infoButton.current?.focus())
     setInfo((value) => !value)
@@ -230,13 +250,7 @@ export function DrivePreview({
       }}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if (
-          event.key === 'i' &&
-          !['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)
-        ) {
-          if (!event.repeat) toggleDetails()
-          return
-        }
+        const inPlayer = !!(event.target as HTMLElement).closest?.('[data-media-player]')
         if (sheet) return
         for (
           let el = event.target as HTMLElement;
@@ -249,7 +263,7 @@ export function DrivePreview({
           )
             return
         }
-        const by = step(event.key, (event.target as HTMLElement).tagName)
+        const by = step(event.key, (event.target as HTMLElement).tagName, inPlayer)
         if (by && pager.index + by >= 0 && pager.index + by < pager.total) {
           event.preventDefault()
           pager.move(by)
@@ -318,7 +332,7 @@ export function DrivePreview({
         <div
           inert={sheet}
           key={JSON.stringify([wsId, readPath, file?.account_id, file?.id, key, index])}
-          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button]:min-h-[40px] [&_button]:min-w-[40px] [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:px-[6px] [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
+          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button:not([data-media-player]_button)]:min-h-[40px] [&_button:not([data-media-player]_button)]:min-w-[40px] [&_button:not([data-media-player]_button)]:cursor-pointer [&_button:not([data-media-player]_button)]:rounded-lg [&_button:not([data-media-player]_button)]:px-[6px] [&_button:not([data-media-player]_button)]:text-sm [&_button:not([data-media-player]_button):hover]:bg-muted [&_button:not([data-media-player]_button):disabled]:opacity-40"
         >
           {file ? (
             <Viewer content={content} ws={wsId} file={file} fileKey={key} readPath={readPath} />

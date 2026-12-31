@@ -33,6 +33,7 @@
     "@tanstack/react-router": "1.170.45",
     "@tanstack/react-router-devtools": "1.167.2",
     "@tanstack/react-table": "^9.2.4",
+    "@videojs/react": "^10.10.0",
     "@zip.js/zip.js": "^2.29.0",
     "axios": "^1.22.0",
     "better-auth": "^1.7.29",

@@ -56,8 +56,8 @@ export function format(file: DriveEntry) {
           : 2
   return { filename, extension, kind, limit, download: !native || pdf }
 }
-export function step(key: string, tag: string) {
-  if (['AUDIO', 'VIDEO', 'INPUT', 'TEXTAREA'].includes(tag)) return 0
+export function step(key: string, tag: string, inPlayer = false) {
+  if (inPlayer || ['AUDIO', 'VIDEO', 'INPUT', 'TEXTAREA'].includes(tag)) return 0
   return key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
 }
 export function mediaAllowed(

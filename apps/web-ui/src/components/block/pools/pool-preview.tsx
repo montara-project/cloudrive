@@ -25,6 +25,7 @@ import { PreviewLoading } from '../drive/preview-loading'
 import { Picture } from '../drive/preview-picture'
 import { poolDriveUrl, poolPreviewFormat } from './pool-model'
 
+const PreviewVideo = lazy(() => import('../drive/preview-video'))
 const PDF = lazy(() => import('../drive/preview-pdf'))
 const TextView = lazy(() => import('../drive/preview-text'))
 const Archive = lazy(() => import('../drive/preview-archive'))
@@ -162,7 +163,7 @@ function PoolMedia({
       </p>
     )
   }
-  const Player = kind
+  const loadedMetadata = () => setLoaded(true)
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
       {!loaded && (
@@ -171,17 +172,23 @@ function PoolMedia({
           Loading media…
         </p>
       )}
-      {src && (
-        <Player
-          aria-label={name}
-          controls
-          preload="metadata"
-          className="max-h-full w-full"
-          src={src}
-          onLoadedMetadata={() => setLoaded(true)}
-          onError={fail}
-        />
-      )}
+      {src &&
+        (kind === 'video' ? (
+          <Suspense fallback={null}>
+            <PreviewVideo src={src} label={name} loaded={loadedMetadata} fail={fail} />
+          </Suspense>
+        ) : (
+          // oxlint-disable-next-line jsx-a11y/media-has-caption -- User files ship no caption track.
+          <audio
+            aria-label={name}
+            controls
+            preload="metadata"
+            className="max-h-full w-full"
+            src={src}
+            onLoadedMetadata={loadedMetadata}
+            onError={fail}
+          />
+        ))}
     </div>
   )
 }
@@ -306,6 +313,25 @@ export function PoolPreview({
     }
   }, [])
 
+  // Capture `i` in the player so its PiP hotkey never sees it; pool has no Details.
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'i'
+      )
+        return
+      if ((event.target as HTMLElement).closest?.('[data-media-player]')) event.stopPropagation()
+    }
+    el.addEventListener('keydown', onKey, true)
+    return () => el.removeEventListener('keydown', onKey, true)
+  }, [])
+
   const move = (by: -1 | 1) => setIndex((i) => Math.max(0, Math.min(list.length - 1, i + by)))
 
   return createPortal(
@@ -318,7 +344,8 @@ export function PoolPreview({
       }}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        const by = step(event.key, (event.target as HTMLElement).tagName)
+        const inPlayer = !!(event.target as HTMLElement).closest?.('[data-media-player]')
+        const by = step(event.key, (event.target as HTMLElement).tagName, inPlayer)
         if (by && index + by >= 0 && index + by < list.length) {
           event.preventDefault()
           move(by)

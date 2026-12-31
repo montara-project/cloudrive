@@ -54,6 +54,7 @@ test('navigation preserves normal player and input shortcuts', () => {
   expect(step('ArrowLeft', 'BUTTON')).toBe(-1)
   expect(step('ArrowRight', 'DIV')).toBe(1)
   for (const el of ['VIDEO', 'AUDIO', 'INPUT']) expect(step('ArrowRight', el)).toBe(0)
+  for (const el of ['BUTTON', 'DIV']) expect(step('ArrowRight', el, true)).toBe(0)
 })
 test('media grants reject another user, another file, logout and expiration', () => {
   const grant = { user: 'u', url: 'a', until: 123 }
