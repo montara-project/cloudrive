@@ -347,7 +347,6 @@
   --foreground: #14243d;
   --muted-foreground: #526781;
   --border: #e3eaf3;
-  --primary: #006dc5;
   --accent: #f1f7ff;
   border-color: #d8e3ef;
   border-radius: 15px;
@@ -358,11 +357,23 @@
     0 2px 6px #1228490e;
 }
 
+/* Filters menus follow the user's accent instead of the pinned blue. */
+.dashboard-menu:not(.filters-menu) {
+  --primary: #006dc5;
+}
+
+.dark .dashboard-menu:not(.filters-menu) {
+  --primary: #7ec0ff;
+}
+
 .dark .dashboard-menu {
   --foreground: #eef2f7;
   --muted-foreground: #afc1db;
   --border: #304158;
-  --primary: #7ec0ff;
   --accent: #1a304d;
   border-color: var(--border);
+}
+
+.dashboard-menu.filters-menu {
+  --accent: color-mix(in srgb, var(--primary) 5%, transparent);
 }

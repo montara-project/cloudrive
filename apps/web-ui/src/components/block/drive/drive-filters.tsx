@@ -1,3 +1,4 @@
+import { cn } from '@cloudrive/shared/lib'
 import {
   Button,
   DropdownMenu,
@@ -35,6 +36,8 @@ import { providerTitle } from '@/components/layout/account-name'
 import type { useDriveActions } from './drive-actions'
 import type { SortOrder, SortField } from './drive-display'
 
+import { labelStyle } from '../storage/connection-dialog-field'
+import { inputStyle } from '../storage/connection-fields'
 import { labels, modes } from './drive-group'
 import { Search704 } from './tools704-search'
 
@@ -72,6 +75,15 @@ export function writeAccount({ account, q, type, time }: ReturnType<typeof useDr
   return q.trim() || type !== 'all' || time !== 'all' ? '' : account
 }
 
+// Panel/list look shared by the Filters panel lists and the toolbar menus.
+const triggerStyle =
+  'h-[38px] px-3 font-bold max-md:h-11 data-[state=open]:border-primary data-[state=open]:ring-1 data-[state=open]:ring-primary dark:data-[state=open]:border-primary'
+const menuStyle = 'dashboard-menu filters-menu p-1.5'
+const menuRowStyle = 'min-h-[38px] rounded-lg text-[14.5px] font-bold'
+const checkedRowStyle =
+  'data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary data-[state=checked]:focus:bg-primary/20'
+const selectedRowStyle = 'bg-primary/10 text-primary focus:bg-primary/20 focus:text-primary'
+
 function Multi({
   label,
   options,
@@ -91,6 +103,7 @@ function Multi({
 }) {
   const [query, search] = useState('')
   const selected = new Set(value.split(',').filter(Boolean))
+  const panel = !compact && !inline
   return (
     <DropdownMenu onOpenChange={() => search('')}>
       <DropdownMenuTrigger asChild>
@@ -102,7 +115,13 @@ function Multi({
               ? 'max-sm:size-11 max-sm:p-0'
               : inline
                 ? 'h-[38px] min-w-0 justify-between rounded-[10px] @max-[22rem]:gap-1 @max-[22rem]:px-2 @max-[22rem]:text-[13px] @max-[20rem]:[&>svg:first-child]:hidden border-border px-3 font-bold shadow-none data-[active=true]:border-primary/40 data-[active=true]:bg-primary/10 data-[active=true]:text-primary @min-[46rem]:max-w-60 max-md:h-11'
-                : 'w-full justify-between'
+                : cn(
+                    inputStyle,
+                    triggerStyle,
+                    'w-full justify-between [&[data-state=open]>svg]:rotate-180',
+                    selected.size > 0 &&
+                      'border-primary/40 bg-primary/10 text-primary dark:border-primary/40'
+                  )
           }
         >
           {inline && options.has(value) ? (
@@ -118,7 +137,19 @@ function Multi({
           <IconChevronDown className={compact ? 'max-sm:hidden' : ''} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-72 max-w-[85vw] overflow-auto">
+      <DropdownMenuContent
+        align="start"
+        className={
+          panel
+            ? cn(
+                menuStyle,
+                'max-w-[calc(100vw-1rem)] min-w-[var(--radix-dropdown-menu-trigger-width)]'
+              )
+            : compact
+              ? cn(menuStyle, 'max-h-72 max-w-[85vw]')
+              : 'max-h-72 max-w-[85vw] overflow-auto'
+        }
+      >
         {names && options.size > 8 && (
           <Input
             type="search"
@@ -131,11 +162,17 @@ function Multi({
             }}
           />
         )}
-        <DropdownMenuItem onSelect={() => change('')}>All {label}</DropdownMenuItem>
+        <DropdownMenuItem
+          className={panel || compact ? cn(menuRowStyle, 'px-[13px]') : undefined}
+          onSelect={() => change('')}
+        >
+          All {label}
+        </DropdownMenuItem>
         {[...options]
           .filter(([id]) => !query || names?.get(id)?.toLowerCase().includes(query.toLowerCase()))
           .map(([id, name]) => (
             <DropdownMenuCheckboxItem
+              className={panel || compact ? cn(menuRowStyle, checkedRowStyle) : undefined}
               key={id}
               checked={selected.has(id)}
               onSelect={(event) => event.preventDefault()}
@@ -213,13 +250,14 @@ export function DriveFilters({
         </PopoverTrigger>
         <PopoverContent
           align="end"
-          className="grid max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[95vw] gap-2 overflow-auto"
+          className="dashboard-menu filters-menu grid max-h-[var(--radix-popover-content-available-height)] w-[298px] max-w-[calc(100vw-1rem)] grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto p-3"
         >
-          <div className="flex items-center justify-between text-sm font-medium">
+          <div className={cn('flex items-center justify-between', labelStyle)}>
             Filters
             <Button
               size="sm"
               variant="ghost"
+              className="h-[38px] max-md:h-11 rounded-[10px] px-3 text-[14.5px] font-bold"
               disabled={!active}
               onClick={() => void set({ type: null, time: null, accounts: null, providers: null })}
             >
@@ -230,6 +268,7 @@ export function DriveFilters({
             <Button
               size="sm"
               variant="outline"
+              className={cn(inputStyle, 'h-[38px] w-full min-w-0 px-3 font-bold max-md:h-11')}
               onClick={() => {
                 setFilterOpen(false)
                 setAdvanced(true)
@@ -245,14 +284,18 @@ export function DriveFilters({
             <Select key={key} value={state[key]} onValueChange={(v) => void set({ [key]: v })}>
               <SelectTrigger
                 aria-label={key === 'type' ? 'File type' : 'Modified'}
-                className="w-full"
+                className={cn(
+                  inputStyle,
+                  triggerStyle,
+                  'min-w-0 md:text-[14.5px] [&[data-state=open]>svg]:rotate-180'
+                )}
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="dashboard-menu filters-menu">
                 {Object.entries({ type: types, time: times, group: groups }[key]).map(
                   ([v, label]) => (
-                    <SelectItem value={v} key={v}>
+                    <SelectItem value={v} key={v} className={cn(menuRowStyle, checkedRowStyle)}>
                       {label}
                     </SelectItem>
                   )
@@ -287,11 +330,15 @@ export function DriveFilters({
             <IconChevronDown className="max-lg:hidden" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className={cn(menuStyle, 'max-w-[calc(100vw-1rem)]')}>
           {modes.map((group) => (
-            <DropdownMenuItem key={group} onSelect={() => void set({ group })}>
+            <DropdownMenuItem
+              key={group}
+              className={cn(menuRowStyle, state.group === group && selectedRowStyle)}
+              onSelect={() => void set({ group })}
+            >
               {groups[group]}
-              {state.group === group && <IconCheck className="ml-auto" />}
+              {state.group === group && <IconCheck className="ml-auto text-primary" />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -325,9 +372,13 @@ export function DriveSort({
           <IconChevronDown className="max-lg:hidden" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className={cn(menuStyle, 'max-w-[calc(100vw-1rem)]')}>
         {(['name', 'size', 'modified'] as const).map((field) => (
-          <DropdownMenuItem key={field} onSelect={() => changeSort(field)} className="capitalize">
+          <DropdownMenuItem
+            key={field}
+            onSelect={() => changeSort(field)}
+            className={cn(menuRowStyle, 'capitalize', sort.field === field && selectedRowStyle)}
+          >
             {field}
             {field === sort.field && (sort.direction === 'asc' ? ' ↑' : ' ↓')}
           </DropdownMenuItem>
