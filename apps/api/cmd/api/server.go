@@ -105,6 +105,7 @@ func serve(app *app.Application) error {
 	// Middleware
 	server.Use(recover.New())
 	server.Use("/v1/public-links", handlers.MaskPublicLink)
+	server.Use(handlers.MaskMediaToken)
 	// Sentry reports panics, and only when a DSN is configured.
 	if dsn := app.Config.Sentry.DSN; dsn != "" {
 		if err := sentry.Init(sentry.ClientOptions{
@@ -281,7 +282,7 @@ func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 // Avoid buffering event streams in the response compressor.
 func skipCompression(c fiber.Ctx) bool {
 	path := strings.ToLower(strings.TrimRight(c.Path(), "/"))
-	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/drive/categories/status")
+	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/media") || strings.HasSuffix(path, "/drive/categories/status")
 }
 
 // Many watch channels can notify us through one Google IP. Keep this

@@ -52,7 +52,7 @@ const opening = (
   </span>
 )
 
-function validName(name: string) {
+export function validName(name: string) {
   return name.trim() && !name.includes('/') && !name.includes('\\') && name !== '.' && name !== '..'
 }
 

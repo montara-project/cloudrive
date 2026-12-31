@@ -67,11 +67,3 @@ export function formatClock(seconds: number) {
   const secs = String(total % 60).padStart(2, '0')
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`
 }
-export function mediaAllowed(
-  grant: { url: string; user: string; until: number },
-  url: string,
-  user: string | undefined,
-  now: number
-) {
-  return !!user && grant.user === user && grant.url === url && now < grant.until
-}

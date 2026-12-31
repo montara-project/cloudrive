@@ -1,5 +1,6 @@
 import { cn, hrefToLocation } from '@cloudrive/shared/lib'
 import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconKey } from '@tabler/icons-react'
+import { Link } from '@tanstack/react-router'
 
 import type { AccountHealth } from './dashboard-model'
 
@@ -50,7 +51,7 @@ export default function AccountHealthStrip({
       ),
       label: plural(health.healthy, 'healthy account'),
       tone: 'text-[#14243D] dark:text-foreground',
-      href: link('active'),
+      href: link('healthy'),
     },
   ]
   if (health.needSignIn > 0)
@@ -67,7 +68,7 @@ export default function AccountHealthStrip({
       icon: <IconAlertTriangle className="size-4.5" aria-hidden="true" />,
       label: `${health.nearCapacity} near capacity`,
       tone: 'text-[#A15A04] dark:text-[#FFCB83]',
-      href: link('active'),
+      href: link('near'),
     })
   if (health.failed > 0)
     items.push({
@@ -90,7 +91,7 @@ export default function AccountHealthStrip({
       <ul className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5">
         {items.map((item) => (
           <li key={item.key} className="min-w-0">
-            <a
+            <Link
               {...hrefToLocation(item.href)}
               className={cn(
                 'group inline-flex items-center gap-1.5 rounded-md text-[15px] font-bold whitespace-nowrap hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
@@ -103,17 +104,17 @@ export default function AccountHealthStrip({
                 aria-hidden="true"
                 className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5"
               />
-            </a>
+            </Link>
           </li>
         ))}
       </ul>
-      <a
+      <Link
         {...hrefToLocation(link())}
         className="ms-auto inline-flex items-center gap-1.5 rounded-md text-sm font-extrabold text-[#0067BB] dark:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         View all {plural(health.total, 'account')}
         <IconChevronRight aria-hidden="true" className="size-4" />
-      </a>
+      </Link>
     </section>
   )
 }

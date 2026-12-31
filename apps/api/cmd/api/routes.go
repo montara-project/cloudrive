@@ -200,6 +200,9 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Patch("/workspaces/:wsId/drive/:accountId/restore", m.Authorization, h.S3Gateway.DriveAction("restore"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/star", m.Authorization, h.S3Gateway.DriveStar)
 	v1.Get("/workspaces/:wsId/drive/:accountId/download", m.Authorization, h.S3Gateway.DriveAction("download"))
+	// <video> cannot send a bearer token; the signed URL carries the identity.
+	v1.Get("/workspaces/:wsId/drive/:accountId/media-url", m.Authorization, h.S3Gateway.DriveMediaURL)
+	v1.Get("/workspaces/:wsId/drive/:accountId/media", handlers.MediaAuthorization(app.Config.App.Secret), h.S3Gateway.DriveAction("download"))
 	v1.Put("/workspaces/:wsId/drive/:accountId/upload", m.Authorization, h.S3Gateway.DriveAction("upload"))
 	v1.Post("/workspaces/:wsId/drive/:accountId/folder", m.Authorization, h.S3Gateway.DriveAction("folder"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/rename", m.Authorization, h.S3Gateway.DriveAction("rename"))

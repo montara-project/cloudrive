@@ -205,7 +205,7 @@ export function Pager({
       <Button
         size="icon"
         variant="outline"
-        className="size-8 max-md:size-11 border-border shadow-none"
+        className="size-8 max-sm:size-9 border-border shadow-none"
         disabled={!p.page}
         aria-label={'Previous ' + label}
         onClick={() => p.set(p.page - 1)}
@@ -215,7 +215,7 @@ export function Pager({
       <Button
         size="icon"
         variant="outline"
-        className="size-8 max-md:size-11 border-border shadow-none"
+        className="size-8 max-sm:size-9 border-border shadow-none"
         disabled={p.page + 1 >= p.pages}
         aria-label={'Next ' + label}
         onClick={() => p.set(p.page + 1)}

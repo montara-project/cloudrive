@@ -25,6 +25,7 @@ import type {
   PoolSuggestions,
   PoolUpload,
 } from '../models/pools'
+import type { SignedMediaURL } from './drive-preview'
 
 import { ClientFetchApi } from '../client-fetch'
 
@@ -211,12 +212,24 @@ export const poolServices = {
       throw error
     }
   },
+  mediaURL: async (
+    wsId: string,
+    id: string,
+    fileId: string,
+    folderId: string,
+    signal: AbortSignal
+  ): Promise<SignedMediaURL> => {
+    const { data } = await api.get<Data<SignedMediaURL>>(
+      base(wsId, `/${id}/files/${encodeURIComponent(fileId)}/media-url`),
+      { params: { folder_id: folderId }, signal }
+    )
+    return { ...data.data, url: api.getUri({ url: data.data.url }) }
+  },
   mediaStream: async (
     wsId: string,
     id: string,
     fileId: string,
     folderId: string,
-    range: string | null,
     signal: AbortSignal
   ) => {
     const url = base(wsId, `/${id}/files/${encodeURIComponent(fileId)}/preview`)
@@ -226,9 +239,7 @@ export const poolServices = {
         responseType: 'stream',
         signal,
         timeout: 0,
-        headers: range ? { Range: range } : {},
         params: { folder_id: folderId, stream: true },
-        validateStatus: (status) => [200, 206, 416].includes(status),
       })
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 409) {

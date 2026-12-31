@@ -4,15 +4,15 @@ import { IconArrowDown, IconArrowUp, IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { formatDistanceToNow } from 'date-fns'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
-import { entryKey } from '@/lib/api/services/types/s3'
+import { entryKey, type DriveEntry } from '@/lib/api/services/types/s3'
 
-import { DriveMenu, useDriveActions } from '../drive/drive-actions'
+import { DriveMenu, useDriveActions, validName, type MenuHandle } from '../drive/drive-actions'
 import { GoogleReadLink } from '../drive/google-read-link'
 import { ShortcutIcon } from '../drive/shortcut-icon'
 import FileIcon from './file-icon'
@@ -90,55 +90,7 @@ export default function RecentFiles() {
           </div>
           <ul>
             {files.map((file) => (
-              <li
-                key={entryKey(file)}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-2.5 last:border-b-0 hover:bg-muted/40 md:px-5 @2xl:grid-cols-[minmax(0,1fr)_132px_78px_132px_28px]"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <ShortcutIcon shortcut={file.shortcut}>
-                    {file.type === 'folder' ? (
-                      <IconFolder className="size-4.5 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <FileIcon fileName={file.name} contentType={file.content_type} />
-                    )}
-                  </ShortcutIcon>
-                  <div className="min-w-0 flex-1 text-[15px] font-extrabold [&>a]:font-extrabold">
-                    {file.read_only ? (
-                      <GoogleReadLink entry={file} />
-                    ) : (
-                      <p className="wrap-anywhere @2xl:truncate" title={file.name}>
-                        {file.name}
-                      </p>
-                    )}
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-semibold text-muted-foreground @2xl:hidden">
-                      <AccountIdentity
-                        wrap
-                        name={file.account_name}
-                        brand={actions.byAccount.get(file.account_id)?.brand}
-                        slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
-                      />
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{formatBytes(file.size)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{modified(file.last_modified)}</span>
-                    </p>
-                  </div>
-                </div>
-                <span className="hidden min-w-0 text-sm font-bold text-[#354B65] dark:text-foreground/80 @2xl:block">
-                  <AccountIdentity
-                    name={file.account_name}
-                    brand={actions.byAccount.get(file.account_id)?.brand}
-                    slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
-                  />
-                </span>
-                <span className="hidden text-right text-sm font-semibold text-muted-foreground tabular-nums @2xl:block">
-                  {file.shortcut ? '—' : formatBytes(file.size)}
-                </span>
-                <span className="hidden text-sm font-semibold text-muted-foreground @2xl:block">
-                  {modified(file.last_modified)}
-                </span>
-                <DriveMenu entries={files} entry={file} actions={actions} />
-              </li>
+              <RecentRow key={entryKey(file)} file={file} files={files} actions={actions} />
             ))}
           </ul>
         </>
@@ -150,6 +102,82 @@ export default function RecentFiles() {
         <EmptyRecent isError={isError} />
       )}
     </section>
+  )
+}
+
+// The name button covers the whole row; the menu sits above it.
+function RecentRow({
+  file,
+  files,
+  actions,
+}: {
+  file: DriveEntry
+  files: DriveEntry[]
+  actions: ReturnType<typeof useDriveActions>
+}) {
+  const menu = useRef<MenuHandle>(null)
+  // DriveMenu owns the preview dialog and renders nothing for other rows.
+  const canPreview =
+    !file.shortcut && actions.byAccount.has(file.account_id) && validName(file.name)
+  return (
+    <li className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-2.5 last:border-b-0 hover:bg-muted/40 md:px-5 @2xl:grid-cols-[minmax(0,1fr)_132px_78px_132px_28px]">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <ShortcutIcon shortcut={file.shortcut}>
+          {file.type === 'folder' ? (
+            <IconFolder className="size-4.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <FileIcon fileName={file.name} contentType={file.content_type} />
+          )}
+        </ShortcutIcon>
+        <div className="min-w-0 flex-1 text-[15px] font-extrabold [&>a]:font-extrabold">
+          {file.read_only ? (
+            <GoogleReadLink entry={file} />
+          ) : canPreview ? (
+            <button
+              type="button"
+              aria-label={'Preview ' + file.name}
+              title={file.name}
+              onClick={() => menu.current?.preview()}
+              className="block max-w-full cursor-pointer text-left font-extrabold wrap-anywhere after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset @2xl:truncate"
+            >
+              {file.name}
+            </button>
+          ) : (
+            <p className="wrap-anywhere @2xl:truncate" title={file.name}>
+              {file.name}
+            </p>
+          )}
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs font-semibold text-muted-foreground @2xl:hidden">
+            <AccountIdentity
+              wrap
+              name={file.account_name}
+              brand={actions.byAccount.get(file.account_id)?.brand}
+              slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
+            />
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{formatBytes(file.size)}</span>
+            <span aria-hidden="true">·</span>
+            <span>{modified(file.last_modified)}</span>
+          </p>
+        </div>
+      </div>
+      <span className="hidden min-w-0 text-sm font-bold text-[#354B65] dark:text-foreground/80 @2xl:block">
+        <AccountIdentity
+          name={file.account_name}
+          brand={actions.byAccount.get(file.account_id)?.brand}
+          slug={file.provider_slug || actions.byAccount.get(file.account_id)?.slug}
+        />
+      </span>
+      <span className="hidden text-right text-sm font-semibold text-muted-foreground tabular-nums @2xl:block">
+        {file.shortcut ? '—' : formatBytes(file.size)}
+      </span>
+      <span className="hidden text-sm font-semibold text-muted-foreground @2xl:block">
+        {modified(file.last_modified)}
+      </span>
+      <div className="relative z-10">
+        <DriveMenu ref={menu} entries={files} entry={file} actions={actions} />
+      </div>
+    </li>
   )
 }
 

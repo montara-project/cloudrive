@@ -2,8 +2,8 @@ import { Video, VideoPlayer, VideoSkin } from '@videojs/react/video'
 import '@videojs/react/video/skin.css'
 import { useEffect, useRef, type CSSProperties } from 'react'
 
-// Shared Video.js player for drive and pool video previews, on the
-// same-origin service-worker URL, so range requests stay in drive-media.js.
+// Shared Video.js player for drive and pool video previews. The browser makes
+// its own range requests on the signed URL.
 export default function PreviewVideo({
   src,
   label,

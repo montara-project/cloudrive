@@ -78,7 +78,20 @@ func (s fakePoolMediaSource) PoolMediaStat(_ context.Context, fileID string) (co
 	return s.stat(fileID)
 }
 
-func (s fakePoolMediaSource) PoolMediaDownload(_ context.Context, fileID, byteRange string) (connectors.PoolMediaDownload, error) {
+// ctxReader fails once the request is canceled, as a provider body does.
+type ctxReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r ctxReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(p)
+}
+
+func (s fakePoolMediaSource) PoolMediaDownload(ctx context.Context, fileID, byteRange string) (connectors.PoolMediaDownload, error) {
 	s.d.mu.Lock()
 	defer s.d.mu.Unlock()
 	s.d.lastRange = byteRange
@@ -107,12 +120,12 @@ func (s fakePoolMediaSource) PoolMediaDownload(_ context.Context, fileID, byteRa
 		}
 		chunk := data[start : end+1]
 		return connectors.PoolMediaDownload{
-			Body: io.NopCloser(bytes.NewReader(chunk)), File: item, ETag: etag,
+			Body: io.NopCloser(ctxReader{ctx, bytes.NewReader(chunk)}), File: item, ETag: etag,
 			Size: int64(len(chunk)), RangeStart: start, RangeEnd: end, Ranged: true,
 		}, nil
 	}
 	return connectors.PoolMediaDownload{
-		Body: io.NopCloser(bytes.NewReader(data)), File: item, ETag: etag, Size: int64(len(data)),
+		Body: io.NopCloser(ctxReader{ctx, bytes.NewReader(data)}), File: item, ETag: etag, Size: int64(len(data)),
 	}, nil
 }
 

@@ -346,9 +346,11 @@ func (h *poolMediaHandler) poolMediaErr(err error) error {
 	}
 }
 
-func (h *poolMediaHandler) newStream(c fiber.Ctx, base context.Context) (context.Context, *driveStream) {
+// The body is sent after the handler returns, so the stream must not inherit
+// the lookup timeout, which is canceled at that point.
+func (h *poolMediaHandler) newStream(c fiber.Ctx) (context.Context, *driveStream) {
 	conn := c.RequestCtx().Conn()
-	ctx, cancel := context.WithCancel(base)
+	ctx, cancel := context.WithCancel(c.Context())
 	s := &driveStream{idle: time.Minute, cancel: cancel, deadline: conn.SetWriteDeadline}
 	s.timer = time.AfterFunc(s.idle, cancel)
 	return ctx, s
@@ -382,7 +384,7 @@ func (h *poolMediaHandler) Download(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	streamCtx, stream := h.newStream(c, ctx)
+	streamCtx, stream := h.newStream(c)
 	if strings.HasPrefix(selected.item.MimeType, "application/vnd.google-apps.") {
 		spec, err := poolExportTarget(selected.item.MimeType, c.Query("format"))
 		if err != nil {
@@ -461,7 +463,7 @@ func (h *poolMediaHandler) Preview(c fiber.Ctx) error {
 		return err
 	}
 
-	streamCtx, stream := h.newStream(c, ctx)
+	streamCtx, stream := h.newStream(c)
 	key := effectivePreviewKey(selected.item.Name, selected.item.MimeType)
 	filename := safePoolFilename(key)
 	c.Set(fiber.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": filename}))

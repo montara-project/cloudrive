@@ -20,12 +20,29 @@ export class PreviewConflictError extends Error {
   }
 }
 
+export type SignedMediaURL = { url: string; expires_in: number }
+
+// The API returns its own path; getUri puts the configured API origin in front.
+export async function mediaURL(
+  ws: string,
+  account: string,
+  key: string,
+  id: string,
+  signal: AbortSignal,
+  readPath?: string
+): Promise<SignedMediaURL> {
+  const { data } = await api.get<{ data: SignedMediaURL }>(
+    `/v1/workspaces/${ws}/drive/${account}/media-url`,
+    { params: { key, id, read_path: readPath }, signal }
+  )
+  return { ...data.data, url: api.getUri({ url: data.data.url }) }
+}
+
 export async function mediaStream(
   ws: string,
   account: string,
   key: string,
   id: string,
-  range: string | null,
   signal: AbortSignal,
   readPath?: string
 ) {
@@ -35,9 +52,7 @@ export async function mediaStream(
       responseType: 'stream',
       signal,
       timeout: 0,
-      headers: range ? { Range: range } : {},
       params: { key, id, read_path: readPath, preview: true, stream: true },
-      validateStatus: (status) => [200, 206, 416].includes(status),
     })
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 409) {

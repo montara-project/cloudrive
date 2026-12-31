@@ -60,7 +60,7 @@ export function DrivePagination({
       <Button
         size="icon"
         variant="outline"
-        className="size-[30px] max-md:size-11"
+        className="size-[30px] max-sm:size-9"
         aria-label="Previous page"
         disabled={!page}
         onClick={() => go(page - 1)}
@@ -70,7 +70,7 @@ export function DrivePagination({
       <Button
         size="icon"
         variant="outline"
-        className="size-[30px] max-md:size-11"
+        className="size-[30px] max-sm:size-9"
         aria-label="Next page"
         disabled={end >= count && (!loadMore || busy)}
         onClick={async () => {

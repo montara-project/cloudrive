@@ -10,10 +10,12 @@ mock.module('../src/lib/api/client-fetch', () => ({
         request = config
         return response
       },
+      getUri: ({ url }) => 'https://example.invalid' + url,
     }
   },
 }))
-const { previewFile, bindPreviewURL } = await import('../src/lib/api/services/drive-preview')
+const { previewFile, bindPreviewURL, mediaURL } =
+  await import('../src/lib/api/services/drive-preview')
 const { previewQuery } = await import('../src/lib/api/queries/drive-preview')
 
 test('closing the viewer cancels the authenticated request', () => {
@@ -48,29 +50,14 @@ test('releases the temporary PDF URL on close', async () => {
   await expect(fetch(src)).rejects.toThrow()
 })
 
-test('hard reload can request control from an already active media worker', async () => {
-  const listeners = {}
-  let claims = 0
-  const previous = globalThis.self
-  try {
-    globalThis.self = {
-      addEventListener: (type, cb) => (listeners[type] = cb),
-      clients: {
-        claim: async () => {
-          claims++
-        },
-      },
-    }
-    await import('../public/drive-media.js')
-    listeners.message({
-      source: { type: 'window' },
-      data: 'claim-drive-media',
-      waitUntil: () => {},
-    })
-    expect(claims).toBe(1)
-  } finally {
-    globalThis.self = previous
-  }
+test('signed media URLs keep the scope and point at the API origin', async () => {
+  response = { data: { data: { url: '/v1/media?key=a%20b&media_token=t', expires_in: 900 } } }
+  const { signal } = new AbortController()
+  expect(await mediaURL('ws', 'a', 'a b.mp4', 'item', signal, 'root/shortcut')).toEqual({
+    url: 'https://example.invalid/v1/media?key=a%20b&media_token=t',
+    expires_in: 900,
+  })
+  expect(request.params).toEqual({ key: 'a b.mp4', id: 'item', read_path: 'root/shortcut' })
 })
 
 test('notebook preview preserves the scoped read path and stable item ID', async () => {

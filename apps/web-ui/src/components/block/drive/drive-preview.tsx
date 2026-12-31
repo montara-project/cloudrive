@@ -142,7 +142,6 @@ function Viewer({
             id={file.id}
             readPath={source.readPath}
             fileSize={file.size}
-            fail={fail}
           />
         ) : kind === 'image' ? (
           <Picture blob={data} name={file.name} fail={fail} />

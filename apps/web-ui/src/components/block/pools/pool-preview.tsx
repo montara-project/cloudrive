@@ -15,24 +15,20 @@ import { createPortal } from 'react-dom'
 import type { PoolFile } from '@/lib/api/models/pools'
 
 import { poolQueries } from '@/lib/api/queries/pools'
-import { PoolPreviewError, poolServices } from '@/lib/api/services/pools'
-import { getStoredUser } from '@/lib/auth/token-storage'
+import { poolServices } from '@/lib/api/services/pools'
 
 import FileIcon from '../dashboard/file-icon'
-import PreviewAudio from '../drive/preview-audio'
 import { collectLimited } from '../drive/preview-audio-peaks'
 import { Pager, Tool } from '../drive/preview-controls'
-import { mediaAllowed, step } from '../drive/preview-format'
+import { step } from '../drive/preview-format'
 import { PreviewLoading } from '../drive/preview-loading'
 import { Picture } from '../drive/preview-picture'
+import SignedMedia from '../drive/preview-signed-media'
 import { poolDriveUrl, poolPreviewFormat } from './pool-model'
 
-const PreviewVideo = lazy(() => import('../drive/preview-video'))
 const PDF = lazy(() => import('../drive/preview-pdf'))
 const TextView = lazy(() => import('../drive/preview-text'))
 const Archive = lazy(() => import('../drive/preview-archive'))
-
-const currentUserId = () => getStoredUser<{ id: string }>()?.id
 
 class PreviewBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
   state = { failed: false }
@@ -52,7 +48,6 @@ function PoolMedia({
   folderId,
   name,
   fileSize,
-  fail,
 }: {
   kind: 'audio' | 'video'
   wsId: string
@@ -61,143 +56,21 @@ function PoolMedia({
   folderId: string
   name: string
   fileSize?: number | null
-  fail: () => void
 }) {
-  const [errorMsg, setErrorMsg] = useState('')
-  const [src, setSrc] = useState('')
-  const [loaded, setLoaded] = useState(false)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    async function start() {
-      const service = navigator.serviceWorker
-      const user = currentUserId()
-      if (!service || !user) throw Error()
-      await service.register('/drive-media.js')
-      const registration = await service.ready
-      if (!service.controller) {
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(reject, 5000)
-          service.addEventListener(
-            'controllerchange',
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true, signal }
-          )
-          registration.active?.postMessage('claim-drive-media')
-        })
-      }
-      if (signal.aborted) return
-      const grant = {
-        user,
-        url: location.origin + '/_drive_media/' + crypto.randomUUID(),
-        until: Date.now() + 2 * 60 * 60 * 1000,
-      }
-      service.addEventListener(
-        'message',
-        async (event) => {
-          if (
-            event.source !== service.controller ||
-            event.data?.type !== 'drive-media' ||
-            !event.ports[0]
-          )
-            return
-          const port = event.ports[0]
-          const allowed = () => mediaAllowed(grant, event.data.url, currentUserId(), Date.now())
-          try {
-            if (!allowed()) throw Error()
-            const response = await poolServices.mediaStream(
-              wsId,
-              poolId,
-              fileId,
-              folderId,
-              event.data.range,
-              signal
-            )
-            if (!allowed() || signal.aborted) {
-              await response.data.cancel()
-              throw Error()
-            }
-            const headers: Record<string, string> = {
-              'Cache-Control': 'private, no-store',
-              'X-Content-Type-Options': 'nosniff',
-            }
-            for (const header of [
-              'content-length',
-              'content-range',
-              'accept-ranges',
-              'content-type',
-            ]) {
-              const value = response.headers[header]
-              if (value) headers[header] = String(value)
-            }
-            port.postMessage({ status: response.status, headers, stream: response.data }, [
-              response.data,
-            ])
-          } catch (error) {
-            if (error instanceof PoolPreviewError && !signal.aborted && allowed()) {
-              setErrorMsg(error.message)
-              controller.abort()
-              port.postMessage({
-                status: error.status ?? 409,
-                headers: { 'Cache-Control': 'private, no-store' },
-              })
-            } else port.postMessage(null)
-          } finally {
-            port.close()
-          }
-        },
-        { signal }
-      )
-      setSrc(grant.url)
-    }
-    start().catch(() => {
-      if (!signal.aborted) fail()
-    })
-    return () => controller.abort()
-  }, [kind, wsId, poolId, fileId, folderId, fail])
-
-  if (errorMsg) {
-    return (
-      <p role="alert" className="mx-auto max-w-sm p-6 text-center text-sm">
-        {errorMsg}
-      </p>
-    )
-  }
-  const loadedMetadata = () => setLoaded(true)
-  // Authenticated page fetch for the wave only; playback keeps the SW path.
-  const loadWave = async (signal: AbortSignal) =>
-    collectLimited(
-      (await poolServices.mediaStream(wsId, poolId, fileId, folderId, null, signal)).data,
-      signal
-    )
+  const sign = useCallback(
+    (signal: AbortSignal) => poolServices.mediaURL(wsId, poolId, fileId, folderId, signal),
+    [wsId, poolId, fileId, folderId]
+  )
+  const loadWave = useCallback(
+    async (signal: AbortSignal) =>
+      collectLimited(
+        (await poolServices.mediaStream(wsId, poolId, fileId, folderId, signal)).data,
+        signal
+      ),
+    [wsId, poolId, fileId, folderId]
+  )
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4">
-      {!loaded && (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <IconLoader2 aria-hidden className="size-4 motion-safe:animate-spin" />
-          Loading media…
-        </p>
-      )}
-      {src &&
-        (kind === 'video' ? (
-          <Suspense fallback={null}>
-            <PreviewVideo src={src} label={name} loaded={loadedMetadata} fail={fail} />
-          </Suspense>
-        ) : (
-          <PreviewAudio
-            src={src}
-            label={name}
-            loaded={loadedMetadata}
-            fail={fail}
-            loadWave={loadWave}
-            fileSize={fileSize}
-          />
-        ))}
-    </div>
+    <SignedMedia kind={kind} label={name} fileSize={fileSize} sign={sign} loadWave={loadWave} />
   )
 }
 
@@ -263,7 +136,6 @@ function PoolPreviewViewer({
             folderId={folderId}
             name={file.name}
             fileSize={file.size_bytes}
-            fail={fail}
           />
         ) : options.kind === 'image' ? (
           <Picture blob={data} name={file.name} fail={fail} />
