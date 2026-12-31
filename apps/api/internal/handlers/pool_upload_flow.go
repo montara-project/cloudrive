@@ -33,7 +33,11 @@ func failoverReason(err error) string {
 func (h *poolUploads) finish(ctx context.Context, u *poolUpload, state, reason string) error {
 	u.State, u.Reason = state, reason
 	u.Session, u.HashState, u.Pending = "", nil, false
-	return h.save(ctx, u, u.event("upload_"+state, reason))
+	if err := h.save(ctx, u, u.event("upload_"+state, reason)); err != nil {
+		return err
+	}
+	u.logFinish()
+	return nil
 }
 
 // place opens a session on the best remaining account. No content has been
@@ -101,6 +105,7 @@ func (h *poolUploads) leave(ctx context.Context, u *poolUpload, reason string, e
 	if err := h.save(ctx, u, event); err != nil {
 		return err
 	}
+	poolUploadStats.add(&poolUploadStats.failovers)
 	if u.Failovers >= maxPoolFailovers {
 		return h.finish(ctx, u, "failed", "provider_error")
 	}

@@ -1,6 +1,9 @@
 import type { PoolUpload } from '@/lib/api/models/pools'
 import type { PoolUploadApi } from '@/lib/api/services/pools'
 
+import type { PendingUpload } from './pool-queue-storage'
+
+import { RateGate, slots, SpeedMeter } from './pool-rate'
 import { transfer, uploadError } from './pool-transfer'
 
 export type PoolTarget = { wsId: string; poolId: string; folder?: string; place: string }
@@ -9,6 +12,10 @@ export type PoolJob = PoolTarget & {
   file: File
   /** Idempotency key: kept while the server session may still be open. */
   key: string
+  /** Modified time of the file the open session began with. */
+  modified: number
+  /** Continues an upload from before a page reload. */
+  restored?: boolean
   controller: AbortController
   state: 'queued' | 'active' | 'canceling' | 'interrupted' | PoolUpload['state']
   upload?: PoolUpload
@@ -29,6 +36,14 @@ export const visibleJobs = (jobs: PoolJob[], wsId: string, allowed: boolean) =>
   allowed ? jobs.filter((job) => job.wsId === wsId) : []
 
 const NOTIFY_MS = 150
+const CANCELS = 3
+
+/** Forgets the old session, so the file is sent again from the start. */
+function renew(job: PoolJob) {
+  job.key = crypto.randomUUID()
+  job.modified = job.file.lastModified
+  job.upload = undefined
+}
 
 /** A few files at a time, each with the destination chosen when it was added. */
 export class PoolQueue {
@@ -41,6 +56,9 @@ export class PoolQueue {
   private settled: (job: PoolJob) => void
   private wait?: Parameters<typeof transfer>[1]['wait']
   private limit: number
+  private gate: RateGate
+  private closing = slots(CANCELS)
+  private meters = new Map<string, SpeedMeter>()
 
   constructor(
     api: (target: PoolTarget) => PoolUploadApi,
@@ -49,11 +67,26 @@ export class PoolQueue {
     wait?: Parameters<typeof transfer>[1]['wait'],
     limit = 3
   ) {
-    this.api = api
+    this.api = (target) => {
+      const calls = api(target)
+      return {
+        ...calls,
+        // Canceling hundreds of files must not send hundreds of requests at once.
+        cancel: (id) =>
+          this.closing(async () => {
+            await this.gate.ready()
+            return calls.cancel(id)
+          }),
+      }
+    }
     this.notify = notify
     this.settled = settled
     this.wait = wait
     this.limit = limit
+    this.gate = new RateGate(wait, () => {
+      if (!this.gate.held) for (const meter of this.meters.values()) meter.reset()
+      this.update()
+    })
   }
 
   private update() {
@@ -62,13 +95,31 @@ export class PoolQueue {
     this.notify(this.jobs.map((job) => ({ ...job })))
   }
 
+  /** Upload speed in bytes per second and how long requests stay paused, in ms. */
+  pace(wsId: string, now: number) {
+    return {
+      rate: this.meters.get(wsId)?.rate(now) ?? 0,
+      held: this.gate.held ? Math.max(1, this.gate.until - now) : 0,
+    }
+  }
+
+  /** Starts a new measurement unless this workspace is already uploading. */
+  private measure(wsId: string) {
+    if (this.jobs.some((job) => job.wsId === wsId && isPending(job))) return
+    const meter = new SpeedMeter()
+    meter.reset()
+    this.meters.set(wsId, meter)
+  }
+
   add(files: File[], target: PoolTarget) {
+    this.measure(target.wsId)
     for (const file of files) {
       const job: PoolJob = {
         ...target,
         id: crypto.randomUUID(),
         key: crypto.randomUUID(),
         file,
+        modified: file.lastModified,
         controller: new AbortController(),
         state: 'queued',
       }
@@ -76,6 +127,52 @@ export class PoolQueue {
     }
     this.update()
     return this.start()
+  }
+
+  /** Continues uploads from before a page reload with the files chosen again. */
+  restore(found: { row: PendingUpload; file: File }[]) {
+    for (const { row, file } of found) {
+      if (this.jobs.some((job) => job.id === row.id)) continue
+      this.measure(row.wsId)
+      this.jobs.push({
+        wsId: row.wsId,
+        poolId: row.poolId,
+        folder: row.folder,
+        place: row.place,
+        id: row.id,
+        key: row.idempotency_key,
+        file,
+        modified: row.fileLastModified,
+        restored: true,
+        controller: new AbortController(),
+        state: 'queued',
+        // The server is asked for the real state before anything is sent.
+        upload: row.sessionId
+          ? {
+              id: row.sessionId,
+              pool_id: row.poolId,
+              size: row.fileSize,
+              state: 'uploading',
+              offset: row.offset,
+              chunk_size: 0,
+              account_name: '',
+              account_email: '',
+              failovers: 0,
+              file_id: null,
+              reason: '',
+            }
+          : undefined,
+      })
+    }
+    this.update()
+    return this.start()
+  }
+
+  /** Closes sessions nobody will continue. The server drops missed ones after a day. */
+  async discard(rows: PendingUpload[]) {
+    await Promise.allSettled(
+      rows.map((row) => row.sessionId && this.api(row).cancel(row.sessionId))
+    )
   }
 
   /** Fills the free worker slots. Resolves once every worker has run out of jobs. */
@@ -107,19 +204,33 @@ export class PoolQueue {
     if (job.state === 'queued') job.state = 'active'
     this.update()
     const { signal } = job.controller
-    try {
-      const upload = await transfer(this.api(job), {
+    const send = (signal: AbortSignal) =>
+      transfer(this.api(job), {
         file: job.file,
         key: job.key,
         upload: job.upload,
         folder: job.folder,
         signal,
         wait: this.wait,
-        onUpdate: (upload) => {
+        gate: this.gate,
+        onUpdate: (upload, sent) => {
           job.upload = upload
+          if (sent) this.meters.get(job.wsId)?.add(sent)
           this.timer ??= setTimeout(() => this.update(), NOTIFY_MS)
         },
       })
+    try {
+      // Bytes of a changed file must never continue the session of the old one.
+      const changed = job.modified !== job.file.lastModified
+      if (changed && !job.upload) renew(job)
+      let upload = await send(changed && job.upload ? AbortSignal.abort() : signal)
+      // The old session may have ended while the page was closed.
+      const ended = canRetryJob({ ...job, state: upload.state, reason: upload.reason })
+      if (job.restored && ended && !signal.aborted) {
+        renew(job)
+        upload = await send(signal)
+      }
+      job.restored = false
       job.state = upload.state
       job.reason = upload.reason
     } catch (error) {
@@ -145,10 +256,8 @@ export class PoolQueue {
   private retry(match: (job: PoolJob) => boolean) {
     for (const job of this.jobs) {
       if (!match(job) || !(job.state === 'interrupted' || canRetryJob(job))) continue
-      if (isFinal(job)) {
-        job.key = crypto.randomUUID()
-        job.upload = undefined
-      }
+      if (isFinal(job)) renew(job)
+      this.measure(job.wsId)
       job.controller = new AbortController()
       job.state = 'queued'
       job.reason = undefined

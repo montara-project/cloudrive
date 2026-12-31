@@ -1,12 +1,14 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import { Button, Progress } from '@cloudrive/shared/ui'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
 import { uploadAction, UploadRow, UploadToast } from '../drive/upload-toast'
 import { reasonLabel } from './pool-model'
 import { canRetryJob, isPending, type PoolJob, type PoolQueue } from './pool-queue'
+import { paceLabel } from './pool-rate'
+import { PoolRecovery } from './pool-recovery'
 import { compactJobs, isIssue, summarize } from './pool-summary'
 import { usePoolUploads } from './pool-upload-context'
 
@@ -45,8 +47,17 @@ function status(job: PoolJob) {
   }
 }
 
-/** App-wide queue, shown as an upload toast. */
+/** App-wide queue and the uploads a reload interrupted, each shown as an upload toast. */
 export function PoolUploads() {
+  return (
+    <>
+      <PoolRecovery />
+      <QueueToast />
+    </>
+  )
+}
+
+function QueueToast() {
   const { wsId } = useWorkspaceContext()
   const { jobs, queue } = usePoolUploads()
   const [collapsed, setCollapsed] = useState(false)
@@ -65,7 +76,17 @@ export function PoolUploads() {
           ? 'You can use other pages. Closing this tab or signing out stops uploads.'
           : undefined
       }
-      summary={jobs.length > 1 && <Summary jobs={jobs} queue={queue} wsId={wsId} />}
+      summary={
+        jobs.length > 1 ? (
+          <Summary jobs={jobs} queue={queue} wsId={wsId} />
+        ) : (
+          sending(jobs) && (
+            <div className="border-t px-4 py-2">
+              <Pace jobs={jobs} queue={queue} wsId={wsId} />
+            </div>
+          )
+        )
+      }
       finished={jobs.every((job) => job.state === 'completed')}
       collapsed={collapsed}
       onToggle={() => setCollapsed(!collapsed)}
@@ -90,7 +111,26 @@ export function PoolUploads() {
   )
 }
 
-function Summary({ jobs, queue, wsId }: { jobs: PoolJob[]; queue: PoolQueue; wsId: string }) {
+type QueueProps = { jobs: PoolJob[]; queue: PoolQueue; wsId: string }
+const sending = (jobs: PoolJob[]) =>
+  jobs.some((job) => job.state === 'queued' || job.state === 'active')
+
+/** Speed and time left. Ticks on its own, because a stalled upload sends no updates. */
+function Pace({ jobs, queue, wsId }: QueueProps) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const { rate, held } = queue.pace(wsId, now)
+  return (
+    <p className="text-[13px] font-bold text-foreground tabular-nums">
+      {paceLabel(rate, summarize(jobs).left, held)}
+    </p>
+  )
+}
+
+function Summary({ jobs, queue, wsId }: QueueProps) {
   const { sent, total, percent, active, waiting, failed, done } = summarize(jobs)
   const retryable = jobs.some(
     (job) => job.state === 'interrupted' || (job.state === 'failed' && canRetryJob(job))
@@ -103,6 +143,7 @@ function Summary({ jobs, queue, wsId }: { jobs: PoolJob[]; queue: PoolQueue; wsI
       <p>
         {formatBytes(sent)} of {formatBytes(total)} · {percent}%
       </p>
+      {sending(jobs) && <Pace jobs={jobs} queue={queue} wsId={wsId} />}
       <Progress
         aria-label="Overall upload progress"
         value={percent}
@@ -140,12 +181,13 @@ function Summary({ jobs, queue, wsId }: { jobs: PoolJob[]; queue: PoolQueue; wsI
 
 function Row({ job, queue }: { job: PoolJob; queue: PoolQueue }) {
   const { upload, file } = job
+  const account = upload?.account_name || upload?.account_email
   return (
     <UploadRow
       data-pool-upload={file.name}
       data-state={job.state}
       file={file}
-      place={job.place + (upload ? ` → ${upload.account_name || upload.account_email}` : '')}
+      place={job.place + (account ? ` → ${account}` : '')}
       status={
         `${formatBytes(file.size)} · ${status(job)}` +
         (upload?.failovers

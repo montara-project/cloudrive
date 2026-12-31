@@ -10,20 +10,28 @@ import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
 import { type Job, pending, type Send, UploadQueue } from '../drive/upload-queue'
 import { virtualTarget, virtualUploadFailure } from '../virtual-pools/model'
 import { isPending, type PoolJob, PoolQueue, visibleJobs } from './pool-queue'
+import { matchFiles, type PendingUpload, PendingUploads } from './pool-queue-storage'
 import { PoolUploadContext } from './pool-upload-context'
 import { PoolUploadDialog } from './pool-upload-dialog'
 
 /** Owns the one pool upload queue, so uploads continue while the user moves between pages. */
 export function PoolUploadProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
-  const { wsId, allowed } = usePoolAccess()
+  const { userId, wsId, allowed } = usePoolAccess()
   const [jobs, setJobs] = useState<PoolJob[]>([])
   const [request, setRequest] = useState<{ wsId: string; files: File[]; destination?: string }>()
+  // The layout remounts this provider for another user, so one user is enough here.
+  const [saved] = useState(() => new PendingUploads(userId))
+  const [rows, setRows] = useState<PendingUpload[]>([])
+  useEffect(() => void saved.load().then(setRows), [saved])
   const [queue] = useState(
     () =>
       new PoolQueue(
         ({ wsId, poolId }) => poolUploadApi(wsId, poolId),
-        setJobs,
+        (next) => {
+          setJobs(next)
+          saved.sync(next)
+        },
         ({ wsId, poolId, status }) => {
           // The role may have changed, so read it again before showing anything else.
           if (status === 403) void client.invalidateQueries({ queryKey: ['organizations/members'] })
@@ -76,6 +84,8 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
     },
     [queue, virtualQueue]
   )
+  const lost = allowed ? rows.filter((row) => row.wsId === wsId) : []
+  const forget = (gone: PendingUpload[]) => setRows(rows.filter((row) => !gone.includes(row)))
   // A dialog opened for one workspace must never offer another one's pools.
   if (request && (!allowed || request.wsId !== wsId)) setRequest(undefined)
   return (
@@ -83,6 +93,22 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
       value={{
         jobs: visibleJobs(jobs, wsId, allowed),
         queue,
+        recovery: lost.length
+          ? {
+              rows: lost,
+              resume: (files) => {
+                const { found, unmatched } = matchFiles(lost, files)
+                forget(found.map(({ row }) => row))
+                void queue.restore(found)
+                return unmatched
+              },
+              clear: () => {
+                forget(lost)
+                saved.remove(lost)
+                void queue.discard(lost)
+              },
+            }
+          : undefined,
         openUpload: allowed
           ? (files = [], destination) => setRequest({ wsId, files, destination })
           : undefined,

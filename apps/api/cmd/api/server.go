@@ -41,6 +41,9 @@ func clientIPHeader() string {
 
 var poolChunkPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
 
+// Create, status and cancel. A batch needs at least one of them per file.
+var poolSessionPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads(/[^/]+(/cancel)?)?/?$`)
+
 func serve(app *app.Application) error {
 	trustedProxies := app.Config.App.TrustedProxies
 
@@ -290,7 +293,9 @@ func skipCompression(c fiber.Ctx) bool {
 func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	watch := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute})
 	// A single large file can consume the entire interactive budget.
-	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute})
+	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute, LimitReached: poolLimitReached})
+	// Users behind one address share this. poolSessionLimit then bounds each user.
+	sessions := limiter.New(limiter.Config{Max: 2400, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs), LimitReached: poolLimitReached})
 	regular := limiter.New(limiter.Config{
 		Max:        100,
 		Expiration: 1 * time.Minute,
@@ -307,6 +312,9 @@ func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 		}
 		if c.Method() == fiber.MethodPut && poolChunkPath.MatchString(c.Path()) {
 			return chunks(c)
+		}
+		if (c.Method() == fiber.MethodPost || c.Method() == fiber.MethodGet) && poolSessionPath.MatchString(c.Path()) {
+			return sessions(c)
 		}
 		return regular(c)
 	}

@@ -88,6 +88,7 @@ func poolUploadFail(c fiber.Ctx, status int, code, message string, u *poolUpload
 	case "busy":
 		c.Set(fiber.HeaderRetryAfter, "1")
 	case "provider_busy":
+		poolUploadStats.add(&poolUploadStats.google)
 		c.Set(fiber.HeaderRetryAfter, "10")
 	}
 	return c.Status(status).JSON(body)

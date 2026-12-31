@@ -4,12 +4,15 @@ export const isIssue = (job: PoolJob) => job.state === 'failed' || job.state ===
 
 /** Overall progress. Canceled files are left out, so the rest can still reach 100%. */
 export function summarize(jobs: PoolJob[]) {
-  const sum = { sent: 0, total: 0, percent: 0, active: 0, waiting: 0, failed: 0, done: 0 }
+  // `left` is what the queue will still send, so paused and failed files are not in it.
+  const sum = { sent: 0, total: 0, left: 0, percent: 0, active: 0, waiting: 0, failed: 0, done: 0 }
   for (const job of jobs) {
     if (job.state === 'canceled') continue
     sum.total += job.file.size
     if (job.state === 'completed') sum.sent += job.file.size
     else if (job.state !== 'failed') sum.sent += job.upload?.offset ?? 0
+    if (job.state === 'queued' || job.state === 'active')
+      sum.left += job.file.size - (job.upload?.offset ?? 0)
     if (job.state === 'completed') sum.done++
     else if (job.state === 'queued') sum.waiting++
     else if (isPending(job)) sum.active++

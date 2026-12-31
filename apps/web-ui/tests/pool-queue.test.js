@@ -190,6 +190,7 @@ test('the summary counts bytes without canceled files and the compact list is bo
   expect(summarize(jobs)).toEqual({
     sent: 505,
     total: 303 * 5,
+    left: 502,
     percent: 33,
     active: 2,
     waiting: 100,
