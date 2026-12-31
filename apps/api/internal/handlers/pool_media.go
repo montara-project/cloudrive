@@ -1,12 +1,9 @@
 package handlers
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"mime"
 	"path"
 	"slices"
@@ -496,7 +493,7 @@ func (h *poolMediaHandler) Preview(c fiber.Ctx) error {
 	}
 
 	if (c.Query("stream") == "true" || c.Get("Range") != "") && mediaExtension(key) {
-		return h.sendPoolMediaStream(c, streamCtx, stream, selected.source, selected.item, key)
+		return h.sendPoolMediaStream(c, streamCtx, stream, selected, key)
 	}
 
 	dl, err := selected.source.PoolMediaDownload(streamCtx, fileID, "")
@@ -510,81 +507,4 @@ func (h *poolMediaHandler) Preview(c fiber.Ctx) error {
 		size = *dl.File.Size
 	}
 	return sendPreview(c, stream, connectors.Object{ID: fileID, Key: key, Size: size}, false)
-}
-
-func (h *poolMediaHandler) sendPoolMediaStream(c fiber.Ctx, ctx context.Context, s *driveStream, src connectors.PoolMediaSource, item connectors.PoolMediaItem, key string) error {
-	fail := func(status int) error { s.Close(); return c.SendStatus(status) }
-	value := c.Get("Range")
-	probe := ""
-	if value != "" {
-		probe = "bytes=0-511"
-	}
-	dl, err := src.PoolMediaDownload(ctx, item.ID, probe)
-	if err != nil {
-		s.Close()
-		return h.poolMediaErr(err)
-	}
-	s.body = dl.Body
-	reader := bufio.NewReader(dl.Body)
-	head, err := reader.Peek(512)
-	if err != nil && err != io.EOF {
-		return fail(fiber.StatusBadGateway)
-	}
-	kind := mediaType(extension(key), head)
-	if kind == "" {
-		return fail(fiber.StatusUnsupportedMediaType)
-	}
-	s.Reader = reader
-	var fullSize int64 = -1
-	if dl.File.Size != nil {
-		fullSize = *dl.File.Size
-	}
-	length := fullSize
-	if fullSize > 0 {
-		c.Set("Accept-Ranges", "bytes")
-	}
-	if value != "" {
-		if fullSize <= 0 {
-			return fail(fiber.StatusRequestedRangeNotSatisfiable)
-		}
-		start, end, ok := connectors.MediaRange(value, fullSize)
-		if !ok {
-			c.Set("Content-Range", fmt.Sprintf("bytes */%d", fullSize))
-			return fail(fiber.StatusRequestedRangeNotSatisfiable)
-		}
-		length = end - start + 1
-		if start != 0 || end >= 512 {
-			dl.Body.Close()
-			s.body = nil
-			part, err := src.PoolMediaDownload(ctx, item.ID, value)
-			if err != nil {
-				s.Close()
-				return h.poolMediaErr(err)
-			}
-			s.Reader, s.body = part.Body, part.Body
-			var cause string
-			switch {
-			case part.File.ID != dl.File.ID:
-				cause = "range_id"
-			case part.File.Size == nil || *part.File.Size != fullSize:
-				cause = "range_size"
-			case part.ETag != dl.ETag:
-				cause = "range_etag"
-			case !part.File.ModifiedAt.Equal(dl.File.ModifiedAt):
-				cause = "range_modified"
-			}
-			if cause != "" {
-				s.Close()
-				slog.Warn("pool media range conflict", "cause", cause)
-				return apperr.New(apperr.KindConflict, "Could not verify the selected file. Refresh the folder and select it again.")
-			}
-		}
-		c.Status(fiber.StatusPartialContent)
-		c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, fullSize))
-	}
-	if length >= 0 {
-		s.Reader = io.LimitReader(s.Reader, length)
-	}
-	c.Set(fiber.HeaderContentType, kind)
-	return c.SendStream(s, int(length))
 }

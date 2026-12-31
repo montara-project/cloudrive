@@ -14,8 +14,6 @@ export type AccountHealth = {
   needSignIn: number
   nearCapacity: number
   failed: number
-  /** The first sign-in status with a count, for the filtered storage link. */
-  signInStatus?: string
 }
 
 export type ProviderUsage = {
@@ -62,14 +60,12 @@ export function accountHealth(
     }, {})
   const near = accounts.filter(nearCapacity).length
   const active = byStatus.active ?? 0
-  const signInStatus = signInStatuses.find((status) => (byStatus[status] ?? 0) > 0)
   return {
     total: summary?.accounts_total ?? accounts.length,
     healthy: Math.max(0, active - near),
     needSignIn: signInStatuses.reduce((count, status) => count + (byStatus[status] ?? 0), 0),
     nearCapacity: near,
     failed: byStatus.error ?? 0,
-    ...(signInStatus && { signInStatus }),
   }
 }
 

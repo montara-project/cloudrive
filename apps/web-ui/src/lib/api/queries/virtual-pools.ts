@@ -8,6 +8,7 @@ import {
 import type { VirtualPoolInput } from '../dtos/virtual-pools'
 
 import { virtualPoolServices } from '../services/virtual-pools'
+import { virtualPreviewServices } from '../services/virtual-preview'
 
 export const virtualPoolKey = (ws: string, id?: string) =>
   id ? (['virtual-pools', ws, id] as const) : (['virtual-pools', ws] as const)
@@ -39,6 +40,13 @@ export const virtualPoolQueries = {
       queryFn: ({ pageParam, signal }) =>
         virtualPoolServices.files(ws, id, prefix, pageParam, signal),
       getNextPageParam: ({ metadata }) => metadata.next_cursor || undefined,
+    }),
+  preview: (ws: string, id: string, key: string, limit: number) =>
+    queryOptions({
+      ...live,
+      refetchOnWindowFocus: false,
+      queryKey: [...virtualPoolKey(ws, id), 'preview', key, limit],
+      queryFn: ({ signal }) => virtualPreviewServices.previewFile(ws, id, key, limit, signal),
     }),
 }
 

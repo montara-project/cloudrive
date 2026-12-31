@@ -206,6 +206,7 @@ func (h *virtualAPI) store(c fiber.Ctx, body io.Reader, size int64) (connectors.
 	return obj, err
 }
 
+// Download sends the file, or with preview=true only a format that is safe to show.
 func (h *virtualAPI) Download(c fiber.Ctx) error {
 	conn, err := h.pool(c, false)
 	if err != nil {
@@ -218,15 +219,22 @@ func (h *virtualAPI) Download(c fiber.Ctx) error {
 	ctx, cancel := context.WithCancel(c.Context())
 	stream := &driveStream{idle: time.Minute, cancel: cancel, deadline: c.RequestCtx().Conn().SetWriteDeadline}
 	stream.timer = time.AfterFunc(stream.idle, cancel)
+	c.Set("X-Content-Type-Options", "nosniff")
+	preview := c.Query("preview") == "true"
+	if preview && (c.Query("stream") == "true" || c.Get("Range") != "") && mediaExtension(key) {
+		return sendMedia(c, ctx, stream, virtualDrive{conn}, connectors.DriveOperation{ID: c.Params("poolId"), Key: key})
+	}
 	body, obj, err := conn.GetObject(ctx, key)
 	if err != nil {
 		stream.Close()
 		return virtualError(err)
 	}
 	stream.Reader, stream.body = body, body
-	c.Set("X-Content-Type-Options", "nosniff")
 	c.Set(fiber.HeaderContentType, fiber.MIMEOctetStream)
 	c.Set(fiber.HeaderContentDisposition, mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(key)}))
+	if preview {
+		return sendPreview(c, stream, obj, false)
+	}
 	return c.SendStream(stream, int(obj.Size))
 }
 
