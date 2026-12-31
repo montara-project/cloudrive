@@ -68,7 +68,7 @@ export function ConnectionDialogShell({
         <form className="flex min-h-0 flex-col" onSubmit={onSubmit}>
           <div
             className={cn(
-              'min-h-0 overflow-y-auto px-4 pt-5 sm:px-7 sm:pt-6',
+              'scrollbar-seamless min-h-0 overflow-y-auto px-4 pt-5 sm:px-7 sm:pt-6',
               oauth ? 'pb-[26px]' : 'pb-[23px]'
             )}
           >

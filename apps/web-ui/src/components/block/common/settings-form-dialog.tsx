@@ -69,7 +69,7 @@ export default function SettingsFormDialog({
           <DialogTitle className="shrink-0 pt-5 pr-14 pb-3 pl-5 text-2xl font-black tracking-tight sm:pt-7 sm:pl-7">
             {title}
           </DialogTitle>
-          <div className="min-h-0 overflow-y-auto overscroll-contain">
+          <div className="scrollbar-seamless min-h-0 overflow-y-auto overscroll-contain">
             <DialogDescription className="px-5 text-[15px] leading-[23px] text-[#465f7c] sm:px-7 dark:text-muted-foreground">
               {description}
             </DialogDescription>
@@ -120,7 +120,7 @@ export function DialogField({
         {optional ? (
           <span className="font-semibold text-muted-foreground">(optional)</span>
         ) : (
-          <span aria-hidden className="text-red-600">
+          <span aria-hidden className="text-red-600 dark:text-red-400">
             *
           </span>
         )}

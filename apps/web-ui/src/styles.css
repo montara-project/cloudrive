@@ -102,8 +102,9 @@
 }
 
 @theme inline {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
   --font-nunito: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
   --font-geist-mono: 'Geist Mono', ui-monospace, monospace;
 
   --color-background: var(--background);

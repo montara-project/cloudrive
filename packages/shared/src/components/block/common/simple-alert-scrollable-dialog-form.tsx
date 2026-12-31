@@ -11,7 +11,6 @@ import {
 } from '../../ui/alert-dialog'
 import { Button } from '../../ui/button'
 import { Spinner } from '../../ui/loading'
-import { Separator } from '../../ui/separator'
 
 interface SimpleAlertScrollableDialogFormProps {
   open: boolean
@@ -57,29 +56,37 @@ export default function SimpleAlertScrollableDialogForm({
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
-        className={cn('flex max-h-[90dvh] flex-col overflow-y-auto p-0', sizeClass)}
+        className={cn(
+          'flex max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] flex-col overflow-hidden rounded-[20px] p-0 font-nunito sm:rounded-[20px]',
+          sizeClass
+        )}
       >
-        <form
-          className="flex flex-none flex-col md:[@media(min-height:40rem)]:min-h-0 md:[@media(min-height:40rem)]:flex-1"
-          onSubmit={onSubmit}
-        >
-          <AlertDialogHeader className="px-3 pt-4 pb-4 sm:px-6 sm:pt-6">
-            <AlertDialogTitle>{title}</AlertDialogTitle>
-            <AlertDialogDescription className={cn(!description && 'sr-only')}>
-              {description}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+          <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-6 sm:px-7 sm:pt-6">
+            <AlertDialogHeader className="pb-5 text-left">
+              <AlertDialogTitle className="text-[22px] font-black tracking-tight sm:text-2xl">
+                {title}
+              </AlertDialogTitle>
+              <AlertDialogDescription
+                className={cn(
+                  'text-[15px] font-semibold text-[#526781] dark:text-muted-foreground',
+                  !description && 'sr-only'
+                )}
+              >
+                {description}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
 
-          <Separator />
-
-          <div className="px-3 pt-4 pb-6 sm:px-6 md:[@media(min-height:40rem)]:overflow-y-auto">
-            <div className="space-y-4 pr-1">{children}</div>
+            <div className="space-y-4">{children}</div>
           </div>
 
-          <Separator />
-
-          <AlertDialogFooter className="p-4 [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:py-1.5 [&>button]:whitespace-normal">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <AlertDialogFooter className="shrink-0 flex-row flex-wrap justify-end gap-2.5 border-t bg-[#F8FAFD] px-5 py-4 max-[380px]:px-4 sm:space-x-0 sm:px-7 dark:bg-card">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]"
+            >
               {cancelText}
             </Button>
             <Button
@@ -87,6 +94,7 @@ export default function SimpleAlertScrollableDialogForm({
               variant="primary"
               aria-busy={loading}
               disabled={loading || disabled}
+              className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0068ba] sm:h-[42px]"
             >
               {loading && <Spinner />}
               {confirmText}
