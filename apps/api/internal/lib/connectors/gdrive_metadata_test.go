@@ -111,7 +111,7 @@ func TestGoogleSharedPagination(t *testing.T) {
 }
 
 func TestGoogleMetadataViews(t *testing.T) {
-	for view, want := range map[string]string{"recent": "mimeType != 'application/vnd.google-apps.folder'", "starred": "starred = true", "starred-folders": "starred = true and mimeType = 'application/vnd.google-apps.folder'"} {
+	for view, want := range map[string]string{"recent": "mimeType != 'application/vnd.google-apps.folder'", "starred": "starred = true", "starred-folders": "starred = true and mimeType = 'application/vnd.google-apps.folder'", "search-folders": "name contains 'a' and (mimeType = 'application/vnd.google-apps.folder' or mimeType = 'application/vnd.google-apps.shortcut')"} {
 		t.Run(view, func(t *testing.T) {
 			ctx, c := metadataTest("root", func(r *http.Request) (*http.Response, error) {
 				if r.URL.Path == "/drive/v3/files/root" {
@@ -122,7 +122,7 @@ func TestGoogleMetadataViews(t *testing.T) {
 				}
 				return driveReply(200, `{"files":[{"id":"1","name":"one","starred":true,"ownedByMe":true,"parents":["actual"]}]}`)
 			})
-			page, err := c.Metadata(ctx, view, "", "")
+			page, err := c.Metadata(ctx, view, "a", "")
 			if err != nil || len(page.Items) != 1 || page.Items[0].Unlinked || !page.Items[0].Starred || !page.Items[0].OwnedByMe {
 				t.Fatal(page, err)
 			}

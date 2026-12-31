@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 
 import type { AccountHealth } from './dashboard-model'
 
-import { plural } from './dashboard-model'
+import { plural, signInStatuses } from './dashboard-model'
 
 type HealthItem = {
   key: string
@@ -60,7 +60,7 @@ export default function AccountHealthStrip({
       icon: <IconKey className="size-4.5" aria-hidden="true" />,
       label: `${health.needSignIn} need sign-in`,
       tone: 'text-[#BE3A31] dark:text-[#FF9E96]',
-      href: link(health.signInStatus),
+      href: link(signInStatuses.join(',')),
     })
   if (health.nearCapacity > 0)
     items.push({

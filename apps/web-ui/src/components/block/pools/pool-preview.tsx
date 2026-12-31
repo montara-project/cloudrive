@@ -1,11 +1,12 @@
 import { IconDownload, IconExternalLink, IconLoader2, IconX } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import {
   Component,
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,6 +14,7 @@ import {
 import { createPortal } from 'react-dom'
 
 import type { PoolFile } from '@/lib/api/models/pools'
+import type { SignedMediaURL } from '@/lib/api/services/drive-preview'
 
 import { poolQueries } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
@@ -40,57 +42,45 @@ class PreviewBoundary extends Component<{ children: ReactNode; fallback: ReactNo
   }
 }
 
-function PoolMedia({
+export type PreviewFile = Pick<PoolFile, 'id' | 'name' | 'mime_type' | 'size_bytes'>
+
+/** Where the viewer reads files from. Must be stable: media signs its link again when it changes. */
+export type PreviewSource = {
+  preview: (id: string, limit: number) => UseQueryOptions<Blob, Error, Blob, (string | number)[]>
+  mediaURL: (id: string, signal: AbortSignal) => Promise<SignedMediaURL>
+  mediaStream: (id: string, signal: AbortSignal) => Promise<{ data: ReadableStream<Uint8Array> }>
+  /** The file's page at its provider, when it has one. */
+  externalURL?: (id: string) => string
+}
+
+function PreviewMedia({
   kind,
-  wsId,
-  poolId,
-  fileId,
-  folderId,
-  name,
-  fileSize,
+  source,
+  file,
 }: {
   kind: 'audio' | 'video'
-  wsId: string
-  poolId: string
-  fileId: string
-  folderId: string
-  name: string
-  fileSize?: number | null
+  source: PreviewSource
+  file: PreviewFile
 }) {
-  const sign = useCallback(
-    (signal: AbortSignal) => poolServices.mediaURL(wsId, poolId, fileId, folderId, signal),
-    [wsId, poolId, fileId, folderId]
-  )
+  const { id, name, size_bytes } = file
+  const sign = useCallback((signal: AbortSignal) => source.mediaURL(id, signal), [source, id])
   const loadWave = useCallback(
     async (signal: AbortSignal) =>
-      collectLimited(
-        (await poolServices.mediaStream(wsId, poolId, fileId, folderId, signal)).data,
-        signal
-      ),
-    [wsId, poolId, fileId, folderId]
+      collectLimited((await source.mediaStream(id, signal)).data, signal),
+    [source, id]
   )
   return (
-    <SignedMedia kind={kind} label={name} fileSize={fileSize} sign={sign} loadWave={loadWave} />
+    <SignedMedia kind={kind} label={name} fileSize={size_bytes} sign={sign} loadWave={loadWave} />
   )
 }
 
-function PoolPreviewViewer({
-  wsId,
-  poolId,
-  folderId,
-  file,
-}: {
-  wsId: string
-  poolId: string
-  folderId: string
-  file: PoolFile
-}) {
+function PreviewViewer({ source, file }: { source: PreviewSource; file: PreviewFile }) {
   const options = poolPreviewFormat(file)
   const [failed, setFailed] = useState(false)
   const fail = useCallback(() => setFailed(true), [])
   const needsBlob = !['video', 'audio', 'fallback'].includes(options.kind)
   const query = useQuery({
-    ...poolQueries.preview(wsId, poolId, file.id, folderId, options.limit),
+    ...source.preview(file.id, options.limit),
     enabled: needsBlob,
   })
 
@@ -106,17 +96,19 @@ function PoolPreviewViewer({
         {query.error?.message ??
           (options.kind === 'fallback'
             ? 'No in-app preview is available for this file format.'
-            : 'Could not display this file. Download it or open it in Google Drive.')}
+            : `Could not display this file. Download it${source.externalURL ? ' or open it in Google Drive' : ''}.`)}
       </p>
-      <a
-        href={poolDriveUrl(file.id)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-      >
-        <IconExternalLink className="size-4" />
-        Open in Google Drive
-      </a>
+      {source.externalURL && (
+        <a
+          href={source.externalURL(file.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+        >
+          <IconExternalLink className="size-4" />
+          Open in Google Drive
+        </a>
+      )}
     </section>
   )
 
@@ -128,15 +120,7 @@ function PoolPreviewViewer({
     <PreviewBoundary fallback={fallback}>
       <Suspense fallback={loading}>
         {options.kind === 'video' || options.kind === 'audio' ? (
-          <PoolMedia
-            kind={options.kind}
-            wsId={wsId}
-            poolId={poolId}
-            fileId={file.id}
-            folderId={folderId}
-            name={file.name}
-            fileSize={file.size_bytes}
-          />
+          <PreviewMedia kind={options.kind} source={source} file={file} />
         ) : options.kind === 'image' ? (
           <Picture blob={data} name={file.name} fail={fail} />
         ) : options.kind === 'pdf' && (!data || data.type === 'application/pdf') ? (
@@ -166,16 +150,34 @@ type Props = {
   close: () => void
 }
 
-export function PoolPreview({
-  wsId,
-  poolId,
-  folderId,
+export function PoolPreview({ wsId, poolId, folderId, ...dialog }: Props) {
+  const source = useMemo<PreviewSource>(
+    () => ({
+      preview: (id, limit) => poolQueries.preview(wsId, poolId, id, folderId, limit),
+      mediaURL: (id, signal) => poolServices.mediaURL(wsId, poolId, id, folderId, signal),
+      mediaStream: (id, signal) => poolServices.mediaStream(wsId, poolId, id, folderId, signal),
+      externalURL: poolDriveUrl,
+    }),
+    [wsId, poolId, folderId]
+  )
+  return <PreviewDialog {...dialog} source={source} />
+}
+
+export function PreviewDialog<T extends PreviewFile>({
+  source,
   entry,
   entries,
   downloadingId,
   onDownload,
   close,
-}: Props) {
+}: {
+  source: PreviewSource
+  entry: T
+  entries: T[]
+  downloadingId: string | null
+  onDownload: (file: T) => void
+  close: () => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [list] = useState(() => (entries.includes(entry) ? entries : [entry]))
   const [index, setIndex] = useState(() => Math.max(0, list.indexOf(entry)))
@@ -262,25 +264,24 @@ export function PoolPreview({
               onClick={() => onDownload(file)}
             />
           )}
-          <a
-            href={poolDriveUrl(file.id)}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open in Google Drive"
-            aria-label="Open in Google Drive"
-            className="inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <IconExternalLink aria-hidden size={20} stroke={1.75} />
-          </a>
+          {source.externalURL && (
+            <a
+              href={source.externalURL(file.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open in Google Drive"
+              aria-label="Open in Google Drive"
+              className="inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <IconExternalLink aria-hidden size={20} stroke={1.75} />
+            </a>
+          )}
           <span className="mx-1 h-5 border-l md:mx-2" />
           <Tool icon={IconX} label="Close preview" autoFocus onClick={close} />
         </div>
       </header>
-      <div
-        key={`${wsId}:${poolId}:${folderId}:${file.id}`}
-        className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-muted/50"
-      >
-        <PoolPreviewViewer wsId={wsId} poolId={poolId} folderId={folderId} file={file} />
+      <div key={file.id} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-muted/50">
+        <PreviewViewer source={source} file={file} />
       </div>
     </dialog>,
     document.body

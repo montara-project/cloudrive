@@ -20,8 +20,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import type { PublicLink } from '@/lib/api/models/public-link'
-
+import { linkGuards, type PublicLink } from '@/lib/api/models/public-link'
 import { revokeLink } from '@/lib/api/queries/public-links'
 
 import { fileCategory } from '../dashboard/file-category'
@@ -134,7 +133,8 @@ export function PublicLinkList({
           </span>
           <h3 className="mt-3 text-xl font-extrabold">No active links in {name}</h3>
           <p className="mt-2 mb-5 text-[15px] text-muted-foreground">
-            Open a Google Drive file’s menu and choose Share link to set an expiration date.
+            Open a Google Drive file’s menu and choose Share link to set an expiration date,
+            password or download limit.
           </p>
           <OpenDrive primary />
         </div>
@@ -170,6 +170,11 @@ export function PublicLinkList({
                   >
                     <td className="col-span-2 text-[15px] @min-[60rem]:pr-4 @min-[60rem]:pl-5">
                       <FileName name={l.file_name} />
+                      {linkGuards(l) && (
+                        <p className="pl-[42px] text-[13px] text-muted-foreground">
+                          {linkGuards(l)}
+                        </p>
+                      )}
                     </td>
                     <td className="col-span-2 text-muted-foreground">
                       <span className="@min-[60rem]:hidden">Created · </span>

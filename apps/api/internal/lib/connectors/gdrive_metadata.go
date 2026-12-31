@@ -70,11 +70,15 @@ func (c *gdriveConnector) metadata(ctx context.Context, view, term, token string
 		filter = "starred = true and mimeType = " + driveQuote(folderMime)
 	case "recent":
 		filter = "mimeType != " + driveQuote(folderMime)
-	case "search":
+	case "search", "search-folders":
 		if strings.TrimSpace(term) == "" || len(term) > 800 {
 			return MetadataPage{}, ErrInvalidPath
 		}
 		filter = "name contains " + driveQuote(term)
+		// The category index holds every other file.
+		if view == "search-folders" {
+			filter += " and (mimeType = " + driveQuote(folderMime) + " or mimeType = " + driveQuote(shortcutMime) + ")"
+		}
 	default:
 		return MetadataPage{}, ErrNotSupported
 	}

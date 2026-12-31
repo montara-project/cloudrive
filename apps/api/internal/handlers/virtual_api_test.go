@@ -59,6 +59,12 @@ func (m *memoryPool) GetObject(_ context.Context, key string) (io.ReadCloser, co
 	}
 	return io.NopCloser(bytes.NewReader(raw)), m.object(key), nil
 }
+func (m *memoryPool) StatObject(_ context.Context, key string) (connectors.Object, error) {
+	if _, ok := m.files[key]; !ok {
+		return connectors.Object{}, connectors.ErrMissing
+	}
+	return m.object(key), nil
+}
 func (m *memoryPool) DeleteObject(_ context.Context, key string) error {
 	if _, ok := m.files[key]; !ok {
 		return connectors.ErrMissing

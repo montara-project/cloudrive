@@ -24,6 +24,7 @@ import { primaryButton, SharedEmpty } from '../drive/shared-controls'
 import { usePoolUploads } from '../pools/pool-upload-context'
 import { MAX_UPLOAD_NOTE } from './model'
 import { NewFolderButton, PrefixPath } from './prefix-path'
+import { VirtualPreview } from './preview'
 import { Problem } from './problem'
 
 const columns =
@@ -43,6 +44,7 @@ export function VirtualFiles({
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [deleting, setDeleting] = useState<VirtualEntry>()
+  const [previewing, setPreviewing] = useState<VirtualEntry>()
   const { virtual } = usePoolUploads()
   const { removeFile } = useVirtualPoolMutations(wsId)
   const listing = useInfiniteQuery(virtualPoolQueries.files(wsId, pool.id, prefix))
@@ -152,7 +154,7 @@ export function VirtualFiles({
                   <Row
                     key={entry.key}
                     entry={entry}
-                    open={() => open(entry.key)}
+                    open={() => (entry.type === 'folder' ? open(entry.key) : setPreviewing(entry))}
                     downloading={download.isPending && download.variables.key === entry.key}
                     download={() => download.mutate(entry)}
                     busy={download.isPending}
@@ -212,6 +214,17 @@ export function VirtualFiles({
           )}
         </>
       )}
+      {previewing && (
+        <VirtualPreview
+          wsId={wsId}
+          poolId={pool.id}
+          entry={previewing}
+          entries={entries}
+          downloadingKey={download.isPending ? download.variables.key : null}
+          download={(entry) => !download.isPending && download.mutate(entry)}
+          close={() => setPreviewing(undefined)}
+        />
+      )}
       <SimpleAlertDialog
         open={!!deleting}
         onOpenChange={(isOpen) => !isOpen && setDeleting(undefined)}
@@ -232,7 +245,7 @@ export function VirtualFiles({
 
 const rowAction = 'size-8 max-md:size-11 pointer-coarse:size-11'
 
-function Row({
+export function Row({
   entry,
   open,
   download,
@@ -275,21 +288,26 @@ function Row({
           </span>
         </button>
       ) : (
-        <div className="flex min-w-0 items-center gap-2.5">
+        <button
+          type="button"
+          aria-label={`Preview ${entry.name}`}
+          onClick={open}
+          className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 text-left hover:text-primary focus-visible:ring-2 pointer-coarse:min-h-11"
+        >
           <FileIcon
             fileName={entry.name}
             contentType={entry.content_type}
             className="size-[30px]"
           />
-          <div className="min-w-0">
-            <p className="truncate font-bold" title={entry.name}>
+          <span className="min-w-0">
+            <span className="block truncate font-bold" title={entry.name}>
               {entry.name}
-            </p>
-            <p className="text-[13px] text-muted-foreground tabular-nums @2xl:hidden">
+            </span>
+            <span className="block text-[13px] text-muted-foreground tabular-nums @2xl:hidden">
               {size} · {modified}
-            </p>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
       )}
       <span className="hidden text-muted-foreground tabular-nums @2xl:block">
         {folder ? '' : modified}

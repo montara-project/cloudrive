@@ -45,7 +45,6 @@ test('health counts active, sign-in and near-capacity accounts once each', () =>
     needSignIn: 2,
     nearCapacity: 1,
     failed: 1,
-    signInStatus: 'expired',
   })
   expect(nearCapacity(accounts[5])).toBe(false)
   expect(nearCapacity({ ...accounts[0], status: 'expired' })).toBe(false)

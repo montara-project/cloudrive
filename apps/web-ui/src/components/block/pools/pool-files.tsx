@@ -9,6 +9,7 @@ import {
   IconFolderOpen,
   IconChevronRight,
   IconFolderPlus,
+  IconLink,
   IconRefresh,
   IconSortAscending,
   IconSortDescending,
@@ -30,11 +31,15 @@ import type { PoolTarget } from './pool-queue'
 
 import { Choice, primaryButton } from '../drive/shared-controls'
 import { ConnectionDialog } from '../storage/connection-dialog'
+import { usePoolSelection } from './pool-batch'
+import { PoolBatchBar } from './pool-batch-bar'
+import { PoolBatchDialog } from './pool-batch-dialog'
 import { PoolMoveDialog, PoolNewFolderDialog, PoolRenameDialog } from './pool-file-dialogs'
 import { FileRow, fileColumns } from './pool-file-row'
 import { poolPreviewFormat, poolUploadTarget } from './pool-model'
 import { isDenied, Notice, poolHeading } from './pool-parts'
 import { PoolPreview } from './pool-preview'
+import { UploadLinksDialog } from './upload-links-dialog'
 
 type Props = {
   wsId: string
@@ -53,6 +58,8 @@ type FileDialogState =
   | { kind: 'move'; file: PoolFile }
   | { kind: 'trash'; file: PoolFile }
   | { kind: 'preview'; file: PoolFile }
+  | { kind: 'batch'; action: 'move' | 'trash'; files: PoolFile[] }
+  | { kind: 'links' }
 
 const sorts = new Map<string, string>([
   ['name', 'Name'],
@@ -99,6 +106,9 @@ export function PoolFiles({
       ? names.get(hidden[0].account_id)
       : null
   const uploadable = !!latest && pool.members.some((m) => m.can_upload)
+  const selection = usePoolSelection(files, currentFolderId)
+  const batch = (action: 'move' | 'trash') =>
+    setDialog({ kind: 'batch', action, files: selection.selected })
 
   const downloadFile = async (file: PoolFile) => {
     if (downloadingId) return
@@ -116,6 +126,16 @@ export function PoolFiles({
 
   const buttons = (
     <>
+      <Button
+        variant="outline"
+        title="Upload links"
+        className="rounded-full h-10 max-md:h-11 px-4 @max-[22rem]:px-2 font-extrabold border-border shadow-none"
+        disabled={!latest}
+        onClick={() => setDialog({ kind: 'links' })}
+      >
+        <IconLink />
+        <span className="sr-only @min-[32rem]:not-sr-only">Upload links</span>
+      </Button>
       <Button
         variant="outline"
         title="New folder"
@@ -251,11 +271,20 @@ export function PoolFiles({
       )}
       {files.length > 0 && (
         <div className="rounded-[15px] border">
+          {uploadable && (
+            <PoolBatchBar
+              selection={selection}
+              total={files.length}
+              move={() => batch('move')}
+              trash={() => batch('trash')}
+            />
+          )}
           <div
             aria-hidden="true"
             className={
               fileColumns +
-              ' sticky top-0 z-10 hidden border-b rounded-t-[14px] bg-[#f6f9fd] dark:bg-muted min-h-10 text-[13px] font-bold text-muted-foreground @min-[37rem]:grid'
+              (uploadable ? ' top-11' : ' top-0 rounded-t-[14px]') +
+              ' sticky z-10 hidden border-b bg-[#f6f9fd] dark:bg-muted min-h-10 text-[13px] font-bold text-muted-foreground @min-[37rem]:grid'
             }
           >
             <span>Name</span>
@@ -274,6 +303,8 @@ export function PoolFiles({
                 emails={emails}
                 downloading={downloadingId === file.id}
                 canWrite={uploadable}
+                selected={selection.has(file.id)}
+                onSelect={(range) => selection.toggle(file.id, range)}
                 open={() => open(file.id)}
                 onPreview={() => setDialog({ kind: 'preview', file })}
                 onDownload={() => void downloadFile(file)}
@@ -342,6 +373,26 @@ export function PoolFiles({
           pool={pool}
           sourceFolderId={currentFolderId}
           file={dialog.file}
+          close={() => setDialog(undefined)}
+        />
+      )}
+      {dialog?.kind === 'batch' && (
+        <PoolBatchDialog
+          wsId={wsId}
+          pool={pool}
+          action={dialog.action}
+          sourceFolderId={currentFolderId}
+          files={dialog.files}
+          close={() => setDialog(undefined)}
+        />
+      )}
+      {dialog?.kind === 'links' && (
+        <UploadLinksDialog
+          wsId={wsId}
+          poolId={pool.id}
+          folderId={currentFolderId}
+          folderName={currentFolderName}
+          canCreate={uploadable}
           close={() => setDialog(undefined)}
         />
       )}

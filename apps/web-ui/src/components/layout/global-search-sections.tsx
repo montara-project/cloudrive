@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 
 import googleDrive from '@/assets/googleDrive.svg'
+import { formatRelTime } from '@/components/block/settings/s3-parts'
 import { s3Guides } from '@/components/block/storage/s3-guides'
 import { AccountIcon } from '@/components/layout/account-identity'
 
@@ -241,6 +242,11 @@ export function FileResults({ state }: { state: GlobalSearchState }) {
             </button>
           )
         })}
+        {canSearchFiles && state.indexedAt && (
+          <p className="px-3.5 py-1 font-nunito text-[12px] font-semibold text-muted-foreground">
+            Indexed results · updated {formatRelTime(state.indexedAt)}
+          </p>
+        )}
         {canSearchFiles && (
           <button
             type="button"

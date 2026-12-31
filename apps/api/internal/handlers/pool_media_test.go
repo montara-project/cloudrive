@@ -34,6 +34,7 @@ type fakePoolMediaDrive struct {
 	nextSeq     int
 	exportBytes map[string][]byte
 	thumbBytes  []byte
+	modified    time.Time
 	onRange     func(id, rng string)
 }
 
@@ -60,6 +61,9 @@ func (s fakePoolMediaSource) stat(id string) (connectors.PoolMediaItem, error) {
 	if b, ok := s.d.bodies[id]; ok && !pf.Folder && !strings.HasPrefix(pf.MimeType, "application/vnd.google-apps.") {
 		n := int64(len(b))
 		pf.Size = &n
+	}
+	if !s.d.modified.IsZero() {
+		pf.ModifiedAt = s.d.modified
 	}
 	canWrite := pf.OwnedByMe || s.d.base.files[id].access[u.id] == "writer"
 	pf.CanDownload = !s.d.noDownload[id]

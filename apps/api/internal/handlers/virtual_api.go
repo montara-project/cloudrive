@@ -45,6 +45,8 @@ func (h *virtualAPI) register(r fiber.Router, auth fiber.Handler) {
 	r.Delete(path+"/:poolId/files", auth, h.DeleteFile)
 	r.Put(path+"/:poolId/upload", auth, h.Upload)
 	r.Get(path+"/:poolId/download", auth, h.Download)
+	r.Get(path+"/:poolId/media-url", auth, h.MediaURL)
+	r.Get(path+"/:poolId/media", MediaAuthorization(h.app.Config.App.Secret), h.Download)
 }
 
 // reader admits every member of the workspace's organization.

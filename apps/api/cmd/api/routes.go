@@ -79,6 +79,18 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Application routes that require a bearer token.
 	v1 := r.Group("/v1")
+	// Before the limiter on /public-links: one file needs many chunk requests.
+	// The token stays in the Authorization header, see MaskPublicLink.
+	drops := handlers.NewUploadLinks(app)
+	v1.Get("/public-links/drop", drops.Open, drops.Info)
+	v1.Post("/public-links/drop/uploads", drops.Open, drops.Start)
+	v1.Get("/public-links/drop/uploads/:uploadId", drops.Open, drops.Status)
+	v1.Put("/public-links/drop/uploads/:uploadId/chunk", drops.Open, drops.Chunk)
+	v1.Post("/public-links/drop/uploads/:uploadId/cancel", drops.Open, drops.Cancel)
+	v1.Post("/workspaces/:wsId/pools/:poolId/upload-links", m.Authorization, drops.Create)
+	v1.Get("/workspaces/:wsId/pools/:poolId/upload-links", m.Authorization, drops.List)
+	v1.Delete("/workspaces/:wsId/pools/:poolId/upload-links/:linkId", m.Authorization, drops.Revoke)
+
 	links := handlers.NewPublicLinks(app)
 	v1.Use("/public-links", limiter.New(limiter.Config{Max: 30, Expiration: time.Minute}))
 	v1.Get("/public-links/metadata", links.Public(false))

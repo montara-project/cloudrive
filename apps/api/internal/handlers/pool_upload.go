@@ -151,6 +151,11 @@ func (h *poolUploads) Create(c fiber.Ctx) error {
 	if len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &in) != nil || !in.valid() {
 		return poolUploadFail(c, 400, "invalid_request", "Invalid file name, size or folder", nil)
 	}
+	return h.start(c, ws, user, pool, in)
+}
+
+// start runs a checked request. Upload links call it with their own scope.
+func (h *poolUploads) start(c fiber.Ctx, ws, user, pool uuid.UUID, in poolUploadInput) error {
 	raw, _ := json.Marshal([]any{in.Name, *in.Size, in.Mime, in.Folder})
 	sum := sha256.Sum256(raw)
 	ctx, cancel := context.WithTimeout(c.Context(), poolUploadTimeout)
