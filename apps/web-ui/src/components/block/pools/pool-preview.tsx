@@ -20,6 +20,7 @@ import { getStoredUser } from '@/lib/auth/token-storage'
 
 import FileIcon from '../dashboard/file-icon'
 import PreviewAudio from '../drive/preview-audio'
+import { collectLimited } from '../drive/preview-audio-peaks'
 import { Pager, Tool } from '../drive/preview-controls'
 import { mediaAllowed, step } from '../drive/preview-format'
 import { PreviewLoading } from '../drive/preview-loading'
@@ -50,6 +51,7 @@ function PoolMedia({
   fileId,
   folderId,
   name,
+  fileSize,
   fail,
 }: {
   kind: 'audio' | 'video'
@@ -58,6 +60,7 @@ function PoolMedia({
   fileId: string
   folderId: string
   name: string
+  fileSize?: number | null
   fail: () => void
 }) {
   const [errorMsg, setErrorMsg] = useState('')
@@ -165,6 +168,12 @@ function PoolMedia({
     )
   }
   const loadedMetadata = () => setLoaded(true)
+  // Authenticated page fetch for the wave only; playback keeps the SW path.
+  const loadWave = async (signal: AbortSignal) =>
+    collectLimited(
+      (await poolServices.mediaStream(wsId, poolId, fileId, folderId, null, signal)).data,
+      signal
+    )
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
       {!loaded && (
@@ -179,7 +188,14 @@ function PoolMedia({
             <PreviewVideo src={src} label={name} loaded={loadedMetadata} fail={fail} />
           </Suspense>
         ) : (
-          <PreviewAudio src={src} label={name} loaded={loadedMetadata} fail={fail} />
+          <PreviewAudio
+            src={src}
+            label={name}
+            loaded={loadedMetadata}
+            fail={fail}
+            loadWave={loadWave}
+            fileSize={fileSize}
+          />
         ))}
     </div>
   )
@@ -246,6 +262,7 @@ function PoolPreviewViewer({
             fileId={file.id}
             folderId={folderId}
             name={file.name}
+            fileSize={file.size_bytes}
             fail={fail}
           />
         ) : options.kind === 'image' ? (

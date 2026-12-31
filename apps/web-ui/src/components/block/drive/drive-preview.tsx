@@ -141,6 +141,7 @@ function Viewer({
             fileKey={fileKey}
             id={file.id}
             readPath={source.readPath}
+            fileSize={file.size}
             fail={fail}
           />
         ) : kind === 'image' ? (

@@ -5,6 +5,7 @@ import { mediaStream, PreviewConflictError } from '@/lib/api/services/drive-prev
 import { getStoredUser } from '@/lib/auth/token-storage'
 
 import PreviewAudio from './preview-audio'
+import { collectLimited } from './preview-audio-peaks'
 import { mediaAllowed } from './preview-format'
 
 const PreviewVideo = lazy(() => import('./preview-video'))
@@ -17,6 +18,7 @@ export default function Media({
   fileKey,
   id,
   readPath,
+  fileSize,
   fail,
 }: {
   kind: 'audio' | 'video'
@@ -25,6 +27,7 @@ export default function Media({
   fileKey: string
   id: string
   readPath?: string
+  fileSize?: number | null
   fail: () => void
 }) {
   const [conflict, setConflict] = useState('')
@@ -126,6 +129,12 @@ export default function Media({
       </p>
     )
   const loadedMetadata = () => setLoaded(true)
+  // Authenticated page fetch for the wave only; playback keeps the SW path.
+  const loadWave = async (signal: AbortSignal) =>
+    collectLimited(
+      (await mediaStream(ws, account, fileKey, id, null, signal, readPath)).data,
+      signal
+    )
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
       {!loaded && (
@@ -140,7 +149,14 @@ export default function Media({
             <PreviewVideo src={src} label={fileKey} loaded={loadedMetadata} fail={fail} />
           </Suspense>
         ) : (
-          <PreviewAudio src={src} label={fileKey} loaded={loadedMetadata} fail={fail} />
+          <PreviewAudio
+            src={src}
+            label={fileKey}
+            loaded={loadedMetadata}
+            fail={fail}
+            loadWave={loadWave}
+            fileSize={fileSize}
+          />
         ))}
     </div>
   )
