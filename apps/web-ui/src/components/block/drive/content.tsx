@@ -39,7 +39,6 @@ import { useVirtualDrives, VirtualDrivesSection } from './virtual-drives'
 export default function DriveContent() {
   const { wsId } = useWorkspaceContext()
   const listRef = useRef<HTMLDivElement>(null)
-  const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null)
   const filters = useDriveFilters()
   const [
     { account, prefix: raw, folderId: rawId, accounts, providers, q, group, type, time },
@@ -344,7 +343,6 @@ export default function DriveContent() {
                   variant="hero"
                   key={wsId}
                   actions={actions}
-                  queueHost={queueHost}
                   filter={writeAccount(filters[0])}
                   context={context}
                 />
@@ -483,10 +481,6 @@ export default function DriveContent() {
                 />
               )}
             </div>
-            <div
-              ref={setQueueHost}
-              className="flex max-h-[35%] shrink-0 justify-end overflow-y-auto empty:hidden"
-            />
           </>
         )}
       </div>

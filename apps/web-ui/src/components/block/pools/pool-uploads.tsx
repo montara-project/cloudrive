@@ -1,10 +1,11 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { Button, Progress } from '@cloudrive/shared/ui'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { useState } from 'react'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { UploadToast } from '../drive/upload-toast'
 import { reasonLabel } from './pool-model'
 import { canRetryJob, isPending, type PoolJob, type PoolQueue } from './pool-queue'
 import { usePoolUploads } from './pool-upload-context'
@@ -44,7 +45,7 @@ function status(job: PoolJob) {
   }
 }
 
-/** App-wide queue. It takes its own row under the page, so it never covers page controls. */
+/** App-wide queue, shown as an upload toast. */
 export function PoolUploads() {
   const { wsId } = useWorkspaceContext()
   const { jobs, queue } = usePoolUploads()
@@ -53,11 +54,12 @@ export function PoolUploads() {
   const open = jobs.filter((job) => isPending(job) || job.state === 'interrupted').length
   const failed = jobs.filter((job) => job.state === 'failed' || job.state === 'interrupted').length
   return (
-    <section
-      aria-label="Uploads"
-      className="flex max-h-[35dvh] shrink-0 flex-col border-t bg-card px-4 py-2 text-sm"
+    <UploadToast
+      label="Uploads"
+      finished={jobs.every((job) => job.state === 'completed')}
+      onClose={() => queue.clear(wsId)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-1 px-2 pt-2 pb-1">
         <Button
           size="sm"
           variant="ghost"
@@ -75,7 +77,7 @@ export function PoolUploads() {
         )}
       </div>
       {!collapsed && (
-        <div className="min-h-0 overflow-y-auto px-3">
+        <div className="max-h-[35dvh] overflow-y-auto px-3">
           {open > 0 && (
             <p className="text-xs text-muted-foreground">
               You can use other pages. Closing this tab or signing out stops uploads.
@@ -88,7 +90,7 @@ export function PoolUploads() {
           </ul>
         </div>
       )}
-    </section>
+    </UploadToast>
   )
 }
 
@@ -110,14 +112,7 @@ function Row({ job, queue }: { job: PoolJob; queue: PoolQueue }) {
           {job.place}
           {upload && ` → ${upload.account_name || upload.account_email}`}
         </p>
-        {isPending(job) && (
-          <progress
-            aria-label={file.name}
-            max={100}
-            value={progress(job)}
-            className="h-1.5 w-full accent-primary"
-          />
-        )}
+        {isPending(job) && <Progress aria-label={file.name} value={progress(job)} />}
         <p role="status" className={problem ? 'text-xs text-destructive' : 'text-xs'}>
           {status(job)}
           {!!upload?.failovers &&

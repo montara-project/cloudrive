@@ -1,3 +1,4 @@
+import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import {
   Button,
@@ -16,7 +17,7 @@ import {
   IconFolderOpen,
 } from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useState, useImperativeHandle, type Ref } from 'react'
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
@@ -29,6 +30,7 @@ import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
 import { rememberDestination } from './destination-folder'
+import { DriveMoveDialog, DriveRenameDialog } from './drive-entry-dialogs'
 import { DriveUploads } from './drive-uploads'
 import { Files701Panel, Files701Menu, useFiles701 } from './files701'
 import { useStarred, starredId, syncStars } from './starred-store'
@@ -83,8 +85,9 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
   const star = useMutation(queries.drive.star(wsId))
   const local = useStarred(wsId)
   const mutation = useMutation(queries.drive.execute(wsId, syncStars))
-  const run = (request: DriveAction) =>
-    mutation.mutate(request, {
+  /** Reports the result by itself. The answer tells whether the action succeeded. */
+  const run = (request: DriveAction): Promise<boolean> => {
+    const result = mutation.mutateAsync(request, {
       onError: (error) => {
         if (error.name !== 'AbortError') toastAxiosError(error)
       },
@@ -109,6 +112,11 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
         )
       },
     })
+    return result.then(
+      () => true,
+      () => false
+    )
+  }
   return {
     role,
     files,
@@ -132,25 +140,13 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
 }
 type Actions = ReturnType<typeof useDriveActions>
 
-export function createDriveFolder(
-  { run, prefix }: Actions,
-  target: Pick<Actions['targets'][number], 'id' | 'name'>
-) {
-  const name = window.prompt(`New folder in ${target.name} /${prefix}`)
-  if (name === null) return
-  if (!validName(name)) return toast.error('Enter a folder name without path separators.')
-  run({ account: target.id, action: 'folder', key: prefix + name })
-}
-
 export function DriveToolbar({
   actions,
-  queueHost,
   filter = '',
   context = '',
   variant = 'default',
 }: {
   actions: Actions
-  queueHost?: HTMLDivElement | null
   filter?: string
   context?: string
   variant?: 'default' | 'hero'
@@ -162,7 +158,6 @@ export function DriveToolbar({
       <DriveUploads
         key={actions.wsId}
         wsId={actions.wsId}
-        queueHost={queueHost}
         targets={actions.targets}
         account={filter}
         prefix={actions.prefix}
@@ -170,7 +165,9 @@ export function DriveToolbar({
         variant={variant}
         busy={actions.busy}
         creatingFolder={actions.pendingAction?.action === 'folder'}
-        create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}
+        create={(target, prefix, name) =>
+          actions.run({ account: target.id, action: 'folder', key: prefix + name })
+        }
       />
     </>
   )
@@ -309,10 +306,20 @@ export function DriveMenu({
   const editable = targets.some((t) => t.id === entry.account_id)
   const target = actions.byAccount.get(entry.account_id)
   const [preview, setPreview] = useState(false)
+  const [dialog, setDialog] = useState<'rename' | 'move' | 'delete'>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  // The menu item that opened the dialog is gone, so focus goes to the menu button once it is enabled.
+  useEffect(() => {
+    if (dialog) returnFocus.current = true
+    else if (returnFocus.current && !busy) {
+      returnFocus.current = false
+      trigger.current?.focus()
+    }
+  }, [dialog, busy])
   const google = target?.kind === 'google'
   const hasTools = google && !!entry.id && !entry.read_only && !entry.shortcut
-  const hasTrash = google
-  const canOrganize = hasTrash || target?.kind === 'local'
+  const canOrganize = google || target?.kind === 'local'
   const [open, setOpen] = useState(false)
   const [point, setPoint] = useState<{ x: number; y: number }>()
   useImperativeHandle(ref, () => ({
@@ -343,32 +350,7 @@ export function DriveMenu({
   const { native, pdf, filename } = downloadFormat(entry, google)
   const download = () => run({ ...base, action: 'download', filename })
   const previewable = entry.type === 'file' && !entry.shortcut
-  function rename() {
-    const destination = window.prompt('New name', entry.name)
-    if (destination === null || destination === entry.name) return
-    if (!validName(destination)) return toast.error('Enter a name without path separators.')
-    run({ ...base, action: 'rename', destination })
-  }
-  function move() {
-    const path = window.prompt(
-      `Move “${entry.name}” within ${target?.name ?? entry.account_name}. Enter an existing folder path, or / for root.`,
-      '/' + prefix
-    )
-    if (!path?.trim()) return
-    const destination = path.replace(/^\/+|\/+$/g, '')
-    if (destination === prefix.replace(/\/$/, '')) return
-    run({ ...base, action: 'move', destination })
-  }
-  function remove() {
-    if (
-      window.confirm(
-        hasTrash
-          ? `Move “${entry.name}” to Trash in ${target?.name ?? entry.account_name}?`
-          : `Permanently delete “${entry.name}” from ${target?.name ?? entry.account_name}? This cannot be undone.`
-      )
-    )
-      run({ ...base, action: hasTrash ? 'trash' : 'delete' })
-  }
+  const closeDialog = () => setDialog(undefined)
   return (
     <span
       className={quick || toolbar ? 'inline-flex shrink-0 items-center gap-1' : undefined}
@@ -415,6 +397,7 @@ export function DriveMenu({
       >
         <DropdownMenuTrigger asChild>
           <Button
+            ref={trigger}
             variant="ghost"
             size={toolbar ? 'sm' : 'icon'}
             tabIndex={tabIndex}
@@ -494,10 +477,17 @@ export function DriveMenu({
                 />
               ) : (
                 <>
-                  {canOrganize && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
-                  {canOrganize && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
-                  <DropdownMenuItem onSelect={remove} className="text-destructive">
-                    {hasTrash ? 'Move to Trash' : 'Delete permanently'}
+                  {canOrganize && (
+                    <DropdownMenuItem onSelect={() => setDialog('rename')}>Rename</DropdownMenuItem>
+                  )}
+                  {canOrganize && (
+                    <DropdownMenuItem onSelect={() => setDialog('move')}>Move</DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onSelect={() => setDialog('delete')}
+                    className="text-destructive"
+                  >
+                    Delete permanently
                   </DropdownMenuItem>
                 </>
               )}
@@ -505,6 +495,31 @@ export function DriveMenu({
           )}{' '}
         </DropdownMenuContent>
       </DropdownMenu>
+      {dialog === 'rename' && (
+        <DriveRenameDialog
+          entry={entry}
+          save={(destination) => run({ ...base, action: 'rename', destination })}
+          close={closeDialog}
+        />
+      )}
+      {dialog === 'move' && (
+        <DriveMoveDialog
+          wsId={actions.wsId}
+          target={target}
+          prefix={prefix}
+          entry={entry}
+          save={(destination) => run({ ...base, action: 'move', destination })}
+          close={closeDialog}
+        />
+      )}
+      <SimpleAlertDialog
+        open={dialog === 'delete'}
+        onOpenChange={(open) => !open && closeDialog()}
+        title={`Delete “${entry.name}” permanently?`}
+        description={`This deletes it from ${target.name} and cannot be undone.`}
+        confirmText="Delete permanently"
+        onConfirm={() => void run({ ...base, action: 'delete' })}
+      />
       {editable && hasTools && access703 && (
         <Suspense fallback={opening}>
           <Access703

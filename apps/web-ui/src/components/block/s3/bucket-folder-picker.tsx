@@ -1,5 +1,7 @@
+import { useAppForm } from '@cloudrive/shared/hooks'
 import { cn, toastAxiosError } from '@cloudrive/shared/lib'
 import {
+  BusyLabel,
   Button,
   Dialog,
   DialogContent,
@@ -14,6 +16,7 @@ import { isAxiosError } from 'axios'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { PoolItemNameSchema } from '@/lib/api/dtos/pools'
 import { queries } from '@/lib/api/queries'
 
 import { isDestinationFolder } from '../drive/destination-folder'
@@ -164,20 +167,31 @@ function BucketFolderPicker({ wsId, account, initial, restoreFocus, close, confi
     setPrefix(next)
     pathRef.current?.focus()
   }
-  function newFolder() {
-    const name = window.prompt(`New folder in ${account.label} /${prefix}`)
-    if (name === null) return
-    const trimmed = name.trim()
-    if (!trimmed || trimmed.includes('/')) return toast.error('Enter one folder name without /.')
-    const problem = prefixProblem(trimmed, account.slug)
-    if (problem) return toast.error(problem)
-    createFolder.mutate(
-      { account: account.id, action: 'folder', key: prefix + trimmed },
-      {
-        onError: (error) => toastAxiosError(error),
-        onSuccess: () => toast.success('Folder created'),
+  const [naming, setNaming] = useState(false)
+  const form = useAppForm({
+    defaultValues: { name: '' },
+    validators: { onSubmit: PoolItemNameSchema },
+    onSubmit: async ({ value }) => {
+      const name = value.name.trim()
+      const problem = prefixProblem(name, account.slug)
+      if (problem) return void toast.error(problem)
+      try {
+        await createFolder.mutateAsync({
+          account: account.id,
+          action: 'folder',
+          key: prefix + name,
+        })
+        toast.success('Folder created')
+        stopNaming()
+      } catch (error) {
+        toastAxiosError(error)
       }
-    )
+    },
+  })
+  function stopNaming() {
+    setNaming(false)
+    form.reset()
+    pathRef.current?.focus()
   }
   return (
     <Dialog
@@ -333,13 +347,57 @@ function BucketFolderPicker({ wsId, account, initial, restoreFocus, close, confi
               listed.
             </p>
           )}
+          {naming && (
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                // React bubbles events through portals, so the bucket form would submit too.
+                e.stopPropagation()
+                void form.handleSubmit()
+              }}
+            >
+              <form.AppField
+                name="name"
+                children={(field) => (
+                  <field.TextField
+                    label="Folder name"
+                    placeholder="Untitled folder"
+                    asterisk
+                    maxLength={255}
+                    autoComplete="off"
+                    autoFocus
+                    disabled={createFolder.isPending}
+                  />
+                )}
+              />
+              <div className="flex justify-end gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={createFolder.isPending}
+                  onClick={stopNaming}
+                  className="h-[42px] rounded-full px-4 font-bold shadow-none max-md:h-11"
+                >
+                  Discard
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={createFolder.isPending || showLoading || !!failed}
+                  className="h-[42px] rounded-full px-4 font-bold shadow-none max-md:h-11"
+                >
+                  {createFolder.isPending ? <BusyLabel>Creating…</BusyLabel> : 'Create folder'}
+                </Button>
+              </div>
+            </form>
+          )}
           <div className="flex flex-wrap items-center gap-2.5">
-            {['google_drive', 'local', 'smb'].includes(account.slug ?? '') && (
+            {!naming && ['google_drive', 'local', 'smb'].includes(account.slug ?? '') && (
               <Button
                 type="button"
                 variant="outline"
-                disabled={createFolder.isPending || showLoading || !!failed}
-                onClick={newFolder}
+                disabled={showLoading || !!failed}
+                onClick={() => setNaming(true)}
                 className="h-[42px] rounded-full px-4 font-bold shadow-none max-md:h-11"
               >
                 <IconFolderPlus size={18} />

@@ -7,15 +7,16 @@ import { AccountIdentity } from '@/components/layout/account-identity'
 import type { Location, Target } from './drive-destination-picker'
 
 import { usePoolUploads } from '../pools/pool-upload-context'
-import { DriveDestinationPicker, DriveQuota } from './drive-destination-picker'
+import { DriveDestinationPicker, DriveQuota, newFolderTask } from './drive-destination-picker'
 
-export { DriveDestinationPicker, DriveQuota }
+export { DriveDestinationPicker, DriveQuota, newFolderTask }
 export type DestinationProps = Location & {
   wsId: string
   targets: Target[]
   busy: boolean
   creatingFolder?: boolean
-  create: (target: Target, prefix: string) => void
+  /** Answers whether the folder was created. */
+  create: (target: Target, prefix: string, name: string) => Promise<boolean>
   context: string
   /** `hero` draws the dashboard's two pills instead of the row toolbar. */
   variant?: 'default' | 'hero'
@@ -136,8 +137,8 @@ export function DriveDestination({
             creatingFolder ? 'Creating folder…' : context ? 'New folder' : 'Create folder'
           }
           title="New folder"
-          disabled={busy || (!context && !target)}
-          onClick={() => (target ? create(target, path) : setPending('folder'))}
+          disabled={busy}
+          onClick={() => setPending('folder')}
         >
           {creatingFolder ? <Spinner /> : <IconFolderPlus className="size-4.5" />}
           {context ? (
@@ -179,7 +180,8 @@ export function DriveDestination({
       {pending && (
         <DriveDestinationPicker
           wsId={wsId}
-          initial={dashboard}
+          initial={target ? location : dashboard}
+          task={pending === 'folder' ? newFolderTask : undefined}
           targets={pending === 'folder' ? folderTargets : targets}
           files={typeof pending === 'string' ? [] : pending}
           close={() => setPending(undefined)}
@@ -191,10 +193,13 @@ export function DriveDestination({
                 }
               : undefined
           }
-          confirm={(t, path) => {
+          confirm={async (t, path, name) => {
+            if (pending === 'folder') {
+              if (await create(t, path, name)) setPending(undefined)
+              return
+            }
             if (!context) setDashboard({ account: t.id, prefix: path })
-            if (pending === 'folder') create(t, path)
-            else if (pending === 'upload') {
+            if (pending === 'upload') {
               chosen.current = { account: t.id, prefix: path }
               input.current?.click()
             } else if (Array.isArray(pending)) send(pending, t, path)

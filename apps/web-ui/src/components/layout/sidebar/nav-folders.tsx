@@ -15,8 +15,8 @@ import { Folder, Plus } from 'lucide-react'
 import { useQueryState } from 'nuqs'
 import { useMemo, useState } from 'react'
 
-import { createDriveFolder, useDriveActions } from '@/components/block/drive/drive-actions'
-import { DriveDestinationPicker } from '@/components/block/drive/drive-destination'
+import { useDriveActions } from '@/components/block/drive/drive-actions'
+import { DriveDestinationPicker, newFolderTask } from '@/components/block/drive/drive-destination'
 import { useDriveFilters, writeAccount } from '@/components/block/drive/drive-filters'
 import { useGoogleAccounts } from '@/components/block/drive/google-accounts'
 import { pinnedIds, sidebarFolders, useStarred } from '@/components/block/drive/starred-store'
@@ -46,7 +46,7 @@ function NewFolder({
       <SidebarGroupAction
         disabled={actions.busy}
         title="New folder"
-        onClick={() => (account ? createDriveFolder(actions, targets[0]) : setChoosing(true))}
+        onClick={() => setChoosing(true)}
         className="top-1.5 right-3 size-6 rounded-md text-[#5B7089] hover:bg-[#EBF2FA] hover:text-[#14243C] max-md:top-0.5 max-md:size-11 max-md:after:hidden dark:text-[#8FA3BF] dark:hover:bg-[#192438] dark:hover:text-[#EEF2F7]"
       >
         <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
@@ -57,10 +57,12 @@ function NewFolder({
           wsId={wsId}
           targets={targets}
           files={[]}
+          initial={account ? { account, prefix } : undefined}
+          task={newFolderTask}
           close={() => setChoosing(false)}
-          confirm={(target, path) => {
-            setChoosing(false)
-            createDriveFolder({ ...actions, prefix: path }, target)
+          confirm={async (target, path, name) => {
+            const key = path + name
+            if (await actions.run({ account: target.id, action: 'folder', key })) setChoosing(false)
           }}
         />
       )}

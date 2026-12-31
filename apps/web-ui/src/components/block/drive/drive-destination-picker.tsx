@@ -1,3 +1,4 @@
+import { useAppForm } from '@cloudrive/shared/hooks'
 import { cn, formatBytes } from '@cloudrive/shared/lib'
 import {
   LoadingRows,
@@ -12,10 +13,12 @@ import {
   SelectLabel,
 } from '@cloudrive/shared/ui'
 import { IconArrowUp, IconChevronRight, IconFolderOpen, IconFolder } from '@tabler/icons-react'
+import { useSelector } from '@tanstack/react-form'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
+import { PoolItemNameSchema } from '@/lib/api/dtos/pools'
 import { queries } from '@/lib/api/queries'
 
 import type { Destination } from './upload-queue'
@@ -32,6 +35,22 @@ import {
 
 export type Target = Destination & { kind: string; slug: string; provider: string }
 export type Location = { account: string; prefix: string }
+/** Work done inside the dialog, which stays open and busy until `confirm` settles. */
+type Task = {
+  title: string
+  description: string
+  confirm: string
+  busy: string
+  /** Asks for a name too. */
+  naming?: boolean
+}
+export const newFolderTask: Task = {
+  title: 'New folder',
+  description: 'Name the folder, then choose where to create it.',
+  confirm: 'Create folder',
+  busy: 'Creating…',
+  naming: true,
+}
 
 const itemStyle =
   'min-h-[54px] rounded-lg ps-3 text-[15px] font-extrabold wrap-anywhere data-[state=checked]:bg-[#EAF4FF] data-[state=checked]:text-[#006ABF] dark:data-[state=checked]:bg-primary/10 dark:data-[state=checked]:text-primary'
@@ -63,6 +82,7 @@ export function DriveDestinationPicker({
   targets,
   files,
   initial,
+  task,
   confirm,
   close,
   toPool,
@@ -71,7 +91,8 @@ export function DriveDestinationPicker({
   targets: Target[]
   files: File[]
   initial?: Location
-  confirm: (target: Target, prefix: string) => void
+  task?: Task
+  confirm: (target: Target, prefix: string, name: string) => void | Promise<void>
   close: () => void
   /** Hands over to the pool dialog. Missing when a pool cannot be the destination. */
   toPool?: (pool: string) => void
@@ -118,50 +139,94 @@ export function DriveDestinationPicker({
     pathRef.current?.focus()
   }
   const [opener] = useState(() => document.activeElement)
+  function submit(name: string) {
+    if (!ready) return
+    rememberDestination(wsId, account, prefix)
+    return confirm(target, prefix, name)
+  }
+  const form = useAppForm({
+    defaultValues: { name: '' },
+    validators: { onSubmit: task?.naming ? PoolItemNameSchema : undefined },
+    onSubmit: ({ value }) => submit(value.name.trim()),
+  })
+  const working = useSelector(form.store, (state) => state.isSubmitting)
   return (
     <ConnectionDialogShell
       open
       onOpenChange={(open) => {
-        if (!open) close()
+        if (!open && !working) close()
       }}
       opener={opener}
       wide={false}
       oauth={false}
-      busy={false}
-      title="Choose destination"
+      busy={working}
+      title={task?.title ?? 'Choose destination'}
       description={
-        files.length
-          ? files.length +
-            (files.length === 1 ? ' file · ' : ' files · ') +
-            formatBytes(files.reduce((n, f) => n + f.size, 0))
-          : 'Select an account, then open a folder or use the root.'
+        task
+          ? task.description
+          : files.length
+            ? files.length +
+              (files.length === 1 ? ' file · ' : ' files · ') +
+              formatBytes(files.reduce((n, f) => n + f.size, 0))
+            : 'Select an account, then open a folder or use the root.'
       }
-      onSubmit={(e) => e.preventDefault()}
+      onSubmit={(e) => {
+        e.preventDefault()
+        // React bubbles events through portals, so an outer form would submit too.
+        e.stopPropagation()
+        // Without a task this stays synchronous: browsers open a file chooser only during the click.
+        if (task) void form.handleSubmit()
+        else void submit('')
+      }}
       footer={
         <>
           <Button
             type="button"
             variant="outline"
+            disabled={working}
             onClick={close}
             className="h-11 rounded-full border-border px-[18px] font-bold shadow-none sm:h-[42px] sm:text-[14.5px]"
           >
             Cancel
           </Button>
           <Button
-            type="button"
-            disabled={!ready}
-            onClick={() => {
-              if (!ready) return
-              rememberDestination(wsId, account, prefix)
-              confirm(target, prefix)
-            }}
+            type="submit"
+            disabled={!ready || working}
             className="h-11 max-w-full rounded-full bg-[#0078D4] px-[19px] font-extrabold text-white hover:bg-[#0069BF] sm:h-[42px] sm:text-[15px] sm:px-5!"
           >
-            {files.length ? 'Confirm and upload' : 'Confirm destination'}
+            {task ? (
+              working ? (
+                <BusyLabel>{task.busy}</BusyLabel>
+              ) : (
+                task.confirm
+              )
+            ) : files.length ? (
+              'Confirm and upload'
+            ) : (
+              'Confirm destination'
+            )}
           </Button>
         </>
       }
     >
+      {task?.naming && (
+        <div className="mt-4 [&_label]:text-[14.5px] [&_label]:font-extrabold">
+          <form.AppField
+            name="name"
+            children={(field) => (
+              <field.TextField
+                label="Folder name"
+                placeholder="Untitled folder"
+                asterisk
+                maxLength={255}
+                autoComplete="off"
+                autoFocus
+                disabled={working}
+              />
+            )}
+          />
+        </div>
+      )}
       <div className="mt-4 flex min-w-0 flex-col gap-2">
         <label htmlFor="destination-account" className={labelStyle}>
           Account {required}

@@ -1,11 +1,12 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { Button, Progress } from '@cloudrive/shared/ui'
 import { IconChevronDown, IconChevronUp, IconCloudUpload } from '@tabler/icons-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 
 import { type Job, pending, type Send, type UploadQueue } from './upload-queue'
+import { UploadToast } from './upload-toast'
 
 function status(job: Job, keepBoth: boolean) {
   switch (job.state) {
@@ -36,7 +37,6 @@ export function UploadPanel({
   jobs,
   queue,
   send,
-  className,
   label = 'Upload queue',
   title = 'Uploads',
   hint = 'Stay on this page until finished',
@@ -45,7 +45,6 @@ export function UploadPanel({
   jobs: Job[]
   queue: UploadQueue
   send: Send
-  className: string
   label?: string
   title?: string
   hint?: string
@@ -60,15 +59,11 @@ export function UploadPanel({
   ).length
   // New files or new problems open the list again.
   const token = `${jobs.length}:${issues}`
-  useEffect(() => {
-    if (!complete) return
-    const timer = setTimeout(() => collapse(token), 3000)
-    return () => clearTimeout(timer)
-  }, [complete, token])
   const collapsed = collapsedAt === token
+  const clear = () => queue.clear(jobs[0].target.workspace)
   return (
-    <section aria-label={label} className={className}>
-      <div className="flex flex-wrap items-center gap-1 px-2 py-1">
+    <UploadToast label={label} finished={complete} onClose={clear}>
+      <div className="flex flex-wrap items-center gap-1 px-2 pt-2 pb-1">
         <Button
           variant="ghost"
           size="sm"
@@ -82,17 +77,17 @@ export function UploadPanel({
           {collapsed ? <IconChevronUp /> : <IconChevronDown />}
         </Button>
         {jobs.some((j) => !pending(j)) && (
-          <Button size="sm" variant="ghost" onClick={() => queue.clear(jobs[0].target.workspace)}>
+          <Button size="sm" variant="ghost" onClick={clear}>
             Clear finished
           </Button>
         )}
       </div>
-      <div hidden={collapsed} className="max-h-[22dvh] overflow-auto px-3">
+      <div hidden={collapsed} className="max-h-[35dvh] overflow-auto px-3">
         {jobs.some(pending) && <p className="pb-2 text-xs text-muted-foreground">{hint}</p>}
         {jobs.map((job) => (
           <div key={job.id} className="flex flex-wrap items-center gap-3 border-t py-2">
             <div className="min-w-[min(8rem,100%)] flex-1">
-              <p className="break-all" title={job.key}>
+              <p className="wrap-anywhere" title={job.key}>
                 <AccountIdentity
                   wrap
                   name={job.target.name}
@@ -106,7 +101,11 @@ export function UploadPanel({
                 {formatBytes(job.file.size)} · {status(job, keepBoth)}
               </p>
               {job.state === 'sending' && (
-                <progress aria-label={job.file.name} max={job.file.size || 1} value={job.sent} />
+                <Progress
+                  aria-label={job.file.name}
+                  value={(100 * job.sent) / (job.file.size || 1)}
+                  className="mt-1.5"
+                />
               )}
             </div>
             {(job.state === 'failed' || job.state === 'canceled') && (
@@ -151,6 +150,6 @@ export function UploadPanel({
           </div>
         ))}
       </div>
-    </section>
+    </UploadToast>
   )
 }

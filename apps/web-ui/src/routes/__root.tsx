@@ -30,7 +30,8 @@ const RootLayout = () => (
     {/* SPA: index.html holds the site defaults; a route's `head` adds its own */}
     <HeadContent />
     <Outlet />
-    <Toaster />
+    {/* `expand` keeps a running upload readable when other toasts arrive. */}
+    <Toaster position="bottom-right" expand />
 
     {/* declare devtools panel */}
     {import.meta.env.DEV && (
