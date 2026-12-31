@@ -12,7 +12,7 @@ export default function AcceptInvitation() {
   const session = useSession()
   const accept = useMutation(queries.organizations.invitations.accept())
   return (
-    <main className="mx-auto mt-12 flex max-w-md flex-col gap-4 wrap-anywhere rounded-xl border bg-card p-3 sm:p-5">
+    <main className="mx-auto mt-12 flex max-w-md flex-col gap-4 wrap-anywhere rounded-xl border bg-card p-3 font-nunito sm:p-5">
       <PageHeader title="Organization invitation" />
       {!/^[a-f0-9]{64}$/.test(token) ? (
         <p>Open the complete invitation link.</p>

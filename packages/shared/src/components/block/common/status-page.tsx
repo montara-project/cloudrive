@@ -10,7 +10,7 @@ interface StatusPageProps {
 /** Full-page message for the router's 404 and error boundaries. */
 export default function StatusPage({ code, title, description, action }: StatusPageProps) {
   return (
-    <main className="bg-dotgrid flex min-h-svh items-center justify-center px-6">
+    <main className="bg-dotgrid flex min-h-svh items-center justify-center px-6 font-nunito">
       <div className="max-w-md text-center">
         <p className="text-sm font-semibold text-primary">{code}</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">{title}</h1>

@@ -85,7 +85,7 @@ function AuthCallbackPage() {
 
   if (error) {
     return (
-      <main className="flex min-h-svh flex-col items-center justify-center gap-3 bg-background p-6 text-center">
+      <main className="flex min-h-svh flex-col items-center justify-center gap-3 bg-background p-6 text-center font-nunito">
         <p role="alert" className="max-w-md font-medium text-balance text-destructive">
           {error}
         </p>

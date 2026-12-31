@@ -73,7 +73,7 @@ function Download({ token }: { token: string }) {
     }
   }
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-3 sm:p-6">
+    <main className="grid min-h-screen place-items-center bg-background p-3 font-nunito sm:p-6">
       <section className="flex min-w-0 w-full max-w-md wrap-anywhere flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5">
         <h1 className="text-lg font-semibold">Shared file</h1>
         {file === undefined ? (
