@@ -17,8 +17,10 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { outlinePill } from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
+import { primary } from '../common/settings-form-dialog'
 import TableLimitNote from '../common/table-limit-note'
 import TableSkeleton from '../common/table-skeleton'
 import InvitationDialog from './invitation-dialog'
@@ -102,12 +104,10 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
     <SectionCardPanel
       icon={IconMail}
       title="Invitations"
+      className="rounded-[14px]"
       toolbar={
         <Button
-          variant="primary"
-          size="sm"
-          autoHeight
-          className="max-w-full whitespace-normal"
+          className={primary + ' max-w-full whitespace-normal'}
           onClick={() => setCreating(true)}
         >
           <IconMail className="size-4" /> Invite member
@@ -121,7 +121,11 @@ export default function InvitationsTab({ orgId }: { orgId: string }) {
           description={axiosErrorMessage(invitations.error)}
           className="py-10"
           action={
-            <Button variant="outline" onClick={() => void invitations.refetch()}>
+            <Button
+              variant="outline"
+              className={outlinePill}
+              onClick={() => void invitations.refetch()}
+            >
               Try again
             </Button>
           }

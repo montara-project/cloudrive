@@ -23,6 +23,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { outlinePill } from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
 import TableLimitNote from '../common/table-limit-note'
@@ -120,7 +121,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
   }, [updateRole])
 
   return (
-    <SectionCardPanel icon={IconUsers} title="Members">
+    <SectionCardPanel icon={IconUsers} title="Members" className="rounded-[14px]">
       {members.isError && (
         <EmptyState
           icon={IconUsers}
@@ -128,7 +129,11 @@ export default function MembersTab({ orgId }: { orgId: string }) {
           description={axiosErrorMessage(members.error)}
           className="py-10"
           action={
-            <Button variant="outline" onClick={() => void members.refetch()}>
+            <Button
+              variant="outline"
+              className={outlinePill}
+              onClick={() => void members.refetch()}
+            >
               Try again
             </Button>
           }

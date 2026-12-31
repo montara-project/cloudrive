@@ -8,9 +8,10 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useState } from 'react'
 
-import PageHeader from '@/components/layout/page-header'
+import PageHeader, { outlinePill, pageShell } from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
+import { primary } from '../common/settings-form-dialog'
 import TableSkeleton from '../common/table-skeleton'
 import { OrganizationColumn } from './column'
 import { AddOrganizationForm } from './form'
@@ -41,17 +42,17 @@ export default function OrganizationContent() {
   }, [orgs.data, rows.length, total, pageIndex, limit, setPage])
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className={pageShell}>
       <PageHeader
         title="Organizations"
         description="Your organizations and teams."
         actions={
-          <Button variant="primary" size="sm" onClick={() => setOpenAdd(true)}>
+          <Button className={primary} onClick={() => setOpenAdd(true)}>
             <IconPlus className="size-4" /> New organization
           </Button>
         }
       />
-      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+      <section className="min-w-0 overflow-hidden rounded-[14px] border border-border bg-card">
         {orgs.isError && (
           <EmptyState
             icon={IconBuildingCommunity}
@@ -59,7 +60,7 @@ export default function OrganizationContent() {
             description={axiosErrorMessage(orgs.error)}
             className="py-10"
             action={
-              <Button variant="outline" onClick={() => void orgs.refetch()}>
+              <Button variant="outline" className={outlinePill} onClick={() => void orgs.refetch()}>
                 Try again
               </Button>
             }

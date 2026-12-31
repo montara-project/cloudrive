@@ -10,7 +10,13 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 
 import SessionLoading from '@/components/block/auth/session-loading'
-import PageHeader from '@/components/layout/page-header'
+import PageHeader, {
+  destructivePill,
+  lineTab,
+  lineTabs,
+  outlinePill,
+  pageShell,
+} from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
 import InvitationsTab from './invitations-tab'
@@ -26,7 +32,7 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className={pageShell}>
         <PageHeader title="Organization" />
         <SessionLoading className="static py-20" message="Loading details…" />
       </div>
@@ -35,11 +41,15 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
 
   if (isError || !org?.data) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className={pageShell}>
         <PageHeader title="Organization" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Organization not found or unavailable.</p>
-          <Button variant="outline" onClick={() => navigate({ to: '/settings/organizations' })}>
+          <Button
+            variant="outline"
+            className={outlinePill}
+            onClick={() => navigate({ to: '/settings/organizations' })}
+          >
             <IconArrowLeft className="size-4" /> Back to organizations
           </Button>
         </div>
@@ -59,7 +69,11 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
             </Link>
           </Button>
 
-          <Button variant="destructive" size="sm" onClick={() => setDeleting(true)}>
+          <Button
+            variant="destructive"
+            className={destructivePill}
+            onClick={() => setDeleting(true)}
+          >
             <IconTrash className="size-4" /> Delete
           </Button>
         </>
@@ -68,14 +82,20 @@ export default function OrganizationDetailContent({ orgId }: { orgId: string }) 
   )
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={pageShell}>
       {header}
 
-      <Tabs defaultValue="workspaces">
-        <TabsList className="mb-4">
-          <TabsTrigger value="workspaces">Workspaces</TabsTrigger>
-          <TabsTrigger value="members">Members</TabsTrigger>
-          <TabsTrigger value="invitations">Invitations</TabsTrigger>
+      <Tabs defaultValue="workspaces" className="min-w-0">
+        <TabsList variant="line" size="sm" className={lineTabs}>
+          <TabsTrigger value="workspaces" className={lineTab}>
+            Workspaces
+          </TabsTrigger>
+          <TabsTrigger value="members" className={lineTab}>
+            Members
+          </TabsTrigger>
+          <TabsTrigger value="invitations" className={lineTab}>
+            Invitations
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="workspaces">
           <WorkspacesTab orgId={orgId} />

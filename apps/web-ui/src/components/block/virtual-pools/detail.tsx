@@ -12,6 +12,7 @@ import { IconArrowLeft, IconSettings, IconTrash } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { lineTab, lineTabs, outlinePill } from '@/components/layout/page-header'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
@@ -49,7 +50,9 @@ export function VirtualPoolDetail({
           <IconArrowLeft />
         </Button>
         <div className="min-w-0 flex-1 basis-48">
-          <h1 className="text-lg font-semibold wrap-anywhere">{pool?.name ?? 'Virtual pool'}</h1>
+          <h1 className="text-2xl font-black tracking-tight wrap-anywhere sm:text-[28px]">
+            {pool?.name ?? 'Virtual pool'}
+          </h1>
           {pool && (
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
               {pool.members.length} {pool.members.length === 1 ? 'account' : 'accounts'} ·{' '}
@@ -64,7 +67,7 @@ export function VirtualPoolDetail({
         </div>
         {pool && allowed && (
           <>
-            <Button variant="outline" size="sm" onClick={() => setDialog('settings')}>
+            <Button variant="outline" className={outlinePill} onClick={() => setDialog('settings')}>
               <IconSettings /> Settings
             </Button>
             <Button
@@ -80,7 +83,7 @@ export function VirtualPoolDetail({
         )}
       </div>
       {offline > 0 && (
-        <p role="alert" className="rounded-lg border p-3">
+        <p role="alert" className="rounded-[14px] border border-border p-3">
           {offline === 1 ? 'One account does' : `${offline} accounts do`} not respond or{' '}
           {offline === 1 ? 'is' : 'are'} disconnected. Files stored there stay listed, but cannot be
           opened until the connection works again.
@@ -91,10 +94,14 @@ export function VirtualPoolDetail({
       ) : !pool ? (
         <Problem error={query.error} retry={() => void query.refetch()} />
       ) : (
-        <Tabs defaultValue="files">
-          <TabsList size="sm" className="w-fit">
-            <TabsTrigger value="files">Files</TabsTrigger>
-            <TabsTrigger value="accounts">Accounts and rules</TabsTrigger>
+        <Tabs defaultValue="files" className="min-w-0">
+          <TabsList variant="line" size="sm" className={lineTabs}>
+            <TabsTrigger value="files" className={lineTab}>
+              Files
+            </TabsTrigger>
+            <TabsTrigger value="accounts" className={lineTab}>
+              Accounts and rules
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="files">
             <VirtualFiles wsId={wsId} pool={pool} prefix={prefix} open={open} />

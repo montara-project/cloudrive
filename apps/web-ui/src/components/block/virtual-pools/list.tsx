@@ -24,6 +24,7 @@ import { AccountIcon } from '@/components/layout/account-identity'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
+import { primaryButton } from '../drive/shared-controls'
 import { sortPoolsByName } from '../pools/pool-model'
 import { DeletePoolDialog } from './delete-dialog'
 import { VirtualPoolDialog } from './form'
@@ -47,7 +48,7 @@ export function VirtualPoolList({ wsId, open }: { wsId: string; open: (id: strin
           </p>
         </div>
         {allowed && (
-          <Button variant="primary" size="sm" onClick={() => setEditing({})}>
+          <Button className={primaryButton} onClick={() => setEditing({})}>
             <IconPlus /> New virtual pool
           </Button>
         )}
@@ -57,7 +58,7 @@ export function VirtualPoolList({ wsId, open }: { wsId: string; open: (id: strin
       ) : list.isError ? (
         <Problem error={list.error} retry={() => void list.refetch()} />
       ) : list.data.length ? (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+        <ul className="divide-y overflow-hidden rounded-[14px] border border-border bg-card">
           {sortPoolsByName(list.data).map((pool) => (
             <Row
               key={pool.id}
@@ -69,7 +70,7 @@ export function VirtualPoolList({ wsId, open }: { wsId: string; open: (id: strin
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl border p-4 text-muted-foreground">
+        <p className="rounded-[14px] border border-border p-4 text-muted-foreground">
           {allowed
             ? 'No virtual pools yet. Create one to upload to several accounts through one folder tree.'
             : 'No virtual pools yet. An organization owner or admin can create one.'}

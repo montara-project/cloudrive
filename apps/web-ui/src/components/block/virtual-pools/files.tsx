@@ -8,10 +8,12 @@ import { toast } from 'sonner'
 
 import type { VirtualEntry, VirtualPool } from '@/lib/api/models/virtual-pools'
 
+import { outlinePill } from '@/components/layout/page-header'
 import { useVirtualPoolMutations, virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
 
 import FileIcon from '../dashboard/file-icon'
+import { primaryButton } from '../drive/shared-controls'
 import { usePoolUploads } from '../pools/pool-upload-context'
 import { MAX_UPLOAD_NOTE } from './model'
 import { NewFolderButton, PrefixPath } from './prefix-path'
@@ -96,8 +98,7 @@ export function VirtualFiles({
           <>
             <NewFolderButton prefix={prefix} open={open} />
             <Button
-              variant="primary"
-              size="sm"
+              className={primaryButton}
               title={`Drop files or upload · ${MAX_UPLOAD_NOTE}`}
               onClick={() => input.current?.click()}
             >
@@ -123,12 +124,12 @@ export function VirtualFiles({
       ) : (
         <>
           {entries.length > 0 && (
-            <div className="rounded-xl border bg-card">
+            <div className="rounded-[14px] border border-border bg-card">
               <div
                 aria-hidden="true"
                 className={
                   columns +
-                  ' sticky top-0 z-10 hidden rounded-t-xl border-b bg-muted py-2 text-xs font-medium text-muted-foreground @2xl:grid'
+                  ' sticky top-0 z-10 hidden rounded-t-[14px] border-b bg-muted py-2 text-xs font-medium text-muted-foreground @2xl:grid'
                 }
               >
                 <span>Name</span>
@@ -161,7 +162,7 @@ export function VirtualFiles({
           ) : listing.hasNextPage ? (
             <Button
               variant="outline"
-              size="sm"
+              className={outlinePill}
               disabled={listing.isFetchingNextPage}
               onClick={() => void listing.fetchNextPage()}
             >
@@ -169,7 +170,7 @@ export function VirtualFiles({
             </Button>
           ) : (
             !entries.length && (
-              <p className="rounded-xl border p-6 text-center text-muted-foreground">
+              <p className="rounded-[14px] border border-border p-6 text-center text-muted-foreground">
                 {!virtual
                   ? 'This folder is empty.'
                   : prefix
