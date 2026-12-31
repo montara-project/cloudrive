@@ -8,8 +8,8 @@ export const AUTH_STORAGE_KEYS = {
   AUTH_STORAGE: 'authStorage',
 } as const
 
-/** How often the session probe re-checks `/v1/me` while signed in. */
-export const SESSION_POLL_INTERVAL_MS = 60_000
+/** How long a `/v1/me` answer is reused before the session is checked again. */
+export const SESSION_POLL_INTERVAL_MS = 5 * 60_000
 
 export enum AUTH_ERROR_TYPE {
   INVALID_LOGIN_CREDENTIALS = 'INVALID_LOGIN_CREDENTIALS',

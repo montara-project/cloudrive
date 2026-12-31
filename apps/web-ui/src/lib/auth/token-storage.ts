@@ -4,6 +4,8 @@ import type { TokenPairResponse } from '../api/dtos/auth/types'
 
 import { getQueryClient } from '../providers/query-client'
 
+export const SESSION_QUERY_KEY = ['session'] as const
+
 const isBrowser = typeof window !== 'undefined'
 
 // Access/id tokens are short lived; refresh token needs to outlive them.
@@ -137,9 +139,8 @@ function writeTokens({
  *
  * Writing tokens changes who the user is, so the cached session must go with
  * them: `getQueryClient().clear()` drops the stale "signed out" answer that
- * gates would otherwise reuse (the session query has no `staleTime` for exactly
- * this reason). `clear()` rather than `invalidateQueries` because every cached
- * query belongs to the previous identity — organizations, workspaces, storage
+ * gates would otherwise reuse. `clear()` rather than `invalidateQueries`
+ * because every cached query belongs to the previous identity — organizations, workspaces, storage
  * accounts — and must not survive a login or logout.
  */
 export function setAuthTokens(tokens: AuthTokens) {
@@ -234,13 +235,8 @@ export function getRefreshTokenExpiresAt(): number | null {
   return readEpochCookie(AUTH_STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT)
 }
 
-/**
- * Remove all backend-issued auth tokens from cookies.
- *
- * Drops the cached session with them, mirroring `setAuthTokens` — otherwise a
- * signed-out user would keep reading the previous identity until the query
- * happened to refetch.
- */
+// Also drops the cached data of that user. The session becomes null instead of
+// being removed, because mounted gates do not notice a removed query.
 export function clearAuthTokens() {
   removeCookie(AUTH_STORAGE_KEYS.ACCESS_TOKEN)
   removeCookie(AUTH_STORAGE_KEYS.REFRESH_TOKEN)
@@ -249,5 +245,8 @@ export function clearAuthTokens() {
   removeCookie(AUTH_STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT)
   removeCookie(AUTH_STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT)
 
-  getQueryClient().clear()
+  const client = getQueryClient()
+  client.setQueryData(SESSION_QUERY_KEY, null)
+  client.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_QUERY_KEY[0] })
+  client.getMutationCache().clear()
 }

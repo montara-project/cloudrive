@@ -60,9 +60,7 @@ export function ProviderSetup({
   const session = useSession()
   // The optimistic cookie may describe a previous role. Wait for /v1/me.
   const role =
-    session.isSuccess && !session.isPlaceholderData && session.fetchStatus === 'idle'
-      ? session.data?.user.role
-      : undefined
+    session.isSuccess && session.fetchStatus === 'idle' ? session.data?.user.role : undefined
   if (!canShowSetup(provider.slug, role)) {
     const sentence = provider.oauth?.configured
       ? 'Sign in to give Cloudrive access to your Google Drive.'

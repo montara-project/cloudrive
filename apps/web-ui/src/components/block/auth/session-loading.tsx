@@ -1,6 +1,8 @@
 import { CloudriveLogo } from '@cloudrive/shared/block'
 import { cn } from '@cloudrive/shared/lib'
 
+export const SESSION_UNREACHABLE = 'Cannot reach Cloudrive. Trying again…'
+
 type SessionLoadingProps = {
   /** What the app is doing right now, shown under the app name. */
   message?: string

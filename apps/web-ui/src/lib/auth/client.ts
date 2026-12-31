@@ -83,8 +83,13 @@ const authulaClient = {
         `/v1/auth/oauth2/authorize/${provider}?redirect_to=${encodeURIComponent(redirectTo)}`,
         { credentials: 'include' }
       ),
+    // A request that hangs would block the refresh of every tab.
     refreshTokenPair: (body: RefreshDto) =>
-      $fetch<TokenPairResponse>('/v1/auth/token/refresh', { method: 'POST', body }),
+      $fetch<TokenPairResponse>('/v1/auth/token/refresh', {
+        method: 'POST',
+        body,
+        timeout: 30_000,
+      }),
     authSignOut: () => $fetch('/v1/auth/sign-out', { method: 'POST' }),
   }),
 } satisfies BetterAuthClientPlugin

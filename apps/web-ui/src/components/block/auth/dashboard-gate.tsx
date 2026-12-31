@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
-import SessionLoading from '@/components/block/auth/session-loading'
+import SessionLoading, { SESSION_UNREACHABLE } from '@/components/block/auth/session-loading'
 import SidebarLayout from '@/components/layout/sidebar/layout'
 import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
@@ -13,13 +13,13 @@ import { queries } from '@/lib/api/queries'
  */
 export default function DashboardGate({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
-  const { data: session, isPending } = useSession()
+  const { data: session, isError } = useSession()
 
   useEffect(() => {
-    if (!isPending && !session) {
+    if (session === null) {
       void navigate({ to: '/sign-in', replace: true })
     }
-  }, [isPending, session, navigate])
+  }, [session, navigate])
 
   // First-run gate: a user without any organization is mid-onboarding — the
   // dashboard would scope every query to an empty id (`orgId ?? ''` in
@@ -40,11 +40,11 @@ export default function DashboardGate({ children }: { children: React.ReactNode 
     }
   }, [hasNoOrganization, navigate])
 
-  // The optimistic session (placeholderData) paints the dashboard at once; the
+  // The optimistic session (initialData) paints the dashboard at once; the
   // real probe still runs in the background and bounces to /sign-in if the
   // credential turns out to be dead.
   if (!session || organizations.isPending) {
-    return <SessionLoading />
+    return <SessionLoading message={!session && isError ? SESSION_UNREACHABLE : undefined} />
   }
 
   if (hasNoOrganization) {
