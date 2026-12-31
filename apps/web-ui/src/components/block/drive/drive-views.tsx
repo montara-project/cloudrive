@@ -35,7 +35,7 @@ import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
 
 const gridLayout =
-  'grid grid-cols-[repeat(auto-fill,minmax(min(9.0625rem,100%),1fr))] gap-2 py-3 @2xl:grid-cols-[repeat(auto-fill,minmax(11.5625rem,1fr))]'
+  'grid grid-cols-[repeat(auto-fill,minmax(min(9.0625rem,100%),1fr))] gap-2 px-2 py-3 @2xl:grid-cols-[repeat(auto-fill,minmax(11.5625rem,1fr))] @2xl:px-[18px]'
 export function DriveRowsSkeleton({ grid = false }: { grid?: boolean }) {
   if (!grid)
     return (
@@ -501,7 +501,7 @@ export function DriveEntries(props: DriveEntriesViewProps) {
         )}
         <div data-entries="" className={grid ? gridLayout : 'contents'}>
           {grid && hasEntries && pageCheckbox && (
-            <div className="col-span-full flex items-center gap-1 px-3 text-sm font-bold">
+            <div className="col-span-full flex items-center gap-1 text-sm font-bold">
               {pageCheckbox}Select page
             </div>
           )}

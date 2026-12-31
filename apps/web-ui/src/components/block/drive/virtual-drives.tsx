@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
 import {
   Badge,
@@ -20,7 +22,7 @@ import { poolQueries } from '@/lib/api/queries/pools'
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
 import { poolLabels, poolViewHref, sortPoolsByName } from '../pools/pool-model'
-import { HealthBadge, isDenied } from '../pools/pool-parts'
+import { HealthBadge, isDenied, PoolIcon, poolOutline, PoolTile, Status } from '../pools/pool-parts'
 import { offlineMembers, poolBytes, virtualPoolHref } from '../virtual-pools/model'
 
 export function useVirtualDrives(enabled = true) {
@@ -54,17 +56,17 @@ export function VirtualDrivesSection({
   )
   if (!pools.length && !virtualPools.length && !failed.length) return null
   return (
-    <section aria-label="Virtual Drives" className="border-b pt-1 pb-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">
-        <h2 className="text-sm font-semibold">Virtual Drives</h2>
-        <div className="flex items-center gap-1 @md:border-l @md:pl-3">
+    <section aria-label="Virtual Drives" className="border-b px-2 pt-2 pb-3.5 @2xl:px-[18px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-2">
+        <h2 className="text-[15px] font-extrabold">Virtual Drives</h2>
+        <div className="-mr-2 flex items-center gap-1">
           {originals > 0 && (
             <button
               type="button"
               aria-expanded={revealed}
               aria-label={`${revealed ? 'Hide' : 'Show'} originals (${originals})`}
               title="Original folders and shortcuts in the loaded items"
-              className="flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 aria-expanded:bg-primary/10 aria-expanded:text-primary"
+              className="flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 max-md:min-h-11 aria-expanded:bg-primary/10 aria-expanded:text-primary"
               onClick={toggleOriginals}
             >
               {revealed ? (
@@ -80,7 +82,7 @@ export function VirtualDrivesSection({
           )}
           <Link
             {...hrefToLocation(`/pools?${new URLSearchParams({ org: orgId, ws: wsId })}`)}
-            className="flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2"
+            className="flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-bold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 max-md:min-h-11"
           >
             <IconSettings aria-hidden className="size-4" />
             Manage
@@ -88,11 +90,11 @@ export function VirtualDrivesSection({
         </div>
       </div>
       {failed.length > 0 && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 px-1 pb-2 text-sm">
+        <div role="alert" className="flex flex-wrap items-center gap-2 pb-2 text-sm">
           Could not load {pools.length || virtualPools.length ? 'all virtual' : 'virtual'} drives.
           <Button
-            size="sm"
             variant="outline"
+            className={poolOutline}
             disabled={failed.some((list) => list.isFetching)}
             onClick={() => failed.forEach((list) => void list.refetch())}
           >
@@ -104,54 +106,71 @@ export function VirtualDrivesSection({
         {virtualPools.map((pool) => {
           const offline = offlineMembers(pool)
           return (
-            <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
-              <Link
-                {...hrefToLocation(virtualPoolHref(pool.id, orgId, wsId))}
-                className="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 hover:bg-primary/5 focus-visible:ring-2"
-              >
-                <IconStack2 aria-hidden className="size-5 shrink-0 text-primary" />
-                <span className="min-w-0 flex-1">
-                  <span title={pool.name} className="block truncate font-medium">
-                    {pool.name}
-                  </span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {pool.members.length} {pool.members.length === 1 ? 'account' : 'accounts'} ·{' '}
-                    {formatBytes(poolBytes(pool))} stored
-                  </span>
-                </span>
-                {offline > 0 && (
-                  <Badge appearance="light" variant="warning" size="md">
-                    {offline} offline
-                  </Badge>
-                )}
-              </Link>
-            </li>
+            <DriveCard
+              key={pool.id}
+              id={pool.id}
+              href={virtualPoolHref(pool.id, orgId, wsId)}
+              icon={<PoolTile />}
+              name={pool.name}
+              detail={`${pool.members.length} ${pool.members.length === 1 ? 'account' : 'accounts'} · ${formatBytes(poolBytes(pool))} stored`}
+              status={offline > 0 && <Status ready={false} label={`${offline} offline`} />}
+            />
           )
         })}
-        {pools.map((pool) => (
-          <li key={pool.id} data-virtual-drive={pool.id} className="min-w-0">
-            <Link
-              {...hrefToLocation(poolViewHref(pool.id, { orgId, wsId }))}
-              className="flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 hover:bg-primary/5 focus-visible:ring-2"
-            >
-              <IconDatabase aria-hidden className="size-5 shrink-0 text-primary" />
-              <span className="min-w-0 flex-1">
-                <span title={labels.get(pool.id)} className="block truncate font-medium">
-                  {labels.get(pool.id)}
-                </span>
-                {!!shortcuts.get(pool.id) && (
-                  <span className="block text-xs text-muted-foreground">
-                    {shortcuts.get(pool.id)}{' '}
-                    {shortcuts.get(pool.id) === 1 ? 'shortcut' : 'shortcuts'}
-                  </span>
-                )}
-              </span>
-              <HealthBadge health={pool.health} />
-            </Link>
-          </li>
-        ))}
+        {pools.map((pool) => {
+          const count = shortcuts.get(pool.id)
+          return (
+            <DriveCard
+              key={pool.id}
+              id={pool.id}
+              href={poolViewHref(pool.id, { orgId, wsId })}
+              icon={<PoolIcon />}
+              name={labels.get(pool.id)}
+              detail={count ? `${count} ${count === 1 ? 'shortcut' : 'shortcuts'}` : undefined}
+              status={<HealthBadge health={pool.health} />}
+            />
+          )
+        })}
       </ul>
     </section>
+  )
+}
+
+function DriveCard({
+  id,
+  href,
+  icon,
+  name,
+  detail,
+  status,
+}: {
+  id: string
+  href: string
+  icon: ReactNode
+  name?: string
+  detail?: string
+  status: ReactNode
+}) {
+  return (
+    <li data-virtual-drive={id} className="min-w-0">
+      <Link
+        {...hrefToLocation(href)}
+        className="flex min-h-[66px] items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-inset"
+      >
+        {icon}
+        <span className="min-w-0 flex-1">
+          <span title={name} className="block truncate text-[15px] leading-5 font-extrabold">
+            {name}
+          </span>
+          {detail && (
+            <span className="block truncate text-[13px] text-muted-foreground tabular-nums">
+              {detail}
+            </span>
+          )}
+        </span>
+        {status}
+      </Link>
+    </li>
   )
 }
 

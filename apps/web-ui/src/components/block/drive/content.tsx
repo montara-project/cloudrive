@@ -219,10 +219,11 @@ export default function DriveContent() {
       }}
     />
   )
+  const note = 'px-2 py-2 text-sm @2xl:px-[18px]'
   const notes = (
     <>
       {searching && (
-        <p className="break-words pb-2 text-sm text-muted-foreground">
+        <p className={note + ' break-words text-muted-foreground'}>
           Searching {account ? accountName(account) : 'selected storage'} across folders.{' '}
           <button className="underline" onClick={() => void set({ q: null })}>
             Clear search
@@ -230,10 +231,12 @@ export default function DriveContent() {
         </p>
       )}
       {pages.some((p) => p.metadata.partial) && (
-        <p role="alert">Some results could not be verified.</p>
+        <p role="alert" className={note}>
+          Some results could not be verified.
+        </p>
       )}
       {(query.isError || failures.size > 0) && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+        <div role="alert" className={note + ' flex flex-wrap items-center gap-3'}>
           {failures.size > 0
             ? 'Could not load: ' +
               [...failures.values()]
@@ -258,7 +261,7 @@ export default function DriveContent() {
         </div>
       )}
       {[...truncated].map((id) => (
-        <p key={id} className="text-sm">
+        <p key={id} className={note}>
           Showing first 200 items of {accountName(id)}.{' '}
           <button
             className="underline"
