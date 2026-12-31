@@ -23,8 +23,8 @@ type MetadataItem struct {
 	Source, DriveID string
 	Object
 	Name, Prefix, Owner, ParentID string
-	Folder, Unlinked              bool
-	// Ancestors are the folder IDs this account read above a category file.
+	Folder, Unlinked, OwnedByMe   bool
+	// Ancestors are the folder IDs this account found above a file.
 	Ancestors []string
 }
 type MetadataLister interface {
@@ -85,7 +85,7 @@ func (c *gdriveConnector) metadata(ctx context.Context, view, term, token string
 		"q":        {filter},
 		"pageSize": {"100"},
 		"orderBy":  {"modifiedTime desc"},
-		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred,shortcutDetails(targetId,targetMimeType))"},
+		"fields":   {"nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,parents,trashed,starred,ownedByMe,shortcutDetails(targetId,targetMimeType))"},
 	}
 	if view == "shared" {
 		params.Set("fields", "nextPageToken,incompleteSearch,files(id,name,mimeType,size,modifiedTime,owners(displayName),trashed,shortcutDetails(targetId,targetMimeType))")
@@ -157,7 +157,11 @@ func (c *gdriveConnector) metadata(ctx context.Context, view, term, token string
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			prefix, ok, err := metadataPrefix(f, root, parent)
+			var ancestors []string
+			prefix, ok, err := metadataPrefix(f, root, func(id string) (driveFile, error) {
+				ancestors = append(ancestors, id)
+				return parent(id)
+			})
 			// Trashed descendants are represented by their top-level folder.
 			if view == "trash" && err == errTrashedParent {
 				return
@@ -167,6 +171,7 @@ func (c *gdriveConnector) metadata(ctx context.Context, view, term, token string
 				return
 			}
 			rows[i].item = f.metadataItem(prefix, ok)
+			rows[i].item.Ancestors = ancestors
 		})
 	}
 	wg.Wait()
@@ -219,7 +224,7 @@ func (f driveFile) metadataItem(prefix string, linked bool) MetadataItem {
 	}
 	return MetadataItem{ParentID: parent,
 		Object: Object{ShortcutMime: f.ShortcutDetails.TargetMimeType, ShortcutTarget: f.ShortcutDetails.TargetID, Starred: f.Starred, ID: f.ID, Key: prefix + f.Name, Size: f.Size, ContentType: f.MimeType, LastModified: f.ModTime},
-		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked,
+		Name:   f.Name, Prefix: prefix, Folder: f.MimeType == folderMime, Unlinked: !linked, OwnedByMe: f.OwnedByMe,
 	}
 }
 

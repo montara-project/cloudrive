@@ -57,6 +57,7 @@ type gdriveConnector struct {
 type driveFile struct {
 	ShortcutDetails  struct{ TargetID, TargetMimeType, TargetResourceKey string }
 	SharedWithMeTime string
+	OwnedByMe        bool // untagged, so categoryFile can replace it
 	ResourceKey      string
 	Capabilities     struct{ CanDownload, CanListChildren *bool }
 

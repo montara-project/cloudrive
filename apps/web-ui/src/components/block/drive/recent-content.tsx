@@ -116,7 +116,13 @@ function RecentPage({ wsId }: { wsId: string }) {
   )
   const names = listingLabels(
     actions.names,
-    files.filter((f) => !f.bucket)
+    files
+      .filter((f) => !f.bucket)
+      .flatMap((f) =>
+        f.uploader_account_id
+          ? [f, { ...f, account_id: f.uploader_account_id, account_name: f.uploader_name ?? '' }]
+          : [f]
+      )
   )
   const sources = new Map<string, string>()
   for (const account of actions.readable) {
@@ -131,8 +137,9 @@ function RecentPage({ wsId }: { wsId: string }) {
   }
   const labeled = files.map((file) => {
     const name = file.bucket || names.get(file.account_id) || file.account_name
-    sources.set(file.sourceKey, name)
-    return name === file.account_name ? file : { ...file, account_name: name }
+    const uploader = file.uploader_account_id && names.get(file.uploader_account_id)
+    sources.set(file.sourceKey, uploader || name)
+    return { ...file, account_name: name, uploader_name: uploader || undefined }
   })
   const matches = recentMatches(labeled, filters, now)
   const searching = !!filters.search.trim()

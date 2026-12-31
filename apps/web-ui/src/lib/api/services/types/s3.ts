@@ -26,8 +26,8 @@ export type S3BucketResources = {
   recentFiles: (wsId: string, params?: PaginateDto) => Promise<AxiosListResponse<S3RecentFile>>
 }
 
-// S3RecentFile is one object aggregated across the workspace's gateway
-// buckets, keyed relative to the bucket's root prefix.
+// S3RecentFile is a bucket object or one Google file. Its key opens through
+// storage_account_id, which can differ from the account that uploaded it.
 export type S3RecentFile = {
   type?: 'file' | 'folder'
   read_only?: boolean
@@ -43,6 +43,9 @@ export type S3RecentFile = {
   last_modified: string
   storage_account_id: string
   provider_slug?: string
+  uploader_account_id?: string
+  uploader_name?: string
+  pools?: CategoryEntry['pools']
 }
 
 // DriveEntry is one folder or file at a prefix inside a provider account's

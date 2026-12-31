@@ -120,10 +120,10 @@ func TestGoogleMetadataViews(t *testing.T) {
 				if r.URL.Query().Get("q") != want+" and trashed = false" || r.URL.Query().Get("orderBy") != "modifiedTime desc" {
 					t.Fatal(r.URL)
 				}
-				return driveReply(200, `{"files":[{"id":"1","name":"one","starred":true,"parents":["actual"]}]}`)
+				return driveReply(200, `{"files":[{"id":"1","name":"one","starred":true,"ownedByMe":true,"parents":["actual"]}]}`)
 			})
 			page, err := c.Metadata(ctx, view, "", "")
-			if err != nil || len(page.Items) != 1 || page.Items[0].Unlinked || !page.Items[0].Starred {
+			if err != nil || len(page.Items) != 1 || page.Items[0].Unlinked || !page.Items[0].Starred || !page.Items[0].OwnedByMe {
 				t.Fatal(page, err)
 			}
 		})
@@ -201,5 +201,26 @@ func TestGoogleTrashDescendants(t *testing.T) {
 				t.Fatal(page, err)
 			}
 		})
+	}
+}
+
+func TestGoogleRecentAncestors(t *testing.T) {
+	ctx, c := metadataTest("root", func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/drive/v3/files/root":
+			return driveReply(200, `{"id":"actual"}`)
+		case "/drive/v3/files/sub":
+			return driveReply(200, `{"id":"sub","name":"Sub","mimeType":"application/vnd.google-apps.folder","parents":["pool"]}`)
+		case "/drive/v3/files/pool": // a shared folder hides its own parent
+			return driveReply(200, `{"id":"pool","name":"Pool","mimeType":"application/vnd.google-apps.folder"}`)
+		}
+		if !strings.Contains(r.URL.Query().Get("fields"), "ownedByMe") {
+			t.Error("ownedByMe not requested")
+		}
+		return driveReply(200, `{"files":[{"id":"1","name":"one","parents":["sub"]}]}`)
+	})
+	page, err := c.Metadata(ctx, "recent", "", "")
+	if err != nil || len(page.Items) != 1 || !page.Items[0].Unlinked || strings.Join(page.Items[0].Ancestors, ">") != "sub>pool" {
+		t.Fatal(page, err)
 	}
 }

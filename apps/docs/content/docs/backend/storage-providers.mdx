@@ -101,4 +101,9 @@ are not cached in the database. An operation a provider cannot support returns
 - `GET /v1/workspaces/:wsId/drive?prefix=&account=&limit=` lists one level of every active
   account (folders first), or of one account with `account`. The dashboard's My Drive uses it.
 - `GET /v1/workspaces/:wsId/s3/recent-files?limit=` merges the newest objects across the
-  workspace's gateway buckets. A failing provider degrades to partial results.
+  workspace's gateway buckets and Google Drive accounts. A failing provider degrades to partial
+  results. A Google file seen by several accounts is one row: `storage_account_id` and `key` belong
+  to the account that knows its path, `uploader_account_id` and `uploader_name` to the account that
+  uploaded it. That is the account of the recorded pool upload, else the first owner before an
+  ownership transfer in Cloudrive, else the current owner. Google does not report the original
+  uploader. The fields are omitted if none of these is connected. Owners and admins also get `pools`.
