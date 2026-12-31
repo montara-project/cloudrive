@@ -14,7 +14,7 @@ type PoolUploads = {
   recovery?: {
     rows: PendingUpload[]
     /** Continues the uploads these files belong to and returns how many files matched none. */
-    resume: (files: File[]) => number
+    resume: (files: File[]) => Promise<number>
     clear: () => void
   }
   /** Opens the destination dialog, with a pool already picked when `destination` is a pool ref. Missing when the user cannot use virtual drives here. */

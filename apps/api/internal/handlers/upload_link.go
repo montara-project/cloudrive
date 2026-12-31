@@ -35,7 +35,8 @@ func NewUploadLinks(a *app.Application) *UploadLinkHandler {
 }
 
 func newUploadLinks(u *poolUploads) *UploadLinkHandler {
-	return &UploadLinkHandler{links: uploadLinks{u.db}, gate: u.gate, uploads: &poolUploads{db: u.db, box: u.box, gate: uploadLinkGate{u.gate}}}
+	links := uploadLinks{u.db}
+	return &UploadLinkHandler{links: links, gate: u.gate, uploads: &poolUploads{db: u.db, box: u.box, gate: uploadLinkGate{u.gate}, links: &links}}
 }
 
 // uploadLinkGate takes the scope from the link instead of a signed-in user.

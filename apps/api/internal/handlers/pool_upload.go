@@ -50,6 +50,8 @@ type poolUploads struct {
 	db   *sql.DB
 	box  *secretbox.SecretBox
 	gate poolUploadGate
+	// links is set for uploads that visitors send through an upload link.
+	links *uploadLinks
 }
 
 func (h *poolUploads) seal(b []byte) (string, error)   { return h.box.Encrypt(b) }

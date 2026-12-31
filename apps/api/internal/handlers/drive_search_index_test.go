@@ -72,6 +72,21 @@ func TestUnifiedSearchIndexMerge(t *testing.T) {
 	}
 }
 
+func TestDeniedSearchHidesIndex(t *testing.T) {
+	var a accountWithProvider
+	a.ID, a.Provider.Slug = uuid.New(), "google_drive"
+	id := a.ID.String()
+	for reason, want := range map[string]int{"denied": 0, "timeout": 1} {
+		for _, fresh := range []bool{true, false} {
+			index := map[string]*searchIndex{id: {fresh: fresh, updated: time.Now(), entries: []DriveEntry{{ID: "x", Name: "secret", AccountID: id, ProviderSlug: "google_drive"}}}}
+			result := driveCollection{failed: []driveFailure{{AccountID: id, Reason: reason}}}
+			if meta := mergeSearchIndex(&result, []accountWithProvider{a}, index); len(result.entries) != want || meta["indexed_accounts"] != want {
+				t.Fatal(reason, fresh, result.entries, meta)
+			}
+		}
+	}
+}
+
 type indexedSearchTransport struct{ queries *[]string }
 
 func (s indexedSearchTransport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -140,9 +155,15 @@ func TestUnifiedSearchIndexPostgres(t *testing.T) {
 		must(store.Write(t.Context(), accounts[i].accountWithProvider, st, categoryBatch{Files: files, Generation: uuid.New(), Complete: true}))
 	}
 	file := func(id, name string) DriveEntry { return DriveEntry{ID: id, Name: name, Type: "file"} }
+	discovered := func(id uuid.UUID) {
+		t.Helper()
+		exec("INSERT INTO category_drive_scans(account_id,drive_id,indexed) VALUES($1,'',true)", id)
+	}
 	index(google, file("mine", "Quarter REPORT%.pdf"), file("noise", "Budget.pdf"), file("blob", "cloudrive-"+uuid.NewString()))
 	index(second, file("hidden", "Report of second.pdf"))
 	index(foreign, file("foreign", "Report foreign.pdf"))
+	discovered(google)
+	discovered(second)
 	index(local, DriveEntry{Name: "report.txt", Prefix: "docs/", Type: "file"})
 	for _, key := range []string{local.String() + "/report live only.txt", plain.String() + "/a/report plain.txt"} {
 		p := filepath.Join(root, key)
@@ -253,6 +274,21 @@ func TestUnifiedSearchIndexPostgres(t *testing.T) {
 		}
 		exec("UPDATE category_scans SET updated_at=now(),partial=false,failure='',indexed=true WHERE account_id=$1", google)
 	}
+	// So does an unfinished, failed or old scan of a Shared Drive or of their discovery.
+	exec("INSERT INTO category_drive_scans(account_id,drive_id,indexed) VALUES($1,'team',true)", google)
+	search(one, 200, "Quarter REPORT%.pdf", "Report dir")
+	for _, drive := range []string{"", "team"} {
+		for _, change := range []string{"indexed=false", "failure='denied'", "updated_at=now()-interval '2 hours'"} {
+			exec("UPDATE category_drive_scans SET "+change+" WHERE account_id=$1 AND drive_id=$2", google, drive)
+			if m := search(one, 200, "Report live").Metadata; m.Indexed != 0 || m.Live != 1 {
+				t.Fatal(drive, change, m)
+			}
+			exec("UPDATE category_drive_scans SET updated_at=now(),failure='',indexed=true WHERE account_id=$1", google)
+		}
+	}
+	exec("DELETE FROM category_drive_scans WHERE account_id=$1", google)
+	search(one, 200, "Report live") // not discovered yet
+	discovered(google)
 	exec("UPDATE storage_accounts SET category_paused=true WHERE id=$1", google)
 	search(one, 200, "Report live")
 	exec("UPDATE storage_accounts SET category_paused=false WHERE id=$1", google)

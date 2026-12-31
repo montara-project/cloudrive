@@ -120,4 +120,9 @@ func TestPublicLinkGuards(t *testing.T) {
 	if count(id) != 2 {
 		t.Fatal("open link is not counted")
 	}
+	// A link that expires while the file is opened serves nothing.
+	f.exec("UPDATE public_links SET created_at=now()-interval '2 days',expires_at=now()-interval '1 second' WHERE id=$1", id)
+	if counted, err := h.repo.CountDownload(t.Context(), id); err != nil || counted || count(id) != 2 {
+		t.Fatal("expired link was counted", counted, err)
+	}
 }

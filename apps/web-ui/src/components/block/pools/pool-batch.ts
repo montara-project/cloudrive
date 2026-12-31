@@ -3,22 +3,44 @@ import { useState } from 'react'
 
 import type { PoolFile } from '@/lib/api/models/pools'
 
+import { RateGate, sleep } from './pool-rate'
+import { uploadError } from './pool-transfer'
+
 export type BatchResult = { file: PoolFile; error?: string }
 
 const PARALLEL = 3
+const TRIES = 5
+const MAX_HOLD_S = 300
 
-/** Runs every item, also after a failure, because each may use another account. */
+/**
+ * Runs every item, also after a failure, because each may use another account.
+ * A 429 pauses all of them, and only the refused item is sent again.
+ */
 export async function runBatch(
   files: PoolFile[],
   run: (file: PoolFile) => Promise<unknown>,
-  onResult: (result: BatchResult) => void
+  onResult: (result: BatchResult) => void,
+  wait = sleep
 ) {
   const queue = [...files]
+  const gate = new RateGate(wait)
+  const send = async (file: PoolFile) => {
+    for (let tries = 1; ; tries++) {
+      await gate.ready()
+      try {
+        return await run(file)
+      } catch (error) {
+        const { status, retryAfter } = uploadError(error)
+        if (status !== 429 || tries === TRIES) throw error
+        gate.hold(Math.min(MAX_HOLD_S, Math.max(retryAfter, 2 ** tries)) * 1000)
+      }
+    }
+  }
   await Promise.all(
     Array.from({ length: PARALLEL }, async () => {
       for (let file = queue.shift(); file; file = queue.shift()) {
         try {
-          await run(file)
+          await send(file)
           onResult({ file })
         } catch (error) {
           onResult({ file, error: axiosErrorMessage(error) })

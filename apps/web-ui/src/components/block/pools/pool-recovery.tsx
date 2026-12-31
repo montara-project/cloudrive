@@ -15,8 +15,8 @@ export function PoolRecovery() {
   const [collapsed, setCollapsed] = useState(true)
   if (!recovery) return null
   const { rows, resume, clear } = recovery
-  const choose = (files: File[]) => {
-    const unmatched = files.length ? resume(files) : 0
+  const choose = async (files: File[]) => {
+    const unmatched = files.length ? await resume(files) : 0
     if (unmatched)
       toast.warning(
         `Skipped ${unmatched} ${unmatched === 1 ? 'file' : 'files'} not on the interrupted list.`
@@ -42,7 +42,7 @@ export function PoolRecovery() {
             hidden
             aria-label="Files to resume"
             onChange={(e) => {
-              choose([...(e.target.files ?? [])])
+              void choose([...(e.target.files ?? [])])
               e.target.value = ''
             }}
           />

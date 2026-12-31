@@ -55,10 +55,14 @@ func TestPoolChunkBudget(t *testing.T) {
 		}
 	}
 	const uploads = "/v1/workspaces/w/pools/p/uploads"
-	for range 1200 {
+	// Visitors of an upload link share the chunk budget, not the one for navigation.
+	const drop = "/v1/public-links/drop/uploads"
+	for range 600 {
 		check("PUT", uploads+"/a/chunk?offset=0", 204)
+		check("PUT", drop+"/a/chunk?offset=0", 204)
 	}
 	check("PUT", uploads+"/b/chunk", 429)
+	check("PUT", drop+"/b/chunk", 429)
 	// Sessions have their own budget and leave the one for navigation alone.
 	for range 800 {
 		check("POST", uploads, 204)

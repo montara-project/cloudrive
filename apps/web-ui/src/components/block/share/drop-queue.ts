@@ -1,9 +1,11 @@
 import { axiosErrorMessage, formatBytes } from '@cloudrive/shared/lib'
 import { useEffect, useRef, useState } from 'react'
 
+import type { PoolUpload } from '@/lib/api/models/pools'
 import type { DropInfo } from '@/lib/api/models/upload-link'
 import type { PoolUploadApi } from '@/lib/api/services/pools'
 
+import { canRetryJob } from '../pools/pool-queue'
 import { transfer } from '../pools/pool-transfer'
 
 export type DropItem = {
@@ -12,6 +14,7 @@ export type DropItem = {
   state: 'waiting' | 'uploading' | 'completed' | 'failed' | 'canceled'
   progress: number
   error?: string
+  reason?: string
   /** The server closed this upload, so another try needs a new key. */
   ended?: boolean
 }
@@ -21,6 +24,16 @@ const failures: Record<string, string> = {
   unconfirmed: 'Could not confirm this file. Ask the recipient whether it arrived.',
   verification_failed: 'The stored file did not match. Ask the recipient to check it.',
 }
+
+/** How a finished upload looks in the list. */
+export const dropOutcome = ({ state, reason }: PoolUpload): Partial<DropItem> => {
+  if (state === 'uploading') return {}
+  if (state !== 'failed') return { state }
+  return { state, reason, ended: true, error: failures[reason] ?? 'Could not upload this file.' }
+}
+
+/** Not when the file may have arrived: sending it again could store a copy. */
+export const canRetryDrop = (item: DropItem) => item.state === 'failed' && canRetryJob(item)
 
 /** Uploads one file at a time, so a visitor stays within the request limit. */
 export function useDropQueue(api: PoolUploadApi, info?: DropInfo) {
@@ -50,13 +63,7 @@ export function useDropQueue(api: PoolUploadApi, info?: DropInfo) {
         onUpdate: (upload) =>
           patch(id, { progress: file.size ? (upload.offset / file.size) * 100 : 0 }),
       })
-      if (done.state === 'failed')
-        patch(id, {
-          state: 'failed',
-          ended: true,
-          error: failures[done.reason] ?? 'Could not upload this file.',
-        })
-      else if (done.state !== 'uploading') patch(id, { state: done.state })
+      patch(id, dropOutcome(done))
     } catch (error) {
       if (signal.aborted) patch(id, { state: 'canceled' })
       else patch(id, { state: 'failed', error: axiosErrorMessage(error) })
@@ -94,6 +101,7 @@ export function useDropQueue(api: PoolUploadApi, info?: DropInfo) {
     },
     // After a lost answer the same key continues the upload without a copy.
     retry: (item: DropItem) => {
+      if (!canRetryDrop(item)) return
       const next: DropItem = {
         id: item.ended ? crypto.randomUUID() : item.id,
         file: item.file,

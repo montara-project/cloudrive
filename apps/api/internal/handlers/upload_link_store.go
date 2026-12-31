@@ -51,20 +51,34 @@ func (s uploadLinks) create(ctx context.Context, l uploadLink, token string, day
 		l.Workspace, l.Pool, l.Folder, l.Name, digest[:], l.MaxFiles, l.MaxFileSize, l.AllowedTypes, l.creator, days))
 }
 
-// find also ends a link whose creator can no longer manage pools, because
-// its uploads run with that person's access.
-func (s uploadLinks) find(ctx context.Context, token string) (uploadLink, error) {
-	digest := sha256.Sum256([]byte(token))
-	l, err := scanUploadLink(s.db.QueryRowContext(ctx, `SELECT `+uploadLinkColumns+` FROM upload_links l
+// This also ends a link whose creator can no longer manage pools, because its
+// uploads run with that person's access.
+const activeUploadLink = `SELECT ` + uploadLinkColumns + ` FROM upload_links l
  JOIN storage_pools p ON p.id=l.pool_id AND p.workspace_id=l.workspace_id
  JOIN workspaces w ON w.id=l.workspace_id AND w.deleted_at IS NULL
  JOIN organizations o ON o.id=w.organization_id AND o.deleted_at IS NULL
- WHERE l.token_hash=$1 AND l.revoked_at IS NULL AND l.expires_at>now()
- AND EXISTS(SELECT FROM organization_members m WHERE m.organization_id=o.id AND m.user_id=l.created_by AND m.role IN ('owner','admin'))`, digest[:]))
+ WHERE l.revoked_at IS NULL AND l.expires_at>clock_timestamp()
+ AND EXISTS(SELECT FROM organization_members m WHERE m.organization_id=o.id AND m.user_id=l.created_by AND m.role IN ('owner','admin'))`
+
+func (s uploadLinks) find(ctx context.Context, token string) (uploadLink, error) {
+	digest := sha256.Sum256([]byte(token))
+	l, err := scanUploadLink(s.db.QueryRowContext(ctx, activeUploadLink+` AND l.token_hash=$1`, digest[:]))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = apperr.ErrNotFound
 	}
 	return l, err
+}
+
+// permit reports whether the link of a reserved file still accepts it.
+func (s uploadLinks) permit(ctx context.Context, q poolExec, file uuid.UUID) error {
+	l, err := scanUploadLink(q.QueryRowContext(ctx, activeUploadLink+` AND l.id=(SELECT link_id FROM upload_link_files WHERE id=$1)`, file))
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.ErrNotFound
+	}
+	if err == nil && l.FileCount > l.MaxFiles { // the count includes this file
+		return errUploadLinkFull
+	}
+	return err
 }
 
 func (s uploadLinks) list(ctx context.Context, ws, pool uuid.UUID) ([]uploadLink, error) {

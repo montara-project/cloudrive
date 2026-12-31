@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -94,7 +95,7 @@ func (f *dropFixture) finish(u uploadView, data []byte) uploadView {
 	return u
 }
 
-func TestUploadLink(t *testing.T) {
+func setupDrop(t *testing.T) (*dropFixture, *UploadLinkHandler) {
 	f := &dropFixture{uploadFixture: setupUploads(t)}
 	h := newUploadLinks(&poolUploads{db: f.db, box: f.app.Repositories.StorageAccount.Box, gate: poolGate{f.h}})
 	f.api.Post("/:wsId/pools/:poolId/upload-links", h.Create)
@@ -106,7 +107,11 @@ func TestUploadLink(t *testing.T) {
 	f.api.Get("/drop/uploads/:uploadId", h.Open, h.Status)
 	f.api.Put("/drop/uploads/:uploadId/chunk", h.Open, h.Chunk)
 	f.api.Post("/drop/uploads/:uploadId/cancel", h.Open, h.Cancel)
+	return f, h
+}
 
+func TestUploadLink(t *testing.T) {
+	f, _ := setupDrop(t)
 	manage := "/" + f.pool.String() + "/upload-links"
 	link := func(change fiber.Map, status int) uploadLink {
 		t.Helper()
@@ -214,5 +219,114 @@ func TestUploadLink(t *testing.T) {
 	f.token = strings.Repeat("f", 64)
 	if status, _ := f.raw("GET", "", nil); status != 404 {
 		t.Fatal(status)
+	}
+}
+
+// candidatesGate acts while the upload waits for Google.
+type candidatesGate struct {
+	poolUploadGate
+	during *func()
+}
+
+func (g candidatesGate) Candidates(ctx context.Context, ws, user, pool uuid.UUID, folder string) (poolUploadTargets, error) {
+	out, err := g.poolUploadGate.Candidates(ctx, ws, user, pool, folder)
+	(*g.during)()
+	return out, err
+}
+
+func (f *dropFixture) open(maxFiles int) {
+	f.t.Helper()
+	var out struct{ Token string }
+	f.call("POST", "/"+f.pool.String()+"/upload-links", fiber.Map{"folder_id": "sub", "name": "Client files", "max_files": maxFiles, "max_file_size": 2 * mib}, 201, &out)
+	f.token = out.Token
+}
+
+func TestUploadLinkEndsDuringChunk(t *testing.T) {
+	f, h := setupDrop(t)
+	nothing := func() {}
+	during := nothing
+	h.uploads.gate = candidatesGate{h.uploads.gate, &during}
+	late := nothing
+	f.api.Use("/late", MaskPublicLink)
+	// Runs after the link was checked and before the chunk is handled.
+	f.api.Put("/late/uploads/:uploadId/chunk", h.Open, func(c fiber.Ctx) error { late(); return c.Next() }, h.Chunk)
+	put := func(u uploadView, data []byte) int {
+		t.Helper()
+		req := httptest.NewRequest("PUT", fmt.Sprintf("/late/uploads/%s/chunk?offset=%d", u.ID, u.Offset), bytes.NewReader(data))
+		req.Header.Set("Authorization", "Share "+f.token)
+		res, err := f.api.Test(req, fiber.TestConfig{Timeout: 40 * time.Second})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	f.open(1)
+	data := randomBytes(mib + 5)
+	for name, tc := range map[string]struct {
+		end, undo string
+		status    int
+	}{
+		"revoked": {"UPDATE upload_links SET revoked_at=now()", "UPDATE upload_links SET revoked_at=NULL", 404},
+		"expired": {"UPDATE upload_links SET created_at=now()-interval '9 days',expires_at=now()-interval '1 second'", "UPDATE upload_links SET created_at=now(),expires_at=now()+interval '1 day'", 404},
+		"demoted": {"UPDATE organization_members SET role='member'", "UPDATE organization_members SET role='admin'", 404},
+		"full": {"INSERT INTO upload_link_files(id,link_id,name) SELECT gen_random_uuid(),id,'x' FROM upload_links",
+			"DELETE FROM upload_link_files WHERE name='x'", 410},
+	} {
+		u := f.begin(uuid.New(), name+".txt", len(data))
+		sent := func() int { return strings.Count(strings.Join(f.google.log, ","), ":send") }
+		before := sent()
+		end := func() {
+			f.exec(tc.end + " WHERE " + map[bool]string{true: "organization_id='" + f.org.String() + "'", false: "workspace_id='" + f.ws.String() + "'"}[name == "demoted"])
+		}
+		late = end
+		if status := put(u, data[:mib]); status != tc.status || sent() != before {
+			t.Fatal(name, "before the body", status, sent()-before)
+		}
+		late = nothing
+		f.exec(tc.undo)
+		if u = f.drop("PUT", "/uploads/"+u.ID.String()+"/chunk?offset=0", data[:mib]); u.Offset != mib {
+			t.Fatal(name, u)
+		}
+		before = sent()
+		during = end
+		if status := put(u, data[mib:]); status != tc.status || sent() != before {
+			t.Fatal(name, "before the last send", status, sent()-before)
+		}
+		during = nothing
+		f.exec(tc.undo)
+		// The upload was not damaged. Cancel it to free the only slot.
+		if u = f.drop("POST", "/uploads/"+u.ID.String()+"/cancel", nil); u.State != "canceled" {
+			t.Fatal(name, u)
+		}
+	}
+	if len(f.google.files) != 0 {
+		t.Fatal("a file was created", f.google.files)
+	}
+}
+
+func TestUploadLinkKeepsIdleUploads(t *testing.T) {
+	f, _ := setupDrop(t)
+	f.open(5)
+	first := f.token
+	own := f.start(uuid.New(), "note.txt", 5, "sub")
+	visitor := f.begin(uuid.New(), "plan.txt", 5)
+	f.exec("UPDATE storage_pool_uploads SET updated_at=now()-interval '10 minutes' WHERE pool_id=$1", f.pool)
+	f.open(5)
+	data := []byte("12345")
+	for _, name := range []string{"note.txt", "plan.txt"} {
+		if u := f.finish(f.begin(uuid.New(), name, 5), data); u.State != "completed" {
+			t.Fatal(name, u)
+		}
+	}
+	if u := f.send(own, data); u.State != "completed" {
+		t.Fatal("the administrator lost an upload", u)
+	}
+	f.token = first
+	if u := f.finish(visitor, data); u.State != "completed" {
+		t.Fatal("another visitor lost an upload", u)
+	}
+	if len(f.google.files) != 4 {
+		t.Fatal(f.google.files)
 	}
 }

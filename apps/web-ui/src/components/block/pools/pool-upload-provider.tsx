@@ -23,7 +23,6 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
   // The layout remounts this provider for another user, so one user is enough here.
   const [saved] = useState(() => new PendingUploads(userId))
   const [rows, setRows] = useState<PendingUpload[]>([])
-  useEffect(() => void saved.load().then(setRows), [saved])
   const [queue] = useState(
     () =>
       new PoolQueue(
@@ -44,6 +43,13 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
         }
       )
   )
+  useEffect(() => {
+    void saved.load().then(async ({ rows, canceling }) => {
+      setRows(rows)
+      // What could not be closed now is tried again after the next reload.
+      saved.remove(await queue.discard(canceling))
+    })
+  }, [saved, queue])
   const [virtualJobs, setVirtualJobs] = useState<Job[]>([])
   const [virtualQueue] = useState(() => new UploadQueue(setVirtualJobs, virtualUploadFailure))
   const sendVirtual: Send = async ({
@@ -85,7 +91,8 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
     [queue, virtualQueue]
   )
   const lost = allowed ? rows.filter((row) => row.wsId === wsId) : []
-  const forget = (gone: PendingUpload[]) => setRows(rows.filter((row) => !gone.includes(row)))
+  const forget = (gone: PendingUpload[]) =>
+    setRows((rows) => rows.filter((row) => !gone.includes(row)))
   // A dialog opened for one workspace must never offer another one's pools.
   if (request && (!allowed || request.wsId !== wsId)) setRequest(undefined)
   return (
@@ -96,8 +103,8 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
         recovery: lost.length
           ? {
               rows: lost,
-              resume: (files) => {
-                const { found, unmatched } = matchFiles(lost, files)
+              resume: async (files) => {
+                const { found, unmatched } = await matchFiles(lost, files)
                 forget(found.map(({ row }) => row))
                 void queue.restore(found)
                 return unmatched

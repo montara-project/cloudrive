@@ -4,7 +4,7 @@ import type { PoolUploadApi } from '@/lib/api/services/pools'
 import type { PendingUpload } from './pool-queue-storage'
 
 import { RateGate, slots, SpeedMeter } from './pool-rate'
-import { transfer, uploadError } from './pool-transfer'
+import { fingerprint, transfer, uploadError } from './pool-transfer'
 
 export type PoolTarget = { wsId: string; poolId: string; folder?: string; place: string }
 export type PoolJob = PoolTarget & {
@@ -14,6 +14,8 @@ export type PoolJob = PoolTarget & {
   key: string
   /** Modified time of the file the open session began with. */
   modified: number
+  /** Content of the file the open session began with. */
+  fingerprint?: string
   /** Continues an upload from before a page reload. */
   restored?: boolean
   controller: AbortController
@@ -27,7 +29,7 @@ export const isPending = (job: PoolJob) => ['queued', 'active', 'canceling'].inc
 const isFinal = (job: PoolJob) => !!job.upload && job.upload.state !== 'uploading'
 
 // The file may exist in Google after these, so sending it again could duplicate it.
-export const canRetryJob = (job: PoolJob) =>
+export const canRetryJob = (job: { state: string; reason?: string }) =>
   job.state === 'canceled' ||
   (job.state === 'failed' && !['verification_failed', 'unconfirmed'].includes(job.reason ?? ''))
 
@@ -143,6 +145,7 @@ export class PoolQueue {
         key: row.idempotency_key,
         file,
         modified: row.fileLastModified,
+        fingerprint: row.fingerprint,
         restored: true,
         controller: new AbortController(),
         state: 'queued',
@@ -168,11 +171,22 @@ export class PoolQueue {
     return this.start()
   }
 
-  /** Closes sessions nobody will continue. The server drops missed ones after a day. */
+  /**
+   * Closes sessions nobody will continue and returns the rows that are done. The
+   * server drops missed ones after a day.
+   */
   async discard(rows: PendingUpload[]) {
-    await Promise.allSettled(
-      rows.map((row) => row.sessionId && this.api(row).cancel(row.sessionId))
+    const closed = await Promise.all(
+      rows.map(async (row) => {
+        try {
+          if (row.sessionId) await this.api(row).cancel(row.sessionId)
+          return true
+        } catch (error) {
+          return uploadError(error).status === 404
+        }
+      })
     )
+    return rows.filter((_, i) => closed[i])
   }
 
   /** Fills the free worker slots. Resolves once every worker has run out of jobs. */
@@ -220,14 +234,22 @@ export class PoolQueue {
         },
       })
     try {
+      const print = signal.aborted ? job.fingerprint : await fingerprint(job.file)
+      const restart = () => {
+        renew(job)
+        job.fingerprint = print
+      }
+      if (!job.restored) job.fingerprint = print
       // Bytes of a changed file must never continue the session of the old one.
-      const changed = job.modified !== job.file.lastModified
-      if (changed && !job.upload) renew(job)
-      let upload = await send(changed && job.upload ? AbortSignal.abort() : signal)
+      const other = job.fingerprint !== print
+      const changed = other || job.modified !== job.file.lastModified
+      const stale = changed && !!job.upload
+      if (changed && !stale) restart()
+      let upload = await send(stale ? AbortSignal.abort() : signal)
       // The old session may have ended while the page was closed.
       const ended = canRetryJob({ ...job, state: upload.state, reason: upload.reason })
-      if (job.restored && ended && !signal.aborted) {
-        renew(job)
+      if (job.restored && (ended || (stale && other)) && !signal.aborted) {
+        restart()
         upload = await send(signal)
       }
       job.restored = false

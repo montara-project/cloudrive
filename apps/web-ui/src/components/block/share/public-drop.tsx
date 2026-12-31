@@ -7,7 +7,7 @@ import { useMemo, useRef, useState } from 'react'
 
 import { dropApi, validToken } from '@/lib/api/services/public-access'
 
-import { useDropQueue, type DropItem } from './drop-queue'
+import { canRetryDrop, useDropQueue, type DropItem } from './drop-queue'
 import { publicButton, PublicShell } from './public-shell'
 
 const labels: Record<DropItem['state'], string> = {
@@ -119,7 +119,7 @@ export function PublicDrop({ token }: { token: string }) {
                     Cancel
                   </Button>
                 )}
-                {item.state === 'failed' && item.file.size <= info.max_file_size && (
+                {canRetryDrop(item) && item.file.size <= info.max_file_size && (
                   <Button
                     variant="ghost"
                     size="sm"

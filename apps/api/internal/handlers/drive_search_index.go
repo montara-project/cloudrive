@@ -41,13 +41,19 @@ func (h *s3GatewayHandler) searchIndexed(ctx context.Context, owner categoryOwne
 		byID[a.ID.String()] = a
 		ids = append(ids, a.ID.String())
 	}
-	rows, err := h.app.DB.QueryContext(ctx, `SELECT a.id,s.updated_at,
- s.indexed AND NOT s.partial AND s.failure='' AND s.updated_at>now()-make_interval(secs=>$6),f.entry,COALESCE(f.drive_name,'')
+	// A full Google root is complete only with its Shared Drive discovery and every drive.
+	rows, err := h.app.DB.QueryContext(ctx, `SELECT a.id,LEAST(s.updated_at,drives.oldest),
+ s.indexed AND NOT s.partial AND s.failure='' AND LEAST(s.updated_at,drives.oldest)>now()-make_interval(secs=>$6)
+ AND (p.slug<>'google_drive' OR COALESCE(a.settings->>'root_folder_id','') NOT IN ('','root') OR COALESCE(drives.ready,false)),f.entry,COALESCE(f.drive_name,'')
  FROM workspaces w
  JOIN organization_members m ON m.organization_id=w.organization_id AND m.user_id=$2
  JOIN storage_accounts a ON a.workspace_id=w.id
  JOIN providers p ON p.id=a.provider_id
  JOIN category_scans s ON s.account_id=a.id
+ LEFT JOIN LATERAL (
+ SELECT min(updated_at) AS oldest,bool_or(drive_id='') AND bool_and(indexed AND failure='') AS ready
+ FROM category_drive_scans WHERE account_id=a.id
+ ) drives ON true
  LEFT JOIN LATERAL (
  SELECT entry,drive_name FROM (
  SELECT l.entry,'' AS drive_name FROM category_local_files l
@@ -63,7 +69,7 @@ func (h *s3GatewayHandler) searchIndexed(ctx context.Context, owner categoryOwne
  ) matches ORDER BY (entry->>'last_modified')::timestamptz DESC NULLS LAST LIMIT $5
  ) f ON true
  WHERE w.id=$1 AND w.deleted_at IS NULL AND a.id=ANY($3::uuid[]) AND `+activeCategoryAccount+`
- AND NOT a.category_paused AND s.failure<>'denied' AND s.updated_at>now()-make_interval(secs=>$7)`,
+ AND NOT a.category_paused AND s.failure<>'denied' AND LEAST(s.updated_at,drives.oldest)>now()-make_interval(secs=>$7)`,
 		categoryPlan, owner.workspace, owner.user, ids, term, driveListCap+1, searchIndexFresh.Seconds(), searchIndexKeep.Seconds())
 	if err != nil {
 		return nil, err
@@ -128,6 +134,7 @@ func liveSearch(accounts []accountWithProvider, index map[string]*searchIndex, t
 
 // mergeSearchIndex adds indexed files the live search did not return. An index
 // that is not fresh only fills in for a live search that failed or was cut short.
+// A provider that denies access also hides what was indexed before.
 func mergeSearchIndex(result *driveCollection, accounts []accountWithProvider, index map[string]*searchIndex) dtos.Metadata {
 	key := func(e DriveEntry) string {
 		if e.ProviderSlug == "google_drive" {
@@ -140,15 +147,17 @@ func mergeSearchIndex(result *driveCollection, accounts []accountWithProvider, i
 		seen[key(e)] = true
 	}
 	short := slices.Clone(result.truncated)
+	denied := map[string]bool{}
 	for _, f := range result.failed {
 		short = append(short, f.AccountID)
+		denied[f.AccountID] = f.Reason == "denied"
 	}
 	var oldest time.Time
 	indexed, live := 0, len(accounts)
 	for _, a := range accounts {
 		id := a.ID.String()
 		idx := index[id]
-		if idx == nil || !idx.fresh && !slices.Contains(short, id) {
+		if idx == nil || denied[id] || !idx.fresh && !slices.Contains(short, id) {
 			continue
 		}
 		indexed++

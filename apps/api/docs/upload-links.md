@@ -18,11 +18,15 @@ admins create and revoke links in the Files view of a pool. The page is `/drop#<
   link stops working once that person is no longer an owner or admin of the organization.
 - Each file reserves a row in `upload_link_files` under a lock on the link. Canceled and failed
   uploads give the slot back. Uploads that may have created a file keep it.
-- Every chunk checks the link again, so revoking or expiry also stops a running upload.
+- Every chunk checks the link before its body is read and again before anything is sent to Google.
+  The last chunk, which creates the file, checks it once more after the pool checks. Revoking,
+  expiry or losing the role therefore also stops a running upload.
+- A visitor never ends another upload with the same name, not even an idle one. The new file gets
+  another name instead. Only the general cleanup of uploads idle for a day still applies.
 
 ## Limits
 
 - Accepted types are checked against the file name and the declared type. The content is not
   inspected, so treat received files as untrusted.
-- Chunks share the general limit of 100 requests per minute and IP, about 100 MB per minute. The
-  larger budget in `apiLimit` matches only the signed-in pool upload path.
+- Chunks share the budget of 1200 requests per minute and IP with signed-in pool uploads, see
+  `apiLimit`. All other requests of the page count toward the general limit of 100.

@@ -1,4 +1,5 @@
 import { isPending, type PoolJob, type PoolTarget } from './pool-queue'
+import { fingerprint } from './pool-transfer'
 
 /** What is needed to continue an upload after a reload. Never the file itself. */
 export type PendingUpload = PoolTarget & {
@@ -11,6 +12,8 @@ export type PendingUpload = PoolTarget & {
   fileName: string
   fileSize: number
   fileLastModified: number
+  /** Missing until the upload has started, and in rows of older versions. */
+  fingerprint?: string
   offset: number
   state: PoolJob['state']
   savedAt: number
@@ -91,17 +94,21 @@ export class PendingUploads {
     this.tail = this.tail.then(() => this.rows.write(put, remove)).catch(() => {})
   }
 
-  /** Uploads whose page is gone. */
-  async load(): Promise<PendingUpload[]> {
-    if (!this.userId) return []
+  /** Uploads whose page is gone. The user already gave up those in `canceling`. */
+  async load(): Promise<{ rows: PendingUpload[]; canceling: PendingUpload[] }> {
+    if (!this.userId) return { rows: [], canceling: [] }
     try {
       const [rows, live] = await Promise.all([this.rows.all(), this.live()])
       const lost = rows.filter((row) => !live.has(row.page))
       const old = lost.filter((row) => row.savedAt < Date.now() - MAX_AGE_MS)
       this.remove(old)
-      return lost.filter((row) => row.userId === this.userId && !old.includes(row))
+      const mine = lost.filter((row) => row.userId === this.userId && !old.includes(row))
+      return {
+        rows: mine.filter((row) => row.state !== 'canceling'),
+        canceling: mine.filter((row) => row.state === 'canceling'),
+      }
     } catch {
-      return []
+      return { rows: [], canceling: [] }
     }
   }
 
@@ -120,8 +127,8 @@ export class PendingUploads {
     for (const job of jobs) {
       if (!isPending(job) && job.state !== 'interrupted') continue
       gone.delete(job.id)
-      const { key, upload, state, modified } = job
-      const mark = [key, state, modified, upload?.id, upload?.offset].join()
+      const { key, upload, state, modified, fingerprint } = job
+      const mark = [key, state, modified, fingerprint, upload?.id, upload?.offset].join()
       if (this.written.get(job.id) === mark) continue
       this.written.set(job.id, mark)
       put.push({
@@ -137,6 +144,7 @@ export class PendingUploads {
         fileName: job.file.name,
         fileSize: job.file.size,
         fileLastModified: modified,
+        fingerprint,
         offset: upload?.offset ?? 0,
         state,
         savedAt: Date.now(),
@@ -157,9 +165,26 @@ const exact = (row: PendingUpload, file: File) =>
  * each time it is chosen, so name and size also match when only one file and
  * one modified time fit. The queue then sends that file from the start.
  */
-export function matchFiles(rows: PendingUpload[], files: File[]) {
+export async function matchFiles(rows: PendingUpload[], files: File[]) {
   const spare = files.filter((file) => !rows.some((row) => exact(row, file)))
   const used = new Set<File>()
+  // Tells files apart that agree in name, size and modified time.
+  const prints = new Map<File, string>()
+  for (const file of files)
+    if (!spare.includes(file)) prints.set(file, await fingerprint(file).catch(() => ''))
+  const known = new Set(rows.map((row) => row.fingerprint))
+  const pick = (row: PendingUpload) => {
+    const same = files.filter((file) => exact(row, file))
+    const own = same.find((file) => row.fingerprint && prints.get(file) === row.fingerprint)
+    // The file of another upload must not take this one's place.
+    const free = same.filter((file) => !known.has(prints.get(file)))
+    return (
+      own ??
+      free.find((file) => !used.has(file)) ??
+      free[0] ??
+      (row.fingerprint ? undefined : same[0])
+    )
+  }
   const found: { row: PendingUpload; file: File }[] = []
   // Two different files can share a name and size, so guess only when nothing else fits.
   const guess = (row: PendingUpload) => {
@@ -174,7 +199,7 @@ export function matchFiles(rows: PendingUpload[], files: File[]) {
     return options.length === 1 && !rivals.length ? options[0] : undefined
   }
   for (const row of rows) {
-    const file = files.find((file) => exact(row, file)) ?? guess(row)
+    const file = pick(row) ?? guess(row)
     if (!file) continue
     used.add(file)
     found.push({ row, file })

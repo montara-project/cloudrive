@@ -39,7 +39,7 @@ func clientIPHeader() string {
 	return "X-Forwarded-For"
 }
 
-var poolChunkPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
+var poolChunkPath = regexp.MustCompile(`(?i)^/v1/(workspaces/[^/]+/pools/[^/]+|public-links/drop)/uploads/[^/]+/chunk/?$`)
 
 // Create, status and cancel. A batch needs at least one of them per file.
 var poolSessionPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads(/[^/]+(/cancel)?)?/?$`)

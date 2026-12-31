@@ -24,6 +24,16 @@ export function uploadError(error: unknown): Failure {
   }
 }
 
+const SAMPLE = 64 * 1024
+
+/** Tells files with the same name, size and time apart without reading them whole. */
+export async function fingerprint(file: File) {
+  const starts = [0, Math.floor((file.size - SAMPLE) / 2), file.size - SAMPLE]
+  const samples = starts.map((at) => file.slice(Math.max(0, at), Math.max(0, at) + SAMPLE))
+  const hash = await crypto.subtle.digest('SHA-256', await new Blob(samples).arrayBuffer())
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 const canRetry = ({ status, code }: Failure) =>
   !status || transient.has(status) || code === 'busy' || code === 'offset_mismatch'
 

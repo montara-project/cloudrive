@@ -136,6 +136,12 @@ func (h *poolUploads) moveOn(ctx context.Context, u *poolUpload, reason string, 
 
 // advance handles one chunk that starts at u.Sent. The caller holds the lease.
 func (h *poolUploads) advance(ctx context.Context, u *poolUpload, chunk []byte) error {
+	// Reading a slow chunk can outlast the link it came through.
+	if h.links != nil {
+		if err := h.links.permit(ctx, h.db, u.Key); err != nil {
+			return err
+		}
+	}
 	if u.Session == "" {
 		return h.relocate(ctx, u)
 	}

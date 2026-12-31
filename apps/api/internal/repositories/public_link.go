@@ -71,7 +71,7 @@ func (r PublicLinks) List(ctx context.Context, ws uuid.UUID) ([]models.PublicLin
 // cannot pass the limit. It returns false once none is left.
 func (r PublicLinks) CountDownload(ctx context.Context, id uuid.UUID) (bool, error) {
 	res, err := r.DB.ExecContext(ctx, `UPDATE public_links SET download_count=download_count+1
-		WHERE id=$1 AND revoked_at IS NULL AND (max_downloads IS NULL OR download_count<max_downloads)`, id)
+		WHERE id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>clock_timestamp()) AND (max_downloads IS NULL OR download_count<max_downloads)`, id)
 	if err != nil {
 		return false, err
 	}
