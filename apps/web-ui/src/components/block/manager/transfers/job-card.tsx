@@ -63,7 +63,7 @@ const controls = [
 
 /** Shared with the header row, so the columns line up. Narrow screens stack them. */
 export const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem_8rem_6rem_9rem] @4xl:pointer-coarse:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem_7.5rem_4rem_9rem]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 @4xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_4.5rem_8rem_4rem_11rem] @4xl:pointer-coarse:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_4.5rem_8rem_4rem_12rem]'
 
 export function JobCard({
   wsId,
@@ -116,7 +116,8 @@ export function JobCard({
       {job.status === 'review' && (
         <IconAction
           label="Review"
-          className="h-8 w-auto gap-1 px-1 font-bold text-primary"
+          size="sm"
+          className="px-2 font-bold text-primary max-sm:h-11 pointer-coarse:h-11"
           name={name}
           onClick={() => {
             setOpen(false)
@@ -132,7 +133,8 @@ export function JobCard({
           job.actions.includes(action) && (
             <IconAction
               key={action}
-              className="h-8 w-auto gap-1 px-1 font-bold text-primary"
+              size="sm"
+              className="px-2 font-bold text-primary max-sm:h-11 pointer-coarse:h-11"
               label={label}
               name={name}
               disabled={control.isPending}
@@ -214,7 +216,7 @@ export function JobCard({
         <div
           className={cn(
             columns,
-            'group relative min-h-[64px] py-1 hover:bg-muted/60 focus-within:bg-muted/60 @max-4xl:gap-y-1'
+            'group relative min-h-[64px] py-1 hover:bg-blue-50 focus-within:bg-blue-50 dark:hover:bg-muted dark:focus-within:bg-muted @max-4xl:gap-y-1'
           )}
         >
           <button
@@ -244,7 +246,7 @@ export function JobCard({
               </span>
             </span>
           </div>
-          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-xs text-muted-foreground @max-4xl:col-span-full @max-4xl:row-start-2">
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-[13px] text-muted-foreground @max-4xl:col-span-full @max-4xl:row-start-2">
             {[job.source, job.destination].map((party, i) => (
               <Fragment key={i}>
                 {i === 1 && <IconArrowRight className="size-3.5 shrink-0" />}
@@ -255,7 +257,7 @@ export function JobCard({
               </Fragment>
             ))}
           </div>
-          <span className="text-xs tabular-nums @max-4xl:hidden">
+          <span className="text-[13px] tabular-nums @max-4xl:hidden">
             {job.files_total ? formatBytes(job.bytes_total) : '—'}
           </span>
           <div className="text-xs @max-4xl:justify-self-end @max-4xl:col-start-2 @max-4xl:row-start-1">
@@ -282,7 +284,7 @@ export function JobCard({
               <Progress className="mt-1 h-1" aria-label={`${name} progress`} value={percent} />
             )}
           </div>
-          <div className="text-xs text-muted-foreground tabular-nums @max-4xl:col-start-1 @max-4xl:row-start-3 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-x-3">
+          <div className="text-[13px] text-muted-foreground tabular-nums @max-4xl:col-start-1 @max-4xl:row-start-3 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-x-3">
             <span className="@4xl:hidden">
               {job.files_total ? formatBytes(job.bytes_total) : '—'}
             </span>
@@ -306,13 +308,14 @@ export function JobCard({
               </time>
             ))}
           </div>
-          <div className="relative flex flex-wrap justify-end gap-1 @max-4xl:col-start-2 @max-4xl:row-start-3">
-            <div className="flex flex-wrap justify-end gap-1 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="relative flex flex-wrap items-center justify-end @max-4xl:col-start-2 @max-4xl:row-start-3">
+            <div className="flex flex-wrap items-center justify-end gap-1 group-hover:opacity-100 group-focus-within:opacity-100">
               {buttons}
             </div>
             <IconAction
               label="Open details"
-              className="h-8 w-auto"
+              size="sm"
+              className="px-2 font-bold max-sm:h-11 pointer-coarse:h-11"
               aria-haspopup="dialog"
               name={name}
               onClick={() => setOpen(true)}

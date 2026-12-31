@@ -1,5 +1,5 @@
-import { Input, LoadingRows } from '@cloudrive/shared/ui'
-import { IconSearch } from '@tabler/icons-react'
+import { Button, Input, LoadingRows } from '@cloudrive/shared/ui'
+import { IconFolders, IconSearch, IconTransfer } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
@@ -7,6 +7,7 @@ import type { TransferJob } from '@/lib/api/dtos/transfer-center'
 
 import { isRestoring, transferQueries, useRefreshFolders } from '@/lib/api/queries/transfer-center'
 
+import { listHeader, primaryButton, SharedEmpty } from '../../drive/shared-controls'
 import { columns, JobCard } from './job-card'
 import { Choice, Pager, Problem, usePages } from './parts'
 
@@ -67,14 +68,14 @@ export function QueueTools({
   return (
     <div className="flex min-w-0 flex-1 items-center justify-end gap-2 max-sm:basis-full">
       <div className="relative min-w-0 flex-1 sm:max-w-72">
-        <IconSearch className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+        <IconSearch className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
         <Input
           type="search"
           aria-label="Search transfers"
           placeholder="Search transfers"
           value={text}
           onChange={(e) => change(e.target.value)}
-          className="h-10 rounded-xl border-border ps-8 text-sm shadow-none"
+          className="h-10 rounded-xl border-border ps-10 shadow-none"
         />
       </div>
       <Choice
@@ -82,7 +83,7 @@ export function QueueTools({
         value={view}
         options={views}
         onChange={show}
-        className="h-10 w-auto shrink-0 rounded-xl border-border shadow-none"
+        className="h-10 w-auto shrink-0 gap-2 rounded-xl border-border text-sm font-bold shadow-none"
       />
     </div>
   )
@@ -92,11 +93,16 @@ export function Queue({
   view,
   query,
   review,
+  browse,
+  clear,
 }: {
   wsId: string
   view: string
   query: string
   review: (id: string) => void
+  browse: () => void
+  /** Resets the search and the status filter. */
+  clear: () => void
 }) {
   const top = useRef<HTMLDivElement>(null)
   const pages = usePages()
@@ -134,18 +140,18 @@ export function Queue({
                   <div className="rounded-2xl border bg-background text-sm">
                     <div
                       aria-hidden
-                      className={`${columns} sticky top-0 z-20 rounded-t-lg bg-muted border-b py-2 text-xs font-medium text-muted-foreground @max-4xl:hidden`}
+                      className={`${listHeader} ${columns} rounded-t-2xl @max-4xl:hidden`}
                     >
                       <span>Transfer</span>
                       <span>From and to</span>
                       <span>Size</span>
                       <span>Status</span>
                       <span>Started</span>
-                      <span>Actions</span>
+                      <span className="text-end">Actions</span>
                     </div>
                     <ul
                       aria-busy={list.isPlaceholderData}
-                      className="divide-y aria-busy:opacity-60"
+                      className="divide-y aria-busy:opacity-60 [&>li:last-child>div]:rounded-b-2xl"
                     >
                       {recent.map((job) => (
                         <JobCard key={job.id} wsId={wsId} job={job} review={() => review(job.id)} />
@@ -156,17 +162,35 @@ export function Queue({
               )}
             </>
           ) : (
-            list.data && (
-              <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
-                {pages.page > 1
-                  ? 'No transfers on this page.'
-                  : query
-                    ? 'No transfers match your search.'
-                    : view === 'all'
-                      ? 'No transfers yet. Select files in Browse to start one.'
-                      : 'No transfers in this list.'}
-              </p>
-            )
+            list.data &&
+            (pages.page > 1 ? (
+              <p className="p-6 text-center text-muted-foreground">No transfers on this page.</p>
+            ) : query || view !== 'all' ? (
+              <SharedEmpty
+                icon={IconSearch}
+                title="No matching transfers"
+                description="Try another name or status."
+              >
+                <Button
+                  variant="outline"
+                  className="h-10 rounded-full border-border px-5 font-bold shadow-none max-md:h-11"
+                  onClick={clear}
+                >
+                  Clear filters
+                </Button>
+              </SharedEmpty>
+            ) : (
+              <SharedEmpty
+                icon={IconTransfer}
+                title="No transfers yet"
+                description="Select files or folders in Browse, then copy or move them to another account. You can follow the progress here."
+              >
+                <Button className={primaryButton} onClick={browse}>
+                  <IconFolders />
+                  Browse files
+                </Button>
+              </SharedEmpty>
+            ))
           )}
         </>
       )}

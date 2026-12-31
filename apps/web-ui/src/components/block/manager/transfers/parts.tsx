@@ -87,28 +87,31 @@ export function Pager({
     top.current?.scrollIntoView({ block: 'nearest' })
   }
   return (
-    <nav aria-label={label} className="flex items-center justify-between gap-2 text-sm">
-      <span role="status" className="text-muted-foreground">
-        Page {pages.page.toLocaleString()}
-      </span>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pages.page === 1}
-          onClick={() => show(pages.previous)}
-        >
-          <IconChevronLeft /> Previous
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!next}
-          onClick={() => next && !loading && show(() => pages.next(next))}
-        >
-          Next <IconChevronRight />
-        </Button>
-      </div>
+    <nav
+      aria-label={label}
+      className="flex items-center justify-end gap-2 text-[13px] font-bold text-muted-foreground"
+    >
+      <span role="status">Page {pages.page.toLocaleString()}</span>
+      <Button
+        size="icon"
+        variant="outline"
+        className="size-[30px] border-border max-md:size-11"
+        aria-label="Previous page"
+        disabled={pages.page === 1}
+        onClick={() => show(pages.previous)}
+      >
+        <IconChevronLeft />
+      </Button>
+      <Button
+        size="icon"
+        variant="outline"
+        className="size-[30px] border-border max-md:size-11"
+        aria-label="Next page"
+        disabled={!next}
+        onClick={() => next && !loading && show(() => pages.next(next))}
+      >
+        <IconChevronRight />
+      </Button>
     </nav>
   )
 }

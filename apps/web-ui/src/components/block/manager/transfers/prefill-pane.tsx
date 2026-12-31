@@ -21,32 +21,36 @@ export function PrefillPane({
   return (
     <section
       aria-label="Selected files"
-      className="flex min-w-0 flex-col rounded-xl border bg-card"
+      className="flex min-w-0 flex-col rounded-2xl border bg-background"
     >
-      <div className="flex items-start justify-between gap-2 border-b p-3">
+      <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
         <div className="min-w-0 space-y-1 wrap-anywhere">
-          <h3 className="text-xs font-medium text-muted-foreground">Selected files</h3>
-          <p className="text-sm font-medium">
+          <h3 className="text-base font-extrabold">Selected files</h3>
+          <p className="text-sm font-semibold">
             {count(items.length, 'item')} from {account ?? 'an account that is not available'}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             Open the destination folder, then choose Copy or Move.
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={dismiss}>
+        <Button
+          variant="outline"
+          className="rounded-full border-border px-4 font-bold text-primary shadow-none"
+          onClick={dismiss}
+        >
           Clear
         </Button>
       </div>
       <ul className="max-h-[52dvh] divide-y overflow-y-auto text-sm">
         {items.map((item) => (
-          <li key={nodeKey(item)} className="flex min-h-11 items-center gap-2 px-3 py-1.5">
+          <li key={nodeKey(item)} className="flex min-h-[49px] items-center gap-3 px-4 py-1.5">
             {item.folder ? (
               <IconFolderFilled className="size-5 shrink-0 text-primary" />
             ) : (
               <FileIcon fileName={item.name} className="size-7" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium" title={item.key || item.name}>
+              <p className="truncate font-bold" title={item.key || item.name}>
                 {item.name}
               </p>
               {!item.folder && (

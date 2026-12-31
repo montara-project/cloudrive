@@ -86,7 +86,7 @@ export default function SettingsFormDialog({
               variant="outline"
               disabled={pending}
               onClick={close}
-              className="h-[42px] rounded-full px-4 font-bold shadow-none max-md:h-11"
+              className="h-[42px] rounded-full border-border px-4 font-bold shadow-none max-md:h-11"
             >
               {cancel}
             </Button>
