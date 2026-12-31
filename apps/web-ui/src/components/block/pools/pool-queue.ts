@@ -28,28 +28,37 @@ export const canRetryJob = (job: PoolJob) =>
 export const visibleJobs = (jobs: PoolJob[], wsId: string, allowed: boolean) =>
   allowed ? jobs.filter((job) => job.wsId === wsId) : []
 
-/** One file at a time, each with the destination chosen when it was added. */
+const NOTIFY_MS = 150
+
+/** A few files at a time, each with the destination chosen when it was added. */
 export class PoolQueue {
   private jobs: PoolJob[] = []
   private tail = Promise.resolve()
+  private workers = 0
+  private timer?: ReturnType<typeof setTimeout>
   private api: (target: PoolTarget) => PoolUploadApi
   private notify: (jobs: PoolJob[]) => void
   private settled: (job: PoolJob) => void
   private wait?: Parameters<typeof transfer>[1]['wait']
+  private limit: number
 
   constructor(
     api: (target: PoolTarget) => PoolUploadApi,
     notify: (jobs: PoolJob[]) => void,
     settled: (job: PoolJob) => void,
-    wait?: Parameters<typeof transfer>[1]['wait']
+    wait?: Parameters<typeof transfer>[1]['wait'],
+    limit = 3
   ) {
     this.api = api
     this.notify = notify
     this.settled = settled
     this.wait = wait
+    this.limit = limit
   }
 
   private update() {
+    clearTimeout(this.timer)
+    this.timer = undefined
     this.notify(this.jobs.map((job) => ({ ...job })))
   }
 
@@ -64,14 +73,34 @@ export class PoolQueue {
         state: 'queued',
       }
       this.jobs.push(job)
-      this.enqueue(job)
     }
     this.update()
+    return this.start()
+  }
+
+  /** Fills the free worker slots. Resolves once every worker has run out of jobs. */
+  private start() {
+    const started = [this.tail]
+    while (this.workers < this.limit) started.push(this.work())
+    this.tail = Promise.all(started).then(() => {})
     return this.tail
   }
 
-  private enqueue(job: PoolJob) {
-    this.tail = this.tail.then(() => (job.state === 'queued' ? this.run(job) : undefined))
+  private async work() {
+    this.workers++
+    // Lets the caller cancel a job it just added before anything is sent.
+    await Promise.resolve()
+    // `run` marks the job active before it waits, so no other worker can pick it.
+    for (;;) {
+      const job = this.jobs.find((j) => j.state === 'queued')
+      if (!job) break
+      await this.run(job)
+    }
+    this.workers--
+  }
+
+  private settle(job: PoolJob) {
+    if (!this.jobs.some((j) => j.poolId === job.poolId && isPending(j))) this.settled(job)
   }
 
   private async run(job: PoolJob) {
@@ -88,7 +117,7 @@ export class PoolQueue {
         wait: this.wait,
         onUpdate: (upload) => {
           job.upload = upload
-          this.update()
+          this.timer ??= setTimeout(() => this.update(), NOTIFY_MS)
         },
       })
       job.state = upload.state
@@ -101,30 +130,51 @@ export class PoolQueue {
       job.state = job.upload ? 'interrupted' : signal.aborted ? 'canceled' : 'failed'
     }
     this.update()
-    if (!this.jobs.some((j) => j.poolId === job.poolId && isPending(j))) this.settled(job)
+    this.settle(job)
   }
 
   resume(id: string) {
-    const job = this.jobs.find((j) => j.id === id)
-    if (!job || !(job.state === 'interrupted' || canRetryJob(job))) return
-    if (isFinal(job)) {
-      job.key = crypto.randomUUID()
-      job.upload = undefined
+    return this.retry((job) => job.id === id)
+  }
+
+  /** Skips files that may already be in Google, like `canRetryJob`. */
+  retryFailed(wsId: string) {
+    return this.retry((job) => job.wsId === wsId)
+  }
+
+  private retry(match: (job: PoolJob) => boolean) {
+    for (const job of this.jobs) {
+      if (!match(job) || !(job.state === 'interrupted' || canRetryJob(job))) continue
+      if (isFinal(job)) {
+        job.key = crypto.randomUUID()
+        job.upload = undefined
+      }
+      job.controller = new AbortController()
+      job.state = 'queued'
+      job.reason = undefined
+      job.status = undefined
     }
-    job.controller = new AbortController()
-    job.state = 'queued'
-    job.reason = undefined
-    job.status = undefined
-    this.enqueue(job)
     this.update()
-    return this.tail
+    return this.start()
   }
 
   cancel(id?: string) {
+    this.stop((job) => !id || job.id === id)
+  }
+
+  cancelAll(wsId: string) {
+    this.stop((job) => job.wsId === wsId)
+  }
+
+  private stop(match: (job: PoolJob) => boolean) {
+    // One dropped job per pool: these never run, so nothing else would settle them.
+    const dropped = new Map<string, PoolJob>()
     for (const job of this.jobs) {
-      if (id && job.id !== id) continue
-      if (job.state === 'queued' && !job.upload) job.state = 'canceled'
-      else if (job.state === 'active') {
+      if (!match(job)) continue
+      if (job.state === 'queued' && !job.upload) {
+        job.state = 'canceled'
+        dropped.set(job.poolId, job)
+      } else if (job.state === 'active') {
         job.state = 'canceling'
         job.controller.abort()
       } else if (job.state === 'interrupted' || job.state === 'queued') {
@@ -135,6 +185,7 @@ export class PoolQueue {
       }
     }
     this.update()
+    for (const job of dropped.values()) this.settle(job)
   }
 
   clear(wsId: string) {

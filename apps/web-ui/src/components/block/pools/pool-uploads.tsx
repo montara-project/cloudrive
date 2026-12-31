@@ -1,5 +1,5 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
+import { Button, Progress } from '@cloudrive/shared/ui'
 import { useState } from 'react'
 
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -7,6 +7,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { uploadAction, UploadRow, UploadToast } from '../drive/upload-toast'
 import { reasonLabel } from './pool-model'
 import { canRetryJob, isPending, type PoolJob, type PoolQueue } from './pool-queue'
+import { compactJobs, isIssue, summarize } from './pool-summary'
 import { usePoolUploads } from './pool-upload-context'
 
 function progress(job: PoolJob) {
@@ -49,30 +50,91 @@ export function PoolUploads() {
   const { wsId } = useWorkspaceContext()
   const { jobs, queue } = usePoolUploads()
   const [collapsed, setCollapsed] = useState(false)
+  const [showAll, setShowAll] = useState(false)
   if (!queue || !jobs.length) return null
   const open = jobs.filter((job) => isPending(job) || job.state === 'interrupted').length
-  const failed = jobs.filter((job) => job.state === 'failed' || job.state === 'interrupted').length
+  const compact = compactJobs(jobs)
   return (
     <UploadToast
       title="Virtual Drive uploads"
       total={jobs.length}
       done={jobs.filter((job) => job.state === 'completed').length}
-      issues={failed}
+      issues={jobs.filter(isIssue).length}
       hint={
         open > 0
           ? 'You can use other pages. Closing this tab or signing out stops uploads.'
           : undefined
       }
+      summary={jobs.length > 1 && <Summary jobs={jobs} queue={queue} wsId={wsId} />}
       finished={jobs.every((job) => job.state === 'completed')}
       collapsed={collapsed}
       onToggle={() => setCollapsed(!collapsed)}
       onClear={jobs.length > open ? () => queue.clear(wsId) : undefined}
       onClose={() => queue.clear(wsId)}
     >
-      {jobs.map((job) => (
+      {compact.length < jobs.length && (
+        <li className="px-4 py-1">
+          <Button
+            variant="ghost"
+            className="h-8 rounded-[10px] px-2 text-[13px] font-extrabold text-primary max-md:h-11"
+            onClick={() => setShowAll(!showAll)}
+          >
+            {showAll ? 'Show compact' : `Show all ${jobs.length} files`}
+          </Button>
+        </li>
+      )}
+      {(showAll ? jobs : compact).map((job) => (
         <Row key={job.id} job={job} queue={queue} />
       ))}
     </UploadToast>
+  )
+}
+
+function Summary({ jobs, queue, wsId }: { jobs: PoolJob[]; queue: PoolQueue; wsId: string }) {
+  const { sent, total, percent, active, waiting, failed, done } = summarize(jobs)
+  const retryable = jobs.some(
+    (job) => job.state === 'interrupted' || (job.state === 'failed' && canRetryJob(job))
+  )
+  const cancelable = jobs.some(
+    (job) => job.state === 'queued' || job.state === 'active' || job.state === 'interrupted'
+  )
+  return (
+    <div className="border-t px-4 py-2 text-[13px] text-muted-foreground tabular-nums">
+      <p>
+        {formatBytes(sent)} of {formatBytes(total)} · {percent}%
+      </p>
+      <Progress
+        aria-label="Overall upload progress"
+        value={percent}
+        indicatorClassName="bg-[#3294e7]"
+        className="my-1.5"
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p>
+          {active} active · {waiting} waiting · {failed} failed · {done} done
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {retryable && (
+            <Button
+              variant="outline"
+              className={uploadAction}
+              onClick={() => void queue.retryFailed(wsId)}
+            >
+              Retry failed
+            </Button>
+          )}
+          {cancelable && (
+            <Button
+              variant="outline"
+              className={uploadAction}
+              onClick={() => queue.cancelAll(wsId)}
+            >
+              Cancel all
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
