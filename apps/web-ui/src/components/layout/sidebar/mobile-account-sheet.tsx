@@ -26,7 +26,7 @@ export default function MobileAccountSheet(props: Props) {
       side="bottom"
       showCloseButton={false}
       aria-describedby={undefined}
-      className="@container gap-0 overflow-y-auto rounded-t-2xl bg-background pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(15_23_42/0.36)] data-[side=bottom]:h-[86dvh]"
+      className="scrollbar-seamless @container gap-0 overflow-y-auto rounded-t-2xl bg-background pl-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(15_23_42/0.36)] data-[side=bottom]:h-[86dvh]"
     >
       <div className="mx-auto my-2 h-1.5 w-12 shrink-0 rounded-full bg-muted-foreground/30" />
       <div className="mb-2 flex shrink-0 items-center gap-[8px] pl-1">
@@ -100,7 +100,7 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
         />
       </label>
       <div
-        className="flex shrink-0 gap-2 overflow-auto px-1 py-2"
+        className="scrollbar-seamless flex shrink-0 gap-2 overflow-auto px-1 py-2"
         aria-label="Filter by provider"
         role="group"
       >
@@ -126,7 +126,10 @@ function AccountList({ accounts, selected, org, ws, pinned, toggle, visit }: Pro
           </button>
         ))}
       </div>
-      <div ref={list} className="min-h-[100px] flex-1 overflow-y-auto overscroll-contain">
+      <div
+        ref={list}
+        className="scrollbar-seamless min-h-[100px] flex-1 overflow-y-auto overscroll-contain"
+      >
         {!matches.length && (
           <p role="status" className="p-4 text-center text-muted-foreground">
             No matching accounts

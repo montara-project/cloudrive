@@ -227,12 +227,12 @@ export function Pager({
 }
 
 const colors = [
-  'bg-blue-100 text-blue-800',
-  'bg-emerald-100 text-emerald-800',
-  'bg-violet-100 text-violet-800',
-  'bg-orange-100 text-orange-800',
-  'bg-rose-100 text-rose-800',
-  'bg-cyan-100 text-cyan-800',
+  'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',
+  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+  'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+  'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200',
+  'bg-cyan-100 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-200',
 ]
 export function Initials({ name, small = false }: { name: string; small?: boolean }) {
   const initials = name

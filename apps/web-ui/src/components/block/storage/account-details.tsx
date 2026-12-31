@@ -200,7 +200,7 @@ export function AccountDetails({
             <IconX />
           </Button>
         </header>
-        <div className="min-h-0 flex-1 overflow-auto space-y-7 p-5 sm:p-7 wrap-anywhere [&_h3]:font-extrabold [&_h3]:text-base">
+        <div className="scrollbar-seamless min-h-0 flex-1 overflow-auto space-y-7 p-5 sm:p-7 wrap-anywhere [&_h3]:font-extrabold [&_h3]:text-base">
           <div className="flex items-center gap-2">
             <span className="mr-1 grid size-[52px] place-items-center rounded-xl border shrink-0 [&>span]:scale-150">
               <Logo row={row} />

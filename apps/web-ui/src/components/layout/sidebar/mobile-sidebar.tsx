@@ -67,10 +67,10 @@ export default function MobileSidebar({ drive, inSettings, onSearch }: Props) {
           </SheetClose>
         </header>
         {inSettings ? (
-          <SettingsSidebar className="min-h-0 min-w-0 flex-1 [@media(max-height:25rem)]:overflow-y-auto" />
+          <SettingsSidebar className="scrollbar-seamless min-h-0 min-w-0 flex-1 [@media(max-height:25rem)]:overflow-y-auto" />
         ) : (
           <>
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain py-3">
+            <div className="scrollbar-seamless min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain py-3">
               <div className="px-3 pb-1">
                 <SearchButton
                   onClick={() => {

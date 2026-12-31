@@ -82,7 +82,7 @@ export function UploadPanel({
           </Button>
         )}
       </div>
-      <div hidden={collapsed} className="max-h-[35dvh] overflow-auto px-3">
+      <div hidden={collapsed} className="scrollbar-seamless max-h-[35dvh] overflow-auto px-3">
         {jobs.some(pending) && <p className="pb-2 text-xs text-muted-foreground">{hint}</p>}
         {jobs.map((job) => (
           <div key={job.id} className="flex flex-wrap items-center gap-3 border-t py-2">

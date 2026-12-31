@@ -85,7 +85,7 @@ export default function ProposalReview({
               (groups.length === 1 ? moves[0].destination_name : count(groups.length, 'account'))
             : proposal.source_name}
         </strong>
-        <span className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
+        <span className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
           {proposalStates[proposal.state]}
         </span>
         <span className="ml-auto text-[13px] text-muted-foreground">
@@ -100,7 +100,7 @@ export default function ProposalReview({
           change={-delta}
         />
         {groups.length > 0 && (
-          <IconArrowRight className="size-10 shrink-0 rounded-full bg-blue-50 p-2 text-blue-600 @max-2xl:rotate-90" />
+          <IconArrowRight className="size-10 shrink-0 rounded-full bg-blue-50 p-2 text-blue-600 dark:bg-blue-950 dark:text-blue-400 @max-2xl:rotate-90" />
         )}
         <div className="grid w-full flex-1 gap-2">
           {groups.map((dest) => {
@@ -348,14 +348,24 @@ function Projection({
         <strong className="mr-auto truncate text-base">{name}</strong>
         {before !== null && next !== null && (
           <>
-            <strong className={before >= 95 ? 'text-red-600' : ''}>{before}%</strong>
+            <strong className={before >= 95 ? 'text-red-600 dark:text-red-400' : ''}>
+              {before}%
+            </strong>
             <IconArrowRight size={15} />
-            <strong className={next >= 85 ? 'text-amber-700' : 'text-emerald-700'}>{next}%</strong>
+            <strong
+              className={
+                next >= 85
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-emerald-700 dark:text-emerald-300'
+              }
+            >
+              {next}%
+            </strong>
           </>
         )}
       </div>
       {before !== null && next !== null && (
-        <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-200">
+        <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
           <span className="bg-[#1087dd]" style={{ width: Math.min(before, next) + '%' }} />
           <span
             className={change < 0 ? 'bg-amber-400' : 'bg-emerald-600'}
@@ -367,7 +377,13 @@ function Projection({
         <span>
           {formatBytes(used)} → {formatBytes(after)} of {formatBytes(total)}
         </span>
-        <strong className={change < 0 ? 'text-amber-700' : 'text-emerald-700'}>
+        <strong
+          className={
+            change < 0
+              ? 'text-amber-700 dark:text-amber-300'
+              : 'text-emerald-700 dark:text-emerald-300'
+          }
+        >
           {change < 0 ? '−' : '+'}
           {formatBytes(Math.abs(change))}
         </strong>

@@ -54,11 +54,11 @@ export function Status({ label }: { label: string }) {
             ? IconAlertTriangle
             : IconHelpCircle
   const tone = danger
-    ? 'bg-red-50 text-red-700'
+    ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
     : label === 'Healthy'
-      ? 'bg-emerald-50 text-emerald-800'
+      ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
       : label === 'Filling up'
-        ? 'bg-amber-50 text-amber-800'
+        ? 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
         : 'bg-muted text-muted-foreground'
   return (
     <span
@@ -103,7 +103,7 @@ export default function AccountCapacity({
     ],
     ['Trash', a.drive_bytes === null ? null : a.trash_bytes, 'bg-amber-500'],
     ['Gmail and Photos', a.other_bytes, 'bg-violet-500'],
-    ['Free space', a.free_bytes, 'bg-[#d6e2ef]'],
+    ['Free space', a.free_bytes, 'bg-[#d6e2ef] dark:bg-slate-600'],
   ]
   const forecast = query.data?.forecast
   return (
@@ -142,7 +142,10 @@ export default function AccountCapacity({
             <IconX />
           </Button>
         </header>
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-7" key={a.account_id}>
+        <div
+          className="scrollbar-seamless min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-7"
+          key={a.account_id}
+        >
           <div className="flex flex-wrap items-center gap-3">
             <span className="grid size-12 place-items-center rounded-xl border">
               <ProviderLogo slug={a.provider} />

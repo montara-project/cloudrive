@@ -164,7 +164,7 @@ export default function GlobalSearch({
                 </button>
               </div>
 
-              <div className="max-h-[min(560px,calc(100dvh-160px))] overflow-y-auto px-3 py-4 md:max-h-[min(453px,calc(100dvh-132px))]">
+              <div className="scrollbar-seamless max-h-[min(560px,calc(100dvh-160px))] overflow-y-auto px-3 py-4 md:max-h-[min(453px,calc(100dvh-132px))]">
                 <AccountResults state={state} />
                 <FileResults state={state} />
                 <NavigationResults state={state} />

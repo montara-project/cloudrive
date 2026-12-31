@@ -205,7 +205,7 @@ function BucketFolderPicker({ wsId, account, initial, restoreFocus, close, confi
           e.preventDefault()
           restoreFocus()
         }}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[540px] overflow-y-auto rounded-[20px] border-[#dfe8f2] p-0 font-nunito text-[15px] font-semibold text-[#14243d] shadow-xl dark:border-border dark:text-foreground"
+        className="scrollbar-seamless max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[540px] overflow-y-auto rounded-[20px] border-[#dfe8f2] p-0 font-nunito text-[15px] font-semibold text-[#14243d] shadow-xl dark:border-border dark:text-foreground"
       >
         <div className="space-y-[18px] p-5 sm:p-7">
           <div>
@@ -246,7 +246,10 @@ function BucketFolderPicker({ wsId, account, initial, restoreFocus, close, confi
                 </span>
               ))}
             </nav>
-            <div className="max-h-64 min-h-24 overflow-y-auto p-1" aria-busy={listing.isFetching}>
+            <div
+              className="scrollbar-seamless max-h-64 min-h-24 overflow-y-auto p-1"
+              aria-busy={listing.isFetching}
+            >
               {showLoading ? (
                 <LoadingRows label="Loading folders…" count={3} className="px-2" />
               ) : failed ? (

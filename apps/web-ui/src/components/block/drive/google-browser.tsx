@@ -190,7 +190,7 @@ function ReadFolder({
   )
   return (
     <section className="relative min-h-0 min-w-0 flex-1">
-      <div className="@container/toolbar absolute inset-0 flex flex-col overflow-y-auto text-sm">
+      <div className="scrollbar-seamless @container/toolbar absolute inset-0 flex flex-col overflow-y-auto text-sm">
         <DriveNavigation
           key={trail}
           filters={filters}
@@ -257,7 +257,7 @@ function ReadFolder({
               invalid.
             </p>
           ) : file || (navigation && query.isPending) ? (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <DrivePreview
                 wsId={wsId}
                 entry={file}
@@ -271,13 +271,13 @@ function ReadFolder({
               />
             </div>
           ) : query.isLoading ? (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <DriveRowsSkeleton grid={view === 'grid'} />
             </div>
           ) : !filtered.length ? (
             <>
               {listingNotes}
-              <p className="min-h-0 flex-1 overflow-y-auto py-12 text-center text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
+              <p className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto py-12 text-center text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
                 {entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
                   ? 'No matching entries on loaded pages.'
                   : 'This folder is empty.'}
@@ -308,7 +308,7 @@ function ReadFolder({
         {!failed && !target && pages.length > 0 && (
           <div
             role="status"
-            className="flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
+            className="scrollbar-seamless flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
           >
             {filtered.length} of {entries.length} loaded items
             {query.hasNextPage && (

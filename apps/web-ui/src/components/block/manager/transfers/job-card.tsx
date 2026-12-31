@@ -175,7 +175,7 @@ export function JobCard({
       {running ? (
         <div className="space-y-3 rounded-2xl border p-5">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-xl bg-blue-50 text-blue-600">
+            <span className="grid size-11 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
               <MoveIcon />
             </span>
             <div className="min-w-0 flex-1 basis-48">
@@ -263,11 +263,11 @@ export function JobCard({
               className={cn(
                 'flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 font-bold',
                 state.variant === 'success'
-                  ? 'bg-emerald-50 text-emerald-800'
+                  ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
                   : state.variant === 'warning' && job.status !== 'completed_with_errors'
-                    ? 'bg-amber-50 text-amber-800'
+                    ? 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
                     : state.variant === 'destructive' || job.status === 'completed_with_errors'
-                      ? 'bg-red-50 text-red-700'
+                      ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
                       : 'bg-muted'
               )}
             >
@@ -331,16 +331,18 @@ export function JobCard({
         </div>
       )}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg gap-0">
-          <div className="border-b px-5 py-4 pe-12">
-            <SheetTitle className="wrap-anywhere">{job.item_name || name}</SheetTitle>
+        <SheetContent className="gap-0 font-nunito text-sm text-[#14243c] [--primary:#0078d4] [--muted-foreground:#465f7c] data-[side=right]:w-full data-[side=right]:sm:max-w-lg dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff]">
+          <div className="flex min-h-[68px] flex-col justify-center border-b px-5 py-3 pe-12">
+            <SheetTitle className="text-lg font-extrabold wrap-anywhere">
+              {job.item_name || name}
+            </SheetTitle>
             <SheetDescription>
               {job.item_name && name + ' · '}
               {state.label}
               {job.origin === 'balance' && ' · Rebalance'}
             </SheetDescription>
           </div>
-          <div className="min-h-0 overflow-y-auto">
+          <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
               <div className="text-sm tabular-nums">
                 {amounts(job).join(' · ')}

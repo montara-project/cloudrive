@@ -180,7 +180,7 @@ function TrashItems({
   const row =
     'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 px-3 @2xl:grid-cols-[1.4rem_minmax(0,1.5fr)_minmax(0,1fr)_5rem_7rem_8rem] @2xl:gap-3 @2xl:px-4'
   const danger =
-    'border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-900 dark:text-red-300'
+    'border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950'
   return (
     <section className="@container min-w-0 flex-1 rounded-2xl border">
       {files.request && (
@@ -383,7 +383,7 @@ function TrashItems({
                       <>
                         <Button
                           variant="ghost"
-                          className="h-8 px-2 text-[13px] hover:bg-blue-100 hover:text-blue-700"
+                          className="h-8 px-2 text-[13px] hover:bg-blue-100 hover:text-blue-700 dark:hover:bg-blue-950 dark:hover:text-blue-300"
                           aria-label={'Restore ' + item.name}
                           onClick={() => files.ask('restore', [item])}
                         >
@@ -393,7 +393,7 @@ function TrashItems({
                         {owner && (
                           <Button
                             variant="ghost"
-                            className="size-8 text-muted-foreground hover:text-red-600"
+                            className="size-8 text-muted-foreground hover:text-red-600 dark:hover:text-red-400"
                             aria-label={'Delete permanently ' + item.name}
                             onClick={() => files.ask('delete', [item])}
                           >

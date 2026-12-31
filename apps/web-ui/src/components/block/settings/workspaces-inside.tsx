@@ -31,10 +31,10 @@ const roles = [
   { value: 'viewer', label: 'Viewer' },
 ]
 const colors = [
-  'bg-blue-100 text-blue-800',
-  'bg-emerald-100 text-emerald-800',
-  'bg-violet-100 text-violet-800',
-  'bg-rose-100 text-rose-800',
+  'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',
+  'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+  'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200',
 ]
 const panelHead =
   'flex min-h-[46px] items-center gap-2 bg-[#f6f9fc] px-4 font-extrabold dark:bg-muted'
@@ -157,7 +157,7 @@ export function WorkspaceDetails({
                       {name}
                     </span>
                     {me && (
-                      <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-extrabold text-sky-800">
+                      <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-extrabold text-sky-800 dark:bg-sky-950 dark:text-sky-200">
                         You
                       </span>
                     )}

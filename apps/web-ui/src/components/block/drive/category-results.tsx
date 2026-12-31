@@ -80,11 +80,11 @@ function SourceDetail({
   const owner = file.owner?.trim()
   if (!owner) return <span aria-label="Unknown owner">—</span>
   const colors = [
-    'bg-blue-100 text-blue-800',
-    'bg-orange-100 text-orange-800',
-    'bg-violet-100 text-violet-800',
-    'bg-emerald-100 text-emerald-800',
-    'bg-pink-100 text-pink-800',
+    'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',
+    'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+    'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+    'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+    'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-200',
   ]
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -330,7 +330,10 @@ function CategoryItem({
           )}
           {title}
           {file.starred && (
-            <IconStar aria-label="Starred" className="size-4 shrink-0 text-amber-600" />
+            <IconStar
+              aria-label="Starred"
+              className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+            />
           )}
         </Preview>
         {pools}

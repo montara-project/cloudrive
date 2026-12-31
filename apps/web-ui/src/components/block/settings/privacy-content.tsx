@@ -283,7 +283,7 @@ function VisibilityPreview({ user, prefs }: { user: User; prefs: PrivacyPrefs })
           ))}
         </dl>
         <div className="flex min-h-[79px] items-center gap-[13px] border-t bg-[#f7f9fc] px-[21px] py-3 text-sm dark:bg-muted">
-          <span className="grid size-[38px] shrink-0 place-items-center rounded-xl bg-red-50 text-red-600">
+          <span className="grid size-[38px] shrink-0 place-items-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400">
             <FileText size={20} />
           </span>
           <div className="flex-1">

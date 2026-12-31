@@ -5,7 +5,6 @@ import {
   SheetTrigger,
   SheetContent,
   SheetTitle,
-  SheetHeader,
   SheetDescription,
 } from '@cloudrive/shared/ui'
 import { IconEye, IconInfoCircle, IconUsers } from '@tabler/icons-react'
@@ -59,36 +58,40 @@ export function FileInfo({
             <IconInfoCircle />
           </Button>
         </SheetTrigger>
-        <SheetContent className="w-full overflow-auto sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle className="wrap-anywhere pr-6">{entry.name}</SheetTitle>
-            <SheetDescription>File details</SheetDescription>
-          </SheetHeader>
-          <dl className="grid grid-cols-[auto_1fr] gap-4 px-4 text-sm wrap-anywhere [&_dt]:text-muted-foreground">
-            <dt>Account</dt>
-            <dd>{entry.account_name}</dd>
-            <dt>Location</dt>
-            <dd>
-              /{prefix}
-              {entry.name}
-            </dd>
-            <dt>Access</dt>
-            <dd className="flex gap-1">
-              <Access entry={entry} />
-            </dd>
-            {entry.type === 'file' && !entry.shortcut && (
-              <>
-                <dt>Size</dt>
-                <dd>{formatBytes(entry.size)}</dd>
-              </>
-            )}
-            {entry.last_modified && !entry.last_modified.startsWith('0001-') && (
-              <>
-                <dt>Modified</dt>
-                <dd>{new Date(entry.last_modified).toLocaleString()}</dd>
-              </>
-            )}
-          </dl>
+        <SheetContent className="gap-0 font-nunito text-sm text-[#14243c] [--primary:#0078d4] [--muted-foreground:#465f7c] data-[side=right]:w-full data-[side=right]:sm:max-w-lg dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff]">
+          <header className="flex min-h-[68px] items-center border-b px-5 sm:px-7">
+            <div className="min-w-0 py-3 pr-10">
+              <SheetTitle className="font-extrabold text-lg wrap-anywhere">{entry.name}</SheetTitle>
+              <SheetDescription>File details</SheetDescription>
+            </div>
+          </header>
+          <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">
+            <dl className="grid grid-cols-[auto_1fr] gap-4 wrap-anywhere [&_dt]:text-muted-foreground">
+              <dt>Account</dt>
+              <dd>{entry.account_name}</dd>
+              <dt>Location</dt>
+              <dd>
+                /{prefix}
+                {entry.name}
+              </dd>
+              <dt>Access</dt>
+              <dd className="flex gap-1">
+                <Access entry={entry} />
+              </dd>
+              {entry.type === 'file' && !entry.shortcut && (
+                <>
+                  <dt>Size</dt>
+                  <dd>{formatBytes(entry.size)}</dd>
+                </>
+              )}
+              {entry.last_modified && !entry.last_modified.startsWith('0001-') && (
+                <>
+                  <dt>Modified</dt>
+                  <dd>{new Date(entry.last_modified).toLocaleString()}</dd>
+                </>
+              )}
+            </dl>
+          </div>
         </SheetContent>
       </Sheet>
     </span>

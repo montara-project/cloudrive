@@ -133,7 +133,7 @@ function Inbox({
             statusButton.current?.focus()
           }
         }}
-        className="flex max-h-(--radix-popover-content-available-height) w-[440px] max-w-[calc(100vw-1rem)] flex-col gap-2 border-0 bg-transparent p-0 shadow-none [@media(max-height:620px)]:overflow-y-auto"
+        className="scrollbar-seamless flex max-h-(--radix-popover-content-available-height) w-[440px] max-w-[calc(100vw-1rem)] flex-col gap-2 border-0 bg-transparent p-0 shadow-none [@media(max-height:620px)]:overflow-y-auto"
       >
         <div className="dashboard-menu flex h-[320px] shrink-0 flex-col overflow-hidden border bg-popover">
           <div className="flex min-h-[63px] shrink-0 flex-wrap items-center gap-x-[9px] border-b px-[18px] max-[400px]:px-3">
@@ -154,7 +154,7 @@ function Inbox({
               <CheckCheck className="size-[17px] max-[400px]:hidden" /> Mark all as read
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-b">
+          <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain border-b">
             {notices.map((notice) => {
               const [Icon, color] = icons[notice.kind]
               const fresh = !seen.has(notice.id)

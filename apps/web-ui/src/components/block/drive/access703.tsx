@@ -135,7 +135,10 @@ export function Access703({
           </SheetClose>
         </header>
         {open && (
-          <div key={target.account + ':' + target.id} className="flex-1 overflow-y-auto p-5 sm:p-7">
+          <div
+            key={target.account + ':' + target.id}
+            className="scrollbar-seamless flex-1 overflow-y-auto p-5 sm:p-7"
+          >
             <Panel
               target={target}
               entry={entry}

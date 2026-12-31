@@ -90,7 +90,7 @@ export function OriginalLocations({
         <SheetTitle className="flex items-center min-h-[68px] border-b px-5 sm:px-7 font-extrabold text-lg">
           Original locations
         </SheetTitle>
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-6 p-5 sm:p-7 sm:pt-6">
+        <div className="scrollbar-seamless flex-1 min-h-0 overflow-y-auto space-y-6 p-5 sm:p-7 sm:pt-6">
           <div className="flex items-center gap-3">
             <DriveIcon />
             <div className="min-w-0 wrap-anywhere">

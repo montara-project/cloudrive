@@ -225,7 +225,9 @@ function Rules({ wsId }: { wsId: string }) {
               <span
                 className={
                   'flex w-fit items-center gap-2 rounded-lg px-3 py-1 text-xs font-bold ' +
-                  (p.enabled ? 'bg-emerald-50 text-emerald-800' : 'bg-muted')
+                  (p.enabled
+                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                    : 'bg-muted')
                 }
               >
                 {p.enabled ? (

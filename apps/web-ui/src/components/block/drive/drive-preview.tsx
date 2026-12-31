@@ -270,11 +270,11 @@ export function DrivePreview({
           pager.move(by)
         }
       }}
-      className="@container fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black open:flex open:flex-col"
+      className="@container fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background font-nunito text-foreground backdrop:bg-black open:flex open:flex-col"
     >
       <header
         inert={sheet}
-        className="grid max-h-[65dvh] shrink-0 overflow-auto grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-2 py-2 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5"
+        className="scrollbar-seamless grid max-h-[65dvh] shrink-0 overflow-auto grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-2 py-2 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5"
       >
         <div className="flex min-w-0 items-center gap-2 @max-[19rem]:col-span-2 md:gap-3">
           {file && <FileIcon fileName={file.name} contentType={file.content_type} />}
@@ -333,7 +333,7 @@ export function DrivePreview({
         <div
           inert={sheet}
           key={JSON.stringify([wsId, readPath, file?.account_id, file?.id, key, index])}
-          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button:not([data-media-player]_button)]:min-h-[40px] [&_button:not([data-media-player]_button)]:min-w-[40px] [&_button:not([data-media-player]_button)]:cursor-pointer [&_button:not([data-media-player]_button)]:rounded-lg [&_button:not([data-media-player]_button)]:px-[6px] [&_button:not([data-media-player]_button)]:text-sm [&_button:not([data-media-player]_button):hover]:bg-muted [&_button:not([data-media-player]_button):disabled]:opacity-40"
+          className="scrollbar-seamless relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button:not([data-media-player]_button)]:min-h-[40px] [&_button:not([data-media-player]_button)]:min-w-[40px] [&_button:not([data-media-player]_button)]:cursor-pointer [&_button:not([data-media-player]_button)]:rounded-lg [&_button:not([data-media-player]_button)]:px-[6px] [&_button:not([data-media-player]_button)]:text-sm [&_button:not([data-media-player]_button):hover]:bg-muted [&_button:not([data-media-player]_button):disabled]:opacity-40"
         >
           {file ? (
             <Viewer content={content} ws={wsId} file={file} fileKey={key} readPath={readPath} />
