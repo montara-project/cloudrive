@@ -18,9 +18,11 @@ import { SelectedFileActions, DriveMenu, DriveToolbar, useDriveActions } from '.
 import {
   canSelect,
   collapseGoogleCopies,
-  matchingEntries,
+  displayEntries,
   splitPoolEntries,
   filePage,
+  listBatchSize,
+  pageSize,
   selectRange,
 } from './drive-display'
 import { DriveFilters, useDriveFilters, writeAccount } from './drive-filters'
@@ -108,8 +110,9 @@ export default function DriveContent() {
     return () => clearTimeout(timer)
   }, [term])
   const scope = [account, account ? '' : accounts, account ? '' : providers] as const
+  const batch = listBatchSize(sort, type, time, group)
   const list = useInfiniteQuery({
-    ...queries.drive.list(wsId, prefix, ...scope),
+    ...queries.drive.list(wsId, prefix, ...scope, batch),
     enabled: !!wsId && !searching && !folderId,
   })
   const search = useInfiniteQuery(
@@ -144,7 +147,8 @@ export default function DriveContent() {
     for (const id of meta.truncated_accounts ?? []) truncated.add(id)
   }
   const accountName = (id: string) => names.get(id) ?? 'Account · ' + id.slice(-6)
-  const filtered = matchingEntries(entries, type, time, sort)
+  // Search and folders opened by ID are not the list query, so they still sort.
+  const filtered = displayEntries(entries, type, time, sort, query === list && batch === pageSize)
   const selectedEntries = filtered.filter((e) => checked.has(entryKey(e, actions.prefix)))
   const current = selectedEntries.length === 1 ? selectedEntries[0] : undefined
   const selected = current ? entryKey(current, actions.prefix) : ''
@@ -165,6 +169,13 @@ export default function DriveContent() {
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0
   }, [page, pageContext])
+  // Drops and filters after a backend batch can short the page; fetch on
+  // until it fills or the listing ends, so each page keeps 25 rows.
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError && filtered.length < (page + 1) * pageSize)
+      void fetchNextPage()
+  }, [filtered.length, page, pages.length, hasNextPage, isFetching, isError, fetchNextPage])
   const visible = ordered.slice(start, end)
   const selectable = visible.filter(canSelect).map((e) => entryKey(e, actions.prefix))
   const selectedOnPage = selectable.filter((id) => checked.has(id)).length

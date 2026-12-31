@@ -101,6 +101,17 @@ export function matchingEntries(
   return sortEntries(matching, sort)
 }
 
+// Default view: rows already arrive in backend order, so keep them as-is.
+export function displayEntries(
+  entries: DriveEntry[],
+  type: string,
+  time: string,
+  sort: SortOrder,
+  backendOrder: boolean
+) {
+  return backendOrder ? entries : matchingEntries(entries, type, time, sort)
+}
+
 // Keep listing IDs (including shortcuts), never the resolved IDs returned by file previews.
 export function visibleFilePaths(groups: { entries: DriveEntry[] }[], trail: string) {
   return groups.flatMap(({ entries }) =>
@@ -114,7 +125,18 @@ export function canSelect(entry: DriveEntry) {
   return !entry.unlinked && (!entry.read_only || !!entry.shortcut)
 }
 
-export const pageSize = 16
+export const pageSize = 25
+
+// 25-row batches only in the default view; other views fetch 200 and slice locally.
+export function listBatchSize(sort: SortOrder, type: string, time: string, group: string) {
+  const backendOrder =
+    sort.field === 'modified' &&
+    sort.direction === 'desc' &&
+    type === 'all' &&
+    time === 'all' &&
+    group === 'none'
+  return backendOrder ? pageSize : 200
+}
 
 export function filePage(count: number, requested: number) {
   const page = Math.max(0, Math.min(requested, Math.ceil(count / pageSize) - 1))

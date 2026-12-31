@@ -16,12 +16,20 @@ export const DRIVE_LIST_QUERY_KEY = (
   prefix = '',
   account = '',
   accounts = '',
-  providers = ''
-) => ['drive', wsId, 'list', prefix, account, accounts, providers]
+  providers = '',
+  limit = 200
+) => ['drive', wsId, 'list', prefix, account, accounts, providers, limit]
 
-const list = (wsId: string, prefix = '', account = '', accounts = '', providers = '') =>
+const list = (
+  wsId: string,
+  prefix = '',
+  account = '',
+  accounts = '',
+  providers = '',
+  limit = 200
+) =>
   infiniteQueryOptions({
-    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account, accounts, providers),
+    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account, accounts, providers, limit),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
       (
@@ -31,11 +39,11 @@ const list = (wsId: string, prefix = '', account = '', accounts = '', providers 
           accounts,
           providers,
           offset: pageParam,
-          limit: 200,
+          limit,
         })
       ).data,
     getNextPageParam: ({ metadata }, _, offset) => {
-      const next = (metadata.offset ?? offset) + Number(metadata.limit ?? 200)
+      const next = (metadata.offset ?? offset) + Number(metadata.limit ?? limit)
       return next > offset && next < (metadata.total ?? 0) ? next : undefined
     },
     enabled: !!wsId,

@@ -20,6 +20,8 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
 )
 
 type s3GatewayHandler struct {
@@ -622,25 +624,11 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	}
 	entries := result.entries
 
-	// Folders first (alphabetical), then newest files — the file-manager order.
+	// Folders first (natural name order), then newest files. One collator
+	// per request: a Collator keeps buffers and is not safe to share.
+	collator := collate.New(language.Und, collate.Loose, collate.Numeric)
 	sort.Slice(entries, func(i, j int) bool {
-		fi, fj := entries[i].Type == "folder", entries[j].Type == "folder"
-		if fi != fj {
-			return fi
-		}
-		if fi && fj && strings.ToLower(entries[i].Name) != strings.ToLower(entries[j].Name) {
-			return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
-		}
-		if entries[i].LastModified.Equal(entries[j].LastModified) {
-			if entries[i].AccountID != entries[j].AccountID {
-				return entries[i].AccountID < entries[j].AccountID
-			}
-			if entries[i].Name == entries[j].Name {
-				return entries[i].ID < entries[j].ID
-			}
-			return entries[i].Name < entries[j].Name
-		}
-		return entries[i].LastModified.After(entries[j].LastModified)
+		return compareDriveEntries(collator, entries[i], entries[j]) < 0
 	})
 	total := len(entries)
 	entries = entries[min(total, max(q.Offset, 0)):]
@@ -652,6 +640,33 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	meta["failed_accounts"] = result.failed
 	meta["truncated_accounts"] = result.truncated
 	return dtos.List(c, entries, meta)
+}
+
+// Folders first by natural name, then files newest first; name, account
+// and ID break ties so paging order is complete and stable.
+func compareDriveEntries(collator *collate.Collator, a, b DriveEntry) int {
+	fi, fj := a.Type == "folder", b.Type == "folder"
+	if fi != fj {
+		if fi {
+			return -1
+		}
+		return 1
+	}
+	if !fi {
+		if c := b.LastModified.Compare(a.LastModified); c != 0 {
+			return c
+		}
+	}
+	if c := collator.CompareString(a.Name, b.Name); c != 0 {
+		return c
+	}
+	if c := strings.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	if c := strings.Compare(a.AccountID, b.AccountID); c != 0 {
+		return c
+	}
+	return strings.Compare(a.ID, b.ID)
 }
 
 func driveEntriesForAccount(ctx context.Context, a accountWithProvider, conn connectors.Connector, prefix string, scoped bool) (driveResult, error) {
