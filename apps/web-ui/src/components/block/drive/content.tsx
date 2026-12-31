@@ -197,6 +197,81 @@ export default function DriveContent() {
     onToggleStar: toggleEntry,
     starBusy: star.isPending,
   }
+  const virtualDrives = showDrives && (
+    <VirtualDrivesSection
+      drives={drives}
+      shortcuts={split.shortcuts}
+      originals={split.hidden}
+      revealed={revealed}
+      toggleOriginals={() => {
+        clearSelection()
+        setOriginalsWorkspace(revealed ? undefined : wsId)
+      }}
+    />
+  )
+  const notes = (
+    <>
+      {searching && (
+        <p className="break-words pb-2 text-sm text-muted-foreground">
+          Searching {account ? accountName(account) : 'selected storage'} across folders.{' '}
+          <button className="underline" onClick={() => void set({ q: null })}>
+            Clear search
+          </button>
+        </p>
+      )}
+      {pages.some((p) => p.metadata.partial) && (
+        <p role="alert">Some results could not be verified.</p>
+      )}
+      {(query.isError || failures.size > 0) && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+          {failures.size > 0
+            ? 'Could not load: ' +
+              [...failures.values()]
+                .map(
+                  (f) =>
+                    (actions.names.get(f.account_id) ??
+                      cleanName(f.account_name, undefined, f.provider_slug)) +
+                    ' (' +
+                    f.reason +
+                    ')'
+                )
+                .join(', ') +
+              '.'
+            : 'Could not load Drive entries.'}
+          <Button
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {[...truncated].map((id) => (
+        <p key={id} className="text-sm">
+          Showing first 200 items of {accountName(id)}.{' '}
+          <button
+            className="underline"
+            onClick={() =>
+              void set(
+                {
+                  account: id,
+                  folderId: null,
+                  prefix: null,
+                  q: null,
+                  type: null,
+                  time: null,
+                },
+                { history: 'push' }
+              )
+            }
+          >
+            Open the account to see everything.
+          </button>
+        </p>
+      ))}
+    </>
+  )
   if (!wsId) {
     return (
       <div className="flex flex-col gap-4">
@@ -335,83 +410,29 @@ export default function DriveContent() {
               <DriveViewToggle view={view} setView={setView} />
             </div>
             <div className="flex min-h-[min(32dvh,180px)] flex-1 flex-col overflow-hidden rounded-[15px] border">
-              <div
-                key={context}
-                ref={listRef}
-                className="@container min-h-0 flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
-              >
-                {showDrives && (
-                  <VirtualDrivesSection
-                    drives={drives}
-                    shortcuts={split.shortcuts}
-                    originals={split.hidden}
-                    revealed={revealed}
-                    toggleOriginals={() => {
-                      clearSelection()
-                      setOriginalsWorkspace(revealed ? undefined : wsId)
-                    }}
-                  />
-                )}
-                {searching && (
-                  <p className="break-words pb-2 text-sm text-muted-foreground">
-                    Searching {account ? accountName(account) : 'selected storage'} across folders.{' '}
-                    <button className="underline" onClick={() => void set({ q: null })}>
-                      Clear search
-                    </button>
-                  </p>
-                )}
-                {pages.some((p) => p.metadata.partial) && (
-                  <p role="alert">Some results could not be verified.</p>
-                )}
-                {(query.isError || failures.size > 0) && (
-                  <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
-                    {failures.size > 0
-                      ? 'Could not load: ' +
-                        [...failures.values()]
-                          .map(
-                            (f) =>
-                              (actions.names.get(f.account_id) ??
-                                cleanName(f.account_name, undefined, f.provider_slug)) +
-                              ' (' +
-                              f.reason +
-                              ')'
-                          )
-                          .join(', ') +
-                        '.'
-                      : 'Could not load Drive entries.'}
-                    <Button
-                      variant="outline"
-                      disabled={query.isFetching}
-                      onClick={() => void query.refetch()}
-                    >
-                      Retry
-                    </Button>
-                  </div>
-                )}
-                {[...truncated].map((id) => (
-                  <p key={id} className="text-sm">
-                    Showing first 200 items of {accountName(id)}.{' '}
-                    <button
-                      className="underline"
-                      onClick={() =>
-                        void set(
-                          {
-                            account: id,
-                            folderId: null,
-                            prefix: null,
-                            q: null,
-                            type: null,
-                            time: null,
-                          },
-                          { history: 'push' }
-                        )
-                      }
-                    >
-                      Open the account to see everything.
-                    </button>
-                  </p>
-                ))}
-                <div>
+              <div key={context} className="@container flex min-h-0 flex-1 flex-col">
+                <DriveEntries
+                  ref={listRef}
+                  {...props}
+                  groups={
+                    invalid ||
+                    query.isLoading ||
+                    (searching && term !== debounced) ||
+                    !filtered.length
+                      ? []
+                      : props.groups
+                  }
+                  grid={view === 'grid'}
+                  showAccount={!account && group !== 'account'}
+                  checked={checked}
+                  toggle={toggle}
+                  selected={selected}
+                  select={select}
+                  sort={sort}
+                  changeSort={changeSort}
+                >
+                  {virtualDrives}
+                  {notes}
                   {invalid ? (
                     <p className="p-5">Enter 2 to 200 characters to search.</p>
                   ) : query.isLoading || (searching && term !== debounced) ? (
@@ -426,20 +447,8 @@ export default function DriveContent() {
                             ? 'All loaded items are in the virtual drives above.'
                             : 'No files yet.'}
                     </p>
-                  ) : (
-                    <DriveEntries
-                      {...props}
-                      grid={view === 'grid'}
-                      showAccount={!account && group !== 'account'}
-                      checked={checked}
-                      toggle={toggle}
-                      selected={selected}
-                      select={select}
-                      sort={sort}
-                      changeSort={changeSort}
-                    />
-                  )}
-                </div>
+                  ) : null}
+                </DriveEntries>
               </div>
               {pages.length > 0 && (
                 <DrivePagination

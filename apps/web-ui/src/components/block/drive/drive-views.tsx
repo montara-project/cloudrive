@@ -12,7 +12,7 @@ import {
 import { IconArrowDown, IconArrowUp, IconFolder, IconColumns } from '@tabler/icons-react'
 import { useNavigate } from '@tanstack/react-router'
 import { format, differenceInCalendarDays } from 'date-fns'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
@@ -77,6 +77,9 @@ type DriveEntriesViewProps = {
   select: (id: string) => void
   sort: SortOrder
   changeSort: (field: SortField) => void
+  /** Scroll container for the rows; the header stays outside it. */
+  ref?: Ref<HTMLDivElement>
+  children?: ReactNode
 } & (
   | { openReadEntry: (entry: DriveEntry) => void }
   | {
@@ -377,11 +380,13 @@ function Entry({
   )
 }
 
-export function DriveEntries(options: DriveEntriesViewProps) {
+export function DriveEntries(props: DriveEntriesViewProps) {
+  const { ref, children, ...options } = props
   const { groups, grid, showAccount, actions, sort, changeSort, pageSelection } = options
   const [columns, setColumns] = useState(new Set<string>())
   const [focused, setFocus] = useState('')
   const first = groups[0]?.entries[0]
+  const hasEntries = groups.some((g) => g.entries.length > 0)
   const current = groups.some((g) => g.entries.some((e) => entryKey(e, actions.prefix) === focused))
     ? focused
     : first
@@ -428,18 +433,12 @@ export function DriveEntries(options: DriveEntriesViewProps) {
       role="grid"
       aria-multiselectable={!!options.toggle}
       aria-label="Files"
-      data-entries=""
-      className={grid ? gridLayout : ''}
+      className="flex h-full min-h-0 flex-1 flex-col"
     >
-      {grid && pageCheckbox && (
-        <div className="col-span-full flex items-center gap-1 px-3 text-sm font-bold">
-          {pageCheckbox}Select page
-        </div>
-      )}
       {!grid && (
         <div
           role="row"
-          className="sticky top-0 z-10 flex min-h-10 items-center gap-3 border-b bg-card px-2 @2xl:px-[18px] text-[13px] font-extrabold text-muted-foreground"
+          className="flex min-h-10 shrink-0 items-center gap-3 overflow-hidden border-b bg-card px-2 [scrollbar-gutter:stable] scrollbar-seamless @2xl:px-[18px] text-[13px] font-extrabold text-muted-foreground"
         >
           {pageCheckbox}
           {heading('name', 'Name', 'flex flex-1')}
@@ -488,33 +487,53 @@ export function DriveEntries(options: DriveEntriesViewProps) {
           )}
         </div>
       )}
-      {groups.map((group) => (
-        <section key={group.key ?? group.label} className="contents">
-          {group.label && (
-            <h2 className="col-span-full truncate border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
-              {options.groupByAccount ? (
-                <AccountIdentity
-                  brand={actions.byAccount.get(group.entries[0]?.account_id)?.brand}
-                  name={group.label}
-                  slug={group.entries[0]?.provider_slug}
-                />
-              ) : (
-                group.label
-              )}{' '}
-              · {group.entries.length}
-            </h2>
+      <div
+        ref={ref}
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-seamless',
+          !grid && '[scrollbar-gutter:stable]'
+        )}
+      >
+        {children && (
+          <div role="row" className="has-[>[role=gridcell]:empty]:hidden">
+            <div role="gridcell">{children}</div>
+          </div>
+        )}
+        <div data-entries="" className={grid ? gridLayout : 'contents'}>
+          {grid && hasEntries && pageCheckbox && (
+            <div className="col-span-full flex items-center gap-1 px-3 text-sm font-bold">
+              {pageCheckbox}Select page
+            </div>
           )}
-          {group.entries.map((entry) => (
-            <Entry
-              active={current === entryKey(entry, actions.prefix)}
-              focus={() => setFocus(entryKey(entry, actions.prefix))}
-              key={entryKey(entry, actions.prefix)}
-              entry={entry}
-              options={{ ...options, columns }}
-            />
+          {groups.map((group) => (
+            <section key={group.key ?? group.label} className="contents">
+              {group.label && (
+                <h2 className="col-span-full truncate border-b bg-muted/40 px-3 py-2 text-xs font-semibold">
+                  {options.groupByAccount ? (
+                    <AccountIdentity
+                      brand={actions.byAccount.get(group.entries[0]?.account_id)?.brand}
+                      name={group.label}
+                      slug={group.entries[0]?.provider_slug}
+                    />
+                  ) : (
+                    group.label
+                  )}{' '}
+                  · {group.entries.length}
+                </h2>
+              )}
+              {group.entries.map((entry) => (
+                <Entry
+                  active={current === entryKey(entry, actions.prefix)}
+                  focus={() => setFocus(entryKey(entry, actions.prefix))}
+                  key={entryKey(entry, actions.prefix)}
+                  entry={entry}
+                  options={{ ...options, columns }}
+                />
+              ))}
+            </section>
           ))}
-        </section>
-      ))}
+        </div>
+      </div>
     </div>
   )
 }
