@@ -14,9 +14,7 @@ import {
  */
 export const REFRESH_SKEW_MS = 30_000
 
-// Single-flight: concurrent callers (the axios interceptor, the session
-// probe, a burst of API calls after mount) share one refresh request instead
-// of racing the refresh-token rotation.
+// One refresh at a time in this tab. Web Locks cover the other tabs.
 let refreshInFlight: Promise<string | null> | null = null
 
 /**
@@ -24,8 +22,8 @@ let refreshInFlight: Promise<string | null> | null = null
  *
  * Returns the stored token while it is fresh; when it is missing or inside
  * the refresh skew it exchanges the refresh token for a new pair first.
- * Returns null only when there is no credential left to save — a dead refresh
- * token or a failed exchange — which callers should treat as "signed out".
+ * Returns null only when the session is over. Throws when the server could not
+ * answer, which must not sign the user out.
  */
 export async function getValidAccessToken(): Promise<string | null> {
   const token = getStoredAccessToken()
@@ -38,45 +36,43 @@ export async function getValidAccessToken(): Promise<string | null> {
   return refreshTokens()
 }
 
-/**
- * Exchange the refresh token for a new pair, deduplicating concurrent calls.
- *
- * A failed exchange clears local tokens: the server has already revoked the
- * session (or the token is unrecoverable), so keeping it around would only
- * produce 401s until the cookie expired on its own.
- */
+/** Exchange the refresh token for a new pair. See docs/auth.md. */
 export function refreshTokens(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight
 
-  const refreshToken = getStoredRefreshToken()
-  const refreshExpiresAt = getRefreshTokenExpiresAt()
+  const before = getStoredRefreshToken()
+  // Another tab may have rotated the pair while this one waited for the lock.
+  const run = async () => (getStoredRefreshToken() === before ? rotate() : getStoredAccessToken())
+  // ponytail: no lock on plain http, where browsers hide Web Locks. Serve over https to get it.
+  const locks = navigator.locks as LockManager | undefined
 
-  // No refresh token: nothing to rotate with — hand back whatever access
-  // token is stored (possibly none/expired) and let the caller's request
-  // decide. This covers accounts created before refresh tokens existed.
-  if (!refreshToken) {
-    return Promise.resolve(getStoredAccessToken())
-  }
-
-  // Refresh token itself is dead: the session is unrecoverable.
-  if (refreshExpiresAt && Date.now() >= refreshExpiresAt - REFRESH_SKEW_MS) {
-    clearAuthTokens()
-    return Promise.resolve(null)
-  }
-
-  refreshInFlight = (async () => {
-    const { data, error } = await authClient.refreshTokenPair({ refresh_token: refreshToken })
-
-    if (error || !data?.access_token) {
-      clearAuthTokens()
-      return null
-    }
-
-    rotateTokenPair(data)
-    return data.access_token
-  })().finally(() => {
+  refreshInFlight = (locks ? locks.request('cloudrive-auth-refresh', run) : run()).finally(() => {
     refreshInFlight = null
   })
-
   return refreshInFlight
+}
+
+async function rotate(): Promise<string | null> {
+  const refreshToken = getStoredRefreshToken()
+  // Accounts created before refresh tokens existed: let the request decide.
+  if (!refreshToken) return getStoredAccessToken()
+
+  const refreshExpiresAt = getRefreshTokenExpiresAt()
+  if (refreshExpiresAt && Date.now() >= refreshExpiresAt - REFRESH_SKEW_MS) {
+    clearAuthTokens()
+    return null
+  }
+
+  const { data, error } = await authClient.refreshTokenPair({ refresh_token: refreshToken })
+  if (data?.access_token) {
+    rotateTokenPair(data)
+    return data.access_token
+  }
+  // Without a lock, another tab can win the exchange. Use its pair.
+  if (getStoredRefreshToken() !== refreshToken) return getStoredAccessToken()
+  if (error?.status === 401) {
+    clearAuthTokens()
+    return null
+  }
+  throw new Error('Could not reach Cloudrive to renew your session. Try again.')
 }

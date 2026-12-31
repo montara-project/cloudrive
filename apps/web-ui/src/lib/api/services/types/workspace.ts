@@ -5,7 +5,11 @@ import type {
   AxiosListResponse,
 } from '@cloudrive/shared/types'
 
-import type { CreateWorkspaceDto, UpdateWorkspaceDto } from '../../dtos/workspace/schema'
+import type {
+  AddWorkspaceMemberDto,
+  CreateWorkspaceDto,
+  UpdateWorkspaceDto,
+} from '../../dtos/workspace/schema'
 import type { Models } from '../../models'
 
 export type WorkspaceResources = {
@@ -26,8 +30,13 @@ export type WorkspaceMemberResources = {
   list: (wsId: string, params: PaginateDto) => Promise<AxiosListResponse<Models.WorkspaceMember>>
   add: (
     wsId: string,
-    reqBody: { user_id: string; role: string }
-  ) => Promise<AxiosItemResponse<Models.WorkspaceMember>>
+    // user_id stays for workspace creation, which adds its creator directly.
+    reqBody: AddWorkspaceMemberDto | { user_id: string; role: string }
+  ) => Promise<
+    AxiosItemResponse<
+      Models.WorkspaceMember | (Models.OrganizationInvitation & { email_sent: boolean })
+    >
+  >
   update: (
     wsId: string,
     userId: string,

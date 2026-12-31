@@ -1,142 +1,105 @@
-import { SimpleAlertDialog, SimpleDialog } from '@cloudrive/shared/block'
-import { BusyLabel, Button, Input } from '@cloudrive/shared/ui'
+import { useAppForm } from '@cloudrive/shared/hooks'
+import { toastAxiosError } from '@cloudrive/shared/lib'
+import { Input } from '@cloudrive/shared/ui'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
-import { humanizeUserId } from './workspaces-parts'
+import { UpdateWorkspaceSchema } from '@/lib/api/dtos/workspace/schema'
+import { queries } from '@/lib/api/queries'
 
-export function WorkspacesDialogs({
-  renaming,
-  onRenamingChange,
-  newName,
-  onNewNameChange,
-  renamePending,
-  onRename,
-  inviting,
-  onInvitingChange,
-  inviteUserId,
-  onInviteUserIdChange,
-  inviteRole,
-  onInviteRoleChange,
-  invitePending,
-  onInvite,
-  removingMember,
-  onRemovingMemberChange,
-  workspaceName,
-  onRemoveConfirm,
+import SettingsFormDialog, { control, DialogField } from '../common/settings-form-dialog'
+import { WorkspaceForm } from '../workspaces/form'
+
+export { primary } from '../common/settings-form-dialog'
+
+export function NewWorkspace({
+  orgId,
+  organization,
+  close,
+  created,
 }: {
-  renaming: boolean
-  onRenamingChange: (open: boolean) => void
-  newName: string
-  onNewNameChange: (name: string) => void
-  renamePending: boolean
-  onRename: () => void
-  inviting: boolean
-  onInvitingChange: (open: boolean) => void
-  inviteUserId: string
-  onInviteUserIdChange: (id: string) => void
-  inviteRole: 'admin' | 'member' | 'viewer'
-  onInviteRoleChange: (role: 'admin' | 'member' | 'viewer') => void
-  invitePending: boolean
-  onInvite: () => void
-  removingMember: Models.WorkspaceMember | null
-  onRemovingMemberChange: (m: Models.WorkspaceMember | null) => void
-  workspaceName?: string
-  onRemoveConfirm: () => void
+  orgId: string
+  organization: string
+  close: () => void
+  created: (id: string) => void
 }) {
+  const mutation = useMutation(queries.workspaces.createWithAdmin(orgId))
   return (
-    <>
-      <SimpleDialog
-        title="Rename workspace"
-        description="The new name shows everywhere this workspace appears."
-        open={renaming}
-        onOpenChange={onRenamingChange}
-      >
-        <div className="flex flex-col gap-3">
-          <label htmlFor="ws-rename" className="flex flex-col gap-1.5 text-sm font-medium">
-            Name
-            <Input
-              id="ws-rename"
-              value={newName}
-              onChange={(e) => onNewNameChange(e.target.value)}
-              autoFocus
-            />
-          </label>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => onRenamingChange(false)}>
-              Cancel
-            </Button>
-            <Button onClick={onRename} disabled={!newName.trim() || renamePending}>
-              {renamePending ? <BusyLabel>Saving…</BusyLabel> : 'Rename'}
-            </Button>
-          </div>
-        </div>
-      </SimpleDialog>
+    <WorkspaceForm
+      organization={organization}
+      close={close}
+      pending={mutation.isPending}
+      save={async (value) => {
+        const result = await mutation.mutateAsync(value)
+        created(result.workspace.id)
+        if (!result.added)
+          toast.warning(
+            'Workspace created, but your admin membership could not be added. Use Add member to try again.'
+          )
+      }}
+    />
+  )
+}
 
-      <SimpleDialog
-        title="Invite member"
-        description="Add an existing user to this workspace by user ID."
-        open={inviting}
-        onOpenChange={onInvitingChange}
-      >
-        <div className="flex flex-col gap-3">
-          <label htmlFor="ws-invite-user" className="flex flex-col gap-1.5 text-sm font-medium">
-            User ID
-            <Input
-              id="ws-invite-user"
-              value={inviteUserId}
-              onChange={(e) => onInviteUserIdChange(e.target.value)}
-              placeholder="user_…"
-              autoFocus
-            />
-          </label>
-          <div
-            className="flex gap-1 rounded-xl bg-muted/70 p-1"
-            role="radiogroup"
-            aria-label="Workspace role"
+const renameSchema = UpdateWorkspaceSchema.pick({ name: true })
+
+export function RenameWorkspace({
+  workspace,
+  close,
+}: {
+  workspace: Models.Workspace
+  close: () => void
+}) {
+  const update = useMutation(queries.workspaces.update(workspace.id))
+  const form = useAppForm({
+    defaultValues: { name: workspace.name },
+    validators: { onSubmit: renameSchema },
+    onSubmit: async ({ value }) => {
+      try {
+        await update.mutateAsync({
+          name: value.name.trim(),
+          slug: workspace.slug,
+          description: workspace.description ?? '',
+        })
+        toast.success('Workspace renamed')
+        close()
+      } catch (error) {
+        toastAxiosError(error)
+      }
+    },
+  })
+  return (
+    <form.Field name="name">
+      {(field) => {
+        const { value, meta } = field.state
+        return (
+          <SettingsFormDialog
+            title="Rename workspace"
+            description="The new name will appear everywhere you use this workspace."
+            submit="Rename"
+            busy="Renaming…"
+            pending={update.isPending}
+            disabled={value.trim() === workspace.name}
+            close={close}
+            onSubmit={form.handleSubmit}
           >
-            {(['admin', 'member', 'viewer'] as const).map((role) => (
-              <button
-                key={role}
-                type="button"
-                role="radio"
-                aria-checked={inviteRole === role}
-                aria-label={`${role} role`}
-                onClick={() => onInviteRoleChange(role)}
-                className={`flex-1 cursor-pointer rounded-[10px] px-3 py-2 text-sm font-bold capitalize ${
-                  inviteRole === role
-                    ? 'border-[1.5px] border-primary bg-white shadow-xs dark:bg-card'
-                    : 'border-[1.5px] border-transparent'
-                }`}
-              >
-                {role}
-              </button>
-            ))}
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => onInvitingChange(false)}>
-              Cancel
-            </Button>
-            <Button onClick={onInvite} disabled={!inviteUserId.trim() || invitePending}>
-              {invitePending ? <BusyLabel>Adding…</BusyLabel> : 'Add member'}
-            </Button>
-          </div>
-        </div>
-      </SimpleDialog>
-
-      <SimpleAlertDialog
-        open={!!removingMember}
-        onOpenChange={(open) => !open && onRemovingMemberChange(null)}
-        title="Remove member?"
-        description={
-          removingMember
-            ? `${humanizeUserId(removingMember.user_id)} loses access to ${workspaceName} immediately.`
-            : ''
-        }
-        confirmText="Remove member"
-        variant="destructive"
-        onConfirm={onRemoveConfirm}
-      />
-    </>
+            <DialogField id="workspace-name" label="Workspace name" errors={meta.errors}>
+              <Input
+                id="workspace-name"
+                required
+                className={control + ' h-[46px]'}
+                value={value}
+                aria-invalid={!!meta.errors.length}
+                aria-describedby={meta.errors.length ? 'workspace-name-error' : undefined}
+                onBlur={field.handleBlur}
+                onChange={(e) => field.handleChange(e.target.value.trimStart())}
+              />
+            </DialogField>
+          </SettingsFormDialog>
+        )
+      }}
+    </form.Field>
   )
 }

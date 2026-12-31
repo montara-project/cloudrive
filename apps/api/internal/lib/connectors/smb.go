@@ -31,6 +31,7 @@ const smbDialTimeout = 10 * time.Second
 // operation dials, mounts, and logs off on its own — except GetObject, whose
 // returned reader owns the session and tears it down on Close.
 type smbConnector struct {
+	noMultipart
 	accountID string
 	host      string
 	port      string
@@ -41,7 +42,9 @@ type smbConnector struct {
 	// rootPrefix is a subdirectory of the share acting as the bucket root,
 	// in gateway form ("/"-separated, no leading/trailing slash).
 	rootPrefix string
-	stagingDir string // multipart staging base (Registry.StagingDir)
+	stagingDir string // transfers are staged here (Registry.StagingDir)
+	// allowPrivateEndpoints permits dials to loopback/private addresses.
+	allowPrivateEndpoints bool
 }
 
 func newSMBConnector(account AccountInput, creds Credentials, stagingDir string) (*smbConnector, error) {
@@ -84,15 +87,16 @@ func newSMBConnector(account AccountInput, creds Credentials, stagingDir string)
 	}
 
 	return &smbConnector{
-		accountID:  account.ID.String(),
-		host:       host,
-		port:       port,
-		share:      share,
-		username:   creds.string("username"),
-		password:   creds.string("password"),
-		domain:     creds.string("domain"),
-		rootPrefix: rootPrefix,
-		stagingDir: stagingDir,
+		accountID:             account.ID.String(),
+		host:                  host,
+		port:                  port,
+		share:                 share,
+		username:              creds.string("username"),
+		password:              creds.string("password"),
+		domain:                creds.string("domain"),
+		rootPrefix:            rootPrefix,
+		stagingDir:            stagingDir,
+		allowPrivateEndpoints: account.AllowPrivateEndpoints,
 	}, nil
 }
 
@@ -108,7 +112,9 @@ type smbSession struct {
 // dial connects to the server, authenticates, and mounts the share.
 func (c *smbConnector) dial(ctx context.Context) (*smbSession, error) {
 	address := net.JoinHostPort(c.host, c.port)
-	conn, err := net.DialTimeout("tcp", address, smbDialTimeout)
+	dialer := guardedDialer(c.allowPrivateEndpoints)
+	dialer.Timeout = smbDialTimeout
+	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, fmt.Errorf("smb connect %s: %w", address, err)
 	}
@@ -477,132 +483,6 @@ func (c *smbConnector) listObjects(ctx context.Context, prefix, continuationToke
 	}
 
 	return page, nil
-}
-
-// --- multipart uploads, staged locally like on Google Drive ---
-//
-// SMB has no multipart concept: parts are buffered in StagingDir and joined
-// into one PutObject on complete. Staging files survive across gateway
-// requests because the upload ID doubles as the staging directory name.
-
-func (c *smbConnector) multipartDir(uploadID string) (string, error) {
-	if !uploadIDPattern.MatchString(uploadID) {
-		return "", fmt.Errorf("invalid upload id")
-	}
-	base := c.stagingDir
-	if base == "" {
-		base = os.TempDir()
-	}
-	return path.Join(base, "cloudrive-smb-multipart", uploadID), nil
-}
-
-func (c *smbConnector) CreateMultipartUpload(ctx context.Context, key, contentType string) (MultipartInfo, error) {
-	uploadID, err := newUploadID()
-	if err != nil {
-		return MultipartInfo{}, err
-	}
-
-	dir, err := c.multipartDir(uploadID)
-	if err != nil {
-		return MultipartInfo{}, err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return MultipartInfo{}, err
-	}
-
-	if err := os.WriteFile(path.Join(dir, "key"), []byte(key), 0o600); err != nil {
-		return MultipartInfo{}, err
-	}
-	if err := os.WriteFile(path.Join(dir, "content_type"), []byte(contentType), 0o600); err != nil {
-		return MultipartInfo{}, err
-	}
-
-	return MultipartInfo{UploadID: uploadID}, nil
-}
-
-func (c *smbConnector) UploadPart(ctx context.Context, key, uploadID string, partNumber int, r io.Reader, size int64) (string, error) {
-	dir, err := c.multipartDir(uploadID)
-	if err != nil {
-		return "", err
-	}
-
-	f, err := os.OpenFile(path.Join(dir, fmt.Sprintf("part-%05d", partNumber)), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	written, err := io.Copy(f, r)
-	if err != nil {
-		return "", err
-	}
-
-	// The etag returned to the client is the staging part's identifier;
-	// completeness is verified by part presence on complete.
-	return fmt.Sprintf("part-%05d", partNumber), validatePartSize(written, size)
-}
-
-func (c *smbConnector) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []CompletedPart) (Object, error) {
-	dir, err := c.multipartDir(uploadID)
-	if err != nil {
-		return Object{}, err
-	}
-
-	storedKey, err := os.ReadFile(path.Join(dir, "key"))
-	if err != nil {
-		return Object{}, fmt.Errorf("unknown upload id %s", uploadID)
-	}
-	if string(storedKey) != key {
-		return Object{}, fmt.Errorf("upload id %s does not match key %q", uploadID, key)
-	}
-
-	sort.Slice(parts, func(i, j int) bool { return parts[i].PartNumber < parts[j].PartNumber })
-
-	joined, err := os.CreateTemp(dir, "joined-*")
-	if err != nil {
-		return Object{}, err
-	}
-	defer os.Remove(joined.Name())
-	defer joined.Close()
-
-	var total int64
-	for _, p := range parts {
-		partFile, err := os.Open(path.Join(dir, fmt.Sprintf("part-%05d", p.PartNumber)))
-		if err != nil {
-			return Object{}, fmt.Errorf("missing part %d", p.PartNumber)
-		}
-		n, err := io.Copy(joined, partFile)
-		partFile.Close()
-		if err != nil {
-			return Object{}, err
-		}
-		total += n
-	}
-
-	if _, err := joined.Seek(0, io.SeekStart); err != nil {
-		return Object{}, err
-	}
-
-	contentType, err := os.ReadFile(path.Join(dir, "content_type"))
-	if err != nil {
-		contentType = []byte("application/octet-stream")
-	}
-
-	obj, err := c.PutObject(ctx, key, joined, total, string(contentType))
-	if err != nil {
-		return Object{}, err
-	}
-
-	_ = os.RemoveAll(dir)
-	return obj, nil
-}
-
-func (c *smbConnector) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
-	dir, err := c.multipartDir(uploadID)
-	if err != nil {
-		return err
-	}
-	return os.RemoveAll(dir)
 }
 
 // smbDirOf returns the parent directory of a share path ("\"-separated), or

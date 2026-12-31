@@ -1,11 +1,20 @@
-import { Button, Popover, PopoverContent, PopoverTrigger, useSidebar } from '@cloudrive/shared/ui'
-import { IconRefresh } from '@tabler/icons-react'
+import { Button, Progress, useSidebar } from '@cloudrive/shared/ui'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, CircleAlert, CirclePause, Clock, RefreshCw, TriangleAlert } from 'lucide-react'
-import { createContext, useContext, useState } from 'react'
+import {
+  Activity,
+  ArrowRight,
+  CircleAlert,
+  CirclePause,
+  CircleX,
+  Clock,
+  RefreshCw,
+  TriangleAlert,
+} from 'lucide-react'
+import { createContext, useContext, useRef } from 'react'
 
-import { type SyncAccount, useSyncMonitor } from '@/hooks/use-sync-monitor'
-import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import type { SyncAccount, useSyncMonitor } from '@/hooks/use-sync-monitor'
+
+import type { indexingSummary } from './indexing-summary'
 
 export const SyncStatuses = createContext(new Map<string, SyncAccount['status']>())
 const clock = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -32,11 +41,11 @@ export function AccountSync({
   const { setOpenMobile } = useSidebar()
   if (!status || status === 'indexed' || !Object.hasOwn(icons, status)) return null
   const [Icon, color] = icons[status]
-  const search = { tab: 'sync', org, ws, account }
+  const search = { org, ws, account }
   const title = `Sync ${status} · ${name} · View sync activity`
   return (
     <Link
-      to="/settings"
+      to="/settings/sync"
       search={search}
       onClick={() => setOpenMobile(false)}
       className="grid size-7 shrink-0 place-items-center rounded hover:bg-primary/10 max-md:size-[44px]"
@@ -48,107 +57,135 @@ export function AccountSync({
   )
 }
 
-export function WorkspaceIndexing() {
-  const { orgId, wsId } = useWorkspaceContext()
-  return wsId ? <IndexingStatus key={wsId} org={orgId} ws={wsId} /> : null
+function revealStatus(panel: HTMLElement | null) {
+  panel?.scrollIntoView({ block: 'nearest' })
 }
 
-function IndexingStatus({ org, ws }: { org: string; ws: string }) {
-  const [open, setOpen] = useState(false)
-  const query = useSyncMonitor(ws)
-  const data = query.data
-  const accounts = data?.accounts ?? []
-  const count = (status: SyncAccount['status']) =>
-    accounts.filter((a) => a.status === status).length
-  const active = count('indexing') + count('queued')
-  const paused = count('paused')
-  const failed = count('failed')
-  const warning = count('warning')
-  const latest = accounts.reduce(
-    (time, a) => Math.max(time, Date.parse(a.updated_at ?? '') || 0),
-    0
-  )
-  const title = 'Indexing status'
-  const summary = data ? `${data.indexed_accounts} of ${data.total_accounts} accounts indexed` : ''
-  const badge = failed + warning || active || paused
+export function WorkspaceIndexing({
+  id,
+  org,
+  ws,
+  sync,
+  summary,
+  onNavigate,
+}: {
+  id: string
+  org: string
+  ws: string
+  sync: ReturnType<typeof useSyncMonitor>
+  summary: ReturnType<typeof indexingSummary>
+  onNavigate: () => void
+}) {
+  const { data, isError, isFetching, refetch } = sync
+  const { active, paused, failed, warnings, latest, percent } = summary
+  const content = useRef<HTMLDivElement>(null)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative"
-          aria-label={title}
-          title={summary || title}
-        >
-          <IconRefresh
-            className={
-              active
-                ? 'size-4 text-primary motion-safe:animate-[spin_3s_linear_infinite]'
-                : 'size-4'
-            }
-          />
-          {!!badge && (
-            <span
-              aria-hidden
-              className={`absolute top-0 right-0 rounded-full px-1 text-[10px] font-semibold tabular-nums ${failed ? 'bg-red-600 text-white' : warning ? 'bg-orange-700 text-white' : active ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
-            >
-              {badge > 99 ? '99+' : badge}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label={title}
-        align="end"
-        collisionPadding={10}
-        className="w-[min(21rem,calc(100vw-20px))] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl text-sm wrap-anywhere"
+    <section
+      id={id}
+      ref={revealStatus}
+      aria-label="Indexing status"
+      className="dashboard-menu flex min-h-[214px] max-h-[277px] flex-col overflow-hidden border bg-popover leading-[1.4] wrap-anywhere [--inset:19px] max-[400px]:[--inset:12px]"
+    >
+      <div className="flex min-h-[57px] shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--inset) py-2">
+        <h2 className="text-[18px] font-black max-[400px]:text-base">Indexing status</h2>
+        {warnings > 0 && (
+          <span className="flex items-center gap-1.5 rounded-[7px] bg-[#FFF1DB] px-[9px] py-1 text-[13px] font-extrabold text-[#954503] dark:bg-amber-950 dark:text-amber-300">
+            <TriangleAlert className="size-[15px]" aria-hidden="true" />
+            {warnings} {warnings === 1 ? 'warning' : 'warnings'}
+          </span>
+        )}
+      </div>
+      <div
+        ref={content}
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Allow keyboard scrolling even without a retry button.
+        tabIndex={0}
+        role="region"
+        aria-label="Indexing progress"
+        className="min-h-0 grow overflow-y-auto overscroll-contain focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <h2 className="font-semibold">{title}</h2>
-        <p className="mt-1 text-muted-foreground" role="status">
-          {summary || (query.isPending ? 'Checking status…' : 'Status unavailable.')}
-        </p>
-        {data && (
-          <>
-            {!!data.total_accounts && (
-              <progress
-                aria-label="Accounts indexed"
-                className="mt-2 block h-1.5 w-full accent-primary"
-                max={data.total_accounts}
-                value={data.indexed_accounts}
-              />
-            )}
-            <div className="my-3 flex flex-wrap justify-between gap-2 text-xs tabular-nums">
-              <span>{active} active</span>
-              <span className={failed ? 'text-red-600 dark:text-red-400' : ''}>
+        {data && percent !== null ? (
+          <div className="flex flex-col gap-[11px] px-(--inset) pt-4 pb-[17px] tabular-nums">
+            <div
+              className="flex items-center justify-between gap-2 text-[15px] font-extrabold"
+              role="status"
+            >
+              <span>
+                {data.indexed_accounts} of {data.total_accounts} accounts indexed
+              </span>
+              <span className="text-primary">{percent}%</span>
+            </div>
+            <Progress
+              aria-label="Accounts indexed"
+              aria-valuenow={percent}
+              value={percent}
+              className="h-2 bg-[#E4EDF7] dark:bg-muted"
+              indicatorClassName="rounded-full bg-[#0078D4] dark:bg-primary"
+            />
+            <div className="flex flex-wrap justify-between gap-2 text-[13px] font-bold text-muted-foreground [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&_svg]:size-[15px]">
+              <span>
+                <Activity aria-hidden="true" />
+                {active} active
+              </span>
+              <span>
+                <CirclePause aria-hidden="true" />
+                {paused} paused
+              </span>
+              <span className={failed ? 'text-red-700 dark:text-red-300' : undefined}>
+                <CircleX aria-hidden="true" />
                 {failed} failed
               </span>
-              {!!warning && (
-                <span className="text-orange-700 dark:text-orange-400">
-                  {warning} warning{warning > 1 && 's'}
+            </div>
+          </div>
+        ) : (
+          <p
+            role="status"
+            className="px-(--inset) py-4 text-sm font-semibold text-muted-foreground"
+          >
+            {data ? 'No accounts to index.' : isError ? 'Status unavailable.' : 'Checking status…'}
+          </p>
+        )}
+        {(data || isError) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-[#F6F9FD] px-(--inset) py-3 dark:bg-muted/50">
+            <div className="flex min-w-0 flex-col gap-[3px]" role="status">
+              {isError && data && (
+                <span className="text-[13.5px] font-extrabold">Couldn’t update status</span>
+              )}
+              {data && (
+                <span className="text-[12.5px] font-semibold text-muted-foreground">
+                  {latest ? `Last updated ${clock.format(latest)}` : 'No updates yet'}
                 </span>
               )}
-              <span>{paused} paused</span>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Last updated {latest ? clock.format(latest) : '—'}
-            </p>
-          </>
+            {isError && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-[34px] gap-1.5 rounded-[9px] border-[#CFDDEA] bg-popover px-[11px] text-[13px] font-extrabold text-primary shadow-none max-md:h-11 pointer-coarse:h-11 dark:border-border"
+                disabled={isFetching}
+                onClick={() => {
+                  content.current?.focus({ preventScroll: true })
+                  void refetch()
+                }}
+              >
+                <RefreshCw
+                  className="size-[15px] opacity-100! motion-safe:aria-busy:animate-spin"
+                  aria-busy={isFetching}
+                />
+                {isFetching ? 'Refreshing…' : 'Refresh status'}
+              </Button>
+            )}
+          </div>
         )}
-        {query.isError && (
-          <Button variant="outline" size="sm" className="mt-2" onClick={() => void query.refetch()}>
-            Refresh status
-          </Button>
-        )}
-        <Link
-          to="/settings"
-          search={{ tab: 'sync', org, ws }}
-          onClick={() => setOpen(false)}
-          className="mt-3 flex items-center justify-between border-t pt-3 font-medium text-primary hover:underline"
-        >
-          View sync activity <ArrowRight className="size-4" />
-        </Link>
-      </PopoverContent>
-    </Popover>
+      </div>
+      <Link
+        to="/settings/sync"
+        search={{ org, ws }}
+        onClick={onNavigate}
+        className="flex min-h-[51px] shrink-0 items-center gap-[9px] border-t px-(--inset) text-[14.5px] font-extrabold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <Activity className="size-[17px]" aria-hidden="true" />
+        View sync activity <ArrowRight className="ml-auto size-4" aria-hidden="true" />
+      </Link>
+    </section>
   )
 }

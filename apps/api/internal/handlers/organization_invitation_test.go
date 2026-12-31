@@ -32,7 +32,7 @@ func TestInvitation(t *testing.T) {
 		{"wrong email", "other@example.org", "pending", "2099-01-01", 403},
 		{"revoked", "member@example.org", "revoked", "2099-01-01", 403},
 		{"non-admin", "member@example.org", "pending", "2099-01-01", 403},
-		{"rollback", "member@example.org", "pending", "2099-01-01", 500},
+		{"already-member", "member@example.org", "pending", "2099-01-01", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, err := sql.Open("sqlite", ":memory:")
@@ -50,7 +50,7 @@ func TestInvitation(t *testing.T) {
 			exec(`ATTACH DATABASE ':memory:' AS authula;
  CREATE TABLE authula.users(id TEXT,email TEXT,email_verified BOOLEAN);
  CREATE TABLE organizations(id TEXT, deleted_at TIMESTAMP);
- CREATE TABLE organization_invitations(id TEXT,invited_by TEXT,organization_id TEXT,email TEXT,role TEXT,token TEXT,status TEXT,expires_at TIMESTAMP,updated_at TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+ CREATE TABLE organization_invitations(id TEXT,invited_by TEXT,organization_id TEXT,email TEXT,role TEXT,token TEXT,status TEXT,expires_at TIMESTAMP,updated_at TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,workspace_id TEXT,workspace_role TEXT);
  CREATE TABLE organization_members(id TEXT,organization_id TEXT,user_id TEXT,role TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE(organization_id,user_id));`)
 			uid, org := uuid.New(), uuid.New()
 			token := strings.Repeat("a", 64)
@@ -78,7 +78,7 @@ func TestInvitation(t *testing.T) {
 			api.Post("/accept", h.Accept)
 			api.Post("/:orgId/create", h.Create)
 			path := "/accept"
-			if tc.name == "non-admin" || tc.name == "rollback" {
+			if tc.name == "non-admin" || tc.name == "already-member" {
 				exec("INSERT INTO organization_members(id,organization_id,user_id,role) VALUES(?,?,?,'member')", uuid.New(), org, uid)
 				if tc.name == "non-admin" {
 					path = "/" + org.String() + "/create"
@@ -101,8 +101,12 @@ func TestInvitation(t *testing.T) {
 			expected := tc.status
 			if tc.want == 200 {
 				expected = "accepted"
+				wantRole := "admin"
+				if tc.name == "already-member" {
+					wantRole = "member"
+				}
 				m, err := application.Repositories.OrganizationMember.Get(t.Context(), org, uid)
-				if err != nil || m.Role != "admin" {
+				if err != nil || m.Role != wantRole {
 					t.Fatalf("membership: %+v, %v", m, err)
 				}
 				post(403)
@@ -112,7 +116,8 @@ func TestInvitation(t *testing.T) {
 				t.Fatalf("status %s, want %s: %v", status, expected, err)
 			}
 			var n int
-			if err := db.QueryRow("SELECT COUNT(*) FROM organization_members WHERE role='admin'").Scan(&n); err != nil || (n == 1) != (tc.want == 200) {
+			wantAdmin := tc.want == 200 && tc.name != "already-member"
+			if err := db.QueryRow("SELECT COUNT(*) FROM organization_members WHERE role='admin'").Scan(&n); err != nil || (n == 1) != wantAdmin {
 				t.Fatalf("admin count %d: %v", n, err)
 			}
 		})

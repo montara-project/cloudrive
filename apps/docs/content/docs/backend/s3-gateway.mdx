@@ -18,7 +18,7 @@ S3 client ──SigV4──▶ gateway (:9000, path-style, XML)
                       ▼
                Connector registry (by provider protocol)
                ├── s3_compatible → proxy to MinIO / AWS / R2 (multipart passthrough)
-               └── oauth2_cloud  → Google Drive / Dropbox / OneDrive (multipart staged locally)
+               └── others        → Google Drive / Dropbox / OneDrive / SMB / local (multipart staged locally)
 ```
 
 - **Separate listener** on `S3_API_PORT` (default 9000; `0` disables it). It does not run
@@ -57,21 +57,49 @@ S3 client ──SigV4──▶ gateway (:9000, path-style, XML)
    rclone copy ./big.iso cloudrive:my-bucket/iso/
    ```
 
-In the app, **Settings → S3 Gateway** (`/settings?tab=s3`) does steps 2 and 3 with forms.
+In the app, **Settings → S3 Gateway** (`/settings/s3`) does steps 2 and 3 with forms. Under
+**Buckets → Connected accounts**, **Enable S3** maps a whole account to a bucket. No account is
+reachable through S3 before that. Every access key of the workspace can then read, overwrite and
+delete the files in it.
 
 ## Supported operations
 
-| Operation                                          | Supported | Notes                                                     |
-| -------------------------------------------------- | --------- | --------------------------------------------------------- |
-| ListBuckets                                        | Yes       | Only the credential's workspace buckets                   |
-| ListObjectsV2                                      | Yes       | `prefix`, `delimiter`, `continuation-token`, `max-keys`   |
-| PutObject, GetObject, HeadObject, DeleteObject     | Yes       | Delete is idempotent                                      |
-| Multipart (initiate, upload part, complete, abort) | Yes       | Passthrough for S3 backends, staged for drives            |
-| Presigned GET/PUT                                  | Yes       | Signed by the client with a Cloudrive key; expiry checked |
-| CreateBucket, DeleteBucket via the S3 API          | No        | Use the REST endpoints above                              |
+| Operation                                          | Supported | Notes                                                                                                    |
+| -------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| ListBuckets                                        | Yes       | Only the credential's workspace buckets                                                                  |
+| ListObjects, ListObjectsV2                         | Yes       | In key order; `prefix`, `delimiter`, `start-after`, `marker`, `encoding-type=url`, `max-keys` up to 1000 |
+| PutObject, GetObject, HeadObject, DeleteObject     | Yes       | Delete is idempotent                                                                                     |
+| DeleteObjects                                      | Yes       | Up to 1000 keys; removes files, never folders                                                            |
+| CopyObject, UploadPartCopy                         | Yes       | Source and target need a bucket in the key's workspace. Data passes through the gateway                  |
+| Multipart (initiate, upload part, complete, abort) | Yes       | Passthrough for S3 backends, staged on disk for the others                                               |
+| Presigned GET/PUT                                  | Yes       | Signed by the client with a Cloudrive key; expiry checked                                                |
+| GetBucketLocation, GetBucketVersioning             | Yes       | Versioning is always off                                                                                 |
+| GetObjectTagging                                   | Yes       | Always empty                                                                                             |
+| CreateBucket, DeleteBucket via the S3 API          | No        | Use the app or the REST endpoints above                                                                  |
+| ACLs, policies, versions, writing tags             | No        | Answers `501 NotImplemented`                                                                             |
 
 Bodies sent with streaming signatures (`STREAMING-AWS4-HMAC-SHA256-PAYLOAD`, used by
 aws-cli and minio-go) are decoded by the gateway before they reach the connector.
+
+## Sync with aws-cli and rclone
+
+```sh
+aws s3 sync --delete ./folder s3://my-bucket/folder
+rclone sync --update --use-server-modtime ./folder cloudrive:my-bucket/folder
+```
+
+- The gateway does not store the modification time that rclone sends. Without the two rclone flags,
+  rclone cannot rely on file times.
+- On accounts without an S3 API, large uploads need free space in `S3_STAGING_DIR`. The file goes to
+  the provider on Complete, which can take minutes. Raise the client timeout for big files:
+  `--cli-read-timeout 1800` for aws-cli, `--timeout 30m` for rclone.
+- Deleting through S3 on a Google Drive account is permanent and skips the trash.
+- Deleting a key never removes a folder, also when a folder has that name.
+- Buckets on a single account answer `501` to `If-Match` and `If-None-Match` on writes, for example
+  from `aws s3 cp --no-overwrite`. Pools support `If-None-Match: *`.
+- Google Docs, Sheets and shortcuts have no file content and are not listed. Two folders with the
+  same name in one parent return an error until one is renamed.
+- Changes made directly at the provider can take up to a minute to appear.
 
 ## Security
 
@@ -86,7 +114,7 @@ aws-cli and minio-go) are decoded by the gateway before they reach the connector
 
 ```sh
 cd apps/api
-go test ./internal/lib/sigv4/ ./internal/services/s3/   # integration test starts MinIO via testcontainers (needs Docker)
+go test ./internal/lib/sigv4/ ./internal/handlers/s3gateway/   # integration test starts MinIO via testcontainers (needs Docker)
 ```
 
 ## Buckets on pools

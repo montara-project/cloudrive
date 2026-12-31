@@ -141,6 +141,7 @@ function Viewer({
             fileKey={fileKey}
             id={file.id}
             readPath={source.readPath}
+            fileSize={file.size}
             fail={fail}
           />
         ) : kind === 'image' ? (
@@ -215,6 +216,26 @@ export function DrivePreview({
   useEffect(() => {
     if (sheet) closeDetails.current?.focus()
   }, [sheet])
+  // Capture `i` at the dialog so the player hotkey (PiP) never sees it.
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'i'
+      )
+        return
+      if (['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)) return
+      event.stopPropagation()
+      if (!event.repeat) toggleDetails()
+    }
+    el.addEventListener('keydown', onKey, true)
+    return () => el.removeEventListener('keydown', onKey, true)
+  })
   function toggleDetails() {
     if (info) requestAnimationFrame(() => infoButton.current?.focus())
     setInfo((value) => !value)
@@ -230,13 +251,7 @@ export function DrivePreview({
       }}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if (
-          event.key === 'i' &&
-          !['INPUT', 'TEXTAREA'].includes((event.target as HTMLElement).tagName)
-        ) {
-          if (!event.repeat) toggleDetails()
-          return
-        }
+        const inPlayer = !!(event.target as HTMLElement).closest?.('[data-media-player]')
         if (sheet) return
         for (
           let el = event.target as HTMLElement;
@@ -249,17 +264,17 @@ export function DrivePreview({
           )
             return
         }
-        const by = step(event.key, (event.target as HTMLElement).tagName)
+        const by = step(event.key, (event.target as HTMLElement).tagName, inPlayer)
         if (by && pager.index + by >= 0 && pager.index + by < pager.total) {
           event.preventDefault()
           pager.move(by)
         }
       }}
-      className="@container fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background text-foreground backdrop:bg-black open:flex open:flex-col"
+      className="@container fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-background font-nunito text-foreground backdrop:bg-black open:flex open:flex-col"
     >
       <header
         inert={sheet}
-        className="grid max-h-[65dvh] shrink-0 overflow-auto grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-2 py-2 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5"
+        className="scrollbar-seamless grid max-h-[65dvh] shrink-0 overflow-auto grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 border-b px-2 py-2 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-5"
       >
         <div className="flex min-w-0 items-center gap-2 @max-[19rem]:col-span-2 md:gap-3">
           {file && <FileIcon fileName={file.name} contentType={file.content_type} />}
@@ -318,7 +333,7 @@ export function DrivePreview({
         <div
           inert={sheet}
           key={JSON.stringify([wsId, readPath, file?.account_id, file?.id, key, index])}
-          className="relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button]:min-h-[40px] [&_button]:min-w-[40px] [&_button]:cursor-pointer [&_button]:rounded-lg [&_button]:px-[6px] [&_button]:text-sm [&_button:hover]:bg-muted [&_button:disabled]:opacity-40"
+          className="scrollbar-seamless relative min-w-0 flex-1 overflow-auto bg-muted/50 [&_button:not([data-media-player]_button)]:min-h-[40px] [&_button:not([data-media-player]_button)]:min-w-[40px] [&_button:not([data-media-player]_button)]:cursor-pointer [&_button:not([data-media-player]_button)]:rounded-lg [&_button:not([data-media-player]_button)]:px-[6px] [&_button:not([data-media-player]_button)]:text-sm [&_button:not([data-media-player]_button):hover]:bg-muted [&_button:not([data-media-player]_button):disabled]:opacity-40"
         >
           {file ? (
             <Viewer content={content} ws={wsId} file={file} fileKey={key} readPath={readPath} />
@@ -328,7 +343,13 @@ export function DrivePreview({
         </div>
         {info && file && (
           <>
-            <div className="absolute inset-0 bg-black/20 md:hidden" onClick={toggleDetails} />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Close details"
+              className="absolute inset-0 bg-black/20 md:hidden"
+              onClick={toggleDetails}
+            />
             <Details
               brand={byAccount?.get(file.account_id)?.brand}
               closeRef={closeDetails}

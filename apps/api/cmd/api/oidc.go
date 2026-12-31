@@ -23,7 +23,7 @@ const oidcProvider = "oidc"
 
 // oidcCallbackPath is the OAuth callback that finishes an OIDC sign-in
 // (relative to authBasePath).
-const oidcCallbackPath = "/oauth2/callback/" + oidcProvider
+const oidcCallbackPath = oauthCallbackPath + oidcProvider
 
 // oidcRedirectURL is the callback registered at the provider:
 // OIDC_REDIRECT_URL when set (behind a proxy that rewrites the host), else
@@ -155,40 +155,40 @@ func (g oidcGate) hook(reqCtx *authulamodels.RequestContext) error {
 	ctx := reqCtx.Request.Context()
 	id, err := uuid.Parse(reqCtx.Actor.ID)
 	if err != nil {
+		refuseSignIn(reqCtx, "no-access")
 		return err
 	}
 	u, err := g.user(ctx, reqCtx.Actor.ID)
 	if err != nil {
+		refuseSignIn(reqCtx, "no-access")
 		return err
 	}
 	verified := u != nil && u.EmailVerified
 
 	if g.isNew(reqCtx.Actor.ID) {
 		if !g.autoProvision || (g.requireVerified && !verified) {
-			if err := g.remove(ctx, id); err != nil {
-				return err
-			}
-			refuseOIDCSignIn(reqCtx)
-			return nil
+			// Refuse first: Authula logs a hook error and carries on.
+			refuseSignIn(reqCtx, "no-access")
+			return g.remove(ctx, id)
 		}
 		return nil
 	}
 	if g.requireVerified && !verified {
-		refuseOIDCSignIn(reqCtx)
+		refuseSignIn(reqCtx, "no-access")
 		return nil
 	}
 	return nil
 }
 
-// refuseOIDCSignIn ends the callback without a session: back to the app's
-// redirect target with error=no-access, or a 403 when there is none.
+// refuseSignIn ends an OAuth callback without a session: back to the app's
+// redirect target with the error code, or a 403 when there is none.
 // Handled stops the remaining hooks so no cookie or token is issued.
-func refuseOIDCSignIn(reqCtx *authulamodels.RequestContext) {
+func refuseSignIn(reqCtx *authulamodels.RequestContext, code string) {
 	delete(reqCtx.Values, authulamodels.ContextAuthSuccess.String())
 	delete(reqCtx.Values, authulamodels.ContextSessionToken.String())
 	if target, err := url.Parse(reqCtx.RedirectURL); err == nil && reqCtx.RedirectURL != "" {
 		q := target.Query()
-		q.Set("error", "no-access")
+		q.Set("error", code)
 		target.RawQuery = q.Encode()
 		reqCtx.RedirectURL = target.String()
 		reqCtx.ResponseStatus = http.StatusFound

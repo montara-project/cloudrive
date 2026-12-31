@@ -10,11 +10,16 @@ import type { Models } from '../api/models'
 
 import { getStoredAccessToken } from './token-storage'
 
+/** Providers that sign in through an OAuth2 redirect. */
+export type OAuthProvider = 'google' | 'github' | 'microsoft' | 'oidc'
+
 export type AuthProviders = {
   email_password: boolean
   magic_link: boolean
   password_reset?: boolean
   google: boolean
+  github: boolean
+  microsoft: boolean
   oidc: boolean
   oidc_name: string
   turnstile: boolean
@@ -73,13 +78,18 @@ const authulaClient = {
      * redirect, so the caller navigates to it; `credentials: 'include'` stores
      * the flow cookies the callback validates.
      */
-    oauthAuthorize: (provider: 'google' | 'oidc', redirectTo: string) =>
+    oauthAuthorize: (provider: OAuthProvider, redirectTo: string) =>
       $fetch<{ auth_url: string }>(
         `/v1/auth/oauth2/authorize/${provider}?redirect_to=${encodeURIComponent(redirectTo)}`,
         { credentials: 'include' }
       ),
+    // A request that hangs would block the refresh of every tab.
     refreshTokenPair: (body: RefreshDto) =>
-      $fetch<TokenPairResponse>('/v1/auth/token/refresh', { method: 'POST', body }),
+      $fetch<TokenPairResponse>('/v1/auth/token/refresh', {
+        method: 'POST',
+        body,
+        timeout: 30_000,
+      }),
     authSignOut: () => $fetch('/v1/auth/sign-out', { method: 'POST' }),
   }),
 } satisfies BetterAuthClientPlugin

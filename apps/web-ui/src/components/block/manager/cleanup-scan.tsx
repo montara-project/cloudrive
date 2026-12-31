@@ -1,5 +1,6 @@
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
 import { BusyLabel, Button } from '@cloudrive/shared/ui'
+import { IconScan } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
@@ -8,8 +9,9 @@ import type { CleanupScan } from '@/lib/api/dtos/manager-cleanup'
 import { cleanupKey } from '@/lib/api/queries/manager-cleanup'
 import { managerCleanup } from '@/lib/api/services/manager-cleanup'
 
+import { formatRelTime } from '../settings/s3-parts'
 import { failures } from './overview-model'
-import { count, when } from './parts'
+import { count } from './parts'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -55,13 +57,13 @@ export default function CleanupScanBar({
   const failed = shown.filter((account) => account.failure)
   const partial = shown.filter((account) => account.partial && !account.failure)
   return (
-    <section aria-label="File scan" className="space-y-2 rounded-xl border bg-card p-4">
+    <section aria-label="File scan" className="space-y-2 text-right">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           {live ? (
             <BusyLabel>Scanning. {count(files, 'file')} found so far.</BusyLabel>
           ) : (
-            <p className="font-medium">
+            <p className="sr-only">
               {!oldest
                 ? 'Scan your accounts to find files to clean up.'
                 : `${count(files, 'file')} scanned`}
@@ -71,7 +73,7 @@ export default function CleanupScanBar({
             {live
               ? 'Keep this page open. If you leave, you can continue later.'
               : [
-                  oldest && `Oldest scan ${when(oldest)}`,
+                  oldest && `Last scan ${formatRelTime(oldest)}`,
                   never && oldest && `${count(never, 'account')} not scanned`,
                   paused && 'A scan is unfinished',
                 ]
@@ -86,11 +88,12 @@ export default function CleanupScanBar({
         ) : (
           <Button
             type="button"
-            variant={oldest ? 'outline' : 'primary'}
+            className="h-10 rounded-full bg-[#0078d4] px-5 font-extrabold text-white hover:bg-blue-700"
             disabled={!accounts.length}
             onClick={() => void run(!paused)}
           >
-            {paused ? 'Continue scan' : oldest ? 'Scan again' : 'Scan accounts'}
+            <IconScan />
+            {paused ? 'Continue scan' : 'Scan accounts'}
           </Button>
         )}
       </div>

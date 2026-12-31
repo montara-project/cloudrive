@@ -13,6 +13,7 @@ type OrganizationMember struct {
 	ID             uuid.UUID `db:"id" json:"id"`
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	UserID         uuid.UUID `db:"user_id" json:"user_id"`
+	DisplayName    string    `db:"display_name" json:"display_name,omitempty"`
 	Role           string    `db:"role" json:"role"`
 	CreatedAt      time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt      time.Time `db:"updated_at" json:"updated_at"`

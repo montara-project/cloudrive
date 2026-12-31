@@ -42,7 +42,7 @@ func newTransferCenter(a *app.Application) (*transferCenter, error) {
 func freshTransferConnector(ctx context.Context, r *connectors.Registry, a accountWithProvider) (connectors.Connector, error) {
 	fresh := connectors.Registry{
 		GoogleClientID: r.GoogleClientID, GoogleClientSecret: r.GoogleClientSecret, AuthBaseURL: r.AuthBaseURL,
-		StagingDir: r.StagingDir, Credentials: r.Credentials, Tokens: r.Tokens,
+		StagingDir: r.StagingDir, AllowPrivateEndpoints: r.AllowPrivateEndpoints, Credentials: r.Credentials, Tokens: r.Tokens,
 	}
 	if a.Provider.Protocol == "oauth2_cloud" && r.Tokens != nil {
 		credentials, err := r.Tokens.FreshFromVault(ctx, a.ID, a.Provider.Slug)

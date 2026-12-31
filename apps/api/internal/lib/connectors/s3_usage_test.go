@@ -23,7 +23,7 @@ func TestS3Usage(t *testing.T) {
 		fmt.Fprintf(w, `<ListBucketResult><IsTruncated>%t</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>docs/a</Key><Size>12</Size></Contents></ListBucketResult>`, more)
 	}))
 	defer srv.Close()
-	c, err := newS3Connector(AccountInput{Settings: []byte(`{"root_prefix":"docs/"}`)}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
+	c, err := newS3Connector(AccountInput{Settings: []byte(`{"root_prefix":"docs/"}`), AllowPrivateEndpoints: true}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

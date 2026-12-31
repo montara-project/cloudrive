@@ -19,6 +19,13 @@ export type ConnectStorageAccountBody = {
   credentials: Record<string, unknown>
 }
 
+export type TestStorageConnectionBody = Pick<
+  ConnectStorageAccountBody,
+  'workspace_id' | 'provider_id' | 'credentials' | 'settings'
+>
+
+export type TestStorageConnectionResponse = { ok: boolean }
+
 // AuthorizeStorageOAuthResponse is the body of POST /v1/storage/oauth/:slug/authorize.
 // The frontend redirects the browser to authorization_url; state is opaque.
 export type AuthorizeStorageOAuthResponse = {
@@ -56,6 +63,10 @@ export type StorageAccountResources = {
     params?: StorageListParams
   ) => Promise<AxiosListResponse<Models.StorageAccount>>
   connect: (reqBody: ConnectStorageAccountBody) => Promise<AxiosItemResponse<Models.StorageAccount>>
+  testConnection: (
+    reqBody: TestStorageConnectionBody,
+    signal?: AbortSignal
+  ) => Promise<AxiosItemResponse<TestStorageConnectionResponse>>
   get: (accountId: string) => Promise<AxiosItemResponse<Models.StorageAccount>>
   update: (
     accountId: string,

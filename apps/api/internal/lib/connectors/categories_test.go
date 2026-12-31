@@ -41,7 +41,11 @@ func TestCategoryCloudPages(t *testing.T) {
 	})
 	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})
 	src := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "synthetic"})
-	for _, conn := range []Connector{&onedriveConnector{driveID: "d", rootItem: "rootID", tokenSrc: src}, &dropboxConnector{rootPath: "/root", tokenSrc: src}} {
+	for _, conn := range []Connector{&onedriveConnector{driveID: "d", rootItem: "rootID", tokenSrc: src}, &dropboxConnector{rootPath: "/root/", tokenSrc: src}} {
+		listed, err := conn.ListObjects(ctx, "docs/", "/", "", 100)
+		if err != nil || !listed.IsTruncated || len(listed.CommonPrefixes) != 1 || listed.CommonPrefixes[0] != "docs/child/" {
+			t.Error("folder browser", listed, err)
+		}
 		page, err := CategoryObjects(ctx, conn, "docs/", "", 100)
 		if err != nil || !page.IsTruncated || len(page.CommonPrefixes) != 1 || page.CommonPrefixes[0] != "docs/child/" {
 			t.Fatal(page, err)
@@ -66,7 +70,7 @@ func TestCategoryS3(t *testing.T) {
 		fmt.Fprintf(w, `<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>%s</Key></Contents></ListBucketResult>`, key)
 	}))
 	defer srv.Close()
-	c, err := newS3Connector(AccountInput{Settings: []byte(`{"root_prefix":"allowed/"}`)}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
+	c, err := newS3Connector(AccountInput{Settings: []byte(`{"root_prefix":"allowed/"}`), AllowPrivateEndpoints: true}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +97,7 @@ func TestCategoryS3Cancellation(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	c, err := newS3Connector(AccountInput{}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
+	c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"endpoint": strings.TrimPrefix(srv.URL, "http://"), "access_key_id": "test", "secret_access_key": "test", "bucket": "bucket", "secure": false, "region": "us-east-1"})
 	if err != nil {
 		t.Fatal(err)
 	}

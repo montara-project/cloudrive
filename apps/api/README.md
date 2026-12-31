@@ -19,6 +19,17 @@ authentication.
 - `internal/repositories`, `internal/models`, `internal/dtos` — data layer
 - `migrations` — SQL migrations (golang-migrate format)
 
+## Database upgrades
+
+The numbered `create_*.up.sql` and `create_*.down.sql` pairs build the version 40
+schema. Fresh databases can start here. Databases already at version 40 need no changes.
+PostgreSQL 18 or later is required, because the schema uses `uuidv7()`.
+
+For an older database, use the previous release (commit `5e83162`) to run
+`make db/migrations/up` first. Verify that `SELECT version, dirty FROM schema_migrations`
+returns `40, false` before switching binaries. Forcing version 40 skips required
+schema and data changes. The new intermediate versions have different meanings.
+
 ## Running
 
 ```sh
@@ -126,18 +137,18 @@ categories, also usable directly as a filter. Native Google Docs, Sheets
 and Slides MIME types take precedence. Otherwise the final suffix is
 case-insensitive, with MIME fallback for missing or unknown suffixes.
 
-| Category | Suffixes |
-| --- | --- |
-| pdf | pdf |
-| document | doc docx txt md rtf pages odt |
-| spreadsheet | xls xlsx csv numbers ods |
-| presentation | ppt pptx key odp |
-| archive | zip rar 7z tar gz bz2 xz tgz |
-| image | png jpg jpeg gif webp svg heic bmp avif heif tif tiff |
-| video | mp4 mov avi mkv webm m4v mpg mpeg |
-| audio | mp3 wav ogg flac m4a aac opus |
-| code | js jsx ts tsx json go py rb rs java html css scss sh yml yaml toml sql c cpp h php xml |
-| other | No recognized suffix or MIME type |
+| Category     | Suffixes                                                                               |
+| ------------ | -------------------------------------------------------------------------------------- |
+| pdf          | pdf                                                                                    |
+| document     | doc docx txt md rtf pages odt                                                          |
+| spreadsheet  | xls xlsx csv numbers ods                                                               |
+| presentation | ppt pptx key odp                                                                       |
+| archive      | zip rar 7z tar gz bz2 xz tgz                                                           |
+| image        | png jpg jpeg gif webp svg heic bmp avif heif tif tiff                                  |
+| video        | mp4 mov avi mkv webm m4v mpg mpeg                                                      |
+| audio        | mp3 wav ogg flac m4a aac opus                                                          |
+| code         | js jsx ts tsx json go py rb rs java html css scss sh yml yaml toml sql c cpp h php xml |
+| other        | No recognized suffix or MIME type                                                      |
 
 Organization owners and admins can add `pool_id` to list only files below a
 storage pool's folder, through its member accounts. `category` is then

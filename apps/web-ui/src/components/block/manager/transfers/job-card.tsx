@@ -1,6 +1,13 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { cn, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
-import { Sheet, SheetContent, SheetTitle, SheetDescription, Progress } from '@cloudrive/shared/ui'
+import {
+  Button,
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetDescription,
+  Progress,
+} from '@cloudrive/shared/ui'
 import {
   IconArrowBackUp,
   IconArrowRight,
@@ -18,9 +25,9 @@ import { Fragment, useState } from 'react'
 
 import type { TransferItemFilter, TransferJob } from '@/lib/api/dtos/transfer-center'
 
-import { AccountIcon } from '@/components/layout/account-identity'
 import { useTransferMutations } from '@/lib/api/queries/transfer-center'
 
+import { ProviderLogo as AccountIcon } from '../manager-account'
 import { ItemList } from './item-list'
 import {
   amounts,
@@ -56,7 +63,7 @@ const controls = [
 
 /** Shared with the header row, so the columns line up. Narrow screens stack them. */
 export const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem_7.5rem_4rem_6rem] @4xl:pointer-coarse:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem_7.5rem_4rem_9rem]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 @4xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_4.5rem_8rem_4rem_11rem] @4xl:pointer-coarse:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_4.5rem_8rem_4rem_12rem]'
 
 export function JobCard({
   wsId,
@@ -82,7 +89,7 @@ export function JobCard({
     job.skipped > 0 && `${job.skipped.toLocaleString()} skipped`,
     job.unsupported > 0 && `${job.unsupported.toLocaleString()} not supported`,
   ].filter(Boolean)
-  const target = `${job.destination.name} /${job.destination.key}`
+  const target = [job.destination.name, job.destination.key].filter(Boolean).join(' / ')
   const problem = [
     job.message || reasonLabel(job.reason),
     job.retry_at && pending && `Next try at ${new Date(job.retry_at).toLocaleTimeString()}.`,
@@ -90,8 +97,9 @@ export function JobCard({
     .filter(Boolean)
     .join(' ')
   const times = [
-    ['Created', job.created_at],
     ...(job.finished_at ? [['Finished', job.finished_at]] : []),
+    ['Created', job.created_at],
+    ...(job.started_at ? [['Started', job.started_at]] : []),
   ]
   const state = states[job.status]
   const dot = {
@@ -102,12 +110,14 @@ export function JobCard({
     info: 'bg-blue-500',
   }[state.variant]
   const MoveIcon = job.operation === 'move' ? IconFolderSymlink : IconCopy
-  const at = new Date(job.finished_at || job.created_at)
+  const at = new Date(job.started_at || job.created_at)
   const buttons = (
     <>
       {job.status === 'review' && (
         <IconAction
           label="Review"
+          size="sm"
+          className="px-2 font-bold text-primary max-sm:h-11 pointer-coarse:h-11"
           name={name}
           onClick={() => {
             setOpen(false)
@@ -115,6 +125,7 @@ export function JobCard({
           }}
         >
           <IconListCheck />
+          Review
         </IconAction>
       )}
       {controls.map(
@@ -122,12 +133,15 @@ export function JobCard({
           job.actions.includes(action) && (
             <IconAction
               key={action}
+              size="sm"
+              className="px-2 font-bold text-primary max-sm:h-11 pointer-coarse:h-11"
               label={label}
               name={name}
               disabled={control.isPending}
               onClick={() => control.mutate({ id: job.id, action }, { onError: toastAxiosError })}
             >
               <Icon />
+              {label}
             </IconAction>
           )
       )}
@@ -160,113 +174,178 @@ export function JobCard({
   )
   return (
     <li data-job={job.id} data-status={job.status}>
-      <div
-        className={cn(
-          columns,
-          'group relative min-h-[46px] py-1 hover:bg-muted/60 focus-within:bg-muted/60 @max-4xl:gap-y-1'
-        )}
-      >
-        <button
-          type="button"
-          className="absolute inset-0 cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={`Files and details, ${name}`}
-          aria-haspopup="dialog"
-          title={job.item_name || name}
-          aria-expanded={open}
-          onClick={() => setOpen(true)}
-        />
-        <div className="flex min-w-0 items-center gap-2 font-medium text-[13px]" title={name}>
-          <span
-            className={cn(
-              'grid size-7 shrink-0 place-items-center rounded-lg',
-              job.operation === 'move'
-                ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
-                : 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
-            )}
-          >
-            <MoveIcon className="size-4" aria-label={job.operation} />
-          </span>
-          <span className="truncate">{job.item_name || name}</span>
-        </div>
-        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1.6fr)_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-xs text-muted-foreground @max-4xl:col-span-full @max-4xl:row-start-2">
-          {[job.source, job.destination].map((party, i) => (
-            <Fragment key={i}>
-              {i === 1 && <IconArrowRight className="size-3.5 shrink-0" />}
-              <AccountIcon slug={party.provider} />
-              <span className="truncate">{party.name.replace(/^Google Drive — /, '')}</span>
-            </Fragment>
-          ))}
-        </div>
-        <span className="text-xs tabular-nums @max-4xl:hidden">
-          {job.files_total ? formatBytes(job.bytes_total) : '—'}
-        </span>
-        <div className="text-xs @max-4xl:justify-self-end @max-4xl:col-start-2 @max-4xl:row-start-1">
-          <span className="flex items-center gap-1.5">
-            <span className={cn('size-1.5 shrink-0 rounded-full', dot)} />
-            {running && percent !== null
-              ? `${Math.round(percent)}%`
-              : job.status === 'completed_with_errors'
-                ? 'With errors'
-                : state.label}
-          </span>
+      {running ? (
+        <div className="space-y-3 rounded-2xl border p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid size-11 place-items-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
+              <MoveIcon />
+            </span>
+            <div className="min-w-0 flex-1 basis-48">
+              <h3 className="text-lg font-extrabold wrap-anywhere">
+                {name.replace(/^Copy /, 'Copying ').replace(/^Move /, 'Moving ')} to{' '}
+                {job.destination.name}
+              </h3>
+              <p className="text-muted-foreground wrap-anywhere">
+                {job.source.name} → {target}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">{buttons}</div>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2">
+            <strong className="truncate">{job.current}</strong>
+            <span>
+              {formatBytes(job.bytes_done)} of {formatBytes(job.bytes_total)}{' '}
+              <strong className="text-primary">{percent !== null && percent + '%'}</strong>
+            </span>
+          </div>
           {percent !== null && (
-            <Progress className="mt-1 h-1" aria-label={`${name} progress`} value={percent} />
+            <Progress value={percent} aria-label={name + ' progress'} className="h-2" />
           )}
+          <div className="flex flex-wrap items-center justify-between text-muted-foreground">
+            {job.files_done} of {job.files_total} files complete
+            <Button
+              variant="ghost"
+              className="h-7 font-bold text-primary"
+              onClick={() => setOpen(true)}
+            >
+              View details <IconChevronRight />
+            </Button>
+          </div>
         </div>
-        <div className="text-xs text-muted-foreground tabular-nums @max-4xl:col-start-1 @max-4xl:row-start-3 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-x-3">
-          <span className="@4xl:hidden">
+      ) : (
+        <div
+          className={cn(
+            columns,
+            'group relative min-h-[64px] py-1 hover:bg-blue-50 focus-within:bg-blue-50 dark:hover:bg-muted dark:focus-within:bg-muted @max-4xl:gap-y-1'
+          )}
+        >
+          <button
+            type="button"
+            className="absolute inset-0 cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Files and details, ${name}`}
+            aria-haspopup="dialog"
+            title={job.item_name || name}
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          />
+          <div className="flex min-w-0 items-center gap-2 font-bold text-sm" title={name}>
+            <span
+              className={cn(
+                'grid size-7 shrink-0 place-items-center rounded-lg',
+                job.operation === 'move'
+                  ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
+                  : 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+              )}
+            >
+              <MoveIcon className="size-4" aria-label={job.operation} />
+            </span>
+            <span className="min-w-0 truncate">
+              {job.item_name || name}
+              <span className="block text-xs font-normal text-muted-foreground">
+                {job.operation === 'move' ? 'Move' : 'Copy'}
+              </span>
+            </span>
+          </div>
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)] items-center gap-1.5 text-[13px] text-muted-foreground @max-4xl:col-span-full @max-4xl:row-start-2">
+            {[job.source, job.destination].map((party, i) => (
+              <Fragment key={i}>
+                {i === 1 && <IconArrowRight className="size-3.5 shrink-0" />}
+                <AccountIcon slug={party.provider} />
+                <span className="truncate font-semibold">
+                  {party.name.replace(/^Google Drive — /, '')}
+                </span>
+              </Fragment>
+            ))}
+          </div>
+          <span className="text-[13px] tabular-nums @max-4xl:hidden">
             {job.files_total ? formatBytes(job.bytes_total) : '—'}
           </span>
-          {times.map(([label, value], i) => (
-            <time
-              key={label}
-              dateTime={value}
-              className={i === times.length - 1 ? '' : 'sr-only'}
-              title={shortTime(value)}
+          <div className="text-xs @max-4xl:justify-self-end @max-4xl:col-start-2 @max-4xl:row-start-1">
+            <span
+              className={cn(
+                'flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 font-bold',
+                state.variant === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                  : state.variant === 'warning' && job.status !== 'completed_with_errors'
+                    ? 'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200'
+                    : state.variant === 'destructive' || job.status === 'completed_with_errors'
+                      ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
+                      : 'bg-muted'
+              )}
             >
-              <span className="sr-only">{label} </span>
-              {i !== times.length - 1
-                ? shortTime(value)
-                : at.toDateString() === new Date().toDateString()
-                  ? at.toLocaleTimeString(undefined, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      hour12: false,
-                    })
-                  : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-            </time>
-          ))}
-        </div>
-        <div className="relative flex flex-wrap justify-end gap-1 @max-4xl:col-start-2 @max-4xl:row-start-3">
-          <div className="flex flex-wrap justify-end gap-1 group-hover:opacity-100 group-focus-within:opacity-100 @4xl:pointer-fine:opacity-0">
-            {buttons}
+              <span className={cn('size-1.5 shrink-0 rounded-full', dot)} />
+              {running && percent !== null
+                ? `${Math.round(percent)}%`
+                : job.status === 'completed_with_errors'
+                  ? 'With errors'
+                  : state.label}
+            </span>
+            {percent !== null && (
+              <Progress className="mt-1 h-1" aria-label={`${name} progress`} value={percent} />
+            )}
           </div>
-          <IconAction
-            label="Open details"
-            aria-haspopup="dialog"
-            name={name}
-            onClick={() => setOpen(true)}
-          >
-            <IconChevronRight />
-          </IconAction>
-        </div>
-        {job.undo && (
-          <div className="col-span-full relative">
-            <UndoStatus wsId={wsId} job={job} />
+          <div className="text-[13px] text-muted-foreground tabular-nums @max-4xl:col-start-1 @max-4xl:row-start-3 @max-4xl:flex @max-4xl:flex-wrap @max-4xl:gap-x-3">
+            <span className="@4xl:hidden">
+              {job.files_total ? formatBytes(job.bytes_total) : '—'}
+            </span>
+            {times.map(([label, value], i) => (
+              <time
+                key={label}
+                dateTime={value}
+                className={i === times.length - 1 ? '' : 'sr-only'}
+                title={shortTime(value)}
+              >
+                <span className="sr-only">{label} </span>
+                {i !== times.length - 1
+                  ? shortTime(value)
+                  : at.toDateString() === new Date().toDateString()
+                    ? at.toLocaleTimeString(undefined, {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false,
+                      })
+                    : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              </time>
+            ))}
           </div>
-        )}
-      </div>
+          <div className="relative flex flex-wrap items-center justify-end @max-4xl:col-start-2 @max-4xl:row-start-3">
+            <div className="flex flex-wrap items-center justify-end gap-1 group-hover:opacity-100 group-focus-within:opacity-100">
+              {buttons}
+            </div>
+            <IconAction
+              label="Open details"
+              size="sm"
+              className="px-2 font-bold max-sm:h-11 pointer-coarse:h-11"
+              aria-haspopup="dialog"
+              name={name}
+              onClick={() => setOpen(true)}
+            >
+              {!job.actions.length && job.status !== 'review' && (
+                <span className="text-primary">Details</span>
+              )}
+              <IconChevronRight />
+            </IconAction>
+          </div>
+          {job.undo && (
+            <div className="col-span-full relative">
+              <UndoStatus wsId={wsId} job={job} />
+            </div>
+          )}
+        </div>
+      )}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-lg gap-0">
-          <div className="border-b px-5 py-4 pe-12">
-            <SheetTitle className="wrap-anywhere">{job.item_name || name}</SheetTitle>
+        <SheetContent className="gap-0 font-nunito text-sm text-[#14243c] [--primary:#0078d4] [--muted-foreground:#465f7c] data-[side=right]:w-full data-[side=right]:sm:max-w-lg dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff]">
+          <div className="flex min-h-[68px] flex-col justify-center border-b px-5 py-3 pe-12">
+            <SheetTitle className="text-lg font-extrabold wrap-anywhere">
+              {job.item_name || name}
+            </SheetTitle>
             <SheetDescription>
               {job.item_name && name + ' · '}
               {state.label}
               {job.origin === 'balance' && ' · Rebalance'}
             </SheetDescription>
           </div>
-          <div className="min-h-0 overflow-y-auto">
+          <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
               <div className="text-sm tabular-nums">
                 {amounts(job).join(' · ')}

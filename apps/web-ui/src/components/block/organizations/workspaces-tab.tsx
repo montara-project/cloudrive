@@ -24,8 +24,10 @@ import { toast } from 'sonner'
 import type { Models } from '@/lib/api/models'
 
 import { AddWorkspaceForm } from '@/components/block/workspaces/form'
+import { outlinePill } from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
+import { primary } from '../common/settings-form-dialog'
 import TableLimitNote from '../common/table-limit-note'
 import TableSkeleton from '../common/table-skeleton'
 
@@ -109,8 +111,9 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
     <SectionCardPanel
       icon={IconFolders}
       title="Workspaces"
+      className="rounded-[14px]"
       toolbar={
-        <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+        <Button className={primary} onClick={() => setCreating(true)}>
           <IconPlus className="size-4" /> New workspace
         </Button>
       }
@@ -122,7 +125,11 @@ export default function WorkspacesTab({ orgId }: { orgId: string }) {
           description={axiosErrorMessage(workspaces.error)}
           className="py-10"
           action={
-            <Button variant="outline" onClick={() => void workspaces.refetch()}>
+            <Button
+              variant="outline"
+              className={outlinePill}
+              onClick={() => void workspaces.refetch()}
+            >
               Try again
             </Button>
           }

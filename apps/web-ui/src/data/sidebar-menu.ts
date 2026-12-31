@@ -1,36 +1,36 @@
 import type { NavMainItem, SidebarMenuData } from '@cloudrive/shared/types'
 
 import {
-  IconClock,
-  IconCategory,
-  IconDatabase,
-  IconChartPie,
-  IconTrash,
-  IconFolder,
-  IconHome,
-  IconSettings,
-  IconStar,
-  IconUsers,
-} from '@tabler/icons-react'
+  ChartPie,
+  Clock3,
+  Cloud,
+  Database,
+  Folder,
+  House,
+  Layers,
+  LayoutGrid,
+  Settings,
+  Star,
+  Trash2,
+  Users,
+} from 'lucide-react'
 
-// ── Sidebar menus — mapped to the API surface in apps/api routes.go ──
-//
-// `scope` marks entries that are meaningless without an active
-// organization/workspace; NavMain appends the current context to their links
-// so a click keeps the selection instead of dropping the user on an empty page.
+// Sidebar menus mapped to the API surface in apps/api routes.go.
+// `scope` marks entries that require an active organization/workspace;
+// NavMain appends the current context to their links.
 
-const NAV_DRIVE: NavMainItem[] = [
+export const NAV_FILES: NavMainItem[] = [
   {
     title: 'Home',
     url: '/dashboard',
-    icon: IconHome,
+    icon: House as unknown as NavMainItem['icon'],
     isActive: false,
     items: [],
   },
   {
     title: 'All Files',
     url: '/drive',
-    icon: IconFolder,
+    icon: Folder as unknown as NavMainItem['icon'],
     isActive: false,
     scope: 'workspace',
     items: [],
@@ -38,39 +38,7 @@ const NAV_DRIVE: NavMainItem[] = [
   {
     title: 'Categories',
     url: '/categories',
-    icon: IconCategory,
-    isActive: false,
-    scope: 'workspace',
-    items: [],
-  },
-  {
-    title: 'Storage Pools',
-    url: '/pools',
-    icon: IconDatabase,
-    isActive: false,
-    scope: 'workspace',
-    items: [],
-  },
-  {
-    title: 'Storage Manager',
-    url: '/storage-manager',
-    icon: IconChartPie,
-    isActive: false,
-    scope: 'workspace',
-    items: [],
-  },
-  {
-    title: 'Recent',
-    url: '/recent',
-    icon: IconClock,
-    isActive: false,
-    scope: 'workspace',
-    items: [],
-  },
-  {
-    title: 'Starred',
-    url: '/starred',
-    icon: IconStar,
+    icon: LayoutGrid as unknown as NavMainItem['icon'],
     isActive: false,
     scope: 'workspace',
     items: [],
@@ -78,7 +46,23 @@ const NAV_DRIVE: NavMainItem[] = [
   {
     title: 'Shared',
     url: '/shared',
-    icon: IconUsers,
+    icon: Users as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Recent',
+    url: '/recent',
+    icon: Clock3 as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Starred',
+    url: '/starred',
+    icon: Star as unknown as NavMainItem['icon'],
     isActive: false,
     scope: 'workspace',
     items: [],
@@ -86,7 +70,42 @@ const NAV_DRIVE: NavMainItem[] = [
   {
     title: 'Trash',
     url: '/trash',
-    icon: IconTrash,
+    icon: Trash2 as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+]
+
+export const NAV_STORAGE: NavMainItem[] = [
+  {
+    title: 'Storage Pools',
+    url: '/pools',
+    icon: Database as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Storage Manager',
+    url: '/storage-manager',
+    icon: ChartPie as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Virtual Drives',
+    url: '/virtual-drives',
+    icon: Layers as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Accounts',
+    url: '/storage',
+    icon: Cloud as unknown as NavMainItem['icon'],
     isActive: false,
     scope: 'workspace',
     items: [],
@@ -95,14 +114,14 @@ const NAV_DRIVE: NavMainItem[] = [
 
 /**
  * Secondary destinations. The S3 gateway and providers are configuration
- * rather than places to browse, so they live in Settings (tabs S3 Gateway and
- * Storage → Providers) instead of the sidebar.
+ * rather than places to browse, so they live in Settings instead of the main
+ * sidebar groups.
  */
 const NAV_SETTINGS: NavMainItem[] = [
   {
     title: 'Settings',
     url: '/settings',
-    icon: IconSettings,
+    icon: Settings as unknown as NavMainItem['icon'],
     isActive: false,
     items: [],
   },
@@ -114,6 +133,6 @@ export const SIDEBAR_MENU: SidebarMenuData = {
     email: '',
     avatar: '',
   },
-  navDrive: NAV_DRIVE,
+  navDrive: [...NAV_FILES, ...NAV_STORAGE],
   navSetting: NAV_SETTINGS,
 }

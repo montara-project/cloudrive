@@ -83,6 +83,9 @@ func (f categoryFile) sharedWithMe() bool {
 func (f categoryFile) categoryItem(prefix, source string) MetadataItem {
 	item := f.metadataItem(prefix, source == "my_drive")
 	item.Source = source
+	if source == "shared_with_me" && len(f.Owners) > 0 {
+		item.Owner = f.Owners[0].DisplayName
+	}
 	item.DriveID = f.DriveID
 	return item
 }

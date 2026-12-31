@@ -1,6 +1,8 @@
 import { CloudriveLogo } from '@cloudrive/shared/block'
 import { cn } from '@cloudrive/shared/lib'
 
+export const SESSION_UNREACHABLE = 'Cannot reach Cloudrive. Trying again…'
+
 type SessionLoadingProps = {
   /** What the app is doing right now, shown under the app name. */
   message?: string
@@ -34,7 +36,7 @@ export default function SessionLoading({
             className="max-w-full flex-wrap justify-center max-[22rem]:[&>span]:text-2xl"
           />
         </div>
-        <p className="text-sm text-muted-foreground">{message}</p>
+        <p className="font-nunito text-sm font-semibold text-muted-foreground">{message}</p>
       </div>
     </div>
   )

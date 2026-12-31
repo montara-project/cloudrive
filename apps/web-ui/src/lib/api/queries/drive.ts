@@ -9,18 +9,27 @@ import type {
 } from '../services/types/s3'
 
 import { services } from '../services'
+import { loadStars } from './starred'
 
 export const DRIVE_LIST_QUERY_KEY = (
   wsId: string,
   prefix = '',
   account = '',
   accounts = '',
-  providers = ''
-) => ['drive', wsId, 'list', prefix, account, accounts, providers]
+  providers = '',
+  limit = 200
+) => ['drive', wsId, 'list', prefix, account, accounts, providers, limit]
 
-const list = (wsId: string, prefix = '', account = '', accounts = '', providers = '') =>
+const list = (
+  wsId: string,
+  prefix = '',
+  account = '',
+  accounts = '',
+  providers = '',
+  limit = 200
+) =>
   infiniteQueryOptions({
-    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account, accounts, providers),
+    queryKey: DRIVE_LIST_QUERY_KEY(wsId, prefix, account, accounts, providers, limit),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
       (
@@ -30,11 +39,11 @@ const list = (wsId: string, prefix = '', account = '', accounts = '', providers 
           accounts,
           providers,
           offset: pageParam,
-          limit: 200,
+          limit,
         })
       ).data,
     getNextPageParam: ({ metadata }, _, offset) => {
-      const next = (metadata.offset ?? offset) + Number(metadata.limit ?? 200)
+      const next = (metadata.offset ?? offset) + Number(metadata.limit ?? limit)
       return next > offset && next < (metadata.total ?? 0) ? next : undefined
     },
     enabled: !!wsId,
@@ -68,7 +77,18 @@ const search = (wsId: string, term: string, account = '', accounts = '', provide
     retry: false,
   })
 
+const googleItems = (wsId: string, accounts: string[], view: 'starred' | 'shared') =>
+  queryOptions({
+    queryKey: ['drive', wsId, view + '-google', accounts],
+    queryFn: ({ signal }) => loadStars(wsId, accounts, signal, services.s3.drive.metadata, view),
+    enabled: !!wsId && accounts.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  })
+
 export const driveQueries = {
+  starred: (wsId: string, accounts: string[]) => googleItems(wsId, accounts, 'starred'),
+  shared: (wsId: string, accounts: string[]) => googleItems(wsId, accounts, 'shared'),
   list,
   categories: (wsId: string, filters: CategoryFilters) =>
     infiniteQueryOptions({

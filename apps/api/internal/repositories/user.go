@@ -16,6 +16,8 @@ type UserRepository struct {
 	BaseRepository
 }
 
+// The prefs columns are NULL until first saved, and database/sql cannot scan
+// NULL into json.RawMessage; '{}' resolves to the defaults in scanUser.
 const userColumns = `
 	id, email, first_name, last_name, image, job_title, bio, phone,
 	COALESCE(notification_prefs, '{}'::jsonb) AS notification_prefs,

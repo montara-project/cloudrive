@@ -62,7 +62,7 @@ func setupCapacity(t *testing.T) *capacityFixture {
 	old := http.DefaultTransport
 	http.DefaultTransport = f.google
 	t.Cleanup(func() { http.DefaultTransport = old })
-	f.app.Connectors = &connectors.Registry{GoogleClientID: "id", GoogleClientSecret: "secret", Credentials: func(_ context.Context, id uuid.UUID) ([]byte, error) {
+	f.app.Connectors = &connectors.Registry{GoogleClientID: "id", GoogleClientSecret: "secret", AllowPrivateEndpoints: true, Credentials: func(_ context.Context, id uuid.UUID) ([]byte, error) {
 		return json.Marshal(map[string]string{"access_token": f.drive.users[id].id, "refresh_token": "r"})
 	}}
 	f.gate = &s3GatewayHandler{app: f.app}

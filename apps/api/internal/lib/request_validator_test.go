@@ -117,10 +117,10 @@ func TestValidateRequestBody_EmptyBodyAllowedWhenAllOptional(t *testing.T) {
 }
 
 func TestValidateRequestBody_MissingUUIDFailsRequired(t *testing.T) {
-	err := runBody(t, `{}`, &dtos.AddMemberRequest{})
+	err := runBody(t, `{}`, &dtos.CreateStorageAccountRequest{})
 	ve := validationErr(t, err)
-	if msgs := ve.MessageRecord["user_id"]; len(msgs) == 0 {
-		t.Fatalf("expected user_id error, got %v", ve.MessageRecord)
+	if msgs := ve.MessageRecord["workspace_id"]; len(msgs) == 0 {
+		t.Fatalf("expected workspace_id error, got %v", ve.MessageRecord)
 	}
 }
 

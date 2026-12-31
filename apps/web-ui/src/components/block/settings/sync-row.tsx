@@ -1,6 +1,17 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { Button } from '@cloudrive/shared/ui'
-import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconAlertCircle,
+  IconRefresh,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconRotateClockwise,
+  IconCircleCheck,
+  IconCirclePause,
+  IconClock,
+} from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -12,6 +23,8 @@ import type { SourceProgress } from '@/lib/api/services/types/s3'
 import { useSyncControl } from '@/lib/api/queries/sync'
 import { originLabel } from '@/lib/category-sources'
 
+import { ProviderLogo } from '../manager/manager-account'
+import { connectionProviders } from '../storage/connection-providers'
 import { availableActions, statuses } from './sync-model'
 import { Timestamp } from './timestamp'
 
@@ -22,13 +35,28 @@ const labels = {
   resume: 'Resume',
   reindex: 'Reindex',
 }
-const colors = {
-  indexed: 'text-emerald-700 dark:text-emerald-400',
-  failed: 'text-destructive',
-  warning: 'text-orange-700 dark:text-orange-400',
-  indexing: 'text-primary',
-  queued: 'text-muted-foreground',
-  paused: 'text-muted-foreground',
+const icons = {
+  indexed: IconCircleCheck,
+  failed: IconAlertCircle,
+  warning: IconAlertCircle,
+  indexing: IconRefresh,
+  paused: IconCirclePause,
+  queued: IconClock,
+}
+const controls = {
+  sync: IconRefresh,
+  retry: IconRotateClockwise,
+  pause: IconPlayerPause,
+  resume: IconPlayerPlay,
+  reindex: IconRefresh,
+}
+export const colors = {
+  indexed: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+  failed: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  warning: 'bg-orange-500/10 text-orange-700 dark:text-orange-400',
+  indexing: 'bg-sky-500/10 text-primary',
+  queued: 'bg-slate-400/15 text-muted-foreground',
+  paused: 'bg-slate-400/15 text-muted-foreground',
 }
 
 function fileCount(count: number) {
@@ -49,40 +77,79 @@ export function AccountRow({ item, orgId, wsId, focused, refresh, canManage, sou
   const [open, setOpen] = useState(focused)
   const name = item.account_name || item.account_id
   const actions = availableActions(item.status, canManage)
+  const [confirm, setConfirm] = useState(false)
+  const command = useSyncControl(wsId)
+  const run = (action: SyncAction) =>
+    command.mutate(
+      { account_id: item.account_id, action },
+      {
+        onSuccess: () => toast.success(`${labels[action]} request accepted`),
+        onError: () =>
+          toast.error(
+            `Could not apply “${labels[action]}”. Check your permissions and account status.`
+          ),
+        onSettled: refresh,
+      }
+    )
+  const primary = item.status === 'indexing' || item.status === 'queued' ? 'pause' : actions[0]
+  const Status = icons[item.status]
+  const Action = controls[primary]
   const Chevron = open ? IconChevronDown : IconChevronRight
   return (
     <tbody data-sync-account={item.account_id} className="border-t">
-      <tr className="min-h-(--file-row-height) hover:bg-muted/50">
-        <td className="px-3 py-1.5">
+      <tr className="min-h-[60px] max-md:py-2 hover:bg-muted/50">
+        <td className="px-3 py-1.5 @2xl:px-5">
           <button
-            className="flex w-full items-center gap-2 text-left"
+            className="flex min-h-10 w-full cursor-pointer items-center gap-2 text-left"
             aria-expanded={open}
             aria-label={`Details for ${name}`}
             onClick={() => setOpen(!open)}
           >
             <Chevron className="size-4 shrink-0" />
+            <ProviderLogo slug={item.provider_slug} />
             <span className="min-w-0">
-              <span className="block font-medium">{name}</span>
-              <span className="text-xs text-muted-foreground capitalize">
-                {item.provider_slug.replaceAll('_', ' ')}
+              <span className="block truncate font-bold">{name}</span>
+              <span className="block truncate text-[13px] text-muted-foreground capitalize">
+                {connectionProviders.get(item.provider_slug)?.name ??
+                  item.provider_slug.replaceAll('_', ' ')}
               </span>
             </span>
           </button>
         </td>
         <td>
-          <span className={`font-medium ${colors[item.status]}`}>{statuses[item.status]}</span>
-          <div className="text-xs @md:hidden">{fileCount(item.files)}</div>
+          <span
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[13px] font-extrabold ${colors[item.status]}`}
+          >
+            <Status size={15} />
+            {statuses[item.status]}
+          </span>
+          <div className="text-xs @min-[600px]:hidden">{fileCount(item.files)}</div>
         </td>
-        <td className="hidden tabular-nums @md:table-cell">{item.files.toLocaleString()}</td>
-        <td className="hidden @2xl:table-cell">
+        <td className="hidden font-bold tabular-nums @min-[600px]:table-cell">
+          {item.files.toLocaleString()}
+        </td>
+        <td className="hidden @min-[768px]:table-cell">
           <Timestamp value={item.updated_at} />
+        </td>
+        <td className="pr-3 text-right @max-[510px]:col-span-full">
+          {canManage && (
+            <Button
+              variant="ghost"
+              className="h-10 px-2 font-extrabold text-primary hover:text-primary max-md:h-11"
+              disabled={command.isPending}
+              onClick={() => run(primary)}
+            >
+              <Action />
+              {labels[primary]}
+            </Button>
+          )}
         </td>
       </tr>
       {open && (
         <tr>
-          <td colSpan={4} className="col-span-full bg-muted/40 p-3">
+          <td colSpan={5} className="col-span-full bg-muted/40 p-3">
             <div className="space-y-3">
-              <div className="text-xs @2xl:hidden">
+              <div className="text-xs @min-[768px]:hidden">
                 Last updated · <Timestamp value={item.updated_at} />
               </div>
               {item.failure && <p>Issue · {item.failure.replaceAll('_', ' ')}</p>}
@@ -116,20 +183,33 @@ export function AccountRow({ item, orgId, wsId, focused, refresh, canManage, sou
                 <p className="text-muted-foreground">No source details yet.</p>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                {actions.length > 0 && (
-                  <Controls
-                    key={item.status === 'paused' ? 'paused' : 'active'}
-                    item={item}
-                    actions={actions}
-                    wsId={wsId}
-                    refresh={refresh}
+                {actions
+                  .filter((a) => a !== primary)
+                  .map((action) => (
+                    <Button
+                      key={action}
+                      variant="outline"
+                      disabled={command.isPending}
+                      onClick={() => (action === 'reindex' ? setConfirm(true) : run(action))}
+                    >
+                      {labels[action]}
+                    </Button>
+                  ))}
+                {canManage && (
+                  <SimpleAlertDialog
+                    title="Reindex account?"
+                    description={`Scan all sources in ${name} again? This may take a while. Your files will stay in storage.`}
+                    open={confirm}
+                    onOpenChange={setConfirm}
+                    variant="primary"
+                    confirmText="Start reindex"
+                    onConfirm={() => run('reindex')}
                   />
                 )}
                 {!focused && (
                   <Link
-                    to="/settings"
+                    to="/settings/sync"
                     search={{
-                      tab: 'sync',
                       org: orgId,
                       ws: wsId,
                       account: item.account_id,
@@ -145,50 +225,5 @@ export function AccountRow({ item, orgId, wsId, focused, refresh, canManage, sou
         </tr>
       )}
     </tbody>
-  )
-}
-
-function Controls({
-  item,
-  wsId,
-  refresh,
-  actions,
-}: Pick<RowProps, 'item' | 'wsId' | 'refresh'> & { actions: SyncAction[] }) {
-  const [confirm, setConfirm] = useState(false)
-  const command = useSyncControl(wsId)
-  const run = (action: SyncAction) =>
-    command.mutate(
-      { account_id: item.account_id, action },
-      {
-        onSuccess: () => toast.success(`${labels[action]} request accepted`),
-        onError: () =>
-          toast.error(
-            `Could not apply “${labels[action]}”. Check your permissions and account status.`
-          ),
-        onSettled: refresh,
-      }
-    )
-  return (
-    <>
-      {actions.map((action) => (
-        <Button
-          key={action}
-          variant="outline"
-          disabled={command.isPending}
-          onClick={() => (action === 'reindex' ? setConfirm(true) : run(action))}
-        >
-          {labels[action]}
-        </Button>
-      ))}
-      <SimpleAlertDialog
-        title="Reindex account?"
-        description={`Scan all sources in ${item.account_name || item.account_id} again? This may take a while. Your files will stay in storage.`}
-        open={confirm}
-        onOpenChange={setConfirm}
-        variant="primary"
-        confirmText="Start reindex"
-        onConfirm={() => run('reindex')}
-      />
-    </>
   )
 }

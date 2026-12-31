@@ -9,10 +9,11 @@ import { Link } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useState } from 'react'
 
-import PageHeader from '@/components/layout/page-header'
+import PageHeader, { outlinePill, pageShell } from '@/components/layout/page-header'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 
+import { primary } from '../common/settings-form-dialog'
 import TableSkeleton from '../common/table-skeleton'
 import { WorkspaceColumn } from './column'
 import { AddWorkspaceForm } from './form'
@@ -44,7 +45,7 @@ export default function WorkspaceContent() {
   }, [ws.data, rows.length, total, pageIndex, limit, setPage])
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className={pageShell}>
       <PageHeader
         title="Workspaces"
         description={
@@ -53,20 +54,16 @@ export default function WorkspaceContent() {
             : 'Workspaces inside the selected organization.'
         }
         actions={
-          <Button variant="primary" size="sm" disabled={!orgId} onClick={() => setOpenAdd(true)}>
+          <Button className={primary} disabled={!orgId} onClick={() => setOpenAdd(true)}>
             <IconPlus className="size-4" /> New workspace
           </Button>
         }
       />
-      <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+      <section className="min-w-0 overflow-hidden rounded-[14px] border border-border bg-card">
         {!orgId ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             Pick an organization in the sidebar, or{' '}
-            <Link
-              to="/settings"
-              search={{ tab: 'organizations' }}
-              className="text-primary hover:underline"
-            >
+            <Link to="/settings/organizations" className="text-primary hover:underline">
               create your first one
             </Link>
             .
@@ -80,7 +77,11 @@ export default function WorkspaceContent() {
                 description={axiosErrorMessage(ws.error)}
                 className="py-10"
                 action={
-                  <Button variant="outline" onClick={() => void ws.refetch()}>
+                  <Button
+                    variant="outline"
+                    className={outlinePill}
+                    onClick={() => void ws.refetch()}
+                  >
                     Try again
                   </Button>
                 }

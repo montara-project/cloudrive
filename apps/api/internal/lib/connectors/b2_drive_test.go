@@ -26,7 +26,7 @@ import (
 
 func b2TestClient(t *testing.T, endpoint string, secure bool) *s3Connector {
 	t.Helper()
-	c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": "testaccess", "secret_access_key": "testpassword", "endpoint": endpoint, "bucket": "bucket", "region": "us-west-004", "secure": secure, "tls_skip_verify": secure})
+	c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"access_key_id": "testaccess", "secret_access_key": "testpassword", "endpoint": endpoint, "bucket": "bucket", "region": "us-west-004", "secure": secure, "tls_skip_verify": secure})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func b2TestClient(t *testing.T, endpoint string, secure bool) *s3Connector {
 
 func TestB2Detection(t *testing.T) {
 	for endpoint, want := range map[string]bool{"s3.us-west-004.backblazeb2.com": true, "s3.us-west-004.backblazeb2.com:443": true, "s3.us-west-004.backblazeb2.com.invalid": false, "s3.amazonaws.com": false, "s3.us-west-004.notbackblazeb2.com": false} {
-		c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": "test", "secret_access_key": "test", "endpoint": endpoint, "bucket": "bucket"})
+		c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"access_key_id": "test", "secret_access_key": "test", "endpoint": endpoint, "bucket": "bucket"})
 		if err != nil || (c.b2Drive != nil) != want {
 			t.Fatal(endpoint, err)
 		}

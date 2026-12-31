@@ -72,7 +72,7 @@ func (r *OrganizationRepository) List(ctx context.Context, p ListParams) ([]mode
 	query := fmt.Sprintf(`
 		SELECT %s FROM organizations
 		WHERE deleted_at IS NULL
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $1 OFFSET $2`,
 		organizationColumns,
 		resolveOrder(p.Sorted, organizationSortColumns, "created_at DESC"))
@@ -110,7 +110,7 @@ func (r *OrganizationRepository) ListByUser(ctx context.Context, userID uuid.UUI
 		FROM organizations "o"
 		JOIN organization_members "om" ON "om"."organization_id" = "o"."id"
 		WHERE "om"."user_id" = $1 AND "o"."deleted_at" IS NULL
-		ORDER BY %s
+		ORDER BY %s, "o"."id"
 		LIMIT $2 OFFSET $3`,
 		organizationQualifiedColumns,
 		resolveOrder(p.Sorted, organizationQualifiedSortColumns, `"o"."created_at" DESC`))

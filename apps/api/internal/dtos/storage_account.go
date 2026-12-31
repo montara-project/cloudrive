@@ -33,6 +33,24 @@ func (dto CreateStorageAccountRequest) Validate(v *validator.MapValidator) {
 	v.Field("credentials").Required()
 }
 
+// TestStorageAccountRequest binds unsaved credentials/settings for a
+// read-only connection test; nothing is persisted.
+type TestStorageAccountRequest struct {
+	WorkspaceID  uuid.UUID       `json:"workspace_id"`
+	ProviderID   uuid.UUID       `json:"provider_id"`
+	ProviderSlug string          `json:"provider_slug"`
+	Settings     json.RawMessage `json:"settings"`
+	Credentials  json.RawMessage `json:"credentials"`
+}
+
+func (dto TestStorageAccountRequest) Validate(v *validator.MapValidator) {
+	v.Field("workspace_id").Required().UUID()
+	v.Field("provider_id").UUID()
+	v.Field("provider_slug").String()
+	v.Field("settings")
+	v.Field("credentials").Required()
+}
+
 type UpdateStorageAccountRequest struct {
 	ConfirmDuplicate bool            `json:"confirm_duplicate"`
 	DisplayName      string          `json:"display_name"`

@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 
-import { ConnectStorageAccountSchema, UpdateStorageAccountSchema } from './schema'
+import {
+  ConnectStorageAccountSchema,
+  TestStorageConnectionSchema,
+  UpdateStorageAccountSchema,
+} from './schema'
 
 const edit = { display_name: 'Archive', status: 'active' }
 
@@ -18,6 +22,24 @@ test('a replacement can include new settings or explicitly clear overrides', () 
   })
   expect(value.settings).toEqual({})
   expect(value.credentials).toEqual({ subfolder: 'team' })
+})
+
+test('the connection test reuses the connect payload without account labels', () => {
+  const value = TestStorageConnectionSchema.parse({
+    workspace_id: 'w',
+    provider_id: 'p',
+    credentials: '{"endpoint":"s3.example","bucket":"b","secret_access_key":" s "}',
+    settings: '{"region":"us-east-1","secure":false}',
+  })
+  expect(value).toEqual({
+    workspace_id: 'w',
+    provider_id: 'p',
+    credentials: { endpoint: 's3.example', bucket: 'b', secret_access_key: ' s ' },
+    settings: { region: 'us-east-1', secure: false },
+  })
+  expect(
+    TestStorageConnectionSchema.safeParse({ workspace_id: 'w', provider_id: 'p' }).success
+  ).toBe(false)
 })
 
 test('invalid JSON and non-objects cannot be submitted', () => {

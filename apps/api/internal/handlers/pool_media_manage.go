@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"time"
 
 	"cloudrive/api/internal/dtos"
 	"cloudrive/api/internal/lib/apperr"
@@ -25,6 +26,8 @@ func (h *poolMediaHandler) parseJSON(c fiber.Ctx, dst any) error {
 // single rows after a confirmed Google write. Failures are logged and never
 // surface as errors so callers never retry a succeeded mutation.
 func (h *poolMediaHandler) syncCache(ctx context.Context, ws, user, poolID uuid.UUID, folders []string, update func(*sql.Tx) error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	err := h.pools.tx(ctx, ws, user, func(tx *sql.Tx) error {
 		if update != nil {
 			if err := update(tx); err != nil {

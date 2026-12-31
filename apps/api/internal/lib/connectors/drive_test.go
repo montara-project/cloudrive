@@ -199,7 +199,7 @@ func TestDriveS3(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": "test", "secret_access_key": "test", "endpoint": strings.TrimPrefix(server.URL, "http://"), "bucket": "bucket", "region": "us-east-1", "secure": false})
+	c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"access_key_id": "test", "secret_access_key": "test", "endpoint": strings.TrimPrefix(server.URL, "http://"), "bucket": "bucket", "region": "us-east-1", "secure": false})
 	if err != nil {
 		t.Fatal(err)
 	}

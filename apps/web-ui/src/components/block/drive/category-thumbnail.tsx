@@ -1,3 +1,4 @@
+import { IconPlayerPlay } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
@@ -29,7 +30,12 @@ function GoogleThumbnail({ wsId, file }: Props) {
   ) : null
 }
 
-export function CategoryThumbnail({ wsId, file, enabled }: Props & { enabled: boolean }) {
+export function CategoryThumbnail({
+  wsId,
+  file,
+  enabled,
+  small,
+}: Props & { enabled: boolean; small?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(false)
   const supported = enabled && file.provider_slug === 'google_drive' && !!file.id
@@ -42,16 +48,21 @@ export function CategoryThumbnail({ wsId, file, enabled }: Props & { enabled: bo
   return (
     <span
       ref={ref}
-      className="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-lg bg-muted"
+      className={
+        small
+          ? 'relative grid size-[30px] shrink-0 place-items-center overflow-hidden rounded-lg bg-muted'
+          : 'relative grid aspect-[302/144] w-full place-items-center overflow-hidden rounded-xl bg-muted'
+      }
     >
       <FileIcon
         fileName={file.name}
         contentType={file.content_type}
-        className="size-14 rounded-xl [&_svg]:size-7"
+        className={small ? 'size-[30px]' : 'size-14 rounded-xl [&_svg]:size-7'}
       />
       {supported && visible && <GoogleThumbnail wsId={wsId} file={file} />}
-      {file.category === 'video' && (
-        <span className="absolute right-2 bottom-2 rounded bg-black/75 px-2 py-0.5 text-xs text-white">
+      {!small && file.category === 'video' && (
+        <span className="absolute right-2 bottom-2 flex items-center gap-1 rounded-md bg-black/75 px-2 py-1 text-xs font-bold text-white">
+          <IconPlayerPlay className="size-3" />
           Video
         </span>
       )}

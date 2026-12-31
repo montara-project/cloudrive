@@ -2,13 +2,8 @@ package handlers
 
 import (
 	"errors"
-	"io/fs"
-	"os"
-	"strconv"
 	"testing"
 
-	"cloudrive/api/internal/lib"
-	"cloudrive/api/migrations"
 	"github.com/google/uuid"
 )
 
@@ -114,7 +109,7 @@ func TestCategoryEntries(t *testing.T) {
 	}
 }
 
-func TestCategoryEntriesMigration(t *testing.T) {
+func TestCategoryPathCollection(t *testing.T) {
 	f := setupPoolCategories(t)
 	odd := dedupeFile("odd", "odd.pdf", `a,"b`, `\ é`)
 	odd.Prefix = `Ünï "q" \ 'x'/`
@@ -136,45 +131,18 @@ func TestCategoryEntriesMigration(t *testing.T) {
  ||(SELECT jsonb_agg(to_jsonb(c) ORDER BY account_id,source,scan_drive) FROM category_source_counts c)::text`)
 	}
 	before := snapshot()
-	db, err := lib.OpenDB(os.Getenv("TEST_EDIT_DSN"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := lib.NewMigrator(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer m.Close()
-	names, err := fs.Glob(migrations.FS, "*.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	latest, err := strconv.Atoi(names[len(names)-1][:6])
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Some harnesses apply the schema by psql, without a version row.
-	if err = m.Force(latest); err != nil {
-		t.Fatal(err)
-	}
-	for i, step := range []func() error{func() error { return m.Migrate(36) }, m.Up, func() error { return m.Migrate(36) }, m.Up} {
-		if err = step(); err != nil {
-			t.Fatal(i, err)
-		}
-		if got := snapshot(); got != before {
-			t.Fatalf("step %d changed data\n%s\n%s", i, before, got)
-		}
+	f.collect()
+	if got := snapshot(); got != before {
+		t.Fatalf("collection changed active files or counters\n%s\n%s", before, got)
 	}
 	if n := f.number("SELECT count(*) FROM category_paths p WHERE NOT EXISTS(SELECT FROM category_access WHERE path_id=p.id)"); n != 0 {
-		t.Fatal("unmapped rows after migrating", n)
+		t.Fatal("unmapped rows after collection", n)
 	}
-	f.collect()
 	f.consistent()
-	// Migrated digests equal the ones a publisher computes.
 	versions := f.versions()
 	f.mustPublish(f.owner, categoryBatch{Generation: gen, Files: files})
 	if f.versions() != versions {
-		t.Fatal("migrated rows were rewritten")
+		t.Fatal("unchanged rows were rewritten")
 	}
 	f.mustPublish(f.editor, categoryBatch{Delta: true, Removed: []string{"x", "loose"}})
 	f.collect()

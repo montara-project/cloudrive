@@ -56,10 +56,6 @@ export function PaneRow({
     data: { side, folder: node } satisfies DropData,
   })
   const over = drop.isOver && !!dragFrom && dragFrom !== side
-  const details = [
-    node.folder ? '' : node.size === null ? 'Size unknown' : formatBytes(node.size),
-    node.modified_at ? new Date(node.modified_at).toLocaleDateString() : '',
-  ].filter(Boolean)
   return (
     <li
       ref={(element) => {
@@ -71,14 +67,15 @@ export function PaneRow({
       {...drag.listeners}
       data-node={node.name}
       className={cn(
-        'flex min-h-11 items-center gap-2 px-2 py-1.5 select-none',
-        checked && 'bg-primary/5',
+        'flex min-h-[49px] items-center gap-3 px-4 py-1.5 select-none',
+        checked && 'bg-blue-50 dark:bg-blue-950',
         over && 'bg-primary/10 ring-2 ring-primary ring-inset',
         drag.isDragging && 'opacity-50'
       )}
     >
       {pickable && (
         <Checkbox
+          className="size-4 rounded"
           aria-label={`Select ${node.name}`}
           checked={checked}
           disabled={!!node.unsupported || (limitReached && !checked)}
@@ -98,27 +95,27 @@ export function PaneRow({
             type="button"
             title={node.name}
             onClick={open}
-            className="flex max-w-full items-center gap-1 rounded text-start font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="flex max-w-full items-center gap-1 rounded text-start font-bold hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <span className="truncate">{node.name}</span>
             <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
           </button>
         ) : (
-          <p className="truncate font-medium" title={node.name}>
+          <p className="truncate font-bold" title={node.name}>
             {node.name}
           </p>
         )}
         <p className="text-xs text-muted-foreground wrap-anywhere">
           {node.unsupported
             ? reasonLabel(node.unsupported)
-            : [
-                ...details,
-                node.move_blocked && (node.move_blocked === 'shared' ? 'Shared' : 'Copy only'),
-              ]
+            : [node.move_blocked && (node.move_blocked === 'shared' ? 'Shared' : 'Copy only')]
                 .filter(Boolean)
                 .join(' · ')}
         </p>
       </div>
+      <span className="text-[13px] text-muted-foreground" title={node.modified_at ?? undefined}>
+        {node.folder ? '—' : node.size === null ? 'Unknown' : formatBytes(node.size)}
+      </span>
       {status && (
         <Badge appearance="light" size="sm" variant={tones[status]} className="shrink-0">
           {compareLabels[status]}

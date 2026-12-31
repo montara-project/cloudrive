@@ -263,7 +263,7 @@ func upsertGoogleFiles(ctx context.Context, tx *sql.Tx, a accountWithProvider, g
 	return err
 }
 
-// Migrations 17 and 25 maintain file_count on bulk INSERT and DELETE in this
+// Statement triggers maintain file_count on bulk INSERT and DELETE in this
 // transaction. Upserts never move an existing file between accounts.
 func (s postgresCategories) Write(ctx context.Context, a accountWithProvider, st categoryState, b categoryBatch) error {
 	if st.Discovery {

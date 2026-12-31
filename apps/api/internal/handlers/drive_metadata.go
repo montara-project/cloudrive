@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,6 +13,38 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
+
+func (h *s3GatewayHandler) checkBucketAccount(ctx context.Context, ws, id uuid.UUID, prefix string) error {
+	a, p, err := h.app.Repositories.StorageAccount.GetWithProvider(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a.WorkspaceID != ws {
+		return apperr.New(apperr.KindForbidden, "Storage account belongs to a different workspace")
+	}
+	if a.DeletedAt != nil || a.Status != "active" || !p.IsActive || p.DeletedAt != nil {
+		return apperr.ErrNotFound
+	}
+	if (p.Protocol == "smb" || p.Protocol == "local") && strings.Contains(prefix, ":") {
+		return apperr.New(apperr.KindBadRequest, "This storage account does not allow colons in folder names")
+	}
+	if prefix == "" || p.Slug != "google_drive" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	conn, err := h.driveConnector(ctx, accountWithProvider{StorageAccount: a, Provider: p})
+	if err != nil {
+		return driveError(err)
+	}
+	if err = connectors.CheckGoogleFolder(ctx, conn, prefix); err != nil {
+		if errors.Is(err, connectors.ErrCollision) {
+			return apperr.New(apperr.KindBadRequest, "The Google Drive path has duplicate names or points to a file. Choose a unique folder.")
+		}
+		return driveError(err)
+	}
+	return nil
+}
 
 func accountLabel(a models.StorageAccount) string {
 	if a.AccountEmail != nil && *a.AccountEmail != "" {

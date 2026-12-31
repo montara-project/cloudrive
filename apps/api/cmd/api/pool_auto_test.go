@@ -26,6 +26,7 @@ func TestRegisterVirtualPoolsBeforePools(t *testing.T) {
 	}{
 		{"POST", "/v1/workspaces/w/pools/auto", "/v1/workspaces/:wsId/pools/auto"},
 		{"GET", "/v1/workspaces/w/pools/disabled", "/v1/workspaces/:wsId/pools/disabled"},
+		{"GET", "/v1/workspaces/w/pools/locations", "/v1/workspaces/:wsId/pools/locations"},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		res, err := server.Test(req)

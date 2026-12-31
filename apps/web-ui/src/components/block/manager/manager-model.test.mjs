@@ -6,6 +6,7 @@ import { GIB, limitsBody, limitsForm, LimitsFormSchema } from '@/lib/api/dtos/ma
 import { counter, duplicateTargets, runBatches, transferPrefill } from './cleanup-model'
 import {
   byUrgency,
+  filterCapacity,
   forecastText,
   needsAttention,
   quotaNote,
@@ -214,4 +215,67 @@ test('failed and canceled ownership requests can be sent again', () => {
     entry('4', 'completed'),
   ]
   expect([...requestedFiles(list).keys()]).toEqual(['a/1', 'a/4'])
+})
+
+test('capacity filters preserve unknowns, distinguish blocked uploads and match email', () => {
+  const normal = {
+    name: 'Design',
+    status: 'active',
+    level: 'ok',
+    measured_at: '2026-12-01',
+    provider: 'dropbox',
+    available_bytes: 12,
+    used_percent: 56,
+  }
+  const blocked = {
+    ...normal,
+    name: 'Video',
+    email: 'studio@example.org',
+    provider: 'google_drive',
+    available_bytes: 0,
+    free_bytes: 2,
+    reserve_bytes: 3,
+  }
+  const unknown = {
+    ...normal,
+    name: 'Backup',
+    available_bytes: null,
+    used_percent: null,
+    measured_at: null,
+  }
+  const all = [normal, unknown, blocked]
+  expect(filterCapacity(all, 'STUDIO', 'google_drive', 'attention', 'Name')).toEqual([blocked])
+  expect(filterCapacity(all, '', 'all', 'Uploads blocked', 'Name')).toEqual([blocked])
+  expect(filterCapacity(all, '', 'all', 'all', 'Most upload space')).toEqual([
+    normal,
+    blocked,
+    unknown,
+  ])
+  expect(filterCapacity(all, '', 'dropbox', 'Not measured', 'Name')).toEqual([unknown])
+})
+
+import { reservePreview } from './reserve-preview'
+test('reserve preview uses the default, linked reserves and pending writes', () => {
+  const account = {
+    account_id: 'source',
+    provider: 'google_drive',
+    quota_group: 'group',
+    reserve_setting_bytes: 10 * GIB,
+    reserve_bytes: 10 * GIB,
+    available_bytes: 0,
+    free_bytes: 4 * GIB,
+    pending_bytes: 0,
+    used_percent: 98,
+  }
+  const form = { use_default: true, critical_percent: '95' }
+  expect(reservePreview(account, [], form)).toMatchObject({ remaining: GIB, critical: true })
+  expect(
+    reservePreview(account, [], { ...form, use_default: false, reserve_gb: '10' }).remaining
+  ).toBe(-6 * GIB)
+  expect(reservePreview({ ...account, pending_bytes: GIB }, [], form).remaining).toBe(0)
+  expect(reservePreview(account, [{ ...account, account_id: 'other' }], form)).toMatchObject({
+    shared: true,
+    remaining: -6 * GIB,
+  })
+  expect(reservePreview({ ...account, available_bytes: null }, [], form)).toBeUndefined()
 })

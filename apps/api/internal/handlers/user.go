@@ -49,6 +49,9 @@ func (h *userHandler) UpdateMe(c fiber.Ctx) error {
 	}
 
 	user, err := h.repo().UpdateProfile(c.Context(), uid, req.FirstName, req.LastName, req.JobTitle, req.Bio, req.Phone)
+	if err != nil {
+		return err
+	}
 	if req.NotificationPrefs != nil {
 		user, err = h.repo().UpdateNotificationPrefs(c.Context(), uid, *req.NotificationPrefs)
 		if err != nil {
@@ -72,9 +75,6 @@ func (h *userHandler) UpdateMe(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-	}
-	if err != nil {
-		return err
 	}
 
 	return dtos.OK(c, user)

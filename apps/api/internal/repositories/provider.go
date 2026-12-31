@@ -44,7 +44,7 @@ func (r *ProviderRepository) List(ctx context.Context, p ListParams) ([]models.P
 	query := fmt.Sprintf(`
 		SELECT %s FROM providers
 		WHERE deleted_at IS NULL AND ($3 OR protocol <> 'local')
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $1 OFFSET $2`,
 		providerColumns,
 		resolveOrder(p.Sorted, providerSortColumns, "created_at DESC"))

@@ -1,9 +1,16 @@
-import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
-import { toastAxiosError } from '@cloudrive/shared/lib'
-import { BusyLabel, Button } from '@cloudrive/shared/ui'
-import { useSelector } from '@tanstack/react-form'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { cn, toastAxiosError } from '@cloudrive/shared/lib'
+import {
+  Button,
+  BusyLabel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
+import { useMutation } from '@tanstack/react-query'
+import { Hash, Info, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import z from 'zod'
@@ -11,250 +18,33 @@ import z from 'zod'
 import type { UpdateStorageAccountDto } from '@/lib/api/dtos/storage-account/schema'
 import type { Models } from '@/lib/api/models'
 
-import {
-  ConnectStorageAccountSchema,
-  UpdateStorageAccountSchema,
-} from '@/lib/api/dtos/storage-account/schema'
+import { UpdateStorageAccountSchema } from '@/lib/api/dtos/storage-account/schema'
 import { queries } from '@/lib/api/queries'
 
-import { providerGuide } from './provider-guides'
+import { logos } from '../providers/model'
+import { accountEdit, editFields, replacesLogin } from './account-edit'
+import { cloudDrive } from './cloud-drives'
+import { createConnectionField, labelStyle, type ConnectionField } from './connection-dialog-field'
+import { ConnectionDialogShell } from './connection-dialog-shell'
+import { inputStyle } from './connection-fields'
+import { ProviderName } from './connection-provider-name'
+import { AdvancedFields, SourceFields } from './connection-source-fields'
+import { ConnectionTestButton, ConnectionTestStatus, useConnectionTest } from './connection-test'
+import { useDuplicateSourceDialog } from './duplicate-source-dialog'
 import { ProviderSetup } from './provider-setup'
-import { brandFor, sourceLabel, template, changeBrand, confirmSource } from './storage-source'
+import { accountBrand, confirmSource } from './storage-source'
+import { useStorageConnection } from './use-storage-connection'
 
-type ConnectFormValues = z.input<typeof ConnectStorageAccountSchema>
-
-type ConnectStorageAccountFormProps = {
-  wsId: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}
-
-export function ConnectStorageAccountForm({
-  wsId,
-  open,
-  onOpenChange,
-}: ConnectStorageAccountFormProps) {
-  const [brand, setBrand] = useState('other')
-  const providers = useQuery(queries.providers.list({ offset: 0, limit: 100 }))
-  const mutation = useMutation(queries.storageAccounts.connect())
-  const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
-
-  const available = (providers.data?.data ?? []).filter(
-    (p) => p.is_active && !p.connect_restricted && providerGuide(p.slug)
-  )
-
-  const defaultValues: ConnectFormValues = {
-    workspace_id: wsId,
-    provider_id: '',
-    display_name: '',
-    account_email: '',
-    external_account_id: '',
-    credentials: '',
-    settings: '',
-  }
-
-  const form = useAppForm({
-    defaultValues,
-    onSubmit: async ({ value }) => {
-      try {
-        const provider = available.find((p) => p.id === value.provider_id)
-        if (!provider || (provider.auth_type === 'oauth2' && !provider.oauth?.configured)) return
-
-        // Validation is conditional: OAuth providers never fill the
-        // credentials form, so the full schema (which requires it) cannot
-        // run for them — only the workspace + provider pair is needed.
-        if (provider.auth_type === 'oauth2') {
-          const dto = ConnectStorageAccountSchema.pick({
-            workspace_id: true,
-            provider_id: true,
-          }).parse(value)
-
-          // The server-hosted authorization-code flow mints and seals the
-          // credentials. The browser leaves for the consent screen; the
-          // server callback returns to /storage.
-          await authorize.mutateAsync({ providerSlug: provider.slug, wsId: dto.workspace_id })
-          onOpenChange(false)
-          return
-        }
-
-        if (provider.protocol === 'local') {
-          value = {
-            ...value,
-            credentials: JSON.stringify({ subfolder: value.external_account_id }),
-            account_email: '',
-            settings: '',
-          }
-        }
-        const dto = ConnectStorageAccountSchema.parse(value)
-        if (
-          !(await confirmSource((confirm_duplicate) =>
-            mutation.mutateAsync({
-              confirm_duplicate,
-              workspace_id: dto.workspace_id,
-              provider_id: dto.provider_id,
-              display_name: dto.display_name,
-              external_account_id: dto.external_account_id,
-              credentials: dto.credentials,
-              ...(dto.account_email ? { account_email: dto.account_email } : {}),
-              ...(provider.protocol === 's3_compatible'
-                ? { settings: { ...dto.settings, brand } }
-                : dto.settings
-                  ? { settings: dto.settings }
-                  : {}),
-            })
-          ))
-        )
-          return
-        form.reset()
-        onOpenChange(false)
-      } catch (error) {
-        if (error instanceof z.ZodError) toast.error(error.issues[0].message)
-        else toastAxiosError(error)
-      }
-    },
-  })
-
-  const selectedProviderId = useSelector(form.store, (state) => state.values.provider_id)
-  const selectedProvider = available.find((p) => p.id === selectedProviderId)
-  const isOAuthProvider = selectedProvider?.auth_type === 'oauth2'
-
-  // Credential shapes differ per provider, so the placeholders show the
-  // selected provider's real shape instead of the S3 one.
-  const isLocal = selectedProvider?.protocol === 'local'
-  const isSMBProvider = selectedProvider?.slug === 'smb'
-  const credentialsPlaceholder = isSMBProvider
-    ? '{"host": "192.168.1.10", "share": "media", "username": "user", "password": "…"}'
-    : '{"endpoint": "s3.example.org", "bucket": "my-bucket", "access_key_id": "…", "secret_access_key": "…"}'
-  const settingsPlaceholder = isSMBProvider
-    ? '{"root_prefix": "music"}'
-    : '{"region": "your-region"}'
-
-  return (
-    <SimpleAlertScrollableDialogForm
-      onSubmit={(e) => {
-        e.preventDefault()
-        form.handleSubmit()
-      }}
-      open={open}
-      onOpenChange={(open) => {
-        if (!open) form.reset()
-        onOpenChange(open)
-      }}
-      title="Connect storage account"
-      description="Link a cloud storage provider account to this workspace."
-      confirmText={
-        isOAuthProvider ? `Continue with ${selectedProvider?.name ?? 'provider'}` : 'Connect'
-      }
-      loading={mutation.isPending || authorize.isPending}
-      disabled={!selectedProvider || (isOAuthProvider && !selectedProvider.oauth?.configured)}
-      size="xl"
-    >
-      <form.AppField
-        name="provider_id"
-        children={(field) => (
-          <field.SelectField
-            label="Provider"
-            placeholder="Select provider"
-            options={available.map((p) => ({
-              label: p.name,
-              value: p.id,
-            }))}
-            loading={providers.isLoading}
-            onSelect={(id) => {
-              form.resetField('external_account_id')
-              form.resetField('account_email')
-              setBrand('other')
-              const initial = template(available.find((p) => p.id === id)?.protocol)
-              form.setFieldValue('credentials', initial.credentials)
-              form.setFieldValue('settings', initial.settings)
-            }}
-            asterisk
-          />
-        )}
-      />
-
-      {selectedProvider && (
-        <ProviderSetup
-          key={selectedProvider.id}
-          provider={selectedProvider}
-          brand={brand}
-          onBrand={(next) => {
-            const fields = changeBrand(form.state.values, brand, next)
-            form.setFieldValue('credentials', fields.credentials)
-            form.setFieldValue('settings', fields.settings)
-            setBrand(next)
-          }}
-        />
-      )}
-
-      {selectedProvider && !isOAuthProvider && (
-        <>
-          <form.AppField
-            name="display_name"
-            children={(field) => (
-              <field.TextField
-                label="Display name"
-                placeholder={
-                  isLocal ? 'Team files' : isSMBProvider ? 'Media share' : 'Production bucket'
-                }
-                asterisk
-              />
-            )}
-          />
-
-          <form.AppField
-            name="external_account_id"
-            children={(field) => (
-              <field.TextField
-                label={isLocal ? 'Relative subfolder' : 'External account ID'}
-                placeholder={isLocal ? 'teams/design' : isSMBProvider ? 'nas-media' : 'my-bucket'}
-                asterisk
-              />
-            )}
-          />
-
-          {!isLocal && (
-            <>
-              <form.AppField
-                name="account_email"
-                children={(field) => (
-                  <field.TextField label="Account email" placeholder="Optional" />
-                )}
-              />
-
-              <form.AppField
-                name="credentials"
-                children={(field) => (
-                  <field.TextareaField
-                    label="Credentials (JSON)"
-                    placeholder={credentialsPlaceholder}
-                    note="Stored encrypted. Replace all REPLACE_ values and fill in the required keys."
-                    rows={7}
-                    asterisk
-                  />
-                )}
-              />
-              <form.AppField
-                name="settings"
-                children={(field) => (
-                  <field.TextareaField
-                    label="Settings (JSON, optional)"
-                    placeholder={settingsPlaceholder}
-                    rows={3}
-                  />
-                )}
-              />
-            </>
-          )}
-        </>
-      )}
-    </SimpleAlertScrollableDialogForm>
-  )
-}
+const helpStyle =
+  'text-[14.5px] leading-[22px] font-semibold text-[#526781] dark:text-muted-foreground'
+const loginNames = ['access_key_id', 'secret_access_key', 'username', 'password']
+const outlineButtonStyle =
+  'h-11 rounded-full border-border px-[18px] font-bold shadow-none sm:h-[42px] sm:text-[14.5px]'
 
 type EditStorageAccountFormProps = {
   wsId: string
   open: boolean
+  opener?: Element | null
   onOpenChange: (open: boolean) => void
   provider: Models.Provider
   record: Models.StorageAccount
@@ -263,6 +53,7 @@ type EditStorageAccountFormProps = {
 export function EditStorageAccountForm({
   wsId,
   open,
+  opener,
   onOpenChange,
   record,
   provider,
@@ -270,146 +61,289 @@ export function EditStorageAccountForm({
   const update = useMutation(queries.storageAccounts.update(wsId))
   const rotate = useMutation(queries.storageAccounts.rotate(wsId))
   const authorize = useMutation(queries.storageAccounts.authorizeOAuth())
+  const duplicate = useDuplicateSourceDialog()
   const oauth = provider.auth_type === 'oauth2'
-  const initialBrand = brandFor(record.source?.endpoint, record.settings?.brand)
-  const [brand, setBrand] = useState(initialBrand)
-  const initialSettings = JSON.stringify(record.settings ?? {}, null, 2)
-  const defaultValues: z.input<typeof UpdateStorageAccountSchema> = {
-    display_name: record.display_name,
-    status: record.status as UpdateStorageAccountDto['status'],
-    settings: initialSettings,
-    credentials: '',
-  }
+  const saving = update.isPending || rotate.isPending
+  const [savedOpener] = useState(() => opener ?? document.activeElement)
+  const cloud = cloudDrive(accountBrand(record, provider.slug, provider.protocol))
+  const s3 = provider.protocol === 's3_compatible'
+  const smb = provider.protocol === 'smb'
+  const local = provider.protocol === 'local'
+  const { testConnection, testing } = useStorageConnection()
+  const test = useConnectionTest(testConnection)
+  const [visible, setVisible] = useState(false)
+  const [error, setError] = useState('')
+  // A background refetch must not move the baseline while the form is open.
+  const [initial] = useState(() => editFields(record))
   const form = useAppForm({
-    defaultValues,
-    validators: {
-      onSubmit: UpdateStorageAccountSchema,
-      onChange: UpdateStorageAccountSchema,
-    },
+    defaultValues: { ...initial, status: record.status as UpdateStorageAccountDto['status'] },
     onSubmit: async ({ value }) => {
+      if (saving || testing) return
+      const source = accountEdit(provider.protocol, initial, value, record.settings)
+      if (!source) return invalidEndpoint()
       try {
-        const { credentials, settings, ...fields } = UpdateStorageAccountSchema.parse(value)
-        const edit = {
-          accountId: record.id,
-          ...fields,
-          ...(brand !== initialBrand
-            ? { settings: { ...(settings ?? record.settings), brand } }
-            : value.settings !== initialSettings && settings
-              ? { settings }
-              : {}),
-        }
+        const { credentials, ...fields } = UpdateStorageAccountSchema.parse({
+          display_name: value.display_name.trim(),
+          status: value.status,
+          ...source,
+        })
+        const edit = { accountId: record.id, ...fields }
         if (
-          !(await confirmSource((confirm_duplicate) =>
-            !oauth && credentials
-              ? rotate.mutateAsync({
-                  ...edit,
-                  credentials,
-                  confirm_duplicate,
-                })
-              : update.mutateAsync({ ...edit, confirm_duplicate })
+          !(await confirmSource(
+            (confirm_duplicate) =>
+              credentials
+                ? rotate.mutateAsync({ ...edit, credentials, confirm_duplicate })
+                : update.mutateAsync({ ...edit, confirm_duplicate }),
+            duplicate.ask
           ))
         )
           return
         toast.success('Storage account updated')
         onOpenChange(false)
       } catch (error) {
-        toastAxiosError(error)
+        if (error instanceof z.ZodError) toast.error(error.issues[0].message)
+        else toastAxiosError(error)
       }
     },
   })
+  function invalidEndpoint() {
+    setError('Enter the S3 service host without a bucket, path or credentials.')
+    document.getElementById('connect-endpoint')?.focus()
+  }
+  async function onTest() {
+    const value = form.state.values
+    const blank = (['access_key_id', 'secret_access_key'] as const).find((name) => !value[name])
+    if (blank) {
+      test.fail('Enter the access key ID and secret access key to test this connection.')
+      document.getElementById('connect-' + blank)?.focus()
+      return
+    }
+    for (const name of ['endpoint', 'bucket', 'region']) {
+      const el = document.getElementById('connect-' + name)
+      if (el instanceof HTMLInputElement && !el.reportValidity()) return
+    }
+    const source = accountEdit(provider.protocol, initial, value, record.settings)
+    if (!source?.credentials) return invalidEndpoint()
+    const { credentials, settings = '{}' } = source
+    const { brand } = JSON.parse(settings)
+    await test.run(
+      { workspace_id: wsId, provider_id: provider.id, credentials, settings, brand },
+      'Connection successful. Update will save these settings.'
+    )
+  }
+  const baseField = createConnectionField({
+    Field: form.Field,
+    visible,
+    setVisible,
+    error,
+    clearError: () => setError(''),
+    clearTestResult: test.clear,
+  })
+  // A blank login keeps the saved one. Starting to replace it makes every part required.
+  const editField =
+    (replacing: boolean): ConnectionField =>
+    (name, label, Icon, placeholder, optional) =>
+      baseField(
+        name,
+        label,
+        Icon,
+        !replacing && loginNames.includes(name) ? 'Leave blank to keep' : placeholder,
+        optional || (!initial[name] && !replacing)
+      )
 
   return (
-    <SimpleAlertScrollableDialogForm
+    <ConnectionDialogShell
       onSubmit={(e) => {
         e.preventDefault()
         form.handleSubmit()
       }}
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!next && saving) return
+        if (!next) test.cancel()
+        onOpenChange(next)
+      }}
+      opener={savedOpener}
+      blockOutsideClick
+      wide={s3 || smb}
+      oauth={oauth}
+      busy={saving}
       title="Edit storage account"
-      confirmText="Update"
-      loading={update.isPending || rotate.isPending || authorize.isPending}
-      size="xl"
-    >
-      <form.AppField
-        name="display_name"
-        children={(field) => <field.TextField label="Display name" asterisk />}
-      />
-
-      <form.AppField
-        name="status"
-        children={(field) => (
-          <field.SelectField
-            label="Status"
-            options={[
-              { label: 'Active', value: 'active' },
-              { label: 'Pending auth', value: 'pending_auth' },
-              { label: 'Expired', value: 'expired' },
-              { label: 'Revoked', value: 'revoked' },
-              { label: 'Error', value: 'error' },
-            ]}
-          />
-        )}
-      />
-      {record.source && (
-        <p className="text-sm [overflow-wrap:anywhere]">
-          {sourceLabel(record.source, record.settings?.brand)}
-        </p>
-      )}
-      <ProviderSetup provider={provider} brand={brand} onBrand={setBrand} />
-      <form.AppField
-        name="settings"
-        children={(field) => <field.TextareaField label="Settings (JSON)" rows={4} />}
-      />
-      <p className="text-sm text-muted-foreground">
-        Settings are visible to workspace members. Never paste secrets here. Leave blank to keep
-        current settings or enter <code>{'{}'}</code> to clear them.
-        {provider.protocol === 's3_compatible' &&
-          ' Bucket and region here override credentials. To change the endpoint, replace the complete credentials below.'}
-        {provider.protocol === 'local' && ' To change the subfolder, replace credentials below.'}
-      </p>
-      {oauth ? (
+      description={
+        oauth
+          ? "Update this storage account's name and status."
+          : "Update this storage account's name, status and connection."
+      }
+      status={<ConnectionTestStatus result={test.result} />}
+      footer={
         <>
-          <p className="text-sm">Save edits first. Choose the same account when reconnecting.</p>
+          {s3 && (
+            <ConnectionTestButton
+              testing={testing}
+              disabled={saving || testing}
+              onClick={() => void onTest()}
+            />
+          )}
           <Button
             type="button"
             variant="outline"
-            disabled={!provider.oauth?.configured || authorize.isPending || update.isPending}
-            onClick={() =>
-              authorize.mutate(
-                { providerSlug: provider.slug, wsId },
-                { onError: (error) => toastAxiosError(error) }
-              )
-            }
+            disabled={saving}
+            onClick={() => {
+              test.cancel()
+              onOpenChange(false)
+            }}
+            className={outlineButtonStyle}
           >
-            {authorize.isPending ? <BusyLabel>Connecting…</BusyLabel> : 'Reconnect'}
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            aria-busy={saving}
+            disabled={saving || testing || authorize.isPending}
+            className="h-11 rounded-full bg-[#0078D4] px-[19px] font-extrabold text-white hover:bg-[#0069BF] sm:h-[42px] sm:text-[15px] sm:px-5!"
+          >
+            {saving ? <BusyLabel>Updating…</BusyLabel> : 'Update'}
           </Button>
         </>
-      ) : (
-        <>
-          <form.AppField
-            name="credentials"
-            children={(field) => (
-              <field.TextareaField
-                label="Replace credentials (JSON)"
-                rows={4}
-                placeholder={credentialExamples[provider.protocol]}
-              />
+      }
+    >
+      <fieldset
+        disabled={saving || testing}
+        className={cn('flex min-w-0 flex-col', oauth ? 'mt-[19px] gap-[19px]' : 'mt-4 gap-4')}
+      >
+        <div className="flex flex-col gap-2">
+          <span className={labelStyle}>Provider</span>
+          <div
+            className={cn(
+              inputStyle,
+              'flex h-[50px] items-center border px-[15px] text-left font-bold sm:text-[15px]'
             )}
-          />
-          <p className="text-sm text-muted-foreground">
-            Stored credentials are never shown. Leave blank to keep them unchanged. To replace them,
-            enter the complete JSON object, including all required secrets.
-          </p>
-        </>
-      )}
-    </SimpleAlertScrollableDialogForm>
+          >
+            <ProviderName
+              provider={provider}
+              title={
+                cloud
+                  ? cloud.name +
+                    (provider.protocol === 'local'
+                      ? ' · Local folder'
+                      : provider.protocol === 'smb'
+                        ? ' · SMB'
+                        : '')
+                  : undefined
+              }
+              logo={cloud ? logos[cloud.kind] : undefined}
+            />
+          </div>
+        </div>
+        {editField(false)('display_name', 'Display name', Tag, 'Studio files')}
+        <form.AppField
+          name="status"
+          children={(field) => (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label className={labelStyle} htmlFor="status">
+                Status
+              </label>
+              <Select
+                name="status"
+                value={field.state.value}
+                onValueChange={(value) => field.handleChange(value as typeof field.state.value)}
+                indicatorPosition="right"
+              >
+                <SelectTrigger
+                  id="status"
+                  className={cn(
+                    inputStyle,
+                    'h-[50px] px-[15px] text-left font-bold data-[state=open]:border-[#0078D4] data-[state=open]:ring-1 data-[state=open]:ring-[#0078D4] [&[data-state=open]>svg]:rotate-180 sm:text-[15px]'
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent
+                  collisionPadding={12}
+                  className="w-(--radix-select-trigger-width) rounded-[13px] font-nunito shadow-[0_10px_32px_#0D203C24]"
+                >
+                  {[
+                    { label: 'Active', value: 'active' },
+                    { label: 'Pending auth', value: 'pending_auth' },
+                    { label: 'Expired', value: 'expired' },
+                    { label: 'Revoked', value: 'revoked' },
+                    { label: 'Error', value: 'error' },
+                  ].map((option) => (
+                    <SelectItem
+                      key={option.value}
+                      value={option.value}
+                      className="min-h-[54px] rounded-lg ps-3 text-[15px] font-extrabold"
+                    >
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        />
+        {(s3 || smb || local) && (
+          <form.Subscribe
+            selector={(state) => replacesLogin(provider.protocol, initial, state.values)}
+          >
+            {(replacing) => {
+              const field = editField(replacing)
+              return (
+                <>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {local && (
+                      <div className="sm:col-span-2">
+                        {field('external_account_id', 'Relative subfolder', Hash, 'teams/design')}
+                      </div>
+                    )}
+                    <SourceFields field={field} s3={s3} smb={smb} drive={cloud} />
+                  </div>
+                  {!local && (
+                    <AdvancedFields
+                      field={field}
+                      Field={form.Field}
+                      smb={smb}
+                      brand={s3 && !cloud}
+                      onBrand={test.clear}
+                    />
+                  )}
+                </>
+              )
+            }}
+          </form.Subscribe>
+        )}
+        {(s3 || smb) && (
+          <div className="flex items-start gap-3 rounded-[11px] bg-[#F0F6FF] p-3 text-[14.5px] font-semibold leading-[22px] text-[#365673] dark:bg-primary/10 dark:text-primary">
+            <Info className="mt-0.5 size-[17px] shrink-0 text-[#0078D4] dark:text-primary" />
+            {s3
+              ? 'Saved keys are never shown. Leave both blank to keep them. A new endpoint needs both keys again.'
+              : 'The saved username and password are never shown. Leave both blank to keep them. A new server, port or domain needs both again.'}
+          </div>
+        )}
+        {(local || (oauth && !provider.oauth?.configured)) && <ProviderSetup provider={provider} />}
+        {oauth && (
+          <>
+            <p className={helpStyle}>
+              Save edits first. Choose the same account when reconnecting.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!provider.oauth?.configured || authorize.isPending || update.isPending}
+              onClick={() =>
+                authorize.mutate(
+                  { providerSlug: provider.slug, wsId },
+                  { onError: (error) => toastAxiosError(error) }
+                )
+              }
+              className={cn(outlineButtonStyle, 'self-start')}
+            >
+              {authorize.isPending ? <BusyLabel>Connecting…</BusyLabel> : 'Reconnect'}
+            </Button>
+          </>
+        )}
+      </fieldset>
+      {duplicate.dialog}
+    </ConnectionDialogShell>
   )
-}
-
-const credentialExamples: Record<string, string> = {
-  local: '{"subfolder":"team-documents"}',
-  smb: '{"host":"server","share":"media","username":"user","password":"…"}',
-  s3_compatible:
-    '{"endpoint":"s3.example.org","access_key_id":"…","secret_access_key":"…","bucket":"my-bucket"}',
 }

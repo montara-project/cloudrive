@@ -1,63 +1,59 @@
-import { Button, Switch } from '@cloudrive/shared/ui'
-import { IconCloud, IconMoon, IconSun, IconSunMoon } from '@tabler/icons-react'
+import { useAppForm } from '@cloudrive/shared/hooks'
+import { cn } from '@cloudrive/shared/lib'
+import { Switch } from '@cloudrive/shared/ui'
+import {
+  IconAccessible,
+  IconCheck,
+  IconDeviceDesktop,
+  IconDeviceLaptop,
+  IconMoon,
+  IconSun,
+} from '@tabler/icons-react'
 import { useTheme } from 'next-themes'
-import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { useLayoutEffect, useMemo, useState } from 'react'
 
-import PageHeader from '@/components/layout/page-header'
 import { useAppearance, type AppearancePrefs } from '@/lib/providers/appearance'
 
-import { ACCENT_OPTIONS, OptionCard, SelectedCheck } from './appearance-parts'
+import { ACCENT_OPTIONS } from './appearance-parts'
 import { SplitPreview } from './appearance-split'
+import { SettingsActions } from './settings-actions'
 
-const THEME_OPTIONS = [
-  { value: 'light' as const, title: 'Light', sub: 'Bright and clean', icon: IconSun },
-  { value: 'dark' as const, title: 'Dark', sub: 'Easy on the eyes', icon: IconMoon },
-  { value: 'system' as const, title: 'System', sub: 'Follow device', icon: IconSunMoon },
-]
-
-const FONT_OPTIONS = [
-  { value: 'small' as const, label: 'Small', glyph: 'text-xl', sample: 'text-xs' },
-  { value: 'medium' as const, label: 'Medium', glyph: 'text-2xl', sample: 'text-sm' },
-  { value: 'large' as const, label: 'Large', glyph: 'text-3xl', sample: 'text-base' },
+const themes = [
+  ['light', IconSun],
+  ['dark', IconMoon],
+  ['system', IconDeviceDesktop],
 ] as const
+const labels = {
+  theme: 'Theme',
+  density: 'File density',
+  fontSize: 'Font size',
+  accent: 'Accent color',
+  reduceMotion: 'Motion',
+}
+const card =
+  'flex h-[100px] min-w-0 flex-1 cursor-pointer flex-col justify-between rounded-xl border border-[#d5e1ef] p-2.5 text-sm font-extrabold hover:border-[#0078d4] aria-pressed:border-[#0078d4] aria-pressed:bg-[#eff8ff] aria-pressed:text-[#0067bb] dark:border-[#354c69] dark:bg-[#172439] dark:aria-pressed:border-[#7cc8ff] dark:aria-pressed:bg-[#163550] dark:aria-pressed:text-[#7cc8ff]'
+const hint = 'mt-1 mb-3.5 text-[13.5px] leading-5 text-muted-foreground'
 
-/**
- * Settings — Appearance (Redesign): theme, density, font size, accent and
- * reduce motion for this device. Every choice previews live — density/font/
- * accent apply to the whole app immediately (AppearanceProvider), theme
- * goes through next-themes. Save persists to this device's localStorage
- * (already applied live); Cancel restores the prefs from before this visit.
- */
 export default function AppearanceContent() {
-  const { theme, setTheme, systemTheme, resolvedTheme } = useTheme()
-  const { prefs, setPrefs } = useAppearance()
-
-  const [draft, setDraft] = useState<AppearancePrefs>(() => ({
+  const { theme, systemTheme } = useTheme()
+  const { prefs, preview, save } = useAppearance()
+  const saved: AppearancePrefs = {
     ...prefs,
-    theme: theme === 'system' ? 'system' : theme === 'dark' ? 'dark' : 'light',
-  }))
-  const [seededFor, setSeededFor] = useState(JSON.stringify(prefs))
-  const savedKey = JSON.stringify(prefs)
-  if (savedKey !== seededFor) {
-    // First mount seeds the draft; later external changes (top-bar toggler)
-    // keep the draft unless it matches the old saved value.
-    setSeededFor(savedKey)
-    setDraft((prev) =>
-      JSON.stringify(prev) === JSON.stringify(JSON.parse(seededFor)) ? prefs : prev
-    )
+    theme: theme === 'dark' || theme === 'system' ? theme : 'light',
   }
-
-  const dirty = useMemo(
-    () =>
-      draft.theme !== (theme === 'system' ? 'system' : theme === 'dark' ? 'dark' : 'light') ||
-      draft.density !== prefs.density ||
-      draft.fontSize !== prefs.fontSize ||
-      draft.accent !== prefs.accent ||
-      draft.reduceMotion !== prefs.reduceMotion,
-    [draft, prefs, theme]
-  )
-
+  const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle')
+  const form = useAppForm({
+    defaultValues: { appearance: saved },
+    onSubmit: ({ value }) => {
+      if (!save(value.appearance)) {
+        setStatus('error')
+        return
+      }
+      form.reset(value)
+      setStatus('success')
+    },
+  })
+  useLayoutEffect(() => () => preview(undefined), [preview])
   const deviceLabel = useMemo(() => {
     const ua = navigator.userAgent
     const device = /Macintosh/.test(ua)
@@ -74,350 +70,219 @@ export default function AppearanceContent() {
           : 'browser'
     return `${device} · ${browser}`
   }, [])
-  const osTheme = systemTheme === 'dark' ? 'Dark' : 'Light'
-
-  const applyDraft = (next: AppearancePrefs) => {
-    setDraft(next)
-    setPrefs(next)
-    setTheme(next.theme)
-  }
-
-  const handleSave = () => {
-    toast.success('Appearance saved on this device')
-  }
-
-  const handleCancel = () => {
-    setDraft(prefs)
-    setTheme(prefs.theme)
-  }
-
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
-      <PageHeader
-        title="Appearance"
-        breadcrumb={<>Settings / General / Appearance</>}
-        description={
-          <>
-            Theme, density and accent color for this device. Every choice below is tried on your
-            real My Drive.
-          </>
-        }
-        actions={
-          <span className="inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-sm font-semibold shadow-xs">
-            <IconCloud className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            {deviceLabel}
-          </span>
-        }
-      />
-
-      {/* Theme + split preview */}
-      <section className="bg-muted/40 flex flex-col gap-4 rounded-xl border border-border p-3 sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <h3 className="text-lg font-bold">Theme</h3>
-            <p className="text-sm text-muted-foreground">
-              How Cloudrive looks. System follows your OS setting, which is {osTheme} today.
-            </p>
-          </div>
-          <div
-            className="flex flex-wrap gap-1 rounded-xl bg-[#eef2f6] p-1 dark:bg-muted"
-            role="radiogroup"
-            aria-label="Theme"
-          >
-            {THEME_OPTIONS.map((opt) => {
-              const active = draft.theme === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  aria-label={`${opt.title}: ${opt.sub}`}
-                  onClick={() => applyDraft({ ...draft, theme: opt.value })}
-                  className={`flex cursor-pointer items-center gap-2 rounded-[9px] px-3.5 py-2 text-left transition-colors ${
-                    active
-                      ? 'border-[1.5px] border-primary bg-white shadow-xs dark:bg-card'
-                      : 'border-[1.5px] border-transparent hover:bg-white/60 dark:hover:bg-card/60'
-                  }`}
-                >
-                  <opt.icon
-                    className={`size-[15px] shrink-0 ${active ? 'text-primary' : 'text-muted-foreground'}`}
-                    aria-hidden="true"
-                  />
-                  <span className="flex flex-col leading-tight">
-                    <span className={`text-sm font-bold ${active ? 'text-primary' : ''}`}>
-                      {opt.title}
-                    </span>
-                    <span className="text-xs text-muted-foreground">{opt.sub}</span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        <SplitPreview resolvedTheme={resolvedTheme} />
-      </section>
-
-      {/* Density / Font / Accent */}
-      <div className="grid gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
-        <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex flex-col gap-0.5">
-            <h3 className="text-base font-bold">Density</h3>
-            <p className="text-xs text-muted-foreground">
-              Compact fits more files per screen. Counted on a 1080p display.
-            </p>
-          </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2.5">
-            <OptionCard
-              active={draft.density === 'compact'}
-              onSelect={() => applyDraft({ ...draft, density: 'compact' })}
-            >
-              <DensityViewport rows={6} rowHeight={16} />
-              <span className="mt-2 flex flex-wrap w-full items-center justify-between text-xs">
-                <span className="font-bold">Compact</span>
-                <span className="font-geist-mono text-muted-foreground">18 / screen</span>
-              </span>
-            </OptionCard>
-            <OptionCard
-              active={draft.density === 'comfortable'}
-              onSelect={() => applyDraft({ ...draft, density: 'comfortable' })}
-            >
-              <DensityViewport rows={4} rowHeight={24} />
-              <span className="mt-2 flex flex-wrap w-full items-center justify-between text-xs">
-                <span
-                  className={`font-bold ${draft.density === 'comfortable' ? 'text-primary' : ''}`}
-                >
-                  Comfortable
-                </span>
-                <span className="font-geist-mono text-muted-foreground">12 / screen</span>
-              </span>
-            </OptionCard>
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex flex-col gap-0.5">
-            <h3 className="text-base font-bold">Font size</h3>
-            <p className="text-xs text-muted-foreground">
-              Scales text across the app. The file name is shown at each size.
-            </p>
-          </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6rem),1fr))] gap-2">
-            {FONT_OPTIONS.map((opt) => (
-              <OptionCard
-                key={opt.value}
-                active={draft.fontSize === opt.value}
-                onSelect={() => applyDraft({ ...draft, fontSize: opt.value })}
-              >
-                <span className="flex min-h-24 flex-col items-start justify-end gap-1 px-1">
-                  <span
-                    className={`${opt.glyph} font-extrabold ${draft.fontSize === opt.value ? 'text-primary' : ''}`}
-                  >
-                    Aa
-                  </span>
-                  <span className={`font-semibold text-muted-foreground ${opt.sample}`}>
-                    Q4-deck.pdf
-                  </span>
-                </span>
-                <span className="mt-2 flex flex-wrap w-full items-center justify-between text-xs">
-                  <span
-                    className={`font-bold ${draft.fontSize === opt.value ? 'text-primary' : ''}`}
-                  >
-                    {opt.label}
-                  </span>
-                </span>
-              </OptionCard>
-            ))}
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex flex-col gap-0.5">
-            <h3 className="text-base font-bold">Accent color</h3>
-            <p className="text-xs text-muted-foreground">
-              Used for buttons, links and selection highlights.
-            </p>
-          </div>
-          <div
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4rem),1fr))] gap-1.5"
-            role="radiogroup"
-            aria-label="Accent color"
-          >
-            {ACCENT_OPTIONS.map((opt) => {
-              const active = draft.accent === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => applyDraft({ ...draft, accent: opt.value })}
-                  className={`flex cursor-pointer flex-col overflow-hidden rounded-[10px] border bg-white text-left shadow-xs dark:bg-card ${
-                    active ? 'border-2' : 'border-border hover:border-muted-foreground/40'
-                  }`}
-                  style={active ? { borderColor: opt.hex } : undefined}
-                >
-                  <span
-                    className="relative flex h-[78px] items-start justify-end p-1.5"
-                    style={{ backgroundColor: opt.hex }}
-                  >
-                    {active && <SelectedCheck hex={opt.hex} />}
-                  </span>
-                  <span className="flex w-full flex-col gap-1 px-1.5 pt-1.5 pb-2">
-                    <span
-                      className="h-3.5 w-full rounded-full"
-                      style={{ backgroundColor: opt.hex }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className="h-[3px] w-5 rounded-full"
-                      style={{ backgroundColor: opt.hex }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={`wrap-anywhere text-xs ${active ? 'font-bold text-foreground' : 'text-muted-foreground'}`}
-                    >
-                      {opt.label}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {ACCENT_OPTIONS.find((o) => o.value === draft.accent)?.label} is on the Upload button,
-            My Drive and the selected file in the preview above.
-          </p>
-        </section>
-      </div>
-
-      {/* Reduce motion */}
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-xs lg:flex-row lg:items-center">
-        <div className="flex flex-wrap w-full max-w-[320px] items-start gap-3">
-          <Switch
-            checked={draft.reduceMotion}
-            onCheckedChange={(value) => applyDraft({ ...draft, reduceMotion: value })}
-            aria-label="Reduce motion"
-            className="mt-0.5 h-5 w-9 shrink-0"
-          />
-          <div className="min-w-0 flex-auto basis-32">
-            <p className="text-base font-bold">Reduce motion</p>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {draft.reduceMotion
-                ? 'On. Animations fade quickly instead of sliding.'
-                : 'Off. Minimize animations and transitions.'}{' '}
-              Your OS setting is also {draft.reduceMotion ? 'respected' : 'off'}.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid min-w-0 flex-1 grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div
-            className={`flex flex-wrap items-center gap-3.5 rounded-xl border p-3 ${!draft.reduceMotion ? 'border-primary bg-[#f3f9fe] dark:bg-primary/10' : 'border-border'}`}
-          >
-            <svg
-              width="120"
-              height="56"
-              viewBox="0 0 120 56"
-              fill="none"
-              aria-hidden="true"
-              className="max-w-full"
-            >
-              <path d="M4 52H116M4 52V8" stroke="currentColor" strokeOpacity="0.25" />
-              <path
-                d="M6 48C30 48 44 44 64 28C84 12 98 6 114 6"
-                stroke="var(--primary)"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="min-w-0 flex-auto basis-32">
-              <p className="font-geist-mono text-xs font-bold tracking-wide text-primary">
-                CURRENT
-              </p>
-              <p className="text-sm leading-snug font-bold">Panels slide in over 240 ms</p>
-              <p className="text-xs leading-snug text-muted-foreground">
-                File details, upload tray and menus ease in from the edge.
-              </p>
-            </div>
-          </div>
-          <div
-            className={`flex flex-wrap items-center gap-3.5 rounded-xl border p-3 ${draft.reduceMotion ? 'border-primary bg-[#f3f9fe] dark:bg-primary/10' : 'border-border'}`}
-          >
-            <svg
-              width="120"
-              height="56"
-              viewBox="0 0 120 56"
-              fill="none"
-              aria-hidden="true"
-              className="max-w-full"
-            >
-              <path d="M4 52H116M4 52V8" stroke="currentColor" strokeOpacity="0.25" />
-              <path
-                d="M6 48H114"
-                stroke="currentColor"
-                strokeOpacity="0.5"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="min-w-0 flex-auto basis-32">
-              <p className="font-geist-mono text-xs font-bold tracking-wide text-muted-foreground">
-                WHEN ON
-              </p>
-              <p className="text-sm leading-snug font-bold">Panels fade in over 80 ms</p>
-              <p className="text-xs leading-snug text-muted-foreground">
-                No sliding or zooming. Progress bars still move.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
-          Saved on this device only. Your phone and other browsers keep their own appearance.
-        </p>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
-            disabled={!dirty}
-            onClick={handleCancel}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full bg-primary px-[18px] text-sm font-semibold text-primary-foreground disabled:opacity-100"
-            disabled={!dirty}
-            onClick={handleSave}
-          >
-            Save appearance
-          </Button>
-        </div>
-      </footer>
-    </div>
-  )
-}
-
-function DensityViewport({ rows, rowHeight }: { rows: number; rowHeight: number }) {
-  return (
-    <span
-      className="flex h-[104px] flex-col overflow-hidden rounded-md border border-border bg-white px-1.5 py-0.5 dark:bg-card"
-      aria-hidden="true"
+    <form
+      className="@container font-nunito text-[15px] font-semibold text-[#14243d] [--muted-foreground:#465f7c] [--border:#dfe8f2] dark:text-[#eff5ff] dark:[--muted-foreground:#afc1db] dark:[--border:#26354c]"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void form.handleSubmit()
+      }}
     >
-      {Array.from({ length: rows }, (_, i) => (
-        <span
-          key={i}
-          className="flex items-center gap-[5px] border-b border-border/60"
-          style={{ height: rowHeight }}
-        >
-          <span className="size-[7px] shrink-0 rounded-[2px] bg-primary" />
-          <span className="h-2 w-[30px] rounded-full bg-[#cbd5e1] dark:bg-zinc-600" />
-          <span className="h-2 w-8 rounded-full bg-[#e8eef4] dark:bg-zinc-700" />
-        </span>
-      ))}
-    </span>
+      <div className="mx-auto max-w-[1140px] pt-2 pb-3 wrap-anywhere md:pt-[22px]">
+        <h1 className="text-[30px] leading-[42px] font-black tracking-tight max-sm:text-2xl">
+          Appearance
+        </h1>
+        <p className="mt-[5px] text-[15.5px] leading-[22px] text-muted-foreground">
+          Changes appear immediately and apply only to this browser.
+        </p>
+        <form.Subscribe selector={(s) => s.values.appearance}>
+          {(draft) => {
+            const changed = (Object.keys(labels) as (keyof AppearancePrefs)[])
+              .filter((k) => draft[k] !== saved[k])
+              .map((k) => labels[k])
+            function edit(patch: Partial<AppearancePrefs>) {
+              const next = { ...draft, ...patch }
+              form.setFieldValue('appearance', next)
+              preview(next)
+              setStatus('idle')
+            }
+            const accent = ACCENT_OPTIONS.find((o) => o.value === draft.accent) ?? ACCENT_OPTIONS[0]
+            return (
+              <>
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-extrabold">Theme</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Drag the divider to compare themes. Your{' '}
+                      {deviceLabel.includes('MacBook') ? 'Mac' : 'device'} is set to{' '}
+                      {systemTheme ?? 'light'} mode.
+                    </p>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Theme"
+                    className="flex h-12 w-full gap-1 rounded-xl bg-[#edf2f7] p-1 text-muted-foreground @min-[400px]:w-[346px] dark:bg-[#1b2a40]"
+                  >
+                    {themes.map(([value, Icon]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={draft.theme === value}
+                        onClick={() => edit({ theme: value })}
+                        className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-transparent font-extrabold capitalize hover:bg-background/50 aria-pressed:border-[#0078d4] aria-pressed:bg-white aria-pressed:text-[#0067bb] aria-pressed:shadow-sm dark:aria-pressed:border-[#7cc8ff] dark:aria-pressed:bg-[#163550] dark:aria-pressed:text-[#7cc8ff]"
+                      >
+                        <Icon size={18} />
+                        {value}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <SplitPreview
+                  compact={draft.density === 'compact'}
+                  dark={(draft.theme === 'system' ? systemTheme : draft.theme) === 'dark'}
+                  accent={accent.hex}
+                />
+                <div className="my-6 grid gap-6 text-[18px] leading-6 @min-[680px]:grid-cols-2 @min-[980px]:grid-cols-[1.03fr_1fr_1fr] @min-[980px]:gap-10">
+                  <fieldset className="min-w-0">
+                    <legend className="font-extrabold">File density</legend>
+                    <p className={hint}>Rows per screen on a 1080p display.</p>
+                    <div className="flex gap-2.5">
+                      {(['compact', 'comfortable'] as const).map((value) => {
+                        const active = draft.density === value
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            className={cn(card, '@max-[345px]:px-1')}
+                            aria-pressed={active}
+                            onClick={() => edit({ density: value })}
+                          >
+                            <span className="flex h-12 flex-col justify-between p-0.5" aria-hidden>
+                              {[36, 54, 44, 32].slice(0, value === 'compact' ? 4 : 3).map((w) => (
+                                <span key={w} className="flex items-center gap-1">
+                                  <span
+                                    className={cn(
+                                      'size-1.5 rounded-[2px]',
+                                      !active && 'bg-[#8199b5]',
+                                      active && 'bg-current'
+                                    )}
+                                  />
+                                  <span
+                                    className="h-1 rounded-full bg-current opacity-40"
+                                    style={{ width: w + '%' }}
+                                  />
+                                  <span className="ml-auto h-1 w-3.5 rounded-full bg-[#92a7bf] opacity-50" />
+                                </span>
+                              ))}
+                            </span>
+                            <span className="flex items-center gap-1 text-[13.5px] capitalize @max-[345px]:text-xs">
+                              {active && <IconCheck size={15} />}
+                              {value}
+                              <span className="ml-auto font-mono">
+                                {value === 'compact' ? 18 : 12}
+                              </span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+                  <fieldset className="min-w-0">
+                    <legend className="font-extrabold">Font size</legend>
+                    <p className={hint}>Adjust text throughout Cloudrive.</p>
+                    <div className="flex gap-2.5">
+                      {(['small', 'medium', 'large'] as const).map((value, i) => (
+                        <button
+                          key={value}
+                          type="button"
+                          className={cn(card, 'items-center px-1')}
+                          aria-pressed={draft.fontSize === value}
+                          onClick={() => edit({ fontSize: value })}
+                        >
+                          <span aria-hidden className="text-center">
+                            <span
+                              className="block h-8 leading-8"
+                              style={{ fontSize: [19, 24, 30][i] }}
+                            >
+                              Aa
+                            </span>
+                            <span
+                              className="block leading-4 font-semibold text-muted-foreground"
+                              style={{ fontSize: 11 + i }}
+                            >
+                              Q4-deck.pdf
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-1 text-[13.5px] capitalize @max-[345px]:text-xs">
+                            {value}
+                            {draft.fontSize === value && <IconCheck size={15} />}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <fieldset className="min-w-0">
+                    <legend className="font-extrabold">Accent color</legend>
+                    <p className={hint}>For buttons, links and selected files.</p>
+                    <div className="flex h-[100px] items-center justify-between">
+                      {ACCENT_OPTIONS.map((o) => (
+                        <button
+                          key={o.value}
+                          type="button"
+                          aria-pressed={draft.accent === o.value}
+                          onClick={() => edit({ accent: o.value })}
+                          className="group flex w-[17%] cursor-pointer flex-col items-center gap-3.5 text-sm text-muted-foreground aria-pressed:font-extrabold aria-pressed:text-primary"
+                        >
+                          <span
+                            className="grid size-11 place-items-center rounded-full text-white outline-offset-3 group-hover:outline group-aria-pressed:outline-2"
+                            style={{ backgroundColor: o.hex, outlineColor: o.hex }}
+                          >
+                            {draft.accent === o.value && <IconCheck size={24} />}
+                          </span>
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                </div>
+                <label
+                  htmlFor="appearance-motion"
+                  className="flex min-h-[100px] cursor-pointer items-center gap-4 border-t py-5"
+                >
+                  <IconAccessible className="shrink-0 text-muted-foreground" size={21} />
+                  <span className="flex-1">
+                    <span className="text-[17px] font-extrabold">Reduce motion</span>
+                    <span className="mt-1 block text-sm text-muted-foreground">
+                      {draft.reduceMotion
+                        ? 'Panels and menus fade in over 80 ms.'
+                        : 'Replace 240 ms slides with 80 ms fades for panels and menus.'}{' '}
+                      Progress bars still move.
+                    </span>
+                  </span>
+                  <Switch
+                    id="appearance-motion"
+                    aria-label="Reduce motion"
+                    checked={draft.reduceMotion}
+                    onCheckedChange={(reduceMotion) => edit({ reduceMotion })}
+                    className="h-[22px] w-10 data-[state=checked]:bg-[#0078d4] data-[state=unchecked]:bg-[#92a7bf]"
+                    thumbClassName="size-[18px] bg-white shadow-none data-[state=checked]:translate-x-5"
+                  />
+                </label>
+                <SettingsActions
+                  changed={changed}
+                  status={status}
+                  cancel={() => {
+                    form.reset({ appearance: saved })
+                    preview(undefined)
+                    setStatus('idle')
+                  }}
+                  submitLabel="Save appearance"
+                  idle={{
+                    title: deviceLabel,
+                    detail: 'Saved on this device only',
+                    icon: <IconDeviceLaptop size={17} />,
+                  }}
+                  success={{ title: 'Appearance saved', detail: deviceLabel }}
+                  error={{
+                    title: 'Could not save appearance',
+                    detail: 'Allow browser storage and try again.',
+                  }}
+                />
+              </>
+            )
+          }}
+        </form.Subscribe>
+      </div>
+    </form>
   )
 }

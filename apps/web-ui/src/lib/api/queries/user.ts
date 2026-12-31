@@ -20,7 +20,7 @@ const updateMe = () =>
   mutationOptions({
     mutationFn: async (reqBody: UpdateProfileDto) => {
       const res = await services.user.updateMe(reqBody)
-      return res.data
+      return res.data.data
     },
     onSuccess: (user) => {
       const qc = getQueryClient()

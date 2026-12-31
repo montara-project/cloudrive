@@ -9,9 +9,11 @@ import {
   SelectItem,
 } from '@cloudrive/shared/ui'
 import {
-  IconFolderOpen,
+  IconChevronRight,
+  IconCircleCheck,
+  IconRefresh,
+  IconX,
   IconSearch,
-  IconStack2,
   IconLayoutGrid,
   IconPhoto,
   IconFiles,
@@ -21,38 +23,32 @@ import {
   IconFile,
 } from '@tabler/icons-react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { isAxiosError } from 'axios'
+import { HardDrive } from 'lucide-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import type { CategoryEntry, CategoryFilters } from '@/lib/api/services/types/s3'
+import type { CategoryFilters } from '@/lib/api/services/types/s3'
 
-import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useMonitoredCategories } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
-import { entryKey } from '@/lib/api/services/types/s3'
-import {
-  categorySources,
-  sourceLabels,
-  originLabel,
-  externalSource,
-  googleFileLink,
-  sharedDrives,
-} from '@/lib/category-sources'
+import { categorySources, sourceSearch, sourceStats, sharedDrives } from '@/lib/category-sources'
 
-import FileIcon from '../dashboard/file-icon'
-import { CategoryLoading } from './category-loading'
-import { CategoryThumbnail } from './category-thumbnail'
+import { formatRelTime } from '../settings/s3-parts'
+import { CategoryLoading, NoMatches } from './category-loading'
+import { CategoryResults } from './category-results'
+import { SourcePicker, SourceSummary } from './category-source'
 import { useDriveActions } from './drive-actions'
-import { SourceFilters, useDriveFilters } from './drive-filters'
+import { sortEntries } from './drive-display'
+import { AccountFilter, DriveSort, SourceFilters, useDriveFilters } from './drive-filters'
+import { FirstConnection } from './drive-header'
+import { DriveViewToggle, useDriveSort } from './drive-view-toggle'
 import { uniqueEntries701 } from './files701'
-import { PoolBadges, PoolFilter, useVirtualDrives } from './virtual-drives'
+import { PoolFilter, useVirtualDrives } from './virtual-drives'
 
-const DrivePreview = lazy(() =>
-  import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
-)
 const sections = [
   ['gallery', 'Gallery', IconPhoto],
   ['documents', 'Documents', IconFiles],
@@ -78,16 +74,6 @@ const options = [
   'code',
   'other',
 ] as Category[]
-
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-function modified(file: CategoryEntry) {
-  const value = Date.parse(file.last_modified)
-  return Number.isFinite(value) && !file.last_modified.startsWith('0001-') ? value : -Infinity
-}
-function day(file: CategoryEntry) {
-  const value = modified(file)
-  return Number.isFinite(value) ? date.format(value) : 'Unknown date'
-}
 
 export default function CategoriesContent() {
   const { wsId, orgId } = useWorkspaceContext()
@@ -151,15 +137,25 @@ export default function CategoriesContent() {
   const pages = waiting || denied || poolGone ? [] : (query.data?.pages ?? [])
   const progress = pages.at(-1)?.metadata
   const drives = sharedDrives(progress?.sources)
+  const stats = source ? sourceStats(source, progress?.sources, drive_id) : undefined
+  const google = actions.readable.filter((a) => a.kind === 'google')
+  const switchSource = (next: typeof selection.source) =>
+    void navigate({ source: next, drive_id: null })
+
   useMonitoredCategories(wsId, categoryFilters, !!progress?.indexing && !query.isError)
   const entries = uniqueEntries701(
     pages.flatMap((p) => p.data),
     ''
   )
   const names = listingLabels(actions.names, entries)
-  const files = entries
-    .map((e) => ({ ...e, account_name: names.get(e.account_id)! }))
-    .sort((a, b) => modified(b) - modified(a))
+  const { sort, changeSort } = useDriveSort()
+  const [views, setViews] = useState<Record<string, string>>({})
+  const currentTab = section ?? 'all'
+  const view = views[currentTab] ?? (photos ? 'grid' : 'list')
+  const files = sortEntries(
+    entries.map((e) => ({ ...e, account_name: names.get(e.account_id)! })),
+    sort
+  )
   const failures = new Set(
     pages.flatMap(
       (p) => p.metadata.failed_accounts?.map((f) => names.get(f.account_id) ?? f.account_name) ?? []
@@ -176,145 +172,84 @@ export default function CategoriesContent() {
     accounts,
     providers,
   ])
-  const [preview, select] = useState<{ context: string; id: string }>()
-  const canOpen = (file: CategoryEntry) =>
-    actions.byAccount.has(file.account_id) &&
-    !externalSource(file) &&
-    !file.unlinked &&
-    !file.shortcut &&
-    !file.read_only &&
-    file.type === 'file' &&
-    !!file.name.trim() &&
-    !/[/\\]|^\.{1,2}$/.test(file.name)
-  const available = files.filter(canOpen)
-  const current =
-    preview?.context === context ? available.find((f) => entryKey(f) === preview.id) : undefined
-  function item(file: CategoryEntry) {
-    const enabled = canOpen(file)
-    const origin = externalSource(file)
-    const href = googleFileLink(file)
-    const params = new URLSearchParams({
-      org: orgId,
-      ws: wsId,
-      account: file.account_id,
-      prefix: file.prefix,
-    })
-    if (file.prefix && file.parent_id && file.provider_slug === 'google_drive')
-      params.set('folderId', file.parent_id)
-    const folder = '/' + file.prefix
-    return (
-      <li
-        key={entryKey(file)}
-        className={
-          photos
-            ? 'min-w-0 space-y-1'
-            : 'grid min-w-0 items-center gap-1 border-b py-3 last:border-0 @2xl:grid-cols-[2fr_1fr_1fr_auto] @2xl:gap-4'
-        }
-      >
-        <button
-          type="button"
-          disabled={!enabled}
-          aria-label={'Preview ' + file.name}
-          onClick={() => select({ context, id: entryKey(file) })}
-          className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg text-left text-sm font-medium hover:text-primary focus-visible:ring-2 disabled:cursor-default disabled:opacity-60"
-        >
-          {photos ? (
-            <span className="block w-full min-w-0">
-              <CategoryThumbnail wsId={wsId} file={file} enabled={enabled} />
-              <span title={file.name} className="mt-2 block truncate">
-                {file.name}
-              </span>
-            </span>
-          ) : (
-            <>
-              <FileIcon fileName={file.name} contentType={file.content_type} />
-              <span className="wrap-anywhere">{file.name}</span>
-            </>
-          )}
-        </button>
-        <div className="min-w-0 text-xs text-muted-foreground">
-          <AccountIdentity
-            name={file.account_name}
-            slug={file.provider_slug}
-            brand={actions.byAccount.get(file.account_id)?.brand}
-            wrap
-          />
-          {virtualDrives.visible && <PoolBadges file={file} />}
-        </div>
-        {origin ? (
-          <div className="min-w-0 text-xs wrap-anywhere">
-            <p className="text-muted-foreground">
-              {originLabel({ ...file, source: origin })} · Read-only
-            </p>
-            {href && (
-              <a
-                className="inline-flex items-center gap-1 py-1 font-medium text-primary hover:underline"
-                target="_blank"
-                rel="noopener noreferrer"
-                href={href}
-              >
-                Buka di Google Drive
-              </a>
-            )}
-          </div>
-        ) : enabled ? (
-          <a
-            href={'/drive?' + params}
-            title={'Open folder ' + folder}
-            aria-label={'Open folder ' + folder + ' for ' + file.name}
-            className="flex min-w-0 items-center gap-1 rounded text-xs text-muted-foreground hover:underline focus-visible:ring-2"
-          >
-            <IconFolderOpen className="size-4 shrink-0" />
-            <span className="truncate">{file.prefix ? folder : 'Root'}</span>
-          </a>
-        ) : (
-          <span className="text-xs wrap-anywhere">{folder}</span>
-        )}
-        {!photos && <span className="text-xs text-muted-foreground">{day(file)}</span>}
-      </li>
-    )
+  const title = tabs.find(([key]) => key === currentTab)?.[1] ?? 'All types'
+  const complete =
+    query.isSuccess && !waiting && !partial && !progress?.indexing && !progress?.retryable
+  const empty = complete && !files.length && !query.hasNextPage && query.fetchStatus === 'idle'
+  const first = empty && actions.accountsLoaded && !actions.accounts.length
+  const indexing = progress?.indexing_accounts?.length
+  const displayControls = (
+    <div className="col-span-full ml-auto flex items-center gap-1 font-bold max-md:[&_button]:size-11 @max-[23rem]:gap-0 @max-[23rem]:[&>div]:ml-0">
+      <DriveSort sort={sort} changeSort={changeSort} />
+      <DriveViewToggle
+        view={view}
+        setView={(value) => setViews({ ...views, [currentTab]: value })}
+      />
+    </div>
+  )
+  function clearFilters() {
+    void set({ q: null, accounts: null, providers: null })
+    void navigate({ category: section ?? null, source: null, drive_id: null, pool_id: null })
   }
-  const timeline = new Map<string, CategoryEntry[]>()
-  if (photos)
-    for (const file of files) {
-      const label = day(file)
-      if (!timeline.has(label)) timeline.set(label, [])
-      timeline.get(label)!.push(file)
-    }
   return (
-    <div className="@container flex min-w-0 flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="sr-only">Categories</h1>
-          <p className="text-[13px] text-muted-foreground">Browse file types across accounts.</p>
-        </div>
-        {wsId && (
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 @max-[18rem]:flex-col @max-[18rem]:items-stretch @max-[18rem]:[&>button]:flex-none @min-[46rem]:w-auto">
-            <Select
-              value={source ?? 'all'}
-              onValueChange={(value) => {
-                const next = categorySources.find((key) => key === value)
-                void navigate({ source: next ?? null, drive_id: null })
-              }}
+    <div className="@container flex min-w-0 flex-1 flex-col gap-3 font-nunito text-sm text-[#14243C] [--muted-foreground:#465f7c] [--primary:#0078d4] dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff] lg:mx-6 lg:mt-1">
+      <header className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {source ? (
+          <SourcePicker source={source} change={switchSource} />
+        ) : (
+          <h1 className="text-[28px] font-black tracking-tight">Categories</h1>
+        )}
+        {progress?.indexing ? (
+          <Link
+            to="/settings/sync"
+            search={{ org: orgId, ws: wsId }}
+            className="flex flex-wrap items-center gap-2 rounded font-bold hover:underline"
+          >
+            <IconRefresh className="size-4 text-primary" />
+            {indexing
+              ? 'Indexing ' + indexing + (indexing === 1 ? ' account' : ' accounts')
+              : 'Indexing files'}
+            <span className="font-normal text-muted-foreground @max-[40rem]:sr-only">
+              Some files may be missing.
+            </span>
+            <IconChevronRight className="size-4 text-muted-foreground" />
+          </Link>
+        ) : (
+          complete &&
+          !first &&
+          !!progress?.total_accounts &&
+          progress.indexed_accounts === progress.total_accounts && (
+            <span className="flex items-center gap-2 text-muted-foreground">
+              <IconCircleCheck className="size-4 text-emerald-600" />
+              {stats?.indexedAt ? 'Indexed ' + formatRelTime(stats.indexedAt) : 'Index up to date'}
+            </span>
+          )
+        )}
+      </header>
+      {!wsId ? (
+        <p>Select a workspace to browse files.</p>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2 @min-[46rem]:pb-0 max-md:[&>button]:h-11">
+            <nav
+              aria-label="Categories"
+              className="hidden flex-wrap gap-x-4 @min-[46rem]:flex @min-[66rem]:gap-x-8"
             >
-              <SelectTrigger
-                aria-label="File source"
-                className="h-9 min-w-0 flex-1 gap-2 text-sm @max-[23rem]:gap-1 @max-[23rem]:px-2 @max-[23rem]:text-[0.8125rem] @min-[46rem]:w-48 @min-[46rem]:flex-none"
-              >
-                <IconStack2 className="size-4 shrink-0 text-muted-foreground @max-[23rem]:hidden" />
-                <span className="min-w-0 flex-1 truncate text-left">
-                  <SelectValue />
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All sources</SelectItem>
-                {categorySources.map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {sourceLabels[key]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              {tabs.map(([key, title, Icon]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={(section ?? 'all') === key}
+                  className="-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent h-11 text-[15px] font-extrabold text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:text-primary"
+                  onClick={() => choose(key)}
+                >
+                  <Icon className="size-4.5" />
+                  {title}
+                </button>
+              ))}
+            </nav>
+
+            {!first && !source && <SourcePicker change={switchSource} />}
             <Select value={section ?? 'all'} onValueChange={choose}>
               <SelectTrigger
                 aria-label="File category"
@@ -333,163 +268,206 @@ export default function CategoriesContent() {
                 ))}
               </SelectContent>
             </Select>
-            {source === 'shared_drive' && (
-              <Select
-                value={drive_id ?? '*'}
-                onValueChange={(value) => void navigate({ drive_id: value === '*' ? null : value })}
-              >
-                <SelectTrigger
-                  aria-label="Shared Drive"
-                  className="h-9 w-full min-w-0 text-sm @2xl:flex-1 @min-[46rem]:w-52 @min-[46rem]:flex-none"
-                >
-                  <span className="min-w-0 truncate">
-                    <SelectValue />
-                  </span>
-                </SelectTrigger>
-                <SelectContent className="max-w-[min(26rem,90vw)]">
-                  <SelectItem value="*">All shared drives</SelectItem>
-                  {drive_id && !drives.has(drive_id) && (
-                    <SelectItem value={drive_id}>
-                      {progress ? 'Drive unavailable' : 'Loading…'}
-                    </SelectItem>
-                  )}
-                  {[...drives].map(([id, name]) => (
-                    <SelectItem key={id} value={id}>
-                      <span className="wrap-anywhere">{name}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
           </div>
-        )}
-      </header>
-      {!wsId ? (
-        <p>Select a workspace to browse files.</p>
-      ) : (
-        <>
-          <nav
-            aria-label="Categories"
-            className="hidden flex-wrap gap-x-2 border-b @min-[46rem]:flex"
-          >
-            {tabs.map(([key, title, Icon]) => (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={(section ?? 'all') === key}
-                className="-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:text-primary @max-[50rem]:px-2"
-                onClick={() => choose(key)}
-              >
-                <Icon className="size-4.5" />
-                {title}
-              </button>
-            ))}
-          </nav>
-          <div className="grid min-w-0 grid-cols-1 gap-2 @min-[18rem]:grid-cols-2 @2xl:grid-cols-[2fr_1fr_1fr] @2xl:has-[>:nth-child(4)]:grid-cols-[2fr_1fr_1fr_1fr]">
-            <div className="relative col-span-full @2xl:col-span-1">
-              <IconSearch
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                aria-label="Filter by name"
-                placeholder="Filter by name"
-                className="pl-10"
-                value={q}
-                maxLength={200}
-                onChange={(e) => void set({ q: e.target.value })}
-              />
-            </div>
-            <SourceFilters filters={filters} readable={actions.readable} />
-            <PoolFilter
-              drives={virtualDrives}
-              value={pool_id}
-              change={(id) => void navigate({ pool_id: id })}
-            />
-          </div>
-          {(photos || docs) && (
-            <div
-              role="group"
-              aria-label="File type"
-              className="flex max-w-full w-fit flex-wrap gap-1 rounded-xl bg-muted/70 p-1"
-            >
-              {Object.entries(photos ? gallery : documents).map(([key, label]) => (
-                <Button
-                  key={key}
-                  size="sm"
-                  className="rounded-lg px-3 @max-[22rem]:px-2 @max-[22rem]:text-[0.8125rem] text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-                  variant="ghost"
-                  aria-pressed={category === key}
-                  onClick={() => void navigate({ category: key as Category })}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          )}
-          {partial && (
-            <p role="alert" className="rounded-lg border p-3 text-sm wrap-anywhere">
-              Results may be incomplete. {[...failures].join(', ')}
-            </p>
-          )}
-          {pool_id && progress?.indexing && (
-            <p className="text-sm text-muted-foreground">
-              Still indexing. Some files in this virtual drive may not be listed yet.
-            </p>
-          )}
-          {photos ? (
-            [...timeline].map(([label, items]) => (
-              <section key={label}>
-                <h2 className="mb-3 text-sm font-semibold">{label}</h2>
-                <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-3 @md:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] @md:gap-4">
-                  {items.map(item)}
-                </ul>
-              </section>
-            ))
+
+          {first ? (
+            <FirstConnection categories key={wsId} wsId={wsId} />
           ) : (
-            <ul>{files.map(item)}</ul>
-          )}
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-center gap-2 py-4 text-sm"
-          >
-            {waiting ? (
-              <BusyLabel>Loading files…</BusyLabel>
-            ) : poolGone ? (
-              <>
-                <p>This virtual drive is unavailable or you no longer have access.</p>
-                <Button variant="outline" onClick={() => void navigate({ pool_id: null })}>
-                  Show all files
-                </Button>
-              </>
-            ) : (
-              <CategoryLoading
-                key={context}
-                query={query}
-                count={files.length}
-                partial={partial}
-                denied={denied}
-                expired={expired}
-                refresh={() =>
-                  void client.prefetchInfiniteQuery({ ...optionsForFiles, staleTime: 0, pages: 1 })
+            <>
+              <div
+                className={
+                  source
+                    ? 'grid min-w-0 grid-cols-2 items-center gap-2.5 @min-[32rem]:grid-cols-3 @min-[46rem]:flex @min-[46rem]:flex-wrap [&>button:last-of-type:not(:first-of-type)]:col-span-1'
+                    : 'grid min-w-0 grid-cols-2 gap-2.5 @min-[32rem]:grid-cols-3 @min-[32rem]:has-[>:last-child:nth-child(3)]:grid-cols-2 @min-[46rem]:flex'
                 }
-              />
-            )}
-          </div>
-          {current && (
-            <Suspense fallback={<BusyLabel>Opening…</BusyLabel>}>
-              <DrivePreview
-                entry={current}
-                entries={available}
-                wsId={wsId}
-                byAccount={actions.byAccount}
-                prefix=""
-                pendingAction={actions.pendingAction}
-                close={() => select(undefined)}
-                run={actions.run}
-              />
-            </Suspense>
+              >
+                <div
+                  className={
+                    source
+                      ? 'relative col-span-full min-w-0 flex-1 @min-[46rem]:basis-52'
+                      : 'relative col-span-full min-w-0 flex-1'
+                  }
+                >
+                  <IconSearch
+                    aria-hidden
+                    className="pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground"
+                  />
+                  <Input
+                    type="search"
+                    aria-label="Filter by name"
+                    placeholder={
+                      source
+                        ? sourceSearch[source]
+                        : 'Search ' + title.toLowerCase() + ' by file name'
+                    }
+                    className="h-[38px] rounded-[10px] border-border px-10 placeholder-shown:pr-2 @max-[22rem]:placeholder:text-sm shadow-none max-md:h-11 [&::-webkit-search-cancel-button]:hidden"
+                    value={q}
+                    maxLength={200}
+                    onChange={(e) => void set({ q: e.target.value })}
+                  />
+                  {q && (
+                    <Button
+                      aria-label="Clear search"
+                      size="icon"
+                      variant="ghost"
+                      className="absolute top-1/2 right-1 -translate-y-1/2 max-md:size-11"
+                      onClick={() => void set({ q: null })}
+                    >
+                      <IconX />
+                    </Button>
+                  )}
+                </div>
+                {source === 'shared_drive' && (
+                  <Select
+                    value={drive_id ?? '*'}
+                    onValueChange={(value) =>
+                      void navigate({ drive_id: value === '*' ? null : value })
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label="Shared Drive"
+                      className="col-span-full h-[38px] min-w-0 gap-2 rounded-[10px] border-border font-bold shadow-none max-md:h-11 @min-[32rem]:col-span-1 @min-[46rem]:w-fit @min-[46rem]:max-w-56"
+                    >
+                      <HardDrive className="size-4 shrink-0" />
+                      <span className="min-w-0 truncate">
+                        <SelectValue />
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent className="max-w-[min(26rem,90vw)]">
+                      <SelectItem value="*">All shared drives</SelectItem>
+                      {drive_id && !drives.has(drive_id) && (
+                        <SelectItem value={drive_id}>
+                          {progress ? 'Drive unavailable' : 'Loading…'}
+                        </SelectItem>
+                      )}
+                      {[...drives].map(([id, name]) => (
+                        <SelectItem key={id} value={id}>
+                          <span className="wrap-anywhere">{name}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {source && !providers ? (
+                  <AccountFilter inline filters={filters} readable={google} />
+                ) : (
+                  <SourceFilters inline filters={filters} readable={actions.readable} />
+                )}
+                <PoolFilter
+                  drives={virtualDrives}
+                  value={pool_id}
+                  change={(id) => void navigate({ pool_id: id })}
+                />
+                {source && displayControls}
+              </div>
+              {(!source || photos || docs) && (
+                <div className="flex min-h-9 flex-wrap items-center gap-2 @max-[23rem]:gap-1">
+                  {(photos || docs) && (
+                    <div
+                      role="group"
+                      aria-label="File type"
+                      className="flex max-w-full w-fit flex-wrap gap-1 rounded-xl bg-muted p-[3px]"
+                    >
+                      {Object.entries(photos ? gallery : documents).map(([key, label]) => (
+                        <Button
+                          key={key}
+                          size="sm"
+                          className="h-[30px] rounded-lg px-4 font-bold max-md:h-11 @max-[28rem]:px-2 @max-[22rem]:text-[0.8125rem] text-muted-foreground aria-pressed:bg-background aria-pressed:text-primary aria-pressed:shadow-sm"
+                          variant="ghost"
+                          aria-pressed={category === key}
+                          onClick={() => void navigate({ category: key as Category })}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  {!source && displayControls}
+                </div>
+              )}
+              {source && files.length > 0 && (
+                <SourceSummary
+                  source={source}
+                  actions={actions}
+                  accounts={accounts}
+                  count={files.length}
+                  scopeCount={
+                    stats?.count || (source === 'shared_drive' ? 0 : progress?.total_accounts) || 0
+                  }
+                  more={!!query.hasNextPage}
+                />
+              )}
+              {partial && (
+                <p role="alert" className="rounded-lg border p-3 text-sm wrap-anywhere">
+                  Results may be incomplete. {[...failures].join(', ')}
+                </p>
+              )}
+              {pool_id && progress?.indexing && (
+                <p className="text-sm text-muted-foreground">
+                  Still indexing. Some files in this virtual drive may not be listed yet.
+                </p>
+              )}
+
+              {empty ? (
+                <NoMatches
+                  title={title}
+                  docs={!!docs}
+                  description={photos ? 'photos or videos' : docs ? 'documents' : 'files'}
+                  account={names.get(accounts)}
+                  term={term}
+                  clearFilters={
+                    term || accounts || providers || source || pool_id || category !== section
+                      ? clearFilters
+                      : undefined
+                  }
+                  switchSection={() => choose(docs ? 'gallery' : 'documents')}
+                />
+              ) : (
+                <CategoryResults
+                  source={source}
+                  key={context}
+                  files={files}
+                  actions={actions}
+                  showPools={virtualDrives.visible}
+                  grid={view === 'grid'}
+                  timeline={!!photos && sort.field === 'modified'}
+                  sort={sort}
+                  changeSort={changeSort}
+                >
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-center gap-2 py-2.5 text-sm empty:hidden"
+                  >
+                    {waiting ? (
+                      <BusyLabel>Loading files…</BusyLabel>
+                    ) : poolGone ? (
+                      <>
+                        <p>This virtual drive is unavailable or you no longer have access.</p>
+                        <Button variant="outline" onClick={() => void navigate({ pool_id: null })}>
+                          Show all files
+                        </Button>
+                      </>
+                    ) : (
+                      <CategoryLoading
+                        key={context}
+                        query={query}
+                        count={files.length}
+                        partial={partial}
+                        denied={denied}
+                        expired={expired}
+                        refresh={() =>
+                          void client.prefetchInfiniteQuery({
+                            ...optionsForFiles,
+                            staleTime: 0,
+                            pages: 1,
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                </CategoryResults>
+              )}
+            </>
           )}
         </>
       )}

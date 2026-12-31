@@ -1,4 +1,5 @@
-import { BusyLabel, LoadingRows } from '@cloudrive/shared/ui'
+import { CloudriveLogo } from '@cloudrive/shared/block'
+import { BusyLabel, Button, LoadingRows } from '@cloudrive/shared/ui'
 import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
@@ -27,7 +28,10 @@ function Download({ token }: { token: string }) {
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
     })
-      .then(async (res) => setFile(res.ok ? (await res.json()).data : null))
+      .then(async (res) => (res.ok ? (await res.json()).data : null))
+      .then((data) => {
+        if (!controller.signal.aborted) setFile(data)
+      })
       .catch(() => {
         if (!controller.signal.aborted) setFile(null)
       })
@@ -70,9 +74,15 @@ function Download({ token }: { token: string }) {
     }
   }
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-3 sm:p-6">
-      <section className="flex min-w-0 w-full max-w-md wrap-anywhere flex-col gap-4 rounded-xl border bg-card p-4 sm:p-5">
-        <h1 className="text-lg font-semibold">Shared file</h1>
+    <main className="bg-finegrid grid min-h-screen place-items-center bg-[#f2f6fa] p-3 font-nunito sm:p-6 dark:bg-background">
+      <section className="flex min-w-0 w-full max-w-md wrap-anywhere flex-col gap-4 rounded-[20px] bg-white p-5 ring-1 ring-border ring-inset sm:p-8 dark:bg-card">
+        <div className="flex flex-col items-center gap-[10px] text-center">
+          <CloudriveLogo size="lg" className="max-w-full flex-wrap justify-center" />
+          <p className="text-[15px] leading-[22px] font-semibold text-muted-foreground">
+            All your clouds. One drive.
+          </p>
+        </div>
+        <h1 className="text-2xl font-black tracking-tight sm:text-[28px]">Shared file</h1>
         {file === undefined ? (
           <LoadingRows count={2} label="Loading shared file…" />
         ) : file === null ? (
@@ -83,13 +93,13 @@ function Download({ token }: { token: string }) {
             {file.size >= 0 && (
               <p className="text-sm text-muted-foreground">{file.size.toLocaleString()} bytes</p>
             )}
-            <button
-              className="min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+            <Button
+              className="h-11 w-full rounded-full bg-[#0078D4] px-5 font-extrabold whitespace-normal text-white shadow-none hover:bg-[#0068ba] sm:h-[42px]"
               disabled={saving}
               onClick={() => save(file.name)}
             >
               {saving ? <BusyLabel>Downloading…</BusyLabel> : 'Download'}
-            </button>
+            </Button>
             {error && <p role="alert">Download failed. Check the link and browser storage.</p>}
           </>
         )}

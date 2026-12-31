@@ -81,7 +81,28 @@ const del = () =>
     },
   })
 
+// Creation and membership are separate requests. Never retry creation after a membership error.
+const createWithAdmin = (orgId: string) =>
+  mutationOptions({
+    mutationFn: async (body: CreateWorkspaceDto) => {
+      const {
+        data: { data: workspace },
+      } = await services.workspaces.create(orgId, body)
+      try {
+        await services.workspaces.members.add(workspace.id, {
+          user_id: workspace.created_by,
+          role: 'admin',
+        })
+        return { workspace, added: true }
+      } catch {
+        return { workspace, added: false }
+      }
+    },
+    onSuccess: () => getQueryClient().invalidateQueries({ queryKey: ['workspaces', orgId] }),
+  })
+
 export const workspaceQueries = {
+  createWithAdmin,
   list,
   get,
   create,

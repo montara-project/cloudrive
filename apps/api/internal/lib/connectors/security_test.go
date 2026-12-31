@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -39,31 +38,5 @@ func TestDecodeGraphContinuationRejectsForeignHost(t *testing.T) {
 	token := encodeGraphContinuation("https://evil.example.com/steal")
 	if _, err := decodeGraphContinuation(token); err == nil {
 		t.Fatal("expected foreign-host continuation token to be rejected")
-	}
-}
-
-func TestGdriveStagingDirRejectsTraversal(t *testing.T) {
-	c := &gdriveConnector{}
-
-	for _, id := range []string{"../../etc", "../home/user/.ssh", "a/b/c", "", strings.Repeat("f", 32) + "/x", strings.ToUpper(strings.Repeat("a", 32))} {
-		if _, err := c.stagingDir(id); err == nil {
-			t.Fatalf("expected uploadId %q to be rejected", id)
-		}
-	}
-}
-
-func TestGdriveStagingDirAcceptsIssuedID(t *testing.T) {
-	c := &gdriveConnector{reg: &Registry{}}
-
-	id, err := newUploadID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir, err := c.stagingDir(id)
-	if err != nil {
-		t.Fatalf("issued upload id rejected: %v", err)
-	}
-	if !strings.Contains(dir, id) {
-		t.Fatalf("staging dir %q does not contain upload id %q", dir, id)
 	}
 }

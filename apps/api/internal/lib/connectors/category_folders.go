@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	categoryFields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred,driveId,ownedByMe,sharedWithMeTime"
+	categoryFields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred,driveId,ownedByMe,sharedWithMeTime,owners(displayName)"
 	folderFields   = categoryFields + ",capabilities(canListChildren)"
 	// One page may relist this much below changed folders before a full
 	// rescan becomes the better use of the request budget.

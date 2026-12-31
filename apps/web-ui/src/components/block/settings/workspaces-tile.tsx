@@ -1,104 +1,117 @@
 import { cn } from '@cloudrive/shared/lib'
-import { Button } from '@cloudrive/shared/ui'
-import { IconMapPin } from '@tabler/icons-react'
+import { IconArrowRight, IconCheck, IconUsers } from '@tabler/icons-react'
 
-import { floorSquares, type RoomUsage } from './workspaces-parts'
+import type { StorageSummary } from '@/lib/api/services/types/storage-account'
 
-export function RoomTile({
-  room,
+import { capacityCells, capacityLabel, capacityPair } from './workspaces-parts'
+
+export const columns =
+  'grid items-center grid-cols-[1fr_auto] gap-y-3 px-4 @min-[900px]:grid-cols-[25.5%_11.3%_33.8%_1fr_auto] @min-[900px]:px-5'
+
+export function WorkspaceRow({
+  name,
   selected,
+  current,
+  summary,
+  failed,
+  unit,
+  count,
   onSelect,
   onSwitch,
 }: {
-  room: RoomUsage
+  name: string
   selected: boolean
+  current: boolean
+  summary?: StorageSummary
+  failed: boolean
+  unit: number
+  count?: number
   onSelect: () => void
   onSwitch: () => void
 }) {
-  const squares = floorSquares(room)
-  const cols = Math.max(1, Math.round(Math.sqrt(Math.min(room.totalGB, 100))))
-  const rows = Math.ceil(room.totalGB / cols)
+  const total = summary?.quota.total_bytes ?? 0
+  const used = summary?.quota.used_bytes ?? 0
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') onSelect()
-      }}
+    <li
       className={cn(
-        'relative flex min-w-[min(100%,220px)] max-w-[560px] flex-1 cursor-pointer flex-col rounded-md border-2 bg-white p-3 shadow-xs transition-colors dark:bg-card',
-        selected
-          ? 'border-primary ring-1 ring-primary/30'
-          : 'border-[#d6dee8] hover:border-primary/60',
-        room.isCurrent && 'border-primary'
+        columns,
+        'relative py-4 hover:bg-muted/50',
+        total ? 'min-h-[90px]' : 'min-h-[76px]',
+        selected && 'bg-[#eff6ff] dark:bg-sky-950/50'
       )}
-      style={{ minHeight: 280 }}
-      aria-label={`${room.workspace.name}, ${room.usedGB} of ${room.totalGB} GB used${room.isCurrent ? ', current' : ''}`}
     >
-      <div className="mb-2 flex flex-wrap items-baseline gap-2">
-        <span className="text-base font-extrabold tracking-tight">{room.workspace.name}</span>
-        {room.isCurrent && (
-          <span className="rounded-full bg-primary px-2 py-px text-xs font-bold text-primary-foreground">
-            Current
-          </span>
-        )}
-      </div>
-      <p className="mb-2.5 text-xs font-bold">
-        {room.usedGB} / {room.totalGB} GB
-        <span className="font-normal text-muted-foreground">
-          {' '}
-          ·{' '}
-          {room.memberCount === null
-            ? 'members unknown'
-            : room.memberCount === 1
-              ? 'just you'
-              : `${room.memberCount} people`}
-        </span>
-      </p>
-
-      <div
-        className="grid flex-1 content-start gap-[6px]"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}
-        aria-hidden="true"
-      >
-        {squares.map((sq, i) => (
-          <span
-            key={i}
-            className={cn(
-              'aspect-square w-full rounded-[4px]',
-              sq.filled
-                ? 'bg-primary'
-                : sq.partial > 0
-                  ? 'bg-primary/40'
-                  : 'bg-[#eef6fd] dark:bg-muted/50'
-            )}
-          />
-        ))}
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        {room.isCurrent ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0f172b] px-2.5 py-1 text-xs font-bold text-white">
-            <IconMapPin className="size-3" aria-hidden="true" />
-            You&apos;re in {room.workspace.name}
-          </span>
-        ) : (
-          <Button
-            size="sm"
-            className="h-8 rounded-full px-4 text-xs font-bold"
-            onClick={(e) => {
-              e.stopPropagation()
-              onSwitch()
-            }}
+      <label className="flex min-w-0 cursor-pointer items-center gap-3 pr-3 font-extrabold after:absolute after:inset-0">
+        <input
+          type="radio"
+          name="workspace-review"
+          className="size-[17px] shrink-0 accent-[#0078d4]"
+          checked={selected}
+          onChange={onSelect}
+        />
+        {name}
+      </label>
+      <span className="flex items-center gap-2 font-bold">
+        <IconUsers size={16} className="text-muted-foreground" />
+        {count ?? '—'}
+        <span className="sr-only"> members</span>
+      </span>
+      <div className="col-span-full text-sm text-muted-foreground @min-[900px]:col-span-1 @min-[900px]:pr-8">
+        {total > 0 ? (
+          <div
+            aria-hidden
+            className="grid max-w-[323px] grid-flow-col grid-cols-[repeat(25,minmax(0,1fr))] grid-rows-4 gap-[3px]"
           >
-            Switch here
-          </Button>
+            {capacityCells(used, total, unit).map((fraction, i) => (
+              <span
+                key={i}
+                className="aspect-square overflow-hidden rounded-[2px] bg-[#deebf8] dark:bg-slate-700"
+              >
+                <span
+                  className="block h-full bg-[#208ce6]"
+                  style={{ width: fraction * 100 + '%' }}
+                />
+              </span>
+            ))}
+          </div>
+        ) : failed ? (
+          'Storage unavailable'
+        ) : !summary ? (
+          'Loading…'
+        ) : summary.accounts_total ? (
+          'No limit reported'
+        ) : (
+          'No storage connected'
         )}
-        <span className="font-geist-mono text-xs text-muted-foreground">
-          {rows}×{cols}
-        </span>
       </div>
-    </div>
+      <div className="pr-2">
+        {total > 0 ? (
+          <>
+            <p className="font-extrabold">{capacityPair(used, total)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {Math.round((used / total) * 100)}% used · {capacityLabel(Math.max(0, total - used))}{' '}
+              free
+            </p>
+          </>
+        ) : (
+          '—'
+        )}
+      </div>
+      {current ? (
+        <span className="flex items-center justify-end gap-1 text-sm font-bold text-primary">
+          <IconCheck size={16} />
+          Current
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="relative flex h-11 cursor-pointer items-center justify-end gap-1.5 font-extrabold text-primary hover:underline"
+          onClick={onSwitch}
+          aria-label={'Switch to ' + name}
+        >
+          Switch
+          <IconArrowRight size={16} />
+        </button>
+      )}
+    </li>
   )
 }

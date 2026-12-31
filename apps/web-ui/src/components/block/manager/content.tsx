@@ -1,17 +1,25 @@
 import { LoadingRows, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import {
+  IconLayoutDashboard,
+  IconBrush,
+  IconScale,
+  IconArrowsExchange,
+  IconAdjustmentsHorizontal,
+} from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
 import { useState } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
-import PageHeader from '@/components/layout/page-header'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 
 import Cleanup from './cleanup'
-import Overview from './overview'
+import Overview, { CheckNow } from './overview'
+import { Failure } from './parts'
 import Rebalance from './rebalance'
 import Settings from './settings'
 import Transfers from './transfers/content'
@@ -24,6 +32,13 @@ const tabs = {
   settings: 'Settings',
 } as const
 type Tab = keyof typeof tabs
+const icons = {
+  overview: IconLayoutDashboard,
+  cleanup: IconBrush,
+  rebalance: IconScale,
+  transfers: IconArrowsExchange,
+  settings: IconAdjustmentsHorizontal,
+}
 const names = Object.keys(tabs) as Tab[]
 
 export default function StorageManager() {
@@ -35,7 +50,7 @@ export default function StorageManager() {
     enabled: !!orgId && !!userId,
   })
   return (
-    <div className="@container flex min-w-0 flex-col gap-4 text-sm">
+    <div className="@container flex min-w-0 flex-1 flex-col gap-4 font-nunito text-sm text-[#14243c] dark:text-foreground [--primary:#0078d4] [--muted-foreground:#465f7c] dark:[--primary:#9addff] dark:[--muted-foreground:#d1dbea] lg:mx-6 lg:mt-1">
       {isLoading || (wsId && members.isPending) ? (
         <LoadingRows label="Loading Storage Manager…" count={3} />
       ) : !wsId ? (
@@ -59,28 +74,58 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
     parseAsStringLiteral(names).withDefault('overview').withOptions({ history: 'push' })
   )
   const [prefill, setPrefill] = useState<TransferPrefill>()
+  const [scanSlot, setScanSlot] = useState<HTMLDivElement | null>(null)
+  const overview = useQuery({ ...capacityQueries.overview(wsId), enabled: tab === 'overview' })
   return (
     <>
-      {' '}
-      {tab !== 'transfers' && (
-        <PageHeader
-          title="Storage Manager"
-          description="See how full each account is, free up space and move files between accounts."
-        />
-      )}{' '}
-      <Tabs value={tab} onValueChange={(value) => void setTab(value as Tab)} className="min-w-0">
-        <TabsList variant="line" size="sm" className="flex-wrap gap-y-0">
-          {names.map((name) => (
-            <TabsTrigger key={name} value={name} className="min-h-11 text-sm">
-              {tabs[name]}
-            </TabsTrigger>
-          ))}
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-[28px] leading-10 font-black tracking-tight max-sm:text-2xl">
+          Storage Manager
+        </h1>
+        {tab === 'cleanup' && <div ref={setScanSlot} className="ml-auto min-w-0 max-w-full" />}
+        {tab === 'overview' && overview.isSuccess && !!overview.data.accounts.length && (
+          <CheckNow wsId={wsId} accounts={overview.data.accounts} />
+        )}
+      </header>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => void setTab(value as Tab)}
+        className="min-w-0 flex-1 gap-0"
+      >
+        <TabsList
+          variant="line"
+          size="sm"
+          className="h-auto w-full justify-start gap-x-5 overflow-x-auto [scrollbar-width:none] border-b p-0 [--primary:#0078d4] dark:[--primary:#9addff] @xl:gap-x-8"
+        >
+          {names.map((name) => {
+            const Icon = icons[name]
+            return (
+              <TabsTrigger
+                key={name}
+                value={name}
+                className="min-h-12 flex-none gap-2 px-0 text-[15px] font-extrabold text-muted-foreground data-[state=active]:text-[#0078d4] dark:data-[state=active]:text-blue-300"
+              >
+                <Icon size={18} />
+                {tabs[name]}
+              </TabsTrigger>
+            )
+          })}
         </TabsList>
-        <TabsContent value="overview" className="mt-3">
-          <Overview wsId={wsId} />
+        <TabsContent
+          value="overview"
+          className="mt-3.5 min-w-0 flex-1 [--muted-foreground:#465f7c] [--primary:#0078d4] dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff]"
+        >
+          {overview.isPending ? (
+            <LoadingRows label="Loading storage…" count={4} />
+          ) : overview.isError ? (
+            <Failure error={overview.error} retry={() => void overview.refetch()} />
+          ) : (
+            <Overview wsId={wsId} data={overview.data} cleanup={() => void setTab('cleanup')} />
+          )}
         </TabsContent>
-        <TabsContent value="cleanup" className="mt-3">
+        <TabsContent value="cleanup" className="mt-6 min-w-0">
           <Cleanup
+            slot={scanSlot}
             wsId={wsId}
             owner={owner}
             transfer={(next) => {
@@ -89,13 +134,13 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
             }}
           />
         </TabsContent>
-        <TabsContent value="rebalance" className="mt-3">
+        <TabsContent value="rebalance" className="mt-6 min-w-0">
           <Rebalance wsId={wsId} owner={owner} showTransfers={() => void setTab('transfers')} />
         </TabsContent>
-        <TabsContent value="transfers" className="mt-3">
+        <TabsContent value="transfers" className="mt-6 min-w-0">
           <Transfers prefill={prefill} onPrefillUsed={() => setPrefill(undefined)} />
         </TabsContent>
-        <TabsContent value="settings" className="mt-3">
+        <TabsContent value="settings" className="mt-6 min-w-0">
           <Settings wsId={wsId} />
         </TabsContent>
       </Tabs>

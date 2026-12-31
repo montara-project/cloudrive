@@ -165,7 +165,7 @@ func (r *StorageAccountRepository) ListByWorkspace(ctx context.Context, workspac
 	query := fmt.Sprintf(`
 		SELECT %s FROM storage_accounts
 		WHERE workspace_id = $1 AND deleted_at IS NULL
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		storageAccountColumns,
 		resolveOrder(p.Sorted, storageAccountSortColumns, "created_at DESC"))

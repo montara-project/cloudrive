@@ -6,6 +6,7 @@ import { getQueryClient } from '@/lib/providers/query-client'
 import type {
   ConnectStorageAccountBody,
   StorageListParams,
+  TestStorageConnectionBody,
 } from '../services/types/storage-account'
 import type { GetBaseParams } from './types/param'
 
@@ -71,6 +72,17 @@ const connect = () =>
       getQueryClient().invalidateQueries({
         queryKey: ['storage/accounts', account.data.workspace_id],
       })
+    },
+  })
+
+const testConnection = () =>
+  mutationOptions({
+    mutationFn: async ({
+      signal,
+      ...reqBody
+    }: TestStorageConnectionBody & { signal?: AbortSignal }) => {
+      const res = await services.storageAccount.testConnection(reqBody, signal)
+      return res.data
     },
   })
 
@@ -185,6 +197,7 @@ export const storageAccountQueries = {
   list,
   get,
   connect,
+  testConnection,
   update,
   rotate,
   disconnect,

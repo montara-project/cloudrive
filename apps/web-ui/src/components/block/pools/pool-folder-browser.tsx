@@ -57,7 +57,7 @@ export function PoolFolderBrowser({ view: { query, crumbs, folders }, exclude, o
         ))}
       </nav>
 
-      <div className="max-h-60 overflow-y-auto rounded-xl border">
+      <div className="scrollbar-seamless max-h-60 overflow-y-auto rounded-xl border border-[#C6D8F0] dark:border-input">
         {query.isPending ? (
           <div className="p-3">
             <BusyLabel>Loading folders…</BusyLabel>

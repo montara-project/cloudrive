@@ -400,7 +400,7 @@ func (s *s3Connector) transferRemove(ctx context.Context, n transferNode) error 
 		return err
 	}
 	req.Header = header
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Transport: s.options.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return ErrTransferChanged

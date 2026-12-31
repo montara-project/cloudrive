@@ -2,6 +2,7 @@ import { Button, LoadingRows } from '@cloudrive/shared/ui'
 import { IconChevronRight, IconFolder, IconUpload } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
@@ -14,6 +15,7 @@ export function VirtualFolderStep({
   wsId,
   poolId,
   files,
+  footer,
   upload,
   close,
 }: {
@@ -21,6 +23,8 @@ export function VirtualFolderStep({
   poolId: string
   /** Files already chosen elsewhere. When empty, the button asks for them. */
   files: File[]
+  /** Dialog footer that holds the upload button. */
+  footer: HTMLElement | null
   upload: (files: File[], prefix: string) => void
   close: () => void
 }) {
@@ -37,12 +41,12 @@ export function VirtualFolderStep({
   }
   return (
     <>
-      <div className="rounded-lg border">
-        <div className="flex flex-wrap items-center gap-1 border-b bg-muted/50 px-2 py-1">
+      <div className="rounded-[11px] border border-[#C6D8F0] dark:border-input">
+        <div className="flex flex-wrap items-center gap-1 border-b border-[#C6D8F0] bg-[#F8FAFD] px-2 py-1 dark:border-input dark:bg-muted/50">
           <PrefixPath prefix={prefix} open={open} />
           <NewFolderButton prefix={prefix} open={open} />
         </div>
-        <div className="max-h-64 min-h-24 overflow-y-auto overscroll-contain p-1">
+        <div className="scrollbar-seamless max-h-64 min-h-24 overflow-y-auto overscroll-contain p-1">
           {listing.isPending ? (
             <LoadingRows label="Loading folders…" count={3} className="px-2" />
           ) : listing.isError ? (
@@ -93,20 +97,20 @@ export function VirtualFolderStep({
         aria-label="Files for virtual pool"
         onChange={(e) => send([...(e.target.files ?? [])])}
       />
-      <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <Button type="button" variant="outline" onClick={close}>
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          disabled={!listing.isSuccess}
-          onClick={() => (files.length ? send(files) : input.current?.click())}
-        >
-          <IconUpload />
-          {files.length ? 'Upload here' : 'Choose files'}
-        </Button>
-      </div>
+      {footer &&
+        createPortal(
+          <Button
+            type="button"
+            variant="primary"
+            className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
+            disabled={!listing.isSuccess}
+            onClick={() => (files.length ? send(files) : input.current?.click())}
+          >
+            <IconUpload />
+            {files.length ? 'Upload here' : 'Choose files'}
+          </Button>,
+          footer
+        )}
     </>
   )
 }

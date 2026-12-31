@@ -14,6 +14,7 @@ import { Route as dashboardRouteRouteImport } from './routes/(dashboard)/route'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ShareRouteImport } from './routes/share'
+import { Route as dashboardSettingsRouteRouteImport } from './routes/(dashboard)/settings/route'
 import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
 import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as PreviewIndexRouteImport } from './routes/preview/index'
@@ -28,13 +29,28 @@ import { Route as dashboardProvidersIndexRouteImport } from './routes/(dashboard
 import { Route as dashboardRecentIndexRouteImport } from './routes/(dashboard)/recent/index'
 import { Route as dashboardS3IndexRouteImport } from './routes/(dashboard)/s3/index'
 import { Route as dashboardSettingsIndexRouteImport } from './routes/(dashboard)/settings/index'
+import { Route as dashboardSettingsAppearanceRouteImport } from './routes/(dashboard)/settings/appearance'
+import { Route as dashboardSettingsGeneralRouteImport } from './routes/(dashboard)/settings/general'
+import { Route as dashboardSettingsHelpRouteImport } from './routes/(dashboard)/settings/help'
+import { Route as dashboardSettingsOrganizationsRouteImport } from './routes/(dashboard)/settings/organizations'
+import { Route as dashboardSettingsPrivacyRouteImport } from './routes/(dashboard)/settings/privacy'
+import { Route as dashboardSettingsS3RouteImport } from './routes/(dashboard)/settings/s3'
+import { Route as dashboardSettingsSharingRouteImport } from './routes/(dashboard)/settings/sharing'
+import { Route as dashboardSettingsStorageRouteImport } from './routes/(dashboard)/settings/storage'
+import { Route as dashboardSettingsSyncRouteImport } from './routes/(dashboard)/settings/sync'
+import { Route as dashboardSettingsWorkspacesRouteImport } from './routes/(dashboard)/settings/workspaces'
 import { Route as dashboardSharedIndexRouteImport } from './routes/(dashboard)/shared/index'
 import { Route as dashboardStarredIndexRouteImport } from './routes/(dashboard)/starred/index'
 import { Route as dashboardStorageManagerIndexRouteImport } from './routes/(dashboard)/storage-manager/index'
 import { Route as dashboardStorageIndexRouteImport } from './routes/(dashboard)/storage/index'
 import { Route as dashboardTrashIndexRouteImport } from './routes/(dashboard)/trash/index'
+import { Route as dashboardVirtualDrivesIndexRouteImport } from './routes/(dashboard)/virtual-drives/index'
 import { Route as dashboardWorkspacesIndexRouteImport } from './routes/(dashboard)/workspaces/index'
 import { Route as dashboardWorkspacesWsIdRouteImport } from './routes/(dashboard)/workspaces/$wsId'
+import { Route as dashboardSettingsAccountIndexRouteImport } from './routes/(dashboard)/settings/account/index'
+import { Route as dashboardSettingsAccountNotificationsRouteImport } from './routes/(dashboard)/settings/account/notifications'
+import { Route as dashboardSettingsAccountProfileRouteImport } from './routes/(dashboard)/settings/account/profile'
+import { Route as dashboardSettingsAccountSecurityRouteImport } from './routes/(dashboard)/settings/account/security'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -59,6 +75,11 @@ const ShareRoute = ShareRouteImport.update({
   id: '/share',
   path: '/share',
   getParentRoute: () => rootRouteImport,
+} as any)
+const dashboardSettingsRouteRoute = dashboardSettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => dashboardRouteRoute,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
@@ -129,10 +150,67 @@ const dashboardS3IndexRoute = dashboardS3IndexRouteImport.update({
   getParentRoute: () => dashboardRouteRoute,
 } as any)
 const dashboardSettingsIndexRoute = dashboardSettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
-  getParentRoute: () => dashboardRouteRoute,
+  id: '/',
+  path: '/',
+  getParentRoute: () => dashboardSettingsRouteRoute,
 } as any)
+const dashboardSettingsAppearanceRoute =
+  dashboardSettingsAppearanceRouteImport.update({
+    id: '/appearance',
+    path: '/appearance',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsGeneralRoute =
+  dashboardSettingsGeneralRouteImport.update({
+    id: '/general',
+    path: '/general',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsHelpRoute = dashboardSettingsHelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => dashboardSettingsRouteRoute,
+} as any)
+const dashboardSettingsOrganizationsRoute =
+  dashboardSettingsOrganizationsRouteImport.update({
+    id: '/organizations',
+    path: '/organizations',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsPrivacyRoute =
+  dashboardSettingsPrivacyRouteImport.update({
+    id: '/privacy',
+    path: '/privacy',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsS3Route = dashboardSettingsS3RouteImport.update({
+  id: '/s3',
+  path: '/s3',
+  getParentRoute: () => dashboardSettingsRouteRoute,
+} as any)
+const dashboardSettingsSharingRoute =
+  dashboardSettingsSharingRouteImport.update({
+    id: '/sharing',
+    path: '/sharing',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsStorageRoute =
+  dashboardSettingsStorageRouteImport.update({
+    id: '/storage',
+    path: '/storage',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsSyncRoute = dashboardSettingsSyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
+  getParentRoute: () => dashboardSettingsRouteRoute,
+} as any)
+const dashboardSettingsWorkspacesRoute =
+  dashboardSettingsWorkspacesRouteImport.update({
+    id: '/workspaces',
+    path: '/workspaces',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
 const dashboardSharedIndexRoute = dashboardSharedIndexRouteImport.update({
   id: '/shared/',
   path: '/shared/',
@@ -159,6 +237,12 @@ const dashboardTrashIndexRoute = dashboardTrashIndexRouteImport.update({
   path: '/trash/',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
+const dashboardVirtualDrivesIndexRoute =
+  dashboardVirtualDrivesIndexRouteImport.update({
+    id: '/virtual-drives/',
+    path: '/virtual-drives/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
 const dashboardWorkspacesIndexRoute =
   dashboardWorkspacesIndexRouteImport.update({
     id: '/workspaces/',
@@ -170,17 +254,52 @@ const dashboardWorkspacesWsIdRoute = dashboardWorkspacesWsIdRouteImport.update({
   path: '/workspaces/$wsId',
   getParentRoute: () => dashboardRouteRoute,
 } as any)
+const dashboardSettingsAccountIndexRoute =
+  dashboardSettingsAccountIndexRouteImport.update({
+    id: '/account/',
+    path: '/account/',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsAccountNotificationsRoute =
+  dashboardSettingsAccountNotificationsRouteImport.update({
+    id: '/account/notifications',
+    path: '/account/notifications',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsAccountProfileRoute =
+  dashboardSettingsAccountProfileRouteImport.update({
+    id: '/account/profile',
+    path: '/account/profile',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
+const dashboardSettingsAccountSecurityRoute =
+  dashboardSettingsAccountSecurityRouteImport.update({
+    id: '/account/security',
+    path: '/account/security',
+    getParentRoute: () => dashboardSettingsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
+  '/settings': typeof dashboardSettingsRouteRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/preview/': typeof PreviewIndexRoute
   '/sign-in/': typeof SignInIndexRoute
   '/organizations/$orgId': typeof dashboardOrganizationsOrgIdRoute
+  '/settings/appearance': typeof dashboardSettingsAppearanceRoute
+  '/settings/general': typeof dashboardSettingsGeneralRoute
+  '/settings/help': typeof dashboardSettingsHelpRoute
+  '/settings/organizations': typeof dashboardSettingsOrganizationsRoute
+  '/settings/privacy': typeof dashboardSettingsPrivacyRoute
+  '/settings/s3': typeof dashboardSettingsS3Route
+  '/settings/sharing': typeof dashboardSettingsSharingRoute
+  '/settings/storage': typeof dashboardSettingsStorageRoute
+  '/settings/sync': typeof dashboardSettingsSyncRoute
+  '/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/categories/': typeof dashboardCategoriesIndexRoute
   '/dashboard/': typeof dashboardDashboardIndexRoute
@@ -196,7 +315,12 @@ export interface FileRoutesByFullPath {
   '/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/storage/': typeof dashboardStorageIndexRoute
   '/trash/': typeof dashboardTrashIndexRoute
+  '/virtual-drives/': typeof dashboardVirtualDrivesIndexRoute
   '/workspaces/': typeof dashboardWorkspacesIndexRoute
+  '/settings/account/notifications': typeof dashboardSettingsAccountNotificationsRoute
+  '/settings/account/profile': typeof dashboardSettingsAccountProfileRoute
+  '/settings/account/security': typeof dashboardSettingsAccountSecurityRoute
+  '/settings/account/': typeof dashboardSettingsAccountIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -208,6 +332,16 @@ export interface FileRoutesByTo {
   '/preview': typeof PreviewIndexRoute
   '/sign-in': typeof SignInIndexRoute
   '/organizations/$orgId': typeof dashboardOrganizationsOrgIdRoute
+  '/settings/appearance': typeof dashboardSettingsAppearanceRoute
+  '/settings/general': typeof dashboardSettingsGeneralRoute
+  '/settings/help': typeof dashboardSettingsHelpRoute
+  '/settings/organizations': typeof dashboardSettingsOrganizationsRoute
+  '/settings/privacy': typeof dashboardSettingsPrivacyRoute
+  '/settings/s3': typeof dashboardSettingsS3Route
+  '/settings/sharing': typeof dashboardSettingsSharingRoute
+  '/settings/storage': typeof dashboardSettingsStorageRoute
+  '/settings/sync': typeof dashboardSettingsSyncRoute
+  '/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/categories': typeof dashboardCategoriesIndexRoute
   '/dashboard': typeof dashboardDashboardIndexRoute
@@ -223,7 +357,12 @@ export interface FileRoutesByTo {
   '/storage-manager': typeof dashboardStorageManagerIndexRoute
   '/storage': typeof dashboardStorageIndexRoute
   '/trash': typeof dashboardTrashIndexRoute
+  '/virtual-drives': typeof dashboardVirtualDrivesIndexRoute
   '/workspaces': typeof dashboardWorkspacesIndexRoute
+  '/settings/account/notifications': typeof dashboardSettingsAccountNotificationsRoute
+  '/settings/account/profile': typeof dashboardSettingsAccountProfileRoute
+  '/settings/account/security': typeof dashboardSettingsAccountSecurityRoute
+  '/settings/account': typeof dashboardSettingsAccountIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -232,11 +371,22 @@ export interface FileRoutesById {
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
+  '/(dashboard)/settings': typeof dashboardSettingsRouteRouteWithChildren
   '/auth/callback': typeof AuthCallbackRoute
   '/onboarding/': typeof OnboardingIndexRoute
   '/preview/': typeof PreviewIndexRoute
   '/sign-in/': typeof SignInIndexRoute
   '/(dashboard)/organizations/$orgId': typeof dashboardOrganizationsOrgIdRoute
+  '/(dashboard)/settings/appearance': typeof dashboardSettingsAppearanceRoute
+  '/(dashboard)/settings/general': typeof dashboardSettingsGeneralRoute
+  '/(dashboard)/settings/help': typeof dashboardSettingsHelpRoute
+  '/(dashboard)/settings/organizations': typeof dashboardSettingsOrganizationsRoute
+  '/(dashboard)/settings/privacy': typeof dashboardSettingsPrivacyRoute
+  '/(dashboard)/settings/s3': typeof dashboardSettingsS3Route
+  '/(dashboard)/settings/sharing': typeof dashboardSettingsSharingRoute
+  '/(dashboard)/settings/storage': typeof dashboardSettingsStorageRoute
+  '/(dashboard)/settings/sync': typeof dashboardSettingsSyncRoute
+  '/(dashboard)/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/(dashboard)/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/(dashboard)/categories/': typeof dashboardCategoriesIndexRoute
   '/(dashboard)/dashboard/': typeof dashboardDashboardIndexRoute
@@ -252,7 +402,12 @@ export interface FileRoutesById {
   '/(dashboard)/storage-manager/': typeof dashboardStorageManagerIndexRoute
   '/(dashboard)/storage/': typeof dashboardStorageIndexRoute
   '/(dashboard)/trash/': typeof dashboardTrashIndexRoute
+  '/(dashboard)/virtual-drives/': typeof dashboardVirtualDrivesIndexRoute
   '/(dashboard)/workspaces/': typeof dashboardWorkspacesIndexRoute
+  '/(dashboard)/settings/account/notifications': typeof dashboardSettingsAccountNotificationsRoute
+  '/(dashboard)/settings/account/profile': typeof dashboardSettingsAccountProfileRoute
+  '/(dashboard)/settings/account/security': typeof dashboardSettingsAccountSecurityRoute
+  '/(dashboard)/settings/account/': typeof dashboardSettingsAccountIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -261,11 +416,22 @@ export interface FileRouteTypes {
     | '/invite'
     | '/reset-password'
     | '/share'
+    | '/settings'
     | '/auth/callback'
     | '/onboarding/'
     | '/preview/'
     | '/sign-in/'
     | '/organizations/$orgId'
+    | '/settings/appearance'
+    | '/settings/general'
+    | '/settings/help'
+    | '/settings/organizations'
+    | '/settings/privacy'
+    | '/settings/s3'
+    | '/settings/sharing'
+    | '/settings/storage'
+    | '/settings/sync'
+    | '/settings/workspaces'
     | '/workspaces/$wsId'
     | '/categories/'
     | '/dashboard/'
@@ -281,7 +447,12 @@ export interface FileRouteTypes {
     | '/storage-manager/'
     | '/storage/'
     | '/trash/'
+    | '/virtual-drives/'
     | '/workspaces/'
+    | '/settings/account/notifications'
+    | '/settings/account/profile'
+    | '/settings/account/security'
+    | '/settings/account/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -293,6 +464,16 @@ export interface FileRouteTypes {
     | '/preview'
     | '/sign-in'
     | '/organizations/$orgId'
+    | '/settings/appearance'
+    | '/settings/general'
+    | '/settings/help'
+    | '/settings/organizations'
+    | '/settings/privacy'
+    | '/settings/s3'
+    | '/settings/sharing'
+    | '/settings/storage'
+    | '/settings/sync'
+    | '/settings/workspaces'
     | '/workspaces/$wsId'
     | '/categories'
     | '/dashboard'
@@ -308,7 +489,12 @@ export interface FileRouteTypes {
     | '/storage-manager'
     | '/storage'
     | '/trash'
+    | '/virtual-drives'
     | '/workspaces'
+    | '/settings/account/notifications'
+    | '/settings/account/profile'
+    | '/settings/account/security'
+    | '/settings/account'
   id:
     | '__root__'
     | '/'
@@ -316,11 +502,22 @@ export interface FileRouteTypes {
     | '/invite'
     | '/reset-password'
     | '/share'
+    | '/(dashboard)/settings'
     | '/auth/callback'
     | '/onboarding/'
     | '/preview/'
     | '/sign-in/'
     | '/(dashboard)/organizations/$orgId'
+    | '/(dashboard)/settings/appearance'
+    | '/(dashboard)/settings/general'
+    | '/(dashboard)/settings/help'
+    | '/(dashboard)/settings/organizations'
+    | '/(dashboard)/settings/privacy'
+    | '/(dashboard)/settings/s3'
+    | '/(dashboard)/settings/sharing'
+    | '/(dashboard)/settings/storage'
+    | '/(dashboard)/settings/sync'
+    | '/(dashboard)/settings/workspaces'
     | '/(dashboard)/workspaces/$wsId'
     | '/(dashboard)/categories/'
     | '/(dashboard)/dashboard/'
@@ -336,7 +533,12 @@ export interface FileRouteTypes {
     | '/(dashboard)/storage-manager/'
     | '/(dashboard)/storage/'
     | '/(dashboard)/trash/'
+    | '/(dashboard)/virtual-drives/'
     | '/(dashboard)/workspaces/'
+    | '/(dashboard)/settings/account/notifications'
+    | '/(dashboard)/settings/account/profile'
+    | '/(dashboard)/settings/account/security'
+    | '/(dashboard)/settings/account/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -387,6 +589,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/share'
       preLoaderRoute: typeof ShareRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/(dashboard)/settings': {
+      id: '/(dashboard)/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof dashboardSettingsRouteRouteImport
+      parentRoute: typeof dashboardRouteRoute
     }
     '/auth/callback': {
       id: '/auth/callback'
@@ -481,10 +690,80 @@ declare module '@tanstack/react-router' {
     }
     '/(dashboard)/settings/': {
       id: '/(dashboard)/settings/'
-      path: '/settings'
+      path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof dashboardSettingsIndexRouteImport
-      parentRoute: typeof dashboardRouteRoute
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/appearance': {
+      id: '/(dashboard)/settings/appearance'
+      path: '/appearance'
+      fullPath: '/settings/appearance'
+      preLoaderRoute: typeof dashboardSettingsAppearanceRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/general': {
+      id: '/(dashboard)/settings/general'
+      path: '/general'
+      fullPath: '/settings/general'
+      preLoaderRoute: typeof dashboardSettingsGeneralRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/help': {
+      id: '/(dashboard)/settings/help'
+      path: '/help'
+      fullPath: '/settings/help'
+      preLoaderRoute: typeof dashboardSettingsHelpRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/organizations': {
+      id: '/(dashboard)/settings/organizations'
+      path: '/organizations'
+      fullPath: '/settings/organizations'
+      preLoaderRoute: typeof dashboardSettingsOrganizationsRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/privacy': {
+      id: '/(dashboard)/settings/privacy'
+      path: '/privacy'
+      fullPath: '/settings/privacy'
+      preLoaderRoute: typeof dashboardSettingsPrivacyRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/s3': {
+      id: '/(dashboard)/settings/s3'
+      path: '/s3'
+      fullPath: '/settings/s3'
+      preLoaderRoute: typeof dashboardSettingsS3RouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/sharing': {
+      id: '/(dashboard)/settings/sharing'
+      path: '/sharing'
+      fullPath: '/settings/sharing'
+      preLoaderRoute: typeof dashboardSettingsSharingRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/storage': {
+      id: '/(dashboard)/settings/storage'
+      path: '/storage'
+      fullPath: '/settings/storage'
+      preLoaderRoute: typeof dashboardSettingsStorageRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/sync': {
+      id: '/(dashboard)/settings/sync'
+      path: '/sync'
+      fullPath: '/settings/sync'
+      preLoaderRoute: typeof dashboardSettingsSyncRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/workspaces': {
+      id: '/(dashboard)/settings/workspaces'
+      path: '/workspaces'
+      fullPath: '/settings/workspaces'
+      preLoaderRoute: typeof dashboardSettingsWorkspacesRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
     }
     '/(dashboard)/shared/': {
       id: '/(dashboard)/shared/'
@@ -521,6 +800,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardTrashIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/virtual-drives/': {
+      id: '/(dashboard)/virtual-drives/'
+      path: '/virtual-drives'
+      fullPath: '/virtual-drives/'
+      preLoaderRoute: typeof dashboardVirtualDrivesIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
     '/(dashboard)/workspaces/': {
       id: '/(dashboard)/workspaces/'
       path: '/workspaces'
@@ -535,10 +821,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof dashboardWorkspacesWsIdRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
+    '/(dashboard)/settings/account/': {
+      id: '/(dashboard)/settings/account/'
+      path: '/account'
+      fullPath: '/settings/account/'
+      preLoaderRoute: typeof dashboardSettingsAccountIndexRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/account/notifications': {
+      id: '/(dashboard)/settings/account/notifications'
+      path: '/account/notifications'
+      fullPath: '/settings/account/notifications'
+      preLoaderRoute: typeof dashboardSettingsAccountNotificationsRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/account/profile': {
+      id: '/(dashboard)/settings/account/profile'
+      path: '/account/profile'
+      fullPath: '/settings/account/profile'
+      preLoaderRoute: typeof dashboardSettingsAccountProfileRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
+    '/(dashboard)/settings/account/security': {
+      id: '/(dashboard)/settings/account/security'
+      path: '/account/security'
+      fullPath: '/settings/account/security'
+      preLoaderRoute: typeof dashboardSettingsAccountSecurityRouteImport
+      parentRoute: typeof dashboardSettingsRouteRoute
+    }
   }
 }
 
+interface dashboardSettingsRouteRouteChildren {
+  dashboardSettingsAppearanceRoute: typeof dashboardSettingsAppearanceRoute
+  dashboardSettingsGeneralRoute: typeof dashboardSettingsGeneralRoute
+  dashboardSettingsHelpRoute: typeof dashboardSettingsHelpRoute
+  dashboardSettingsOrganizationsRoute: typeof dashboardSettingsOrganizationsRoute
+  dashboardSettingsPrivacyRoute: typeof dashboardSettingsPrivacyRoute
+  dashboardSettingsS3Route: typeof dashboardSettingsS3Route
+  dashboardSettingsSharingRoute: typeof dashboardSettingsSharingRoute
+  dashboardSettingsStorageRoute: typeof dashboardSettingsStorageRoute
+  dashboardSettingsSyncRoute: typeof dashboardSettingsSyncRoute
+  dashboardSettingsWorkspacesRoute: typeof dashboardSettingsWorkspacesRoute
+  dashboardSettingsIndexRoute: typeof dashboardSettingsIndexRoute
+  dashboardSettingsAccountNotificationsRoute: typeof dashboardSettingsAccountNotificationsRoute
+  dashboardSettingsAccountProfileRoute: typeof dashboardSettingsAccountProfileRoute
+  dashboardSettingsAccountSecurityRoute: typeof dashboardSettingsAccountSecurityRoute
+  dashboardSettingsAccountIndexRoute: typeof dashboardSettingsAccountIndexRoute
+}
+
+const dashboardSettingsRouteRouteChildren: dashboardSettingsRouteRouteChildren =
+  {
+    dashboardSettingsAppearanceRoute: dashboardSettingsAppearanceRoute,
+    dashboardSettingsGeneralRoute: dashboardSettingsGeneralRoute,
+    dashboardSettingsHelpRoute: dashboardSettingsHelpRoute,
+    dashboardSettingsOrganizationsRoute: dashboardSettingsOrganizationsRoute,
+    dashboardSettingsPrivacyRoute: dashboardSettingsPrivacyRoute,
+    dashboardSettingsS3Route: dashboardSettingsS3Route,
+    dashboardSettingsSharingRoute: dashboardSettingsSharingRoute,
+    dashboardSettingsStorageRoute: dashboardSettingsStorageRoute,
+    dashboardSettingsSyncRoute: dashboardSettingsSyncRoute,
+    dashboardSettingsWorkspacesRoute: dashboardSettingsWorkspacesRoute,
+    dashboardSettingsIndexRoute: dashboardSettingsIndexRoute,
+    dashboardSettingsAccountNotificationsRoute:
+      dashboardSettingsAccountNotificationsRoute,
+    dashboardSettingsAccountProfileRoute: dashboardSettingsAccountProfileRoute,
+    dashboardSettingsAccountSecurityRoute:
+      dashboardSettingsAccountSecurityRoute,
+    dashboardSettingsAccountIndexRoute: dashboardSettingsAccountIndexRoute,
+  }
+
+const dashboardSettingsRouteRouteWithChildren =
+  dashboardSettingsRouteRoute._addFileChildren(
+    dashboardSettingsRouteRouteChildren,
+  )
+
 interface dashboardRouteRouteChildren {
+  dashboardSettingsRouteRoute: typeof dashboardSettingsRouteRouteWithChildren
   dashboardOrganizationsOrgIdRoute: typeof dashboardOrganizationsOrgIdRoute
   dashboardWorkspacesWsIdRoute: typeof dashboardWorkspacesWsIdRoute
   dashboardCategoriesIndexRoute: typeof dashboardCategoriesIndexRoute
@@ -549,16 +908,17 @@ interface dashboardRouteRouteChildren {
   dashboardProvidersIndexRoute: typeof dashboardProvidersIndexRoute
   dashboardRecentIndexRoute: typeof dashboardRecentIndexRoute
   dashboardS3IndexRoute: typeof dashboardS3IndexRoute
-  dashboardSettingsIndexRoute: typeof dashboardSettingsIndexRoute
   dashboardSharedIndexRoute: typeof dashboardSharedIndexRoute
   dashboardStarredIndexRoute: typeof dashboardStarredIndexRoute
   dashboardStorageManagerIndexRoute: typeof dashboardStorageManagerIndexRoute
   dashboardStorageIndexRoute: typeof dashboardStorageIndexRoute
   dashboardTrashIndexRoute: typeof dashboardTrashIndexRoute
+  dashboardVirtualDrivesIndexRoute: typeof dashboardVirtualDrivesIndexRoute
   dashboardWorkspacesIndexRoute: typeof dashboardWorkspacesIndexRoute
 }
 
 const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
+  dashboardSettingsRouteRoute: dashboardSettingsRouteRouteWithChildren,
   dashboardOrganizationsOrgIdRoute: dashboardOrganizationsOrgIdRoute,
   dashboardWorkspacesWsIdRoute: dashboardWorkspacesWsIdRoute,
   dashboardCategoriesIndexRoute: dashboardCategoriesIndexRoute,
@@ -569,12 +929,12 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardProvidersIndexRoute: dashboardProvidersIndexRoute,
   dashboardRecentIndexRoute: dashboardRecentIndexRoute,
   dashboardS3IndexRoute: dashboardS3IndexRoute,
-  dashboardSettingsIndexRoute: dashboardSettingsIndexRoute,
   dashboardSharedIndexRoute: dashboardSharedIndexRoute,
   dashboardStarredIndexRoute: dashboardStarredIndexRoute,
   dashboardStorageManagerIndexRoute: dashboardStorageManagerIndexRoute,
   dashboardStorageIndexRoute: dashboardStorageIndexRoute,
   dashboardTrashIndexRoute: dashboardTrashIndexRoute,
+  dashboardVirtualDrivesIndexRoute: dashboardVirtualDrivesIndexRoute,
   dashboardWorkspacesIndexRoute: dashboardWorkspacesIndexRoute,
 }
 

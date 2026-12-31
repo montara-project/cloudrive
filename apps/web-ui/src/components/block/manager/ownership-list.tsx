@@ -1,5 +1,6 @@
 import { axiosErrorMessage, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
 import { Badge, Button, LoadingRows } from '@cloudrive/shared/ui'
+import { IconArrowRight, IconFileText, IconUserSearch } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -8,6 +9,7 @@ import type { Ownership } from '@/lib/api/dtos/manager-balance'
 import { balanceQueries, useBalanceMutations } from '@/lib/api/queries/manager-balance'
 
 import { ConfirmDialog } from './confirm-dialog'
+import { ProviderLogo } from './manager-account'
 import { Failure, More, Section, when } from './parts'
 import { ownershipStates, reasonText } from './rebalance-model'
 
@@ -18,27 +20,42 @@ export default function OwnershipList({ wsId, owner }: { wsId: string; owner: bo
   const rows = query.data?.pages.flat() ?? []
   const busy = acceptOwnership.isPending || cancelOwnership.isPending || checkOwnership.isPending
   return (
-    <Section
-      title="Ownership requests"
-      description="Shared files can change owner without a new link. Personal Google accounts must accept each request."
-    >
+    <Section title="Ownership requests">
       {query.isPending ? (
         <LoadingRows label="Loading ownership requests…" count={2} />
       ) : query.isError && !rows.length ? (
         <Failure error={query.error} retry={() => void query.refetch()} />
       ) : !rows.length ? (
-        <p className="text-muted-foreground">No ownership requests yet.</p>
+        <div className="flex items-center gap-[18px] rounded-[15px] border border-[#dfe7f0] p-[26px_28px] dark:border-border">
+          <span className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-[#eaf4ff] text-[#006dc5] dark:bg-[#14294a] dark:text-[#7db9ff]">
+            <IconUserSearch size={24} />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <p className="text-[17px] font-extrabold text-foreground">No ownership requests yet</p>
+            <p className="text-[15px] font-semibold text-muted-foreground">
+              When reviewing a proposal, you can request an ownership change for eligible files to
+              keep their original links.
+            </p>
+          </div>
+        </div>
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {rows.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
+              <IconFileText className="text-primary" />
               <div className="min-w-0 flex-1 basis-52">
                 <p className="font-medium wrap-anywhere">{item.name}</p>
                 <p className="text-xs text-muted-foreground wrap-anywhere">
-                  {formatBytes(item.size_bytes)} · {item.source_name} to {item.destination_name} ·{' '}
-                  {when(item.updated_at)}
+                  Requested {when(item.created_at)}
                 </p>
                 {item.reason && <p className="text-xs wrap-anywhere">{reasonText(item.reason)}</p>}
+              </div>
+              <div className="mr-auto flex flex-wrap items-center gap-2 wrap-anywhere">
+                <ProviderLogo slug="google_drive" />
+                {item.source_name}
+                <IconArrowRight size={16} />
+                <ProviderLogo slug="google_drive" />
+                {item.destination_name}
               </div>
               <Badge
                 size="md"

@@ -1,3 +1,4 @@
+import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import {
   Button,
@@ -8,9 +9,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDotsVertical, IconEye, IconFolderOpen } from '@tabler/icons-react'
+import {
+  IconDotsVertical,
+  IconDots,
+  IconDownload,
+  IconShare,
+  IconFolderOpen,
+} from '@tabler/icons-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useState, useImperativeHandle, type Ref } from 'react'
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { toast } from 'sonner'
 
 import type { DriveAction, DriveEntry } from '@/lib/api/services/types/s3'
@@ -20,8 +27,10 @@ import { accountLabels } from '@/components/layout/account-labels'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
+import { entryKey } from '@/lib/api/services/types/s3'
 
-import { rememberDestination } from './drive-destination'
+import { rememberDestination } from './destination-folder'
+import { DriveMoveDialog, DriveRenameDialog } from './drive-entry-dialogs'
 import { DriveUploads } from './drive-uploads'
 import { Files701Panel, Files701Menu, useFiles701 } from './files701'
 import { useStarred, starredId, syncStars } from './starred-store'
@@ -76,8 +85,9 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
   const star = useMutation(queries.drive.star(wsId))
   const local = useStarred(wsId)
   const mutation = useMutation(queries.drive.execute(wsId, syncStars))
-  const run = (request: DriveAction) =>
-    mutation.mutate(request, {
+  /** Reports the result by itself. The answer tells whether the action succeeded. */
+  const run = (request: DriveAction): Promise<boolean> => {
+    const result = mutation.mutateAsync(request, {
       onError: (error) => {
         if (error.name !== 'AbortError') toastAxiosError(error)
       },
@@ -102,10 +112,18 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
         )
       },
     })
+    return result.then(
+      () => true,
+      () => false
+    )
+  }
   return {
     role,
     files,
     clipboard701,
+    googleProviderId: providers.data?.data.find((p) => p.slug === 'google_drive')?.id,
+    accountsLoaded: accounts.isSuccess,
+    refreshAccounts: accounts.refetch,
     accounts: accounts.data?.data ?? [],
     names,
     byAccount: new Map(readable.map((t) => [t.id, t])),
@@ -122,26 +140,16 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
 }
 type Actions = ReturnType<typeof useDriveActions>
 
-export function createDriveFolder(
-  { run, prefix }: Actions,
-  target: Pick<Actions['targets'][number], 'id' | 'name'>
-) {
-  const name = window.prompt(`New folder in ${target.name} /${prefix}`)
-  if (name === null) return
-  if (!validName(name)) return toast.error('Enter a folder name without path separators.')
-  run({ account: target.id, action: 'folder', key: prefix + name })
-}
-
 export function DriveToolbar({
   actions,
-  queueHost,
   filter = '',
   context = '',
+  variant = 'default',
 }: {
   actions: Actions
-  queueHost?: HTMLDivElement | null
   filter?: string
   context?: string
+  variant?: 'default' | 'hero'
 }) {
   if (!actions.targets.length) return null
   return (
@@ -150,15 +158,118 @@ export function DriveToolbar({
       <DriveUploads
         key={actions.wsId}
         wsId={actions.wsId}
-        queueHost={queueHost}
         targets={actions.targets}
         account={filter}
         prefix={actions.prefix}
         context={context}
+        variant={variant}
         busy={actions.busy}
         creatingFolder={actions.pendingAction?.action === 'folder'}
-        create={(target, prefix) => createDriveFolder({ ...actions, prefix }, target)}
+        create={(target, prefix, name) =>
+          actions.run({ account: target.id, action: 'folder', key: prefix + name })
+        }
       />
+    </>
+  )
+}
+
+function downloadFormat(entry: DriveEntry, google: boolean) {
+  const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
+  const pdf =
+    native &&
+    ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
+      entry.content_type?.split('.').pop() ?? ''
+    )
+  const filename = entry.name + (pdf ? '.pdf' : '')
+  return { native, pdf, filename }
+}
+
+// The provider endpoints handle one file at a time. Let the user pick the exact file.
+export function SelectedFileActions({
+  entries,
+  actions,
+}: {
+  entries: DriveEntry[]
+  actions: Actions
+}) {
+  const [shareKey, setShareKey] = useState<string>()
+  const files = entries.filter((entry) => {
+    const target = actions.byAccount.get(entry.account_id)
+    if (
+      !target ||
+      entry.type !== 'file' ||
+      entry.unlinked ||
+      entry.read_only ||
+      entry.shortcut ||
+      !validName(entry.name)
+    )
+      return false
+    const { native, pdf } = downloadFormat(entry, target.kind === 'google')
+    return !native || pdf
+  })
+  const shareable = files.filter(
+    (entry) =>
+      entry.id && actions.targets.some((t) => t.id === entry.account_id && t.kind === 'google')
+  )
+  const sharing = shareable.find((entry) => entryKey(entry, actions.prefix) === shareKey)
+  function picker(
+    label: string,
+    Icon: typeof IconDownload,
+    items: DriveEntry[],
+    choose: (entry: DriveEntry) => void
+  ) {
+    if (!items.length) return null
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" disabled={actions.busy}>
+            <Icon />
+            {label}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-w-[min(90vw,28rem)]">
+          {items.map((entry) => (
+            <DropdownMenuItem
+              key={entryKey(entry, actions.prefix)}
+              onSelect={() => choose(entry)}
+              className="wrap-anywhere"
+            >
+              {entry.account_name} /{entry.prefix ?? actions.prefix}
+              {entry.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+  return (
+    <>
+      {picker('Download', IconDownload, files, (entry) =>
+        actions.run({
+          action: 'download',
+          id: entry.id || undefined,
+          account: entry.account_id,
+          key: (entry.prefix ?? actions.prefix) + entry.name,
+          filename: downloadFormat(
+            entry,
+            actions.byAccount.get(entry.account_id)?.kind === 'google'
+          ).filename,
+        })
+      )}
+      {picker('Share', IconShare, shareable, (entry) =>
+        setShareKey(entryKey(entry, actions.prefix))
+      )}
+      {sharing && (
+        <Suspense fallback={opening}>
+          <ShareDialog
+            ws={actions.wsId}
+            account={sharing.account_id}
+            fileKey={(sharing.prefix ?? actions.prefix) + sharing.name}
+            fileId={sharing.id}
+            close={() => setShareKey(undefined)}
+          />
+        </Suspense>
+      )}
     </>
   )
 }
@@ -167,6 +278,9 @@ export type MenuHandle = { preview: () => void; show: (point?: { x: number; y: n
 export function DriveMenu({
   tabIndex,
   ref,
+  quick,
+  horizontal,
+  onUnstar,
   toolbar,
   openFolder,
   entry,
@@ -175,6 +289,9 @@ export function DriveMenu({
 }: {
   tabIndex?: number
   ref?: Ref<MenuHandle>
+  quick?: boolean
+  horizontal?: boolean
+  onUnstar?: () => void
   toolbar?: boolean
   openFolder?: () => void
   entry: DriveEntry
@@ -189,10 +306,20 @@ export function DriveMenu({
   const editable = targets.some((t) => t.id === entry.account_id)
   const target = actions.byAccount.get(entry.account_id)
   const [preview, setPreview] = useState(false)
+  const [dialog, setDialog] = useState<'rename' | 'move' | 'delete'>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  // The menu item that opened the dialog is gone, so focus goes to the menu button once it is enabled.
+  useEffect(() => {
+    if (dialog) returnFocus.current = true
+    else if (returnFocus.current && !busy) {
+      returnFocus.current = false
+      trigger.current?.focus()
+    }
+  }, [dialog, busy])
   const google = target?.kind === 'google'
   const hasTools = google && !!entry.id && !entry.read_only && !entry.shortcut
-  const hasTrash = google
-  const canOrganize = hasTrash || target?.kind === 'local'
+  const canOrganize = google || target?.kind === 'local'
   const [open, setOpen] = useState(false)
   const [point, setPoint] = useState<{ x: number; y: number }>()
   useImperativeHandle(ref, () => ({
@@ -220,52 +347,45 @@ export function DriveMenu({
     actions.pendingAction?.account === base.account &&
     actions.pendingAction.key === base.key &&
     (!base.id || actions.pendingAction.id === base.id)
-  const native = google && entry.content_type?.startsWith('application/vnd.google-apps.')
-  const pdf =
-    native &&
-    ['document', 'spreadsheet', 'presentation', 'drawing'].includes(
-      entry.content_type?.split('.').pop() ?? ''
-    )
-  const filename = entry.name + (pdf ? '.pdf' : '')
+  const { native, pdf, filename } = downloadFormat(entry, google)
   const download = () => run({ ...base, action: 'download', filename })
   const previewable = entry.type === 'file' && !entry.shortcut
-  function rename() {
-    const destination = window.prompt('New name', entry.name)
-    if (destination === null || destination === entry.name) return
-    if (!validName(destination)) return toast.error('Enter a name without path separators.')
-    run({ ...base, action: 'rename', destination })
-  }
-  function move() {
-    const path = window.prompt(
-      `Move “${entry.name}” within ${target?.name ?? entry.account_name}. Enter an existing folder path, or / for root.`,
-      '/' + prefix
-    )
-    if (!path?.trim()) return
-    const destination = path.replace(/^\/+|\/+$/g, '')
-    if (destination === prefix.replace(/\/$/, '')) return
-    run({ ...base, action: 'move', destination })
-  }
-  function remove() {
-    if (
-      window.confirm(
-        hasTrash
-          ? `Move “${entry.name}” to Trash in ${target?.name ?? entry.account_name}?`
-          : `Permanently delete “${entry.name}” from ${target?.name ?? entry.account_name}? This cannot be undone.`
-      )
-    )
-      run({ ...base, action: hasTrash ? 'trash' : 'delete' })
-  }
+  const closeDialog = () => setDialog(undefined)
   return (
-    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      {toolbar && (
+    <span
+      className={quick || toolbar ? 'inline-flex shrink-0 items-center gap-1' : undefined}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {toolbar && openFolder && (
+        <Button variant="ghost" size="sm" onClick={openFolder}>
+          <IconFolderOpen />
+          Open
+        </Button>
+      )}
+      {previewable && (!native || pdf) && (toolbar || quick) && (
         <Button
           size="sm"
           variant="ghost"
-          className="hidden lg:inline-flex"
-          onClick={openFolder ?? (() => setPreview(true))}
+          tabIndex={tabIndex}
+          title={pdf ? 'Download PDF' : 'Download'}
+          aria-label={'Download ' + entry.name}
+          className={
+            toolbar
+              ? ''
+              : 'core-action hidden @2xl:inline-flex [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+          }
+          disabled={busy}
+          onClick={download}
         >
-          {openFolder ? <IconFolderOpen /> : <IconEye />}
-          {openFolder ? 'Open' : 'Preview'}
+          <IconDownload />
+          {toolbar && 'Download'}
+        </Button>
+      )}
+      {toolbar && editable && google && entry.id && previewable && (!native || pdf) && (
+        <Button size="sm" variant="ghost" onClick={() => setSharing(true)}>
+          <IconShare />
+          Share
         </Button>
       )}
       <DropdownMenu
@@ -277,10 +397,12 @@ export function DriveMenu({
       >
         <DropdownMenuTrigger asChild>
           <Button
+            ref={trigger}
             variant="ghost"
             size={toolbar ? 'sm' : 'icon'}
             tabIndex={tabIndex}
-            className={toolbar ? 'hidden sm:inline-flex' : 'size-8'}
+            className={toolbar || quick ? 'core-action' : 'size-8'}
+            title={toolbar ? 'Selection actions' : 'More actions'}
             style={
               point
                 ? {
@@ -297,8 +419,13 @@ export function DriveMenu({
             aria-busy={working}
             aria-label={toolbar ? 'Selection actions' : `Actions for ${entry.name}`}
           >
-            {working ? <Spinner /> : <IconDotsVertical />}
-            {toolbar && 'Actions'}
+            {working ? (
+              <Spinner />
+            ) : quick || toolbar || horizontal ? (
+              <IconDots />
+            ) : (
+              <IconDotsVertical />
+            )}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align={point ? 'start' : 'end'}>
@@ -332,6 +459,7 @@ export function DriveMenu({
               <DropdownMenuItem
                 disabled={actions.star.isPending}
                 onSelect={() => {
+                  if (onUnstar) return onUnstar()
                   if (!google) return actions.local.toggle(localKey)
                   actions.star.mutate(
                     { ...base, id: entry.id, starred: !active },
@@ -349,10 +477,17 @@ export function DriveMenu({
                 />
               ) : (
                 <>
-                  {canOrganize && <DropdownMenuItem onSelect={rename}>Rename</DropdownMenuItem>}
-                  {canOrganize && <DropdownMenuItem onSelect={move}>Move</DropdownMenuItem>}
-                  <DropdownMenuItem onSelect={remove} className="text-destructive">
-                    {hasTrash ? 'Move to Trash' : 'Delete permanently'}
+                  {canOrganize && (
+                    <DropdownMenuItem onSelect={() => setDialog('rename')}>Rename</DropdownMenuItem>
+                  )}
+                  {canOrganize && (
+                    <DropdownMenuItem onSelect={() => setDialog('move')}>Move</DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    onSelect={() => setDialog('delete')}
+                    className="text-destructive"
+                  >
+                    Delete permanently
                   </DropdownMenuItem>
                 </>
               )}
@@ -360,6 +495,31 @@ export function DriveMenu({
           )}{' '}
         </DropdownMenuContent>
       </DropdownMenu>
+      {dialog === 'rename' && (
+        <DriveRenameDialog
+          entry={entry}
+          save={(destination) => run({ ...base, action: 'rename', destination })}
+          close={closeDialog}
+        />
+      )}
+      {dialog === 'move' && (
+        <DriveMoveDialog
+          wsId={actions.wsId}
+          target={target}
+          prefix={prefix}
+          entry={entry}
+          save={(destination) => run({ ...base, action: 'move', destination })}
+          close={closeDialog}
+        />
+      )}
+      <SimpleAlertDialog
+        open={dialog === 'delete'}
+        onOpenChange={(open) => !open && closeDialog()}
+        title={`Delete “${entry.name}” permanently?`}
+        description={`This deletes it from ${target.name} and cannot be undone.`}
+        confirmText="Delete permanently"
+        onConfirm={() => void run({ ...base, action: 'delete' })}
+      />
       {editable && hasTools && access703 && (
         <Suspense fallback={opening}>
           <Access703

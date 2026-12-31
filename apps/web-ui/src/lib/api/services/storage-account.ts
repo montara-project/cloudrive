@@ -2,6 +2,7 @@ import { AUTH_STORAGE_KEYS } from '@cloudrive/shared/constants'
 
 import { env } from '@/config/env'
 
+import type { Preferences } from '../models/account-directory'
 import type { StorageAccountResources } from './types/storage-account'
 
 import { ClientFetchApi } from '../client-fetch'
@@ -23,6 +24,13 @@ const storageAccountResources = (): StorageAccountResources => {
       api.get('/v1/storage/accounts/summary', { params: { workspace_id: workspaceId } }),
     connect: (reqBody) => {
       return api.post(`/v1/storage/accounts`, reqBody)
+    },
+    testConnection: (reqBody, signal) => {
+      return api.post(
+        `/v1/storage/accounts/test-connection`,
+        reqBody,
+        signal ? { signal } : undefined
+      )
     },
     get: (accountId) => {
       return api.get(`/v1/storage/accounts/${accountId}`)
@@ -52,4 +60,16 @@ const storageAccountResources = (): StorageAccountResources => {
 
 export const storageAccountServices = {
   ...storageAccountResources(),
+  directory: async (workspace_id: string) =>
+    (
+      await api.get<{ data: Preferences }>('/v1/storage/accounts/directory', {
+        params: { workspace_id },
+      })
+    ).data.data,
+  saveDirectory: async (workspace_id: string, prefs: Preferences) =>
+    (
+      await api.put<{ data: Preferences }>('/v1/storage/accounts/directory', prefs, {
+        params: { workspace_id },
+      })
+    ).data.data,
 }

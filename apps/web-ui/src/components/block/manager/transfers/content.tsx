@@ -1,4 +1,13 @@
-import { Badge, BusyLabel, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import {
+  Badge,
+  Button,
+  BusyLabel,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@cloudrive/shared/ui'
+import { IconFolders, IconListCheck, IconPlus } from '@tabler/icons-react'
 import { useState, useEffect } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
@@ -6,6 +15,9 @@ import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { parsePoolRef } from '@/lib/api/pool-ref'
 
+import { primaryButton, SharedEmpty } from '../../drive/shared-controls'
+import { ConnectionDialog } from '../../storage/connection-dialog'
+import { FirstConnection } from '../first-connection'
 import { DualPane } from './dual-pane'
 import { nodeKey, type Draft } from './model'
 import { Problem } from './parts'
@@ -39,16 +51,23 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
     const timer = setTimeout(() => setQuery(text.trim()), 250)
     return () => clearTimeout(timer)
   }, [text])
-  const active = useFinishedRefresh(wsId)
+  const { active, empty } = useFinishedRefresh(wsId)
+  const [compareSlot, slot] = useState<HTMLDivElement | null>(null)
+  if (!loading && !error && !accounts.length && empty)
+    return <FirstConnection wsId={wsId} tab="transfers" />
   // New files from another screen replace the old ones, selection included.
   const handover = prefill && JSON.stringify([prefill.account_id, prefill.items.map(nodeKey)])
   return (
     <div className="min-w-0">
       <Tabs value={view} onValueChange={setView}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <TabsList size="sm" className="w-fit">
-            <TabsTrigger value="browse">Browse</TabsTrigger>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList className="h-10 w-fit gap-1 rounded-xl bg-muted p-1 [&_button]:h-full [&_button]:rounded-lg [&_button]:py-0 [&_button]:font-bold [&_button[data-state=active]]:font-extrabold [&_button[data-state=active]]:text-primary">
+            <TabsTrigger value="browse">
+              <IconFolders />
+              Browse
+            </TabsTrigger>
             <TabsTrigger value="queue">
+              <IconListCheck />
               Transfer Center
               {active > 0 && (
                 <Badge size="xs" appearance="light" aria-label={`${active} open`}>
@@ -57,23 +76,39 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
               )}
             </TabsTrigger>
           </TabsList>
+          <div ref={slot} className={view === 'queue' ? 'hidden' : 'min-w-0'} />
           {view === 'queue' && (
             <QueueTools view={status} show={setStatus} text={text} change={setText} />
           )}
         </div>
         {/* Both stay mounted so switching keeps open folders and the selection. */}
-        <TabsContent value="browse" forceMount className="data-[state=inactive]:hidden">
+        <TabsContent
+          value="browse"
+          forceMount
+          className="mt-4 min-w-0 data-[state=inactive]:hidden"
+        >
           {loading ? (
             <BusyLabel>Loading accounts…</BusyLabel>
           ) : error && !accounts.length ? (
             <Problem error={error} retry={retry} />
+          ) : accounts.length === 0 ? (
+            <FirstConnection wsId={wsId} tab="transfers" />
           ) : accounts.length < 2 || !accounts.some((a) => !parsePoolRef(a.id)) ? (
-            <p className="rounded-xl border p-6 text-center text-sm text-muted-foreground">
-              Connect at least two Google Drive or S3-compatible accounts, or one and a storage
-              pool, to transfer files.
-            </p>
+            <SharedEmpty
+              icon={IconFolders}
+              title="Connect another account"
+              description="Transfers need two Google Drive or S3-compatible accounts, or one account and a storage pool."
+            >
+              <ConnectionDialog wsId={wsId}>
+                <Button className={primaryButton}>
+                  <IconPlus />
+                  Connect account
+                </Button>
+              </ConnectionDialog>
+            </SharedEmpty>
           ) : (
             <DualPane
+              compareSlot={compareSlot}
               key={handover ?? 'browse'}
               wsId={wsId}
               accounts={accounts}
@@ -83,13 +118,19 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
             />
           )}
         </TabsContent>
-        <TabsContent value="queue">
+        <TabsContent value="queue" className="mt-4">
           <Queue
             key={status + ':' + query}
             view={status}
             query={query}
             wsId={wsId}
             review={setReviewing}
+            browse={() => setView('browse')}
+            clear={() => {
+              setText('')
+              setQuery('')
+              setStatus('all')
+            }}
           />
         </TabsContent>
       </Tabs>

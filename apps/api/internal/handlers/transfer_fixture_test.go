@@ -311,7 +311,7 @@ func setupTransfer(t *testing.T) *transferFixture {
 	newTransferEngine = func(*app.Application) transferEngine { return f.m }
 	newTransferHolds = func(*app.Application) transferHolds { return f.holds }
 	t.Cleanup(func() { newTransferEngine, newTransferHolds = engine, holds })
-	f.app.Connectors = &connectors.Registry{GoogleClientID: "id", GoogleClientSecret: "secret", Version: f.app.AccountsVersion,
+	f.app.Connectors = &connectors.Registry{GoogleClientID: "id", GoogleClientSecret: "secret", AllowPrivateEndpoints: true, Version: f.app.AccountsVersion,
 		Credentials: func(context.Context, uuid.UUID) ([]byte, error) {
 			return []byte(`{"access_token":"a","refresh_token":"r"}`), nil
 		}}

@@ -1,85 +1,172 @@
 import {
   BusyLabel,
   Button,
+  RadioGroup,
+  RadioGroupItem,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconFolder } from '@tabler/icons-react'
+import { IconFolder, IconFolderOpen } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+
+import type { StorageAccount } from '@/lib/api/models/storage-account'
 
 import { poolQueries } from '@/lib/api/queries/pools'
 
-import { useGoogleAccounts } from '../drive/google-accounts'
+import { GoogleAccount } from '../drive/shared-controls'
 import { Notice } from './pool-parts'
 
-type Props = { wsId: string; disabled: boolean; pick: (folderId: string) => void }
+type AccountOption = { id: string; name: string; email?: string | null; space?: string }
 
-/** Shared folders Google reports for one connected account. */
-export function PoolFolderPicker({ wsId, disabled, pick }: Props) {
-  const google = useGoogleAccounts(wsId)
-  const [account, setAccount] = useState('')
-  const folders = useInfiniteQuery(poolQueries.folders(wsId, account))
-  const items = folders.data?.pages.flatMap((page) => page.data) ?? []
-  if (google.loading) return <BusyLabel>Loading accounts…</BusyLabel>
-  if (google.failed) return <p role="alert">Could not load Google accounts.</p>
-  if (!google.accounts.length)
-    return <p>Connect a Google Drive account in Storage before creating a pool.</p>
+export function PoolAccount({ name, email, space }: AccountOption) {
   return (
-    <div className="space-y-2">
-      <Select value={account} onValueChange={setAccount}>
-        <SelectTrigger aria-label="Browse shared folders in" className="h-10 min-w-0">
-          <span className="min-w-0 truncate">
-            <SelectValue placeholder="Or browse shared folders by account" />
-          </span>
-        </SelectTrigger>
-        <SelectContent className="max-w-[90vw]">
-          {google.accounts.map((a) => (
-            <SelectItem key={a.id} value={a.id}>
-              <span className="wrap-anywhere">{google.names.get(a.id) ?? a.display_name}</span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {account && (
-        <div className="max-h-52 overflow-y-auto rounded-lg border">
-          {items.map((folder) => (
-            <button
-              key={folder.folder_id}
-              type="button"
-              disabled={disabled}
-              onClick={() => pick(folder.folder_id)}
-              className="flex min-h-11 w-full cursor-pointer items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent disabled:opacity-60"
-            >
-              <IconFolder className="size-4 shrink-0 text-primary" />
-              <span className="min-w-0 wrap-anywhere">
-                {folder.name}
-                <span className="block text-xs text-muted-foreground">
-                  {folder.owned_by_me
-                    ? 'Owned by this account'
-                    : `Shared by ${folder.owner?.email || folder.owner?.name || 'another account'}`}
-                </span>
-              </span>
-            </button>
-          ))}
-          <div className="p-2 text-sm">
-            {folders.isFetching ? (
-              <BusyLabel>Loading folders…</BusyLabel>
-            ) : folders.isError ? (
-              <Notice error={folders.error} retry={() => void folders.refetch()} />
-            ) : folders.hasNextPage ? (
-              <Button type="button" variant="ghost" onClick={() => void folders.fetchNextPage()}>
-                Load more
-              </Button>
-            ) : (
-              !items.length && 'No shared folders found. Share a folder in Google Drive first.'
-            )}
-          </div>
-        </div>
+    <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+      <GoogleAccount />
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5">
+        <strong className="truncate font-extrabold">{name}</strong>
+        {email && name !== email && (
+          <span className="text-[13px] text-muted-foreground truncate">{email}</span>
+        )}
+      </span>
+      {space && (
+        <span className="text-[13px] font-semibold text-muted-foreground max-w-[32%] whitespace-normal">
+          {space}
+        </span>
       )}
+    </span>
+  )
+}
+
+export function AccountSelect({
+  label,
+  options,
+  value,
+  change,
+  disabled,
+}: {
+  label: string
+  options: AccountOption[]
+  value: string
+  change: (id: string) => void
+  disabled: boolean
+}) {
+  const selected = options.find((a) => a.id === value)
+  return (
+    <Select disabled={disabled} value={value} onValueChange={change}>
+      <SelectTrigger
+        aria-label={label}
+        className="min-h-[46px] h-auto py-2 rounded-[10px] border-border shadow-none [&>span]:flex!"
+      >
+        {selected ? (
+          <PoolAccount {...selected} />
+        ) : (
+          <SelectValue placeholder="Select the owner account" />
+        )}
+      </SelectTrigger>
+      <SelectContent className="max-w-[90vw] max-h-64 w-[var(--radix-select-trigger-width)]">
+        {options.map((a) => (
+          <SelectItem key={a.id} value={a.id} textValue={a.name + ' ' + (a.email ?? '')}>
+            <PoolAccount {...a} />
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+type Props = {
+  wsId: string
+  accounts: StorageAccount[]
+  account: StorageAccount
+  setAccount: (id: string) => void
+  disabled: boolean
+  value: string
+  pick: (folder: string) => void
+}
+
+export function PoolFolderPicker({
+  wsId,
+  accounts,
+  account,
+  setAccount,
+  disabled,
+  value,
+  pick,
+}: Props) {
+  const folders = useInfiniteQuery(poolQueries.folders(wsId, account.id))
+  const items = folders.data?.pages.flatMap((page) => page.data) ?? []
+  return (
+    <div className="space-y-3">
+      <AccountSelect
+        label="Browse shared folders in"
+        options={accounts.map((a) => ({ id: a.id, name: a.display_name, email: a.account_email }))}
+        value={account.id}
+        disabled={disabled}
+        change={setAccount}
+      />
+      <div className="max-h-[188px] overflow-y-auto rounded-xl border">
+        <RadioGroup
+          aria-label="Shared folders"
+          disabled={disabled}
+          value={value}
+          onValueChange={pick}
+          className="gap-0 divide-y"
+        >
+          {items.map((folder) => {
+            const active = value === folder.folder_id
+            const Icon = active ? IconFolderOpen : IconFolder
+            return (
+              <label
+                htmlFor={'folder-' + folder.folder_id}
+                key={folder.folder_id}
+                className={
+                  'flex items-center gap-3 min-h-[62px] cursor-pointer px-3.5 py-2 hover:bg-primary/5 ' +
+                  (active ? 'bg-primary/[0.08] text-primary' : '')
+                }
+              >
+                <RadioGroupItem
+                  id={'folder-' + folder.folder_id}
+                  size="sm"
+                  value={folder.folder_id}
+                />
+                <Icon className={'size-5 shrink-0 ' + (active ? '' : 'text-muted-foreground')} />
+                <span className="min-w-0 wrap-anywhere">
+                  <strong className="block font-extrabold">{folder.name}</strong>
+                  <span className="text-[13px] text-muted-foreground">
+                    {folder.owned_by_me
+                      ? 'Owned by ' + account.display_name
+                      : 'Shared by ' +
+                        (folder.owner?.email || folder.owner?.name || 'another account')}
+                  </span>
+                </span>
+              </label>
+            )
+          })}
+        </RadioGroup>
+        {folders.isFetching ? (
+          <BusyLabel>Loading folders…</BusyLabel>
+        ) : folders.isError ? (
+          <Notice
+            error={folders.error}
+            retry={() =>
+              void (folders.isFetchNextPageError ? folders.fetchNextPage() : folders.refetch())
+            }
+          />
+        ) : folders.hasNextPage ? (
+          <Button type="button" variant="ghost" onClick={() => void folders.fetchNextPage()}>
+            Load more
+          </Button>
+        ) : (
+          !items.length && (
+            <p className="p-3 text-muted-foreground">
+              No shared folders found. Share a folder in Google Drive first.
+            </p>
+          )
+        )}
+      </div>
     </div>
   )
 }

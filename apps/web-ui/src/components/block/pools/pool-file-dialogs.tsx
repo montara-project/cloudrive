@@ -156,13 +156,19 @@ export function PoolMoveDialog({ wsId, pool, sourceFolderId, file, close }: Move
       <div className="space-y-3">
         <PoolFolderBrowser view={view} exclude={file.id} open={setBrowseId} />
 
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
-          <Button type="button" variant="outline" onClick={close}>
+        <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]"
+            onClick={close}
+          >
             Cancel
           </Button>
           <Button
             type="button"
             variant="primary"
+            className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
             disabled={!canMoveHere || moveFile.isPending}
             onClick={() => void confirmMove()}
           >

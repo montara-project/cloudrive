@@ -1,5 +1,6 @@
 import { accountName } from '@/components/layout/account-name'
 
+import { cloudDrive } from './cloud-drives'
 import { s3Guides } from './s3-guides'
 
 export function brandFor(host = '', saved?: unknown) {
@@ -28,6 +29,8 @@ export function accountBrand(
   slug?: string,
   protocol?: string
 ) {
+  const drive = cloudDrive(account.settings?.cloud_drive)
+  if (drive?.transports.includes(protocol ?? slug ?? '')) return drive.kind
   if (slug === 'b2') return 'b2'
   if (slug?.startsWith('s3') || protocol === 's3_compatible' || (!slug && account.source))
     return brandFor(account.source?.endpoint, account.settings?.brand)
@@ -48,49 +51,9 @@ export function sourceLabel(
     .filter(Boolean)
     .join(' · ')
 }
-const json = (value: unknown) => JSON.stringify(value, null, 2)
-export function template(protocol?: string, brand = 'other') {
-  if (protocol === 's3_compatible') {
-    const guide = s3Guides.get(brand) ?? s3Guides.get('other')!
-    return {
-      credentials: json({
-        endpoint: 'REPLACE_' + guide.endpoint,
-        bucket: 'REPLACE_bucket',
-        access_key_id: '',
-        secret_access_key: '',
-      }),
-      settings: json({ region: 'REPLACE_' + guide.region, root_prefix: '', secure: true }),
-    }
-  }
-  if (protocol === 'smb')
-    return {
-      credentials: json({
-        host: 'REPLACE_host',
-        port: '445',
-        share: 'REPLACE_share',
-        username: '',
-        password: '',
-        domain: '',
-      }),
-      settings: json({ root_prefix: '' }),
-    }
-  return { credentials: '', settings: '' }
-}
-export function changeBrand(
-  current: { credentials?: string; settings?: string },
-  from: string,
-  to: string
-) {
-  const old = template('s3_compatible', from),
-    next = template('s3_compatible', to)
-  return {
-    credentials: current.credentials === old.credentials ? next.credentials : current.credentials,
-    settings: current.settings === old.settings ? next.settings : current.settings,
-  }
-}
 export async function confirmSource(
   save: (confirm_duplicate: boolean) => Promise<unknown>,
-  ask: (message: string) => boolean = window.confirm.bind(window)
+  ask: (message: string) => boolean | Promise<boolean>
 ) {
   try {
     await save(false)
@@ -98,11 +61,11 @@ export async function confirmSource(
     const res = (error as { response?: { status: number; data?: { message?: string } } }).response
     const message = res?.data?.message
     if (res?.status !== 409 || !message?.startsWith('Duplicate source:')) throw error
-    const prompt = message.replace(
+    const text = message.replace(
       /^Duplicate source: "([^"]+)" /,
       (_, name: string) => `Duplicate source: "${accountName(name)}" `
     )
-    if (!ask(prompt)) return false
+    if (!(await ask(text))) return false
     await save(true)
   }
   return true

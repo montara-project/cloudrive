@@ -14,6 +14,7 @@ import (
 type StorageAccount struct {
 	Usage             *StorageAccountUsage `json:"usage,omitempty"`
 	Source            *S3Source            `json:"source,omitempty"`
+	FolderSource      *FolderSource        `json:"folder_source,omitempty"`
 	ID                uuid.UUID            `db:"id" json:"id"`
 	OrganizationID    uuid.UUID            `db:"organization_id" json:"organization_id"`
 	WorkspaceID       uuid.UUID            `db:"workspace_id" json:"workspace_id"`
@@ -34,7 +35,18 @@ type S3Source struct {
 	Endpoint string `json:"endpoint"`
 	Bucket   string `json:"bucket"`
 	Region   string `json:"region"`
+	Insecure bool   `json:"insecure,omitempty"` // plain HTTP
 	Root     string `json:"-"`
+}
+
+// FolderSource holds the display-safe connection fields of an SMB or local
+// account. The username and password stay in the vault.
+type FolderSource struct {
+	Host      string `json:"host,omitempty"`
+	Share     string `json:"share,omitempty"`
+	Port      string `json:"port,omitempty"`
+	Domain    string `json:"domain,omitempty"`
+	Subfolder string `json:"subfolder,omitempty"`
 }
 
 type StorageAccountUsage struct {

@@ -1,0 +1,225 @@
+import type { ReactNode } from 'react'
+
+import { Button, Checkbox } from '@cloudrive/shared/ui'
+import {
+  IconKey,
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconArrowDown,
+  IconArrowUp,
+} from '@tabler/icons-react'
+import { Fragment } from 'react'
+
+import type { View } from '@/lib/api/models/account-directory'
+
+import { Logo, Pin, Usage } from './account-details'
+import { pageSize, since, groupName, type Entry } from './directory-model'
+
+const badges = {
+  signin: ['Reconnect', IconKey, 'bg-red-500/10 text-red-700 dark:text-red-300'],
+  near: ['Near capacity', IconAlertTriangle, 'bg-amber-500/10 text-amber-800 dark:text-amber-300'],
+  healthy: ['Healthy', IconCircleCheck, 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'],
+} as const
+const grid =
+  'grid items-center gap-x-3 px-4 grid-cols-[1rem_minmax(0,1fr)_auto] @min-[62rem]:grid-cols-[1.5rem_minmax(0,2fr)_minmax(0,1fr)_9rem_minmax(0,1.15fr)_minmax(0,.75fr)_6.75rem_4rem]'
+const headers = [
+  ['display_name', 'Account'],
+  ['provider', 'Provider'],
+  ['status', 'Status'],
+  ['used_bytes', 'Storage used'],
+  ['', 'Pool'],
+  ['sync', 'Last sync'],
+]
+export function DirectoryTable({
+  page,
+  rows,
+  total,
+  view,
+  change,
+  go,
+  selected,
+  toggle,
+  open,
+  current,
+  pin,
+  pinned,
+  menu,
+  labels,
+}: {
+  page: number
+  rows: Entry[]
+  total: number
+  view: View
+  change: (v: Partial<View>) => void
+  go: (n: number) => void
+  selected: Set<string>
+  toggle: (list: Entry[], on: boolean) => void
+  open: (id: string) => void
+  current: string
+  pin: (id: string) => void
+  pinned: (id: string) => boolean
+  menu: (row: Entry) => ReactNode
+  labels: Record<string, string[]>
+}) {
+  const count = rows.filter((r) => selected.has(r.a.id)).length
+  const pages = Math.ceil(total / pageSize)
+  return (
+    <section aria-label="Accounts directory" className="border rounded-[15px] overflow-hidden">
+      <div
+        className={
+          grid +
+          ' border-b min-h-[38px] bg-[#f6f9fd] dark:bg-muted text-muted-foreground text-[13px] font-extrabold'
+        }
+      >
+        <Checkbox
+          className="size-4 rounded-[4px] border-slate-300 relative after:absolute after:-inset-2 max-md:after:-inset-3"
+          aria-label="Select page"
+          checked={count === rows.length ? true : count ? 'indeterminate' : false}
+          onCheckedChange={(v) => toggle(rows, !!v)}
+        />
+        {headers.map(([sort, label]) => (
+          <div className={sort === 'display_name' ? '' : 'hidden @min-[62rem]:block'} key={label}>
+            {sort ? (
+              <button
+                className="flex items-center min-h-9 cursor-pointer gap-2 hover:text-primary"
+                onClick={() =>
+                  change({ sort, dir: view.sort === sort && view.dir === 'asc' ? 'desc' : 'asc' })
+                }
+              >
+                {label}
+                {view.sort === sort &&
+                  (view.dir === 'asc' ? (
+                    <IconArrowDown className="size-3.5" />
+                  ) : (
+                    <IconArrowUp className="size-3.5" />
+                  ))}
+              </button>
+            ) : (
+              label
+            )}
+          </div>
+        ))}
+      </div>
+      <ul>
+        {rows.map((r, i) => {
+          const { a, name, identity, status } = r
+          const [text, Icon, color] = badges[status]
+          const picked = selected.has(a.id)
+          const group = groupName(r, view.group)
+          const pools = r.pools.map((p) => p.name).join(', ') || '—'
+          const tags = labels[a.id]?.join(', ')
+          return (
+            <Fragment key={a.id}>
+              {group && (!i || groupName(rows[i - 1], view.group) !== group) && (
+                <li className="bg-muted px-4 py-2 font-bold wrap-anywhere">{group}</li>
+              )}
+              <li
+                data-account-row={a.id}
+                className={
+                  grid +
+                  ' border-b gap-y-1 py-2 @min-[62rem]:py-1 hover:bg-primary/5 ' +
+                  (current === a.id
+                    ? 'bg-primary/10 shadow-[inset_2px_0_var(--primary)]'
+                    : picked
+                      ? 'bg-primary/[.06] '
+                      : '') +
+                  (picked ? ' @min-[62rem]:min-h-12' : ' @min-[62rem]:min-h-[54px]')
+                }
+              >
+                <Checkbox
+                  className="size-4 rounded-[4px] border-slate-300 relative after:absolute after:-inset-2 max-md:after:-inset-3"
+                  aria-label={'Select ' + name}
+                  checked={picked}
+                  onCheckedChange={(v) => toggle([r], !!v)}
+                />
+                <button
+                  onClick={() => open(a.id)}
+                  aria-label={'Details for ' + name}
+                  className="min-w-0 text-left cursor-pointer hover:text-primary"
+                >
+                  <span className="block truncate text-[15px] font-extrabold" title={name}>
+                    {name}
+                  </span>
+                  <span className="block text-xs text-muted-foreground truncate" title={identity}>
+                    {identity}
+                  </span>
+                  {tags && (
+                    <span className="block truncate text-xs text-primary" title={tags}>
+                      {tags}
+                    </span>
+                  )}
+                </button>
+                <span className="flex gap-2 items-center min-w-0 col-start-2 @min-[62rem]:col-start-auto">
+                  <Logo row={r} />
+                  <span className="truncate">{r.providerName}</span>
+                </span>
+                <button
+                  onClick={() => open(a.id)}
+                  className={
+                    'flex items-center justify-self-start max-w-full gap-1.5 rounded-lg px-2 py-1 font-extrabold text-xs cursor-pointer col-span-2 col-start-2 @min-[22rem]:col-start-3 @min-[22rem]:col-span-1 @min-[22rem]:justify-self-end @min-[62rem]:justify-self-start @min-[62rem]:col-start-auto ' +
+                    color
+                  }
+                >
+                  <Icon className="size-3.5" />
+                  {text}
+                </button>
+                <div className="min-w-0 col-start-2 @min-[62rem]:col-start-auto tabular-nums text-[13px]">
+                  <Usage row={r} />
+                </div>
+                <span
+                  className="truncate col-start-2 @min-[22rem]:col-start-3 @min-[22rem]:max-w-28 @min-[62rem]:col-start-auto"
+                  title={pools}
+                >
+                  <span className="@min-[62rem]:hidden">Pool · </span>
+                  {pools}
+                </span>
+                <span
+                  className="text-muted-foreground text-[13px] col-start-2 col-span-2 @min-[62rem]:col-span-1 @min-[62rem]:col-start-auto"
+                  title={a.last_synced_at ?? undefined}
+                >
+                  <span className="@min-[62rem]:hidden">Last sync · </span>
+                  {since(a.last_synced_at)}
+                </span>
+                <div className="flex justify-end gap-1 col-start-3 row-start-1 @min-[62rem]:col-start-auto @min-[62rem]:row-start-auto">
+                  <Pin row={r} pinned={pinned(a.id)} toggle={pin} />
+                  {menu(r)}
+                </div>
+              </li>
+            </Fragment>
+          )
+        })}
+      </ul>
+      <footer className="px-4 min-h-[50px] flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+        <span className="mr-auto">
+          {page * pageSize + 1}–{page * pageSize + rows.length} of {total}{' '}
+          {total === 1 ? 'account' : 'accounts'}
+        </span>
+        <span>
+          Page {page + 1} of {pages}
+        </span>
+        <Button
+          size="icon"
+          variant="outline"
+          className="core-action shadow-none"
+          aria-label="Previous page"
+          disabled={!page}
+          onClick={() => go(page - 1)}
+        >
+          <IconChevronLeft />
+        </Button>
+        <Button
+          size="icon"
+          variant="outline"
+          className="core-action shadow-none"
+          aria-label="Next page"
+          disabled={page + 1 >= pages}
+          onClick={() => go(page + 1)}
+        >
+          <IconChevronRight />
+        </Button>
+      </footer>
+    </section>
+  )
+}

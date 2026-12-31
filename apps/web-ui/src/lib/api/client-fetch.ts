@@ -66,7 +66,9 @@ function createAxios({ baseURL, storageKey }: CreateAxiosProps) {
 
           if (config && !config._authRetried && !config.url?.includes('/v1/auth/')) {
             config._authRetried = true
-            const accessToken = await refreshTokens()
+            // Undefined: the server could not answer, so the session may still be good.
+            const accessToken = await refreshTokens().catch(() => undefined)
+            if (accessToken === undefined) return Promise.reject(error)
             if (accessToken) {
               config.headers.Authorization = `Bearer ${accessToken}`
               return axiosInstance.request(config)

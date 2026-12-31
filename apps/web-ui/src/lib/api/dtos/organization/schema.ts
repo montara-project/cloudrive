@@ -19,11 +19,6 @@ export const UpdateOrganizationSchema = z.object({
   logo: z.string(),
 })
 
-export const AddMemberSchema = z.object({
-  user_id: requiredString('user id'),
-  role: requiredString('role'),
-})
-
 export const CreateInvitationSchema = z.object({
   email: requiredEmail('email'),
   role: z.enum(['admin', 'member']),
@@ -31,5 +26,4 @@ export const CreateInvitationSchema = z.object({
 
 export type CreateOrganizationDto = z.infer<typeof CreateOrganizationSchema>
 export type UpdateOrganizationDto = z.infer<typeof UpdateOrganizationSchema>
-export type AddMemberDto = z.infer<typeof AddMemberSchema>
 export type CreateInvitationDto = z.infer<typeof CreateInvitationSchema>

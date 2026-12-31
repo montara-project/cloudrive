@@ -150,6 +150,7 @@ export function useRefreshFolders(ws: string) {
   const client = useQueryClient()
   return () => {
     for (const queryKey of [
+      ['manager', ws, 'capacity'],
       key(ws, 'browse'),
       key(ws, 'compare'),
       key(ws, 'items'),

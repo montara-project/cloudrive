@@ -258,7 +258,7 @@ func finishCleanup(ctx context.Context, tx *sql.Tx, account, generation uuid.UUI
 	if _, err := tx.ExecContext(ctx, `WITH RECURSIVE below(file_id) AS (
  SELECT i.file_id FROM cleanup_items i JOIN cleanup_scans s USING(account_id) WHERE i.account_id=$1 AND i.parent_id=s.root_id
  UNION SELECT i.file_id FROM below b JOIN cleanup_items i ON i.account_id=$1 AND i.parent_id=b.file_id)
- UPDATE cleanup_items i SET scoped=file_id IN (SELECT file_id FROM below) WHERE account_id=$1`, account); err != nil {
+ UPDATE cleanup_items i SET scoped=NOT scoped WHERE account_id=$1 AND scoped<>(file_id IN (SELECT file_id FROM below))`, account); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "DELETE FROM cleanup_items WHERE account_id=$1 AND NOT scoped", account)

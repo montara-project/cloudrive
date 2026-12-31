@@ -1,20 +1,11 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import SettingContent from '@/components/block/settings/content'
+import { settingsPathForTab } from '@/data/settings-menu'
 
+// Settings pages used to be `/settings?tab=…`; old links land on the matching page.
 export const Route = createFileRoute('/(dashboard)/settings/')({
-  head: () => ({ meta: [{ title: 'Settings | Cloudrive' }] }),
-  // ?tab= / ?view= (and the workspace scope ?org/?ws, the S3 ?bucket) are read
-  // by the settings panels through nuqs; declared here so typed navigation to
-  // /settings with those params type-checks. Values pass through unchanged.
-  validateSearch: (search: Record<string, unknown>) =>
-    search as {
-      tab?: string
-      view?: string
-      org?: string
-      ws?: string
-      bucket?: string
-      account?: string
-    },
-  component: SettingContent,
+  validateSearch: (search: Record<string, unknown>) => search as { tab?: string },
+  beforeLoad: ({ search: { tab, ...search } }) => {
+    throw redirect({ to: settingsPathForTab(tab), search, replace: true })
+  },
 })

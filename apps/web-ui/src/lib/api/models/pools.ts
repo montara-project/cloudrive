@@ -41,6 +41,16 @@ export type Pool = {
   members: PoolMember[]
 }
 
+export type PoolLocation = {
+  account_id: string
+  folder_id: string
+  id: string
+  path: string
+  shortcut: boolean
+}
+
+export type PoolLocations = { locations: PoolLocation[]; partial: boolean }
+
 export type PoolFolder = {
   folder_id: string
   name: string
@@ -116,6 +126,7 @@ export type PoolCandidate = PoolCapacity & {
   display_name: string
   email: string | null
   status: PoolMemberStatus
+  owned_by_me: boolean
   eligible_owner: boolean
   eligible_member: boolean
   /** Another listed account of the same Google user; only one can join. */

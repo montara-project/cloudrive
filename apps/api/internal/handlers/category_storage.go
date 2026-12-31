@@ -23,16 +23,12 @@ const (
 
 var errCategoryStorageBusy = apperr.New(apperr.KindConflict, "Measurement already running")
 
-// Migrations 25 and 37 split category_files into tables behind a view, which itself
-// has no size. Names missing from the schema are skipped.
+// The category_files view has no storage of its own.
 const categoryStorageSize = `(SELECT coalesce(sum(pg_total_relation_size(to_regclass(name))),0) FROM unnest(ARRAY[
  'category_files','category_objects','category_access','category_local_files','category_orphans','category_paths','category_path_orphans']) name)`
 
-// Entries come from the counters kept by migration 17. Only Google IDs name
-// the same file across accounts; other providers use a path, so equal paths in
-// two accounts are different files. Bytes are this workspace's share, by
-// entries, of the index tables with their indexes. The share never exposes the
-// totals it is computed from.
+// Only Google IDs identify the same file across accounts. Estimate workspace
+// bytes by entry count so the measurement doesn't expose other tenants' totals.
 const measureCategoryStorageSQL = `WITH own AS (
  SELECT s.account_id,s.file_count,p.slug='google_drive' AS google FROM category_scans s
  JOIN storage_accounts a ON a.id=s.account_id JOIN providers p ON p.id=a.provider_id WHERE a.workspace_id=$1

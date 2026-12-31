@@ -226,9 +226,9 @@ func serve(app *app.Application) error {
 			Max:        600,
 			Expiration: 1 * time.Minute,
 			Next:       skipRateLimit(isDev, exemptIPs),
-			LimitReached: func(c fiber.Ctx) error {
-				return c.Status(fiber.StatusTooManyRequests).SendString("SlowDown")
-			},
+			// A sync of many small files needs more than this.
+			SkipSuccessfulRequests: true,
+			LimitReached:           s3gateway.SlowDown,
 		}))
 
 		s3gateway.Register(gateway, &s3gateway.Service{
@@ -239,6 +239,7 @@ func serve(app *app.Application) error {
 			},
 			Registry: handlers.ConnectorRegistry(app),
 			Pool:     handlers.GatewayPool(app),
+			Logger:   app.Logger,
 		})
 
 		go func() {

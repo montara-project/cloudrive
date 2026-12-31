@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
-import SessionLoading from '@/components/block/auth/session-loading'
+import SessionLoading, { SESSION_UNREACHABLE } from '@/components/block/auth/session-loading'
 import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
 
@@ -24,13 +24,13 @@ import OnboardingWizard from './onboarding-wizard'
 export default function OnboardingGate() {
   const navigate = useNavigate()
   const hydrated = useHydrated()
-  const { data: session, isPending } = useSession()
+  const { data: session, isError } = useSession()
 
   useEffect(() => {
-    if (!isPending && !session) {
+    if (session === null) {
       navigate({ to: '/sign-in', replace: true })
     }
-  }, [isPending, session, navigate])
+  }, [session, navigate])
 
   // Shares the query key with the dashboard's gate and the workspace
   // context, so the dashboard render after onboarding reuses this fetch.
@@ -52,8 +52,8 @@ export default function OnboardingGate() {
     }
   }, [hasOrganization, wizardFinalStepActive, navigate])
 
-  if (!hydrated || isPending || !session || organizations.isPending) {
-    return <SessionLoading />
+  if (!hydrated || !session || organizations.isPending) {
+    return <SessionLoading message={!session && isError ? SESSION_UNREACHABLE : undefined} />
   }
 
   if (hasOrganization && !wizardFinalStepActive) {
@@ -63,7 +63,7 @@ export default function OnboardingGate() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center p-3 sm:p-6">
+    <main className="bg-finegrid flex min-h-svh items-center justify-center bg-[#F2F6FA] px-3 py-6 sm:px-6 sm:py-10 dark:bg-background">
       <div className="animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none flex w-full justify-center duration-300">
         <OnboardingWizard />
       </div>

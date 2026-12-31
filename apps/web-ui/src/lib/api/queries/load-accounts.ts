@@ -1,6 +1,10 @@
-import type { StorageAccountResources } from '../services/types/storage-account'
+import type { PaginateDto } from '@cloudrive/shared/dtos'
+import type { AxiosListResponse } from '@cloudrive/shared/types'
 
-export async function loadAccounts(wsId: string, list: StorageAccountResources['list']) {
+export async function loadAccounts<T>(
+  wsId: string,
+  list: (id: string, params: PaginateDto) => Promise<AxiosListResponse<T>>
+) {
   const { data: first } = await list(wsId, { offset: 0, limit: 100 })
   const data = [...first.data]
   while (data.length < (first.metadata?.total ?? 0)) {

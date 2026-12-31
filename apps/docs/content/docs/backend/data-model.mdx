@@ -4,10 +4,10 @@ description: The Postgres schema behind tenants, storage accounts, the credentia
 icon: Database
 ---
 
-Migrations live in `apps/api/migrations` (golang-migrate, `000001` … `000005`). Ids are
-`uuid` with `DEFAULT uuidv7()`, text columns carry `CHECK` constraints, timestamps are
-`timestamptz`. Every tenant-owned table carries `organization_id` with a composite foreign
-key to `workspaces (id, organization_id)`, ready for row-level security later.
+The version 40 schema lives in `apps/api/migrations`. Each numbered `create_*`
+pair defines a table or a group of related tables and the SQL to roll it back.
+For databases on the old sequence below version 40, run the previous release's
+migrations through version 40 before updating. Forcing the version skips data changes.
 
 ## Tables
 
@@ -18,17 +18,20 @@ users ─┬─< organization_members >── organizations ──< workspaces �
                                                                   │        │
                                                                   │        └── storage_account_secrets (1:1, encrypted)
                                                                   ├─< s3_credentials (encrypted secret)
-                                                                  └─< s3_buckets ──> storage_accounts
+                                                                  └─< s3_buckets ──> storage account or pool
 users ──< onboarding_surveys (one per user)
 ```
 
-| Migration | Tables                                                                                                                                                                                              |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `000001`  | `users`                                                                                                                                                                                             |
-| `000002`  | `organizations`, `organization_members` (`owner/admin/member`), `workspaces`, `workspace_members` (`admin/member/viewer`), `organization_invitations` (`pending/accepted/rejected/revoked/expired`) |
-| `000003`  | `providers`, `storage_accounts`, `storage_account_secrets`                                                                                                                                          |
-| `000004`  | `s3_credentials`, `s3_buckets`                                                                                                                                                                      |
-| `000005`  | `onboarding_surveys`                                                                                                                                                                                |
+| Migrations        | Tables and responsibilities                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------- |
+| `000001`–`000008` | Users, organizations, workspaces, provider presets, memberships, invitations and onboarding |
+| `000009`–`000013` | Providers, storage accounts, secrets, usage and public links                                |
+| `000014`–`000024` | Category scans, file metadata, access, history, storage samples and Google watches          |
+| `000025`–`000026` | Capacity tracking and cleanup                                                               |
+| `000027`–`000033` | Shared and virtual pools, file placement, uploads and history                               |
+| `000034`–`000035` | S3 credentials and buckets                                                                  |
+| `000036`–`000039` | Transfer jobs, transfer items and balancing                                                 |
+| `000040`          | Account directory preferences                                                               |
 
 ## Providers
 
@@ -40,6 +43,8 @@ A global catalog seeded by `seeders/provider.go`:
 | `onedrive`      | `oauth2_cloud`  | `oauth2`     |
 | `dropbox`       | `oauth2_cloud`  | `oauth2`     |
 | `s3_compatible` | `s3_compatible` | `access_key` |
+| `smb`           | `smb`           | `password`   |
+| `local`         | `local`         | `password`   |
 
 `capabilities` (JSONB) records features such as versioning, trash and multipart.
 
@@ -59,7 +64,8 @@ A global catalog seeded by `seeders/provider.go`:
 - `s3_credentials`: access keys issued per workspace. The secret is encrypted with the same
   vault, `status` is `active` or `revoked`, and `last_used_at` is updated on each request.
 - `s3_buckets`: a globally unique bucket name (S3 naming rules, enforced by a `CHECK`)
-  mapped to one storage account and a `root_prefix` (empty, or ending in `/`).
+  mapped to exactly one storage account, virtual pool or shared pool with a
+  `root_prefix` (empty, or ending in `/`).
 
 ## Planned
 

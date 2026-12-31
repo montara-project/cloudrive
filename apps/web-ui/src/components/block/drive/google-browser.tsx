@@ -173,9 +173,24 @@ function ReadFolder({
             if (next) void navigate({ ...location(next), replace: true })
           },
         }
+  const listingNotes = (
+    <>
+      {term && (
+        <p className="pb-2 text-muted-foreground">
+          Searching loaded items in this folder.{' '}
+          <button className="underline" onClick={() => void set({ q: null })}>
+            Clear search
+          </button>
+        </p>
+      )}
+      {pages.some((p) => p.metadata.partial) && (
+        <p role="alert">Google returned incomplete results.</p>
+      )}
+    </>
+  )
   return (
     <section className="relative min-h-0 min-w-0 flex-1">
-      <div className="@container/toolbar absolute inset-0 flex flex-col overflow-y-auto text-sm">
+      <div className="scrollbar-seamless @container/toolbar absolute inset-0 flex flex-col overflow-y-auto text-sm">
         <DriveNavigation
           key={trail}
           filters={filters}
@@ -234,7 +249,7 @@ function ReadFolder({
         </div>
         <div
           key={navigation ? 'preview' : JSON.stringify([trail, q, type, time])}
-          className="@container min-h-[min(27dvh,120px)] flex-1 scroll-pt-10 overflow-y-auto overscroll-contain"
+          className="@container flex min-h-[min(27dvh,120px)] flex-1 flex-col overflow-hidden"
         >
           {failed ? (
             <p role="alert">
@@ -242,64 +257,58 @@ function ReadFolder({
               invalid.
             </p>
           ) : file || (navigation && query.isPending) ? (
-            <DrivePreview
-              wsId={wsId}
-              entry={file}
-              pendingAction={actions.pendingAction}
-              entries={[]}
-              prefix=""
-              readPath={trail}
-              close={() => void navigate({ ...parent, replace: true })}
-              run={run}
-              {...{ navigation }}
-            />
+            <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <DrivePreview
+                wsId={wsId}
+                entry={file}
+                pendingAction={actions.pendingAction}
+                entries={[]}
+                prefix=""
+                readPath={trail}
+                close={() => void navigate({ ...parent, replace: true })}
+                run={run}
+                {...{ navigation }}
+              />
+            </div>
           ) : query.isLoading ? (
-            <DriveRowsSkeleton grid={view === 'grid'} />
-          ) : (
+            <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <DriveRowsSkeleton grid={view === 'grid'} />
+            </div>
+          ) : !filtered.length ? (
             <>
-              {term && (
-                <p className="pb-2 text-muted-foreground">
-                  Searching loaded items in this folder.{' '}
-                  <button className="underline" onClick={() => void set({ q: null })}>
-                    Clear search
-                  </button>
-                </p>
-              )}
-              {pages.some((p) => p.metadata.partial) && (
-                <p role="alert">Google returned incomplete results.</p>
-              )}
-              {!filtered.length ? (
-                <p className="py-12 text-center text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
-                  {entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
-                    ? 'No matching entries on loaded pages.'
-                    : 'This folder is empty.'}
-                </p>
-              ) : (
-                <DriveEntries
-                  actions={actions}
-                  entries={filtered}
-                  groups={groups}
-                  groupByAccount={group === 'account'}
-                  grid={view === 'grid'}
-                  showAccount={false}
-                  selected={selection.trail === trail ? selection.key : ''}
-                  select={(key) => select({ trail, key })}
-                  sort={sort}
-                  changeSort={changeSort}
-                  openReadEntry={(entry) => {
-                    if (!entry.id) return
-                    setSiblings(entry.type === 'folder' ? [] : visibleFilePaths(groups, trail))
-                    void openPath(trail + '.' + entry.id)
-                  }}
-                />
-              )}
+              {listingNotes}
+              <p className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto py-12 text-center text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
+                {entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
+                  ? 'No matching entries on loaded pages.'
+                  : 'This folder is empty.'}
+              </p>
             </>
+          ) : (
+            <DriveEntries
+              actions={actions}
+              entries={filtered}
+              groups={groups}
+              groupByAccount={group === 'account'}
+              grid={view === 'grid'}
+              showAccount={false}
+              selected={selection.trail === trail ? selection.key : ''}
+              select={(key) => select({ trail, key })}
+              sort={sort}
+              changeSort={changeSort}
+              openReadEntry={(entry) => {
+                if (!entry.id) return
+                setSiblings(entry.type === 'folder' ? [] : visibleFilePaths(groups, trail))
+                void openPath(trail + '.' + entry.id)
+              }}
+            >
+              {listingNotes}
+            </DriveEntries>
           )}
         </div>
         {!failed && !target && pages.length > 0 && (
           <div
             role="status"
-            className="flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
+            className="scrollbar-seamless flex shrink-0 max-h-[min(24dvh,6rem)] flex-wrap items-center gap-2 overflow-y-auto border-t py-2 text-xs text-muted-foreground"
           >
             {filtered.length} of {entries.length} loaded items
             {query.hasNextPage && (

@@ -98,7 +98,7 @@ export function Details({
   return (
     <aside
       aria-label="File details"
-      className="absolute inset-x-0 bottom-0 z-10 max-h-[80%] overflow-auto rounded-t-2xl border-t bg-background shadow-xl md:static md:max-h-none md:w-72 md:shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"
+      className="scrollbar-seamless absolute inset-x-0 bottom-0 z-10 max-h-[80%] overflow-auto rounded-t-2xl border-t bg-background shadow-xl md:static md:max-h-none md:w-72 md:shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"
     >
       <div className="sticky top-0 flex items-center justify-between border-b bg-background py-2 pr-3 pl-5">
         <h3 className="font-semibold">File details</h3>

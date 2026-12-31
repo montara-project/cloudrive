@@ -1,5 +1,7 @@
 import { useTheme } from 'next-themes'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react'
+
+import { ThemePreviewContext } from './themes'
 
 export type AppearanceTheme = 'light' | 'dark' | 'system'
 export type AppearanceDensity = 'compact' | 'comfortable'
@@ -58,40 +60,42 @@ function applyAppearance(prefs: AppearancePrefs, dark: boolean) {
 
 const AppearanceContext = createContext<{
   prefs: AppearancePrefs
-  setPrefs: (prefs: AppearancePrefs) => void
-}>({ prefs: DEFAULT_APPEARANCE, setPrefs: () => {} })
+  preview: (prefs?: AppearancePrefs) => void
+  save: (prefs: AppearancePrefs) => boolean
+}>({ prefs: DEFAULT_APPEARANCE, preview: () => {}, save: () => false })
 
 export function useAppearance() {
   return useContext(AppearanceContext)
 }
 
-/**
- * Device-local appearance (theme is owned by next-themes; density, font size,
- * accent and reduce-motion live here). Per the design footer this is saved
- * on this device only — other browsers/devices keep their own appearance.
- * Applied immediately on change so the settings board previews itself;
- * Cancel in the panel restores the previously applied prefs.
- */
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
-  const { resolvedTheme } = useTheme()
-  const [prefs, setPrefsState] = useState<AppearancePrefs>(() =>
-    typeof window === 'undefined' ? DEFAULT_APPEARANCE : readStored()
+  const { resolvedTheme, systemTheme, setTheme } = useTheme()
+  const forceTheme = useContext(ThemePreviewContext)
+  const [prefs, setPrefs] = useState(readStored)
+  const [draft, preview] = useState<AppearancePrefs>()
+  const temporaryTheme = draft?.theme === 'system' ? systemTheme : draft?.theme
+
+  useLayoutEffect(() => {
+    // next-themes writes to storage on setTheme, so only force the preview.
+    forceTheme(temporaryTheme)
+    applyAppearance(draft ?? prefs, (temporaryTheme ?? resolvedTheme) === 'dark')
+  }, [draft, prefs, resolvedTheme, temporaryTheme, forceTheme])
+
+  const save = useCallback(
+    (next: AppearancePrefs) => {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        return false
+      }
+      setTheme(next.theme)
+      setPrefs(next)
+      preview(undefined)
+      return true
+    },
+    [setTheme]
   )
-
-  useEffect(() => {
-    applyAppearance(prefs, resolvedTheme === 'dark')
-  }, [prefs, resolvedTheme])
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs))
-    } catch {
-      // storage unavailable (private mode) — prefs still apply for the session
-    }
-  }, [prefs])
-
-  const setPrefs = useCallback((next: AppearancePrefs) => setPrefsState(next), [])
-  const value = useMemo(() => ({ prefs, setPrefs }), [prefs, setPrefs])
+  const value = useMemo(() => ({ prefs, preview, save }), [prefs, save])
 
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>
 }

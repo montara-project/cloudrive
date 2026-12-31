@@ -24,14 +24,16 @@ const graphAPI = "https://graph.microsoft.com/v1.0"
 // path tree addressed by parent item + name, so the connector keeps an
 // in-memory path → item cache like the gdrive/dropbox connectors.
 type onedriveConnector struct {
+	noMultipart
 	tokenSrc  oauth2.TokenSource
 	accountID string
 	driveID   string
 	// rootItem is the item id acting as the bucket root ("root" by default).
 	rootItem string
 
-	mu    sync.Mutex
-	paths map[string]graphItem
+	mu      sync.Mutex
+	paths   map[string]graphItem
+	pathsAt time.Time // see expirePaths
 }
 
 type graphItem struct {
@@ -154,6 +156,12 @@ func (c *onedriveConnector) graphError(resp *http.Response, op string) error {
 			return ErrCategoryQuota
 		}
 	}
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests:
+		return ErrCategoryQuota
+	case http.StatusInsufficientStorage:
+		return ErrPoolStorageFull
+	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	return fmt.Errorf("onedrive %s failed: status %d: %s", op, resp.StatusCode, strings.TrimSpace(string(body)))
 }
@@ -188,9 +196,11 @@ func (c *onedriveConnector) lookup(ctx context.Context, client *http.Client, key
 	}
 
 	var item graphItem
-	if err := c.get(ctx, client, c.itemPath(key), "lookup", &item); err != nil {
-		// Path addressing 404s as 404 itemNotFound; surface as not found.
-		return graphItem{}, false, nil
+	if err := c.get(ctx, client, c.itemPath(key), "metadata", &item); err != nil {
+		if errors.Is(err, ErrMissing) {
+			return graphItem{}, false, nil
+		}
+		return graphItem{}, false, err
 	}
 
 	c.remember(key, item)
@@ -257,8 +267,14 @@ func (c *onedriveConnector) PutObject(ctx context.Context, key string, r io.Read
 		parentID = parent.ID
 	}
 
-	// Simple PUT upload (≤250 MB); larger payloads go through multipart.
-	endpoint := fmt.Sprintf("%s/drives/%s/items/%s:/%s:/content", graphAPI, c.driveID, parentID, url.PathEscape(baseName(key)))
+	item := fmt.Sprintf("%s/drives/%s/items/%s:/%s:", graphAPI, c.driveID, parentID, url.PathEscape(baseName(key)))
+	if size > onedriveMaxPut {
+		return c.putLarge(ctx, client, item, key, r, size)
+	}
+	if size == 0 {
+		r = http.NoBody
+	}
+	endpoint := item + "/content"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, r)
 	if err != nil {
@@ -279,6 +295,10 @@ func (c *onedriveConnector) PutObject(ctx context.Context, key string, r io.Read
 		return Object{}, c.graphError(resp, "upload")
 	}
 
+	return c.stored(key, resp)
+}
+
+func (c *onedriveConnector) stored(key string, resp *http.Response) (Object, error) {
 	var item graphItem
 	if err := json.NewDecoder(resp.Body).Decode(&item); err != nil {
 		return Object{}, (err)
@@ -288,12 +308,67 @@ func (c *onedriveConnector) PutObject(ctx context.Context, key string, r io.Read
 	return Object{Key: key, Size: item.Size, ETag: item.ID, LastModified: item.LastModifiedDateTime}, nil
 }
 
+// Graph takes at most 250 MB in one PUT. Session chunks go in order, below
+// 60 MiB and in multiples of 320 KiB.
+const (
+	onedriveMaxPut = 250_000_000
+	onedriveChunk  = 160 * 320 << 10
+)
+
+func (c *onedriveConnector) putLarge(ctx context.Context, client *http.Client, item, key string, r io.Reader, size int64) (Object, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, item+"/createUploadSession", strings.NewReader(`{"item":{"@microsoft.graph.conflictBehavior":"replace"}}`))
+	if err != nil {
+		return Object{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return Object{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return Object{}, c.graphError(resp, "createUploadSession")
+	}
+	var session struct {
+		UploadURL string `json:"uploadUrl"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&session); err != nil {
+		return Object{}, err
+	}
+	if u, err := url.Parse(session.UploadURL); err != nil || u.Scheme != "https" || u.Host == "" {
+		return Object{}, errors.New("onedrive returned no upload URL")
+	}
+	// The URL is signed. Graph can refuse it together with a bearer token.
+	plain := oauth2.NewClient(ctx, nil)
+	for offset := int64(0); ; offset += onedriveChunk {
+		n := min(onedriveChunk, size-offset)
+		put, err := http.NewRequestWithContext(ctx, http.MethodPut, session.UploadURL, io.LimitReader(r, n))
+		if err != nil {
+			return Object{}, err
+		}
+		put.ContentLength = n
+		put.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, offset+n-1, size))
+		part, err := plain.Do(put)
+		if err != nil {
+			return Object{}, err
+		}
+		defer part.Body.Close()
+		if part.StatusCode >= 300 {
+			return Object{}, c.graphError(part, "upload chunk")
+		}
+		if offset+n == size {
+			return c.stored(key, part)
+		}
+	}
+}
+
 // ensureDir resolves or creates each path segment (Graph conflictBehavior:
 // replace on folders is invalid; "fail" + 409 handling is used).
 func (c *onedriveConnector) ensureDir(ctx context.Context, client *http.Client, dir string) (graphItem, error) {
 	segments := strings.Split(dir, "/")
 	current := ""
 	parentID := c.rootItem
+	var last graphItem
 	for _, seg := range segments {
 		if seg == "" {
 			continue
@@ -348,22 +423,15 @@ func (c *onedriveConnector) ensureDir(ctx context.Context, client *http.Client, 
 				c.remember(current, item)
 			}
 		}
-		parentID = item.ID
+		parentID, last = item.ID, item
 	}
-	return c.mustCached(dir), nil
-}
-
-// mustCached returns a previously cached item; ensureDir always caches the
-// final segment before callers use this.
-func (c *onedriveConnector) mustCached(key string) graphItem {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.paths[key]
+	return last, nil
 }
 
 func (c *onedriveConnector) GetObject(ctx context.Context, key string) (io.ReadCloser, Object, error) {
 	client := c.client(ctx)
 
+	c.forget(key) // the size below must belong to these bytes
 	item, ok, err := c.lookup(ctx, client, key)
 	if err != nil {
 		return nil, Object{}, err
@@ -454,6 +522,9 @@ func (c *onedriveConnector) DeleteObject(ctx context.Context, key string) error 
 }
 
 func (c *onedriveConnector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
+	if delimiter == "/" {
+		return c.categoryPage(ctx, prefix, continuationToken)
+	}
 	if delimiter != "" {
 		return ListPage{}, ErrNotSupported
 	}
@@ -548,158 +619,13 @@ func decodeGraphContinuation(token string) (string, error) {
 	return nextLink, nil
 }
 
-// multipartOffsets tracks the next sequential append offset per multipart
-// upload. Package-level because connectors are constructed per request, so a
-// struct field could never survive across UploadPart calls; entries are
-// process-local and cleaned up on complete/abort.
-var multipartOffsets = struct {
-	sync.Mutex
-	next map[string]int64
-}{next: map[string]int64{}}
-
-// Multipart on OneDrive maps onto the Graph upload session API: create a
-// session, PUT each byte range with the documented headers, then the final
-// range completes the file. Fragments must be in order — the same
-// sequential-offset contract as the dropbox connector.
-
-func (c *onedriveConnector) CreateMultipartUpload(ctx context.Context, key, contentType string) (MultipartInfo, error) {
-	client := c.client(ctx)
-
-	dir := pathDir(key)
-	parentID := c.rootItem
-	if dir != "" {
-		parent, err := c.ensureDir(ctx, client, dir)
-		if err != nil {
-			return MultipartInfo{}, err
-		}
-		parentID = parent.ID
-	}
-
-	payload, _ := json.Marshal(map[string]any{
-		"item": map[string]any{
-			"@microsoft.graph.conflictBehavior": "replace",
-			"name":                              baseName(key),
-		},
-	})
-	endpoint := fmt.Sprintf("%s/drives/%s/items/%s:/%s:/createUploadSession", graphAPI, c.driveID, parentID, url.PathEscape(baseName(key)))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(string(payload)))
-	if err != nil {
-		return MultipartInfo{}, (err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return MultipartInfo{}, (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return MultipartInfo{}, c.graphError(resp, "createUploadSession")
-	}
-
-	var session struct {
-		UploadURL string `json:"uploadUrl"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&session); err != nil {
-		return MultipartInfo{}, (err)
-	}
-	if session.UploadURL == "" {
-		return MultipartInfo{}, errors.New("onedrive: upload session has no upload url")
-	}
-
-	// The upload URL is the bearer of the session (Graph has no separate id);
-	// wrap it as the upload id.
-	return MultipartInfo{UploadID: encodeGraphContinuation(session.UploadURL)}, nil
-}
-
-func (c *onedriveConnector) UploadPart(ctx context.Context, key, uploadID string, partNumber int, r io.Reader, size int64) (string, error) {
-	client := c.client(ctx)
-
-	multipartOffsets.Lock()
-	offset := multipartOffsets.next[uploadID]
-	multipartOffsets.Unlock()
-
-	uploadURL, err := decodeGraphContinuation(uploadID)
-	if err != nil {
-		return "", err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, r)
-	if err != nil {
-		return "", (err)
-	}
-	req.ContentLength = size
-	req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, offset+size-1, offset+size))
-	req.Header.Set("Content-Length", fmt.Sprintf("%d", size))
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 {
-		return "", c.graphError(resp, "upload fragment")
-	}
-
-	multipartOffsets.Lock()
-	multipartOffsets.next[uploadID] = offset + size
-	multipartOffsets.Unlock()
-
-	return fmt.Sprintf("part-%05d", partNumber), nil
-}
-
-func (c *onedriveConnector) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []CompletedPart) (Object, error) {
-	// Graph completes the upload when the final byte range lands; the last
-	// fragment response carries the finished item. Re-read the item by path.
-	client := c.client(ctx)
-
-	multipartOffsets.Lock()
-	delete(multipartOffsets.next, uploadID)
-	multipartOffsets.Unlock()
-
-	item, ok, err := c.lookup(ctx, client, key)
-	if err != nil {
-		return Object{}, err
-	}
-	if !ok {
-		return Object{}, errNotFound(key)
-	}
-
-	return Object{Key: key, Size: item.Size, ETag: item.ID, LastModified: item.LastModifiedDateTime}, nil
-}
-
-func (c *onedriveConnector) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
-	client := c.client(ctx)
-
-	multipartOffsets.Lock()
-	delete(multipartOffsets.next, uploadID)
-	multipartOffsets.Unlock()
-
-	uploadURL, err := decodeGraphContinuation(uploadID)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, uploadURL, nil)
-	if err != nil {
-		return (err)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return (err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 300 && resp.StatusCode != http.StatusNotFound {
-		return c.graphError(resp, "cancel upload session")
-	}
-	return nil
-}
-
 // --- path cache ---
+
+func (c *onedriveConnector) expirePaths() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	expire(c.paths, &c.pathsAt)
+}
 
 func (c *onedriveConnector) cached(key string) (graphItem, bool) {
 	c.mu.Lock()

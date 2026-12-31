@@ -1,145 +1,216 @@
-import { LoadingRows, BusyLabel, Button, Switch } from '@cloudrive/shared/ui'
+import { useAppForm } from '@cloudrive/shared/hooks'
+import { LoadingRows, Switch } from '@cloudrive/shared/ui'
 import { useMutation } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import {
+  Bell,
+  CalendarDays,
+  FolderInput,
+  HardDrive,
+  Link2,
+  MailMinus,
+  Megaphone,
+} from 'lucide-react'
 
-import type { Models } from '@/lib/api/models'
+import type { User } from '@/lib/api/models/user'
 
-import PageHeader from '@/components/layout/page-header'
-import { useSession, SESSION_QUERY_KEY } from '@/hooks/use-session'
-import { services } from '@/lib/api/services'
-import { setStoredUser } from '@/lib/auth/token-storage'
-import { getQueryClient } from '@/lib/providers/query-client'
+import { useSession } from '@/hooks/use-session'
+import { queries } from '@/lib/api/queries'
 
-import { resolvePrefs, samePrefs } from './notifications-parts'
+import {
+  frequencies,
+  notificationPayload,
+  preferenceSummary,
+  resolvePrefs,
+  topicGroups,
+} from './notifications-parts'
+import { SettingsActions } from './settings-actions'
 
-const options = [
-  ['file_shared', 'Files shared with me'],
-  ['link_opened', 'Shared links opened'],
-  ['storage_alert', 'Storage alerts'],
-  ['weekly_digest', 'Weekly summary'],
-  ['product_news', 'Product news'],
-] as const
+const icons = {
+  file_shared: FolderInput,
+  link_opened: Link2,
+  storage_alert: HardDrive,
+  weekly_digest: CalendarDays,
+  product_news: Megaphone,
+}
 
 export default function NotificationsContent() {
-  const { data: session, isLoading } = useSession()
-  const user = session?.user
-  const saved = useMemo(() => resolvePrefs(user?.notification_prefs), [user])
-  const [draft, setDraft] = useState<Models.NotificationPrefs>(saved)
-  const [seededFor, setSeededFor] = useState(JSON.stringify(saved))
-  const savedKey = JSON.stringify(saved)
-  if (savedKey !== seededFor) {
-    setSeededFor(savedKey)
-    setDraft((prev) => (samePrefs(prev, saved) ? saved : prev))
-  }
+  const { data, isLoading } = useSession()
+  return (
+    <div className="@container font-nunito text-[15px] font-semibold text-[#14243d] [--muted-foreground:#526781] [--border:#dfe8f2] dark:text-foreground dark:[--muted-foreground:#afc1db] dark:[--border:#304158]">
+      <div className="mx-auto max-w-[1140px] space-y-7 wrap-anywhere pt-2 pb-3 md:pt-[22px]">
+        <header>
+          <h1 className="text-[30px] leading-[42px] font-black tracking-tight max-sm:text-2xl">
+            Notifications
+          </h1>
+          <p className="mt-[5px] text-[15.5px] leading-[22px] text-muted-foreground">
+            Choose your topics and preferred email frequency.
+          </p>
+        </header>
+        {data?.user ? (
+          <NotificationsForm key={data.user.id} user={data.user} />
+        ) : isLoading ? (
+          <LoadingRows count={3} label="Loading settings…" />
+        ) : (
+          <p role="alert">Could not load your notification preferences.</p>
+        )}
+      </div>
+    </div>
+  )
+}
 
-  const dirty = !samePrefs(draft, saved)
-  const save = useMutation({
-    mutationFn: async (prefs: Models.NotificationPrefs) => {
-      const base = {
-        first_name: user?.first_name ?? '',
-        last_name: user?.last_name ?? '',
-        job_title: user?.job_title ?? '',
-        bio: user?.bio ?? '',
-        phone: user?.phone ?? '',
-      }
-      const res = await services.user.updateMe({ ...base, notification_prefs: prefs })
-      return res.data
-    },
-    onSuccess: (updated) => {
-      const qc = getQueryClient()
-      qc.setQueryData(SESSION_QUERY_KEY, (prev: unknown) => {
-        const s = prev as { user?: unknown } | null | undefined
-        return s?.user ? { ...s, user: updated } : prev
+function NotificationsForm({ user }: { user: User }) {
+  const saved = resolvePrefs(user.notification_prefs)
+  const save = useMutation(queries.user.updateMe())
+  const form = useAppForm({
+    defaultValues: saved,
+    onSubmit: ({ value }) => {
+      if (save.isPending || !preferenceSummary(value, saved).changed.length) return
+      save.mutate(notificationPayload(user, value), {
+        onSuccess: (updated) => form.reset(resolvePrefs(updated.notification_prefs)),
       })
-      setStoredUser(updated)
-      toast.success('Notification preferences saved')
     },
-    onError: () => toast.error('Could not save preferences. Try again.'),
   })
 
-  if (isLoading && !user) {
-    return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
-        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center">
-          <LoadingRows label="Loading settings…" count={3} />
-        </div>
-      </div>
-    )
-  }
-
-  if (!user) {
-    return (
-      <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
-        <div className="rounded-xl border border-border bg-card px-3 sm:px-4 py-16 text-center text-sm text-muted-foreground">
-          Could not load your notification preferences.
-        </div>
-      </div>
-    )
+  function edit() {
+    if (save.isSuccess || save.isError) save.reset()
   }
 
   return (
-    <div className="flex min-w-0 w-full max-w-[1240px] wrap-anywhere flex-col gap-4 pb-8">
-      <PageHeader
-        title="Notifications"
-        breadcrumb={<>Settings / Account / Notifications</>}
-        description={
-          <>
-            Cloudrive saves your preferences. Notification emails and digests are not available yet.
-          </>
-        }
-      />
-      <section className="flex max-w-2xl wrap-anywhere flex-col divide-y rounded-xl border bg-card px-3 sm:px-4">
-        {options.map(([key, label]) => (
-          <label
-            key={key}
-            className="flex items-center justify-between gap-4 py-4 text-sm font-medium"
-          >
-            {label}
-            <Switch
-              aria-label={label}
-              checked={draft[key]}
-              onCheckedChange={(value) => setDraft((d) => ({ ...d, [key]: value }))}
-            />
-          </label>
-        ))}
-        <fieldset className="flex flex-wrap gap-5 py-3">
-          <legend className="font-bold">Email frequency</legend>
-          {(['immediately', 'daily', 'weekly'] as const).map((digest) => (
-            <label key={digest} className="flex items-center gap-2 capitalize">
-              <input
-                type="radio"
-                name="digest"
-                checked={draft.digest === digest}
-                onChange={() => setDraft((d) => ({ ...d, digest }))}
-              />
-              {digest}
-            </label>
+    <form
+      className="space-y-7"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void form.handleSubmit()
+      }}
+    >
+      <div className="grid items-start gap-8 @min-[52rem]:grid-cols-[minmax(0,1fr)_min(34%,370px)] @min-[66rem]:gap-14 [&_legend]:text-xl [&_legend]:leading-7 [&_legend]:font-extrabold">
+        <div className="min-w-0 space-y-[26px]">
+          {topicGroups.map(({ title, topics }) => (
+            <fieldset key={title} className="min-w-0">
+              <legend>{title}</legend>
+              <div className="mt-[7px] divide-y">
+                {topics.map(([key, label, detail]) => {
+                  const Icon = icons[key]
+                  return (
+                    <form.AppField key={key} name={key}>
+                      {(field) => (
+                        <label
+                          htmlFor={key}
+                          className="flex min-h-[84px] cursor-pointer items-center gap-[17px] px-0.5 py-3 max-sm:gap-3 has-disabled:cursor-wait"
+                        >
+                          <Icon
+                            aria-hidden
+                            className="size-[21px] shrink-0 text-muted-foreground"
+                            strokeWidth={1.8}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-base leading-[22px] font-extrabold">
+                              {label}
+                            </span>
+                            <span
+                              id={key + '-detail'}
+                              className="mt-1 block text-[14.5px] leading-5 text-muted-foreground"
+                            >
+                              {detail}
+                            </span>
+                          </span>
+                          <Switch
+                            id={key}
+                            aria-label={label}
+                            aria-describedby={key + '-detail'}
+                            disabled={save.isPending}
+                            checked={field.state.value}
+                            onCheckedChange={(checked) => {
+                              edit()
+                              field.handleChange(checked)
+                            }}
+                            className="h-[22px] w-10 data-[state=checked]:bg-[#0078d4] data-[state=unchecked]:bg-[#92a7bf] dark:data-[state=unchecked]:bg-slate-500"
+                            thumbClassName="size-[18px] bg-white shadow-none data-[state=checked]:translate-x-5"
+                          />
+                        </label>
+                      )}
+                    </form.AppField>
+                  )
+                })}
+              </div>
+            </fieldset>
           ))}
-        </fieldset>
-      </section>
-      <footer className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-sm leading-relaxed text-muted-foreground">
-          Saving these preferences does not start email delivery.
-        </p>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full px-[18px] text-sm font-semibold"
-            disabled={!dirty || save.isPending}
-            onClick={() => setDraft(saved)}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="h-auto min-h-10 max-w-full whitespace-normal rounded-full bg-primary px-[18px] text-sm font-semibold text-primary-foreground disabled:opacity-100"
-            disabled={!dirty || save.isPending}
-            onClick={() => save.mutate(draft)}
-          >
-            {save.isPending ? <BusyLabel>Saving…</BusyLabel> : 'Save notifications'}
-          </Button>
         </div>
-      </footer>
-    </div>
+        <div className="min-w-0">
+          <form.AppField name="digest">
+            {(field) => (
+              <fieldset className="min-w-0" disabled={save.isPending}>
+                <legend>Email frequency</legend>
+                <div className="mt-[18px] divide-y overflow-hidden rounded-[15px] border border-[#cedff1] dark:border-border">
+                  {frequencies.map(([digest, label, detail]) => (
+                    <label
+                      key={digest}
+                      className="flex min-h-[82px] cursor-pointer items-center gap-3.5 px-5 py-3 hover:bg-muted/50 has-checked:bg-[#eef6ff] has-disabled:cursor-wait dark:has-checked:bg-[#163555]"
+                    >
+                      <input
+                        type="radio"
+                        name={field.name}
+                        value={digest}
+                        checked={field.state.value === digest}
+                        onChange={() => {
+                          edit()
+                          field.handleChange(digest)
+                        }}
+                        aria-label={label}
+                        aria-describedby={'digest-' + digest}
+                        className="peer size-5 shrink-0 cursor-pointer appearance-none rounded-full border border-[#89a5c4] bg-clip-content p-[3px] checked:border-2 checked:border-[#0078d4] checked:bg-[#0078d4] forced-colors:appearance-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0078d4]"
+                      />
+                      <span className="peer-checked:text-[#006dc5] dark:peer-checked:text-sky-300">
+                        <span className="block text-base leading-[22px] font-extrabold">
+                          {label}
+                        </span>
+                        <span
+                          id={'digest-' + digest}
+                          className="mt-[3px] block text-[14.5px] leading-5 text-muted-foreground"
+                        >
+                          {detail}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </form.AppField>
+          <div className="mt-[27px]">
+            <h2 className="flex items-center gap-[9px] text-[15.5px] leading-[22px] font-extrabold">
+              <MailMinus aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+              Email delivery is unavailable
+            </h2>
+            <p className="mt-[9px] text-[14.5px] leading-[22px] text-muted-foreground">
+              You can save your preferences now. Cloudrive doesn’t send notification emails or
+              digests yet.
+            </p>
+          </div>
+        </div>
+      </div>
+      <form.Subscribe selector={(state) => state.values}>
+        {(value) => {
+          const { changed, selected } = preferenceSummary(value, saved)
+          return (
+            <SettingsActions
+              changed={changed}
+              status={save.status}
+              submitLabel="Save preferences"
+              idle={{ title: selected, detail: user.email, icon: <Bell className="size-4" /> }}
+              success={{ title: 'Notification preferences saved', detail: selected }}
+              error={{
+                title: 'Couldn’t save notification preferences',
+                detail: 'Your changes are still here. Try saving again.',
+              }}
+              cancel={() => {
+                form.reset(saved)
+                save.reset()
+              }}
+            />
+          )
+        }}
+      </form.Subscribe>
+    </form>
   )
 }

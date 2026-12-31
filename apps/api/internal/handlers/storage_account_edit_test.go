@@ -125,8 +125,19 @@ func TestAccountEdit(t *testing.T) {
 		t.Fatal("rotation not applied")
 	}
 	rows := []models.StorageAccount{{ID: id, Settings: []byte(`{"bucket":"rotated"}`)}}
-	if err := repo.DescribeS3(ctx, rows); err != nil || rows[0].Source == nil || rows[0].Source.Bucket != "rotated" {
+	if err := repo.DescribeSources(ctx, rows); err != nil || rows[0].Source == nil || rows[0].Source.Bucket != "rotated" {
 		t.Fatalf("summary: %v", err)
+	}
+	smb := models.StorageAccount{ID: uuid.New(), OrganizationID: org, WorkspaceID: ws, ProviderID: uuid.New(), OwnerUserID: uid, DisplayName: "nas", ExternalAccountID: "nas", Status: "active"}
+	exec("INSERT INTO providers(id,slug,name,protocol,auth_type) VALUES ($1,$2,'Test','smb','password')", smb.ProviderID, smb.ProviderID.String())
+	defer exec("DELETE FROM providers WHERE id=$1", smb.ProviderID)
+	if err := repo.Create(ctx, smb, []byte(`{"host":"nas.example.org","share":"Team","username":"private-user","password":"private-pass"}`)); err != nil {
+		t.Fatal(err)
+	}
+	defer exec("DELETE FROM storage_accounts WHERE id=$1", smb.ID)
+	mixed := []models.StorageAccount{{ID: id}, {ID: smb.ID}}
+	if err := repo.DescribeSources(ctx, mixed); err != nil || mixed[0].FolderSource != nil || mixed[1].Source != nil || mixed[1].FolderSource == nil || mixed[1].FolderSource.Host != "nas.example.org" {
+		t.Fatalf("smb source: %v %+v", err, mixed)
 	}
 	create := `{"workspace_id":"` + ws.String() + `","provider_id":"` + pid.String() + `","display_name":"Another","external_account_id":"another","credentials":{"endpoint":"NEW.example.org","bucket":"rotated","access_key_id":"a","secret_access_key":"private-new"}}`
 	if !strings.Contains(request("POST", create, 409), "test") {

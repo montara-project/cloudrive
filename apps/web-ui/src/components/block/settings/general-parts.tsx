@@ -1,6 +1,3 @@
-import { cn } from '@cloudrive/shared/lib'
-import { Switch } from '@cloudrive/shared/ui'
-
 import type { Models } from '@/lib/api/models'
 
 export const DEFAULT_GENERAL_PREFS: Models.GeneralPrefs = {
@@ -21,7 +18,6 @@ export const LANGUAGE_NAMES: Record<Models.GeneralLanguage, string> = {
   de: 'Deutsch',
 }
 
-/** The specimen word each language uses for the row's verb (Pen chips). */
 export const MODIFIED_WORD: Record<Models.GeneralLanguage, string> = {
   en: 'Modified',
   id: 'Diubah',
@@ -49,16 +45,41 @@ export function resolveGeneralPrefs(prefs?: Models.GeneralPrefs | null): Models.
   return { ...DEFAULT_GENERAL_PREFS, ...prefs }
 }
 
-export function sameGeneralPrefs(a: Models.GeneralPrefs, b: Models.GeneralPrefs): boolean {
-  return (
-    a.language === b.language &&
-    a.date_format === b.date_format &&
-    a.time_zone === b.time_zone &&
-    a.upload_destination === b.upload_destination &&
-    a.auto_rename === b.auto_rename &&
-    a.resume_uploads === b.resume_uploads &&
-    a.confirm_delete === b.confirm_delete
-  )
+const labels = {
+  language: 'Language',
+  date_format: 'Date format',
+  time_zone: 'Time zone',
+  upload_destination: 'Upload destination',
+  auto_rename: 'Duplicate handling',
+  resume_uploads: 'Resume interrupted uploads',
+  confirm_delete: 'Deletion confirmation',
+} satisfies Record<keyof Models.GeneralPrefs, string>
+
+export function changedPreferences(value: Models.GeneralPrefs, saved: Models.GeneralPrefs) {
+  return (Object.keys(labels) as (keyof Models.GeneralPrefs)[])
+    .filter((key) => value[key] !== saved[key])
+    .map((key) => labels[key])
+}
+
+export function destinationOptions(
+  workspaces: Models.Workspace[],
+  workspace: Models.Workspace | undefined,
+  current: string
+) {
+  const isCurrent = !!workspace && (current === workspace.id || current === workspace.slug)
+  const options = [
+    {
+      value: isCurrent ? current : '',
+      label: (workspace?.name || 'Current workspace') + ' / Inbox',
+    },
+  ]
+  for (const w of workspaces) {
+    if (w.id === workspace?.id) continue
+    options.push({ value: w.id === current ? w.id : w.slug || w.id, label: w.name + ' / Inbox' })
+  }
+  if (current && !options.some((o) => o.value === current))
+    options.push({ value: current, label: current })
+  return options
 }
 
 export function formatSpecimenDate(
@@ -106,48 +127,4 @@ export function formatSpecimenTime(date: Date, timeZone: string): string {
   } catch {
     return '09:12'
   }
-}
-
-export function PartBadge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center rounded-full bg-[#0f172b] px-2 py-0.5 font-geist-mono text-xs font-bold tracking-wide text-white dark:bg-zinc-200 dark:text-zinc-950">
-      {children}
-    </span>
-  )
-}
-
-export function SectionKey({
-  className,
-  children,
-}: {
-  className?: string
-  children: React.ReactNode
-}) {
-  return (
-    <span className={cn('font-geist-mono text-xs font-bold tracking-wide', className)}>
-      {children}
-    </span>
-  )
-}
-
-export function ToggleRow({
-  label,
-  checked,
-  onCheckedChange,
-}: {
-  label: string
-  checked: boolean
-  onCheckedChange: (value: boolean) => void
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2.5 rounded-[10px] border border-border bg-white px-3 py-2.5 shadow-xs dark:bg-card">
-      <span className="min-w-0 flex-auto basis-24 wrap-anywhere text-sm font-bold">{label}</span>
-      <Switch
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        aria-label={label}
-        className="h-5 w-9 shrink-0 data-[state=checked]:bg-primary"
-      />
-    </div>
-  )
 }

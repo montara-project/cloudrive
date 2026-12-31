@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import {
   distributionSharePercent,
+  driveLocations,
   formatPoolAutoNotice,
   poolDriveUrl,
   poolPreviewFormat,
@@ -27,9 +28,9 @@ test('validPoolItemName enforces safe Google Drive item names', () => {
 test('poolDriveUrl and poolViewHref safely encode IDs and preserve org/ws context', () => {
   expect(poolDriveUrl('abc&123')).toBe('https://drive.google.com/open?id=abc%26123')
   expect(poolViewHref('p1', { orgId: 'o1', wsId: 'w1', view: 'files' })).toBe(
-    '/pools?org=o1&ws=w1&pool=p1&view=files'
+    '/virtual-drives?org=o1&ws=w1&pool=p1'
   )
-  expect(poolViewHref('p1', { wsId: 'w1' })).toBe('/pools?ws=w1&pool=p1&view=files')
+  expect(poolViewHref('p1', { wsId: 'w1' })).toBe('/virtual-drives?ws=w1&pool=p1')
   expect(poolViewHref('p1', { orgId: 'o1', wsId: 'w1', view: 'overview' })).toBe(
     '/pools?org=o1&ws=w1&pool=p1&view=overview'
   )
@@ -87,6 +88,10 @@ test('poolQueries define scoped live disabled, distribution, and preview queries
   globalThis.window = { __ENV__: {}, location: { origin: 'http://localhost' } }
   try {
     const { poolQueries, poolDisabledKey } = await import('../src/lib/api/queries/pools')
+    const locations = poolQueries.locations('ws-1')
+    expect(locations.queryKey).toEqual(['pools', 'ws-1', 'locations'])
+    expect(locations.gcTime).toBe(0)
+    expect(locations.retry).toBe(false)
     expect(poolQueries.disabled('ws-1').queryKey).toEqual(poolDisabledKey('ws-1'))
     expect(poolQueries.disabled('').enabled).toBe(false)
     expect(poolQueries.disabled('ws-1').refetchOnWindowFocus).toBe(false)
@@ -109,4 +114,34 @@ test('poolQueries define scoped live disabled, distribution, and preview queries
     if (prevWindow === undefined) delete globalThis.window
     else globalThis.window = prevWindow
   }
+})
+
+test('virtual drive shows the original first and ignores unrelated or inaccessible shortcuts', () => {
+  const pools = [
+    {
+      folder_id: 'p',
+      members: [
+        { account_id: 'a', status: 'ok' },
+        { account_id: 'b', status: 'read_only' },
+        { account_id: 'c', status: 'disconnected' },
+      ],
+    },
+  ]
+  const alias = {
+    folder_id: 'p',
+    id: 'link',
+    path: 'Projects/Campaign assets',
+    shortcut: true,
+    account_id: 'b',
+  }
+  const root = {
+    folder_id: 'p',
+    id: 'p',
+    path: 'Campaign assets',
+    shortcut: false,
+    account_id: 'a',
+  }
+  const rows = [alias, { ...alias, folder_id: 'other' }, { ...alias, account_id: 'c' }, root]
+  expect([...driveLocations(pools, rows)]).toEqual([['p', [root, alias]]])
+  expect(rows[0]).toBe(alias)
 })

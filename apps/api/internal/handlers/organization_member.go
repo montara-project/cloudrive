@@ -5,12 +5,10 @@ import (
 	"cloudrive/api/internal/dtos"
 	"cloudrive/api/internal/lib"
 	"cloudrive/api/internal/lib/apperr"
-	"cloudrive/api/internal/models"
 	"cloudrive/api/internal/repositories"
 	"slices"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/google/uuid"
 )
 
 type organizationMemberHandler struct {
@@ -55,61 +53,6 @@ func (h *organizationMemberHandler) List(c fiber.Ctx) error {
 	}
 
 	return dtos.List(c, members, dtos.ListMeta(int(total), q.Offset, q.Limit))
-}
-
-// Add attaches an existing user to the organization. Requires owner or admin.
-func (h *organizationMemberHandler) Add(c fiber.Ctx) error {
-	userID, err := currentUser(c)
-	if err != nil {
-		return err
-	}
-
-	orgID, err := pathID(c, "orgId", "Invalid organization id")
-	if err != nil {
-		return err
-	}
-
-	if _, err := requireOrgMember(c.Context(), h.app, orgID, userID, "owner", "admin"); err != nil {
-		return err
-	}
-
-	req := &dtos.AddMemberRequest{}
-	if err := lib.ValidateRequestBody(c, req); err != nil {
-		return err
-	}
-	if req.UserID == uuid.Nil {
-		return apperr.New(apperr.KindBadRequest, "user_id is required")
-	}
-	if req.Role == "" {
-		req.Role = "member"
-	}
-	if !slices.Contains([]string{"admin", "member"}, req.Role) {
-		return apperr.New(apperr.KindBadRequest, "Role must be admin or member (ownership is transferred, not granted)")
-	}
-
-	if _, err := h.app.Repositories.User.Get(c.Context(), req.UserID); err != nil {
-		return err
-	}
-
-	member := models.OrganizationMember{
-		OrganizationID: orgID,
-		UserID:         req.UserID,
-		Role:           req.Role,
-	}
-	if member.ID, err = uuid.NewV7(); err != nil {
-		return err
-	}
-
-	if err := h.repo().Add(c.Context(), member); err != nil {
-		return err
-	}
-
-	// Re-read so the response carries the DB-set timestamps.
-	member, err = h.repo().Get(c.Context(), orgID, req.UserID)
-	if err != nil {
-		return err
-	}
-	return dtos.Created(c, member, "Member added")
 }
 
 // UpdateRole changes a member's role. The database's single-owner guarantee

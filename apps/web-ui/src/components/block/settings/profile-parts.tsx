@@ -1,104 +1,89 @@
-import { Input } from '@cloudrive/shared/ui'
+import {
+  IconArrowRight,
+  IconBuilding,
+  IconCalendar,
+  IconShieldCheck,
+  IconStack2,
+} from '@tabler/icons-react'
+import { Link } from '@tanstack/react-router'
 
-export type ProfileDraft = {
-  first_name: string
-  last_name: string
-  job_title: string
-  bio: string
-  phone: string
-}
+import type { User } from '@/lib/api/models/user'
 
-export const FIELD_META = {
-  name: 'Full name',
-  job: 'Job title',
-  bio: 'Bio',
-  email: 'Email address',
-  phone: 'Phone number',
-} as const
+import cover from '@/assets/profile-cover.webp'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-export const initialsOf = (name: string, email: string) =>
-  (name.trim() || email)
+import type { ProfileDraft } from './profile-model'
+
+export function ProfilePreview({ user, value }: { user: User; value: ProfileDraft }) {
+  const { organization, workspace, orgId, wsId } = useWorkspaceContext()
+  const name = value.name.trim() || 'Your name'
+  const initials = (value.name.trim() || user.email)
     .split(/\s+/)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('') || 'U'
+    .map((part) => part[0]?.toUpperCase())
+    .join('')
+  const membership = [
+    [IconBuilding, 'Organization', organization?.name],
+    [IconStack2, 'Workspace', workspace?.name || workspace?.slug],
+    [
+      IconCalendar,
+      'Member since',
+      user.created_at &&
+        new Date(user.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+    ],
+  ] as const
 
-export const sameDraft = (a: ProfileDraft, b: ProfileDraft) =>
-  a.first_name === b.first_name &&
-  a.last_name === b.last_name &&
-  a.job_title === b.job_title &&
-  a.bio === b.bio &&
-  a.phone === b.phone
-
-export function changedFields(draft: ProfileDraft, saved: ProfileDraft): Array<keyof ProfileDraft> {
-  const fields: Array<keyof ProfileDraft> = []
-  if (draft.first_name !== saved.first_name || draft.last_name !== saved.last_name)
-    fields.push('first_name')
-  if (draft.job_title !== saved.job_title) fields.push('job_title')
-  if (draft.bio !== saved.bio) fields.push('bio')
-  if (draft.phone !== saved.phone) fields.push('phone')
-  return fields
-}
-
-export function changeTitle(field: keyof ProfileDraft, draft: ProfileDraft): string {
-  switch (field) {
-    case 'first_name':
-      return `Name updated: ${[draft.first_name, draft.last_name].filter(Boolean).join(' ') || '—'}`
-    case 'job_title':
-      return draft.job_title.trim()
-        ? `Job title added: ${draft.job_title.trim()}`
-        : 'Job title removed'
-    case 'bio':
-      return 'Bio updated'
-    case 'phone':
-      return draft.phone.trim() ? `Phone added: ${draft.phone.trim()}` : 'Phone removed'
-    case 'last_name':
-      return 'Name updated'
-  }
-}
-
-export function ProfileField({
-  meta,
-  tag,
-  children,
-}: {
-  meta: string
-  tag?: string
-  children: React.ReactNode
-}) {
   return (
-    <div className="grid min-h-(--file-row-height) items-center gap-1 py-2 @lg:grid-cols-[10rem_minmax(0,1fr)]">
-      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-        {meta}
-        {tag && <span className="text-xs font-normal">({tag})</span>}
+    <aside className="min-w-0 space-y-[19px]" aria-label="Profile preview">
+      <h2>Profile preview</h2>
+      <div className="overflow-hidden rounded-2xl border bg-background shadow-[0_6px_24px_#00375a0d]">
+        <img className="h-[148px] w-full object-cover" src={cover} alt="" />
+        <div
+          aria-hidden
+          className="relative mx-auto -mt-[46px] grid size-[92px] place-items-center overflow-hidden rounded-full border-[5px] border-background bg-[#0b76cc] text-[30px] font-extrabold text-white shadow-[0_3px_8px_#00375a14]"
+        >
+          {user.image ? (
+            <img className="size-full object-cover" src={user.image} alt="" />
+          ) : (
+            initials
+          )}
+        </div>
+        <div className="px-6 pt-3 pb-6 text-center">
+          <h3 className="text-2xl leading-[34px] font-black tracking-tight">{name}</h3>
+          {value.job_title.trim() && (
+            <p className="font-bold text-muted-foreground leading-[21px]">{value.job_title}</p>
+          )}
+          {value.bio.trim() && (
+            <p className="mt-4 whitespace-pre-line text-[14.5px] leading-[22px] text-[#405a78] dark:text-muted-foreground">
+              {value.bio}
+            </p>
+          )}
+        </div>
+        <dl className="space-y-[17px] border-t px-6 pt-[22px] pb-6 text-sm leading-5">
+          {membership.map(([Icon, label, text]) => (
+            <div key={label} className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <dt className="inline-flex items-center gap-2 text-muted-foreground">
+                <Icon className="size-[17px]" />
+                {label}
+              </dt>
+              <dd className="min-w-0 flex-1 basis-20 text-right font-extrabold">{text || '—'}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
-      <div className="min-w-0">{children}</div>
-    </div>
-  )
-}
-export function InlineInput({
-  value,
-  onChange,
-  className,
-  placeholder,
-  ariaLabel,
-  inputMode,
-}: {
-  value: string
-  onChange: (value: string) => void
-  className?: string
-  placeholder: string
-  ariaLabel: string
-  inputMode?: 'tel' | 'text'
-}) {
-  return (
-    <Input
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={placeholder}
-      inputMode={inputMode}
-      className={`h-auto min-w-0 flex-1 basis-0 border-0 bg-transparent p-0 shadow-none outline-none placeholder:font-medium placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring dark:bg-transparent ${className ?? 'text-base md:text-sm font-semibold'}`}
-    />
+      <div className="flex gap-[11px] px-1 pt-2 text-sm text-muted-foreground">
+        <IconShieldCheck className="size-5 shrink-0" />
+        <div>
+          <p>Control who can see your profile in the workspace.</p>
+          <Link
+            to="/settings/privacy"
+            search={{ org: orgId, ws: wsId }}
+            className="mt-1.5 inline-flex items-center gap-1 rounded font-extrabold text-[#0067bb] hover:underline dark:text-sky-300"
+          >
+            Privacy settings <IconArrowRight className="size-4" />
+          </Link>
+        </div>
+      </div>
+    </aside>
   )
 }

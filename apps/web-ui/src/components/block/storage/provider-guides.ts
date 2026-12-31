@@ -60,7 +60,7 @@ const guides = new Map<string, Guide>([
         'To use a subfolder, set root_prefix in Settings relative to the share.',
       ],
       troubleshooting:
-        'Use the share name alone without slashes. For timeouts, check that the API server can reach the SMB port.',
+        'Use the share name alone without slashes. For timeouts, check that the API server can reach the SMB port. A NAS on a private network works only if the server admin allows private endpoints.',
     },
   ],
   [
@@ -73,7 +73,7 @@ const guides = new Map<string, Guide>([
         'Uploads are limited to 64 MiB. Deletion is permanent. Only empty folders can be removed. Quota covers the entire filesystem.',
       ],
       troubleshooting:
-        'Confirm that the subfolder exists and the API can read and write it. To change folders, rotate credentials using {"subfolder":"teams/design"}.',
+        'Confirm that the subfolder exists and the API can read and write it. To change folders, edit the account and enter another relative subfolder.',
     },
   ],
 ])

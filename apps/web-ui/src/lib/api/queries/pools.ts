@@ -29,6 +29,13 @@ export const poolDisabledKey = (wsId: string) => [...poolKey(wsId), 'disabled'] 
 const live = { retry: false, staleTime: 0, gcTime: 0 } as const
 
 export const poolQueries = {
+  locations: (wsId: string) =>
+    queryOptions({
+      ...live,
+      refetchOnWindowFocus: false,
+      queryKey: [...poolKey(wsId), 'locations'],
+      queryFn: ({ signal }) => poolServices.locations(wsId, signal),
+    }),
   list: (wsId: string) =>
     queryOptions({
       ...live,

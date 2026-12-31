@@ -347,20 +347,14 @@ func (p *sharedPool) ensureFolder(ctx context.Context, root string, srcs sharedM
 func (p *sharedPool) createFolder(ctx context.Context, parent string, srcs sharedMembers, name string) (id string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, poolGoogleTimeout)
 	defer cancel()
+	var unlock func()
 	for {
-		tx, err := p.uploads.db.BeginTx(ctx, nil)
-		if err != nil {
-			return "", err
-		}
 		var locked bool
-		err = tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('storage_pool_folder:'||$1))`, parent).Scan(&locked)
-		if err == nil && locked {
-			defer tx.Rollback()
-			break
-		}
-		tx.Rollback() // waiting must not hold a connection
-		if err != nil {
+		if unlock, locked, err = tryProviderLock(ctx, p.uploads.db, "storage_pool_folder:"+parent); err != nil {
 			return "", err
+		}
+		if locked {
+			break
 		}
 		select {
 		case <-ctx.Done():
@@ -368,6 +362,7 @@ func (p *sharedPool) createFolder(ctx context.Context, parent string, srcs share
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+	defer unlock()
 	if id, err = p.folder(ctx, parent, srcs, []string{name}); !errors.Is(err, connectors.ErrMissing) {
 		return id, err
 	}
@@ -378,6 +373,7 @@ func (p *sharedPool) createFolder(ctx context.Context, parent string, srcs share
 		}
 		f, e := s.PoolMediaCreateFolder(ctx, parent, name)
 		if e == nil {
+			unlock() // expire needs a connection of its own
 			p.expire(ctx, parent)
 			return f.ID, nil
 		}

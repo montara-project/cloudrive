@@ -9,6 +9,8 @@ import hetzner from '@/assets/s3/hetzner.png'
 import spaces from '@/assets/s3/spaces.svg'
 import storj from '@/assets/s3/storj.svg'
 import wasabi from '@/assets/s3/wasabi.svg'
+import { logos as presetLogos } from '@/components/block/providers/model'
+import { cloudDrive } from '@/components/block/storage/cloud-drives'
 import { s3Guides } from '@/components/block/storage/s3-guides'
 
 import { providerTitle } from './account-name'
@@ -23,9 +25,14 @@ export function AccountIcon({
   protocol,
   brand = slug === 'b2' ? 'b2' : undefined,
 }: Provider) {
-  const logo = logos.get(brand ?? '')
+  const drive = cloudDrive(brand)
+  const logo = drive ? presetLogos[drive.kind] : logos.get(brand ?? '')
   const title =
-    (brand && logo && s3Guides.get(brand)?.name) || provider || providerTitle(slug) || 'Storage'
+    drive?.name ||
+    (brand && logo && s3Guides.get(brand)?.name) ||
+    provider ||
+    providerTitle(slug) ||
+    'Storage'
   const PoolIcon =
     slug === 'virtual_pool' ? IconStack2 : slug === 'shared_pool' ? IconDatabase : null
   const s3 = brand || slug?.startsWith('s3')

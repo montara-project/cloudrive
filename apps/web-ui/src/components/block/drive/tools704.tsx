@@ -25,15 +25,38 @@ type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
+const pillPrimary =
+  'h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]'
+const pillOutline = 'h-11 rounded-full border-border px-5 font-bold shadow-none sm:h-[42px]'
+const pillSmall = 'h-10 rounded-full border-border px-4 font-bold shadow-none max-sm:h-11'
+const pillSmallPrimary =
+  'h-10 rounded-full bg-[#0078D4] px-4 font-extrabold text-white shadow-none hover:bg-[#0069BF] max-sm:h-11'
+
 export function Tools704(props: Props) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-24px)] overflow-y-auto rounded-xl p-4 sm:p-6">
-        <DialogHeader>
-          <DialogTitle>Google Drive tools</DialogTitle>
-          <DialogDescription className="break-all">{props.entry.name}</DialogDescription>
-        </DialogHeader>
-        {props.open && <Details key={props.entry.account_id + ':' + props.entry.id} {...props} />}
+      <DialogContent className="flex max-h-[calc(100dvh-24px)] w-[calc(100%-24px)] flex-col gap-0 overflow-hidden rounded-[20px] p-0 font-nunito sm:rounded-[20px] [&>button]:end-3 [&>button]:top-3 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center">
+        <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-5 sm:px-6 sm:pt-6">
+          <DialogHeader className="mb-4 pe-10 text-start">
+            <DialogTitle className="text-[22px] font-black tracking-tight sm:text-2xl">
+              Google Drive tools
+            </DialogTitle>
+            <DialogDescription className="break-all text-[15px] font-semibold text-[#526781] dark:text-muted-foreground">
+              {props.entry.name}
+            </DialogDescription>
+          </DialogHeader>
+          {props.open && <Details key={props.entry.account_id + ':' + props.entry.id} {...props} />}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t bg-[#F8FAFD] px-5 py-4 sm:px-6 dark:bg-card">
+          <Button
+            type="button"
+            variant="outline"
+            className={pillOutline}
+            onClick={() => props.onOpenChange(false)}
+          >
+            Close
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   )
@@ -83,7 +106,7 @@ function Details({ wsId, entry, editable }: Props) {
   return (
     <div className="grid min-w-0 gap-4 text-sm">
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" asChild>
+        <Button size="sm" asChild className={pillPrimary}>
           <a href={href} target="_blank" rel="noopener noreferrer">
             Open in Google {editor?.title ?? 'Drive'}
           </a>
@@ -93,8 +116,10 @@ function Details({ wsId, entry, editable }: Props) {
           editor.formats.map((format) => (
             <Button
               key={format}
+              type="button"
               size="sm"
               variant="outline"
+              className={pillOutline}
               disabled={download.isPending}
               onClick={() => save(format)}
             >
@@ -121,8 +146,10 @@ function Details({ wsId, entry, editable }: Props) {
       <div className="flex flex-wrap gap-2 border-t pt-3">
         {canRead && (
           <Button
+            type="button"
             size="sm"
             variant="outline"
+            className={pillSmall}
             aria-pressed={tab === 'revisions'}
             onClick={() => setTab('revisions')}
           >
@@ -130,8 +157,10 @@ function Details({ wsId, entry, editable }: Props) {
           </Button>
         )}
         <Button
+          type="button"
           size="sm"
           variant="outline"
+          className={pillSmall}
           aria-pressed={tab === 'activity'}
           onClick={() => setTab('activity')}
         >
@@ -217,7 +246,12 @@ function History({
           {status.isError ? (
             <p role="alert">
               Status unavailable. Check Google Drive.{' '}
-              <Button size="sm" onClick={() => void status.refetch()}>
+              <Button
+                type="button"
+                size="sm"
+                className={pillSmallPrimary}
+                onClick={() => void status.refetch()}
+              >
                 Retry status
               </Button>
             </p>
@@ -228,8 +262,10 @@ function History({
             </BusyLabel>
           )}
           <Button
+            type="button"
             size="sm"
             variant="outline"
+            className={pillSmall}
             disabled={cancelJob.isPending}
             onClick={() =>
               cancelJob.mutate(active.data ?? '', { onSuccess: () => void status.refetch() })
@@ -263,8 +299,10 @@ function History({
           )}
           <div className="flex flex-wrap gap-2">
             <Button
+              type="button"
               size="sm"
               variant="outline"
+              className={pillSmall}
               disabled={restore.isPending}
               ref={cancelButton}
               onClick={() => choose(undefined)}
@@ -272,7 +310,9 @@ function History({
               Cancel
             </Button>
             <Button
+              type="button"
               size="sm"
+              className={pillSmallPrimary}
               disabled={
                 restore.isPending ||
                 choice.head !== file.headRevisionId ||
@@ -342,8 +382,10 @@ function History({
                 {' '}
                 {file.copyAllowed && (
                   <Button
+                    type="button"
                     size="sm"
                     variant="outline"
+                    className={pillSmall}
                     disabled={!!choice || running}
                     onClick={() => select(rev, true)}
                   >
@@ -352,8 +394,10 @@ function History({
                 )}{' '}
                 {file.capabilities.canModifyContent && (
                   <Button
+                    type="button"
                     size="sm"
                     variant="outline"
+                    className={pillSmall}
                     disabled={!!choice || running}
                     onClick={() => select(rev, false)}
                   >
@@ -366,7 +410,9 @@ function History({
       ))}
       {history.hasNextPage && (
         <Button
+          type="button"
           variant="outline"
+          className={pillOutline}
           disabled={history.isFetchingNextPage}
           onClick={() => void history.fetchNextPage()}
         >

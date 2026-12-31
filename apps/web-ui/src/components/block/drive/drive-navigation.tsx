@@ -9,7 +9,15 @@ import {
   IconCloud,
 } from '@tabler/icons-react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
-import { createContext, useContext, type ReactNode, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 
@@ -30,11 +38,10 @@ export function DriveHistory({ children }: { children: ReactNode }) {
       }),
     [router]
   )
-  return (
-    <HistoryContext.Provider value={{ back: index > first, forward: index < last }}>
-      {children}
-    </HistoryContext.Provider>
-  )
+  const back = index > first
+  const forward = index < last
+  const value = useMemo(() => ({ back, forward }), [back, forward])
+  return <HistoryContext.Provider value={value}>{children}</HistoryContext.Provider>
 }
 
 export function DriveNavigation({
@@ -147,7 +154,7 @@ export function DriveNavigation({
           </span>
         ))}
       </nav>
-      {!expanded && (
+      {browse && !expanded && (
         <Button
           variant="ghost"
           size="icon"
@@ -162,32 +169,32 @@ export function DriveNavigation({
           <IconSearch />
         </Button>
       )}
-      <div
-        className={
-          'relative sm:ml-2 sm:block sm:w-[28%] sm:max-w-96 sm:flex-none ' +
-          (expanded ? 'min-w-0 flex-1' : 'hidden')
-        }
-      >
-        <IconSearch className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-3 size-4 text-muted-foreground" />
-        <Input
-          ref={search}
-          type="search"
-          className="min-h-[34px] rounded-lg text-base md:text-sm pl-9"
-          disabled={browse?.disableSearch}
-          aria-label={browse ? 'Search loaded items in this folder' : 'Search files'}
-          placeholder={
-            browse ? 'Search loaded items' : account ? 'Search ' + name : 'Search all files'
+      {browse && (
+        <div
+          className={
+            'relative sm:ml-2 sm:block sm:w-[28%] sm:max-w-96 sm:flex-none ' +
+            (expanded ? 'min-w-0 flex-1' : 'hidden')
           }
-          value={q}
-          onChange={(e) => void set({ q: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              void set({ q: null })
-              expand(false)
-            }
-          }}
-        />
-      </div>
+        >
+          <IconSearch className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-3 size-4 text-muted-foreground" />
+          <Input
+            ref={search}
+            type="search"
+            className="min-h-[34px] rounded-lg text-base md:text-sm pl-9"
+            disabled={browse?.disableSearch}
+            aria-label="Search loaded items in this folder"
+            placeholder="Search loaded items"
+            value={q}
+            onChange={(e) => void set({ q: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                void set({ q: null })
+                expand(false)
+              }
+            }}
+          />
+        </div>
+      )}
       {expanded && (
         <Button
           variant="ghost"

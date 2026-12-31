@@ -38,7 +38,7 @@ func (m moverS3) hideAmazon(ctx context.Context, full, etag string) (string, err
 		return "", errMoverUnavailable
 	}
 	req.Header = header
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Transport: m.s.options.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", errMoverUnavailable

@@ -12,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@cloudrive/shared/ui'
-import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react'
+import { IconCloud, IconPlus } from '@tabler/icons-react'
 import { useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -26,8 +26,7 @@ import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 import type { AccountOption, PoolForm } from './form'
 
 import { poolSpace } from './capacity'
-
-const action = 'size-7 pointer-coarse:size-11'
+import { addButton, PoolInput, RowActions } from './form-parts'
 
 export function MembersField({
   wsId,
@@ -69,26 +68,38 @@ export function MembersField({
           )
           field.removeValue(index)
         }
+        const add = (
+          <AddAccount
+            freeLabel={freeLabel}
+            space={space}
+            accounts={free}
+            add={(id) => field.pushValue(newMember(id))}
+          />
+        )
         return (
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Accounts, first one has priority</legend>
-            <p className="text-xs text-muted-foreground">
-              Reserve is space the pool never uses. Google Drive accounts always keep their own
-              reserve free, 3 GB unless changed. Limit caps what this pool stores on the account.
-              Set one where the provider does not report its capacity.
-            </p>
+          <fieldset className="min-w-0 space-y-3 border-t pt-[18px]">
+            <legend className="sr-only">Accounts</legend>
+            <div>
+              <h3 className="text-base font-extrabold">Accounts</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The first account has priority. Reserve is space the pool never uses. Google Drive
+                accounts always keep their own reserve free, 3 GB unless changed. Limit caps what
+                this pool stores on the account. Set one where the provider does not report its
+                capacity.
+              </p>
+            </div>
             {members.length > 0 && (
-              <ol className="divide-y rounded-lg border">
+              <ol className="divide-y rounded-xl border">
                 {members.map((member, i) => {
                   const account = accounts.find((a) => a.id === member.account_id)
                   const name = account?.name ?? 'Unavailable account'
                   return (
-                    <li key={member.account_id} className="space-y-2 p-3">
-                      <div className="flex items-center gap-1">
-                        <span className="w-5 shrink-0 text-xs text-muted-foreground tabular-nums">
+                    <li key={member.account_id} className="space-y-3 p-4">
+                      <div className="flex items-center gap-3 max-sm:flex-wrap max-sm:justify-end">
+                        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-[13px] font-extrabold text-[#006abf] tabular-nums dark:text-primary">
                           {i + 1}
                         </span>
-                        <span className="min-w-0 flex-1 text-sm font-medium">
+                        <span className="min-w-0 flex-1 text-[14.5px] font-extrabold max-sm:basis-[calc(100%-3rem)]">
                           <AccountIdentity
                             wrap
                             name={name}
@@ -96,65 +107,34 @@ export function MembersField({
                             brand={account?.brand}
                             provider={account?.provider}
                           />
-                          <span className="block pl-5 text-xs font-normal tabular-nums text-muted-foreground">
+                          <span className="block text-[13px] font-semibold tabular-nums text-muted-foreground">
                             {freeLabel(member.account_id)}
                           </span>
                         </span>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className={action}
-                          title="Move up"
-                          aria-label={`Move ${name} up`}
-                          disabled={i === 0}
-                          onClick={() => field.moveValue(i, i - 1)}
-                        >
-                          <IconArrowUp />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className={action}
-                          title="Move down"
-                          aria-label={`Move ${name} down`}
-                          disabled={i === members.length - 1}
-                          onClick={() => field.moveValue(i, i + 1)}
-                        >
-                          <IconArrowDown />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          className={action}
-                          title="Remove from pool"
-                          aria-label={`Remove ${name}`}
-                          onClick={() => remove(i)}
-                        >
-                          <IconX />
-                        </Button>
+                        <RowActions
+                          name={name}
+                          index={i}
+                          count={members.length}
+                          move={field.moveValue}
+                          remove={remove}
+                        />
                       </div>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <form.AppField
                           name={`members[${i}].reserve_gb`}
-                          children={(size) => (
-                            <size.NumberField
-                              label="Reserve (GB)"
+                          children={() => (
+                            <PoolInput
+                              label="Reserve"
+                              unit="GB"
+                              optional
                               placeholder="Account default"
-                              allowNegative={false}
                             />
                           )}
                         />
                         <form.AppField
                           name={`members[${i}].limit_gb`}
-                          children={(size) => (
-                            <size.NumberField
-                              label="Limit (GB)"
-                              placeholder="No limit"
-                              allowNegative={false}
-                            />
+                          children={() => (
+                            <PoolInput label="Limit" unit="GB" optional placeholder="No limit" />
                           )}
                         />
                       </div>
@@ -164,10 +144,13 @@ export function MembersField({
               </ol>
             )}
             {selected.length > 0 && (
-              <div role="status" className="rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+              <div
+                role="status"
+                className="space-y-1 rounded-xl bg-[#f1f7fe] p-4 text-sm dark:bg-blue-950"
+              >
                 <div className="flex flex-wrap items-baseline justify-between gap-1">
-                  <span>Estimated space available to pool</span>
-                  <strong className="text-sm tabular-nums">
+                  <span className="font-extrabold">Estimated space available to pool</span>
+                  <strong className="text-base font-extrabold tabular-nums">
                     {capacity.isPending
                       ? 'Checking…'
                       : space.total == null
@@ -189,19 +172,22 @@ export function MembersField({
               <p role="alert" className="text-sm">
                 Could not load the connected accounts. Close this dialog and try again.
               </p>
-            ) : free.length ? (
-              <AddAccount
-                freeLabel={freeLabel}
-                space={space}
-                accounts={free}
-                add={(id) => field.pushValue(newMember(id))}
-              />
-            ) : (
-              <p className="text-xs text-muted-foreground">
+            ) : !free.length ? (
+              <p className="text-sm text-muted-foreground">
                 {accounts.length
                   ? 'Every connected account is in this pool.'
                   : 'Connect a storage account first.'}
               </p>
+            ) : members.length ? (
+              add
+            ) : (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">
+                <span className="grid size-[38px] shrink-0 place-items-center rounded-[10px] bg-primary/10 text-[#006abf] dark:text-primary">
+                  <IconCloud className="size-[21px]" aria-hidden />
+                </span>
+                <p className="min-w-0 flex-1 basis-36 font-extrabold">No accounts added yet</p>
+                {add}
+              </div>
             )}
             {field.state.meta.errors.length > 0 && <FieldError errors={field.state.meta.errors} />}
           </fieldset>
@@ -227,14 +213,14 @@ function AddAccount({
     // Modal, so the list scrolls while the dialog around it locks scrolling.
     <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
+        <Button type="button" variant="outline" className={addButton}>
           <IconPlus /> Add account
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         collisionPadding={12}
-        className="w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden p-0"
+        className="w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl p-0 font-nunito"
       >
         <Command
           label="Add account"
@@ -252,7 +238,7 @@ function AddAccount({
                 key={a.id}
                 value={a.id}
                 keywords={[a.name, a.provider ?? '']}
-                className="min-h-10 flex-col items-start gap-0.5 cursor-pointer rounded-lg px-2"
+                className="min-h-[49px] flex-col items-start gap-0.5 cursor-pointer rounded-lg px-2 font-bold"
                 onSelect={() => {
                   add(a.id)
                   setOpen(false)
@@ -265,7 +251,7 @@ function AddAccount({
                   brand={a.brand}
                   provider={a.provider}
                 />
-                <span className="flex w-full flex-wrap justify-between gap-x-2 pl-5 text-xs text-muted-foreground tabular-nums">
+                <span className="flex w-full flex-wrap justify-between gap-x-2 pl-5 text-[13px] font-semibold text-muted-foreground tabular-nums">
                   <span>{freeLabel(a.id)}</span>
                   <Projection bytes={space.withAccount(a.id)} partial={space.unknown > 0} />
                 </span>
@@ -281,7 +267,7 @@ function AddAccount({
 function Projection({ bytes, partial }: { bytes: number | null; partial: boolean }) {
   if (bytes == null) return <span>Pool total unknown</span>
   return (
-    <span className="font-medium text-foreground">
+    <span className="font-bold text-foreground">
       {partial ? 'Known pool space' : 'Pool if added'} · {formatBytes(bytes)}
     </span>
   )

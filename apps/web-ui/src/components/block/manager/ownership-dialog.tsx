@@ -42,7 +42,10 @@ export default function OwnershipDialog({
         title="Some requests were not confirmed"
         description="Check each file before you try again."
       >
-        <ul role="alert" className="max-h-60 divide-y overflow-y-auto rounded-lg border">
+        <ul
+          role="alert"
+          className="scrollbar-seamless max-h-60 divide-y overflow-y-auto rounded-[11px] border border-border"
+        >
           {problems.map((problem) => (
             <li key={problem.file_id} className="p-2 wrap-anywhere">
               <p className="font-medium">
@@ -53,7 +56,12 @@ export default function OwnershipDialog({
           ))}
         </ul>
         <div className="mt-4 flex justify-end">
-          <Button type="button" variant="primary" onClick={close}>
+          <Button
+            type="button"
+            variant="primary"
+            className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
+            onClick={close}
+          >
             Close
           </Button>
         </div>
@@ -89,7 +97,7 @@ export default function OwnershipDialog({
       ) : preview.isError ? (
         <Failure error={preview.error} retry={() => void preview.refetch()} />
       ) : (
-        <ul className="max-h-52 divide-y overflow-y-auto rounded-lg border">
+        <ul className="scrollbar-seamless max-h-52 divide-y overflow-y-auto rounded-[11px] border border-border">
           {preview.data.map((item) => (
             <li key={item.file_id} className="p-2">
               <p className="font-medium wrap-anywhere">{item.name}</p>

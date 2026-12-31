@@ -1,12 +1,6 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { BusyLabel, Button } from '@cloudrive/shared/ui'
-import {
-  IconFolder,
-  IconHistory,
-  IconLayoutDashboard,
-  IconPlus,
-  IconRefresh,
-} from '@tabler/icons-react'
+import { IconCircleCheck, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { parseAsString, useQueryStates } from 'nuqs'
 import { useEffect, useRef, useState } from 'react'
@@ -20,16 +14,20 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { poolDisabledKey, poolQueries } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
 
+import { useGoogleAccounts } from '../drive/google-accounts'
+import { primaryButton } from '../drive/shared-controls'
+import { formatRelTime } from '../settings/s3-parts'
 import { VirtualPoolDetail } from '../virtual-pools/detail'
 import { VirtualPoolList } from '../virtual-pools/list'
 import { safePrefix } from '../virtual-pools/model'
 import { PoolCreate } from './pool-create'
 import { PoolDetail } from './pool-detail'
-import { PoolDisabledList } from './pool-disabled'
 import { PoolHistory } from './pool-history'
+import { PoolList } from './pool-list'
 import { formatPoolAutoNotice } from './pool-model'
-import { Capacity, HealthBadge, isDenied, Notice } from './pool-parts'
+import { isDenied, Notice, poolHeading, poolOutline } from './pool-parts'
 import { isPending } from './pool-queue'
+import { PoolSetup } from './pool-setup'
 import { usePoolUploads } from './pool-upload-context'
 
 export default function PoolsContent() {
@@ -41,7 +39,7 @@ export default function PoolsContent() {
   const showVirtual = (id: string | null, folder = '') =>
     void navigate({ vpool: id, prefix: folder || null })
   return (
-    <div className="@container flex min-w-0 flex-col gap-4 text-sm">
+    <div className="@container flex min-w-0 flex-col gap-5 text-sm font-nunito text-[#14243c] [--muted-foreground:#465f7c] [--primary:#0078d4] dark:text-foreground dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff] lg:mx-6 lg:mt-1 lg:-mb-1">
       {wsId && vpool ? (
         <VirtualPoolDetail
           key={`${wsId}:${vpool}`}
@@ -78,6 +76,9 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
   const show = (id: string | null, view: 'overview' | 'files' | 'history' | null = null) =>
     void navigate({ pool: id, view: id ? view : null, folder: null })
   const list = useQuery({ ...poolQueries.list(wsId), enabled: !pool })
+  const disabled = useQuery({ ...poolQueries.disabled(wsId), enabled: !pool && list.isSuccess })
+  const google = useGoogleAccounts(wsId)
+  const [scanned, setScanned] = useState('')
   const listIsSuccess = list.isSuccess
   const refetchList = list.refetch
   const denied = isDenied(list.error)
@@ -86,6 +87,7 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
     retry: false,
     mutationFn: () => poolServices.auto(wsId),
     onSuccess: (result) => {
+      setScanned(new Date().toISOString())
       const notice = formatPoolAutoNotice(result)
       setAutoNotice(notice)
       if (result.created > 0) {
@@ -118,7 +120,7 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
     setAutoNotice(null)
     runAutoSync(undefined, {
       onSuccess: (result) => {
-        if (result.created === 0 && !result.partial) toast.success('Virtual drives are up to date')
+        if (result.created === 0 && !result.partial) toast.success('Storage pools are up to date')
       },
       onError: (error) => {
         if (isDenied(error)) {
@@ -131,50 +133,55 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
     })
   }
 
-  const actions = !pool && list.isSuccess && !denied && (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        disabled={autoSync.isPending}
-        onClick={rescan}
-      >
-        <IconRefresh className={autoSync.isPending ? 'animate-spin' : undefined} />
-        Rescan
-      </Button>
-      <Button variant="outline" size="sm" onClick={() => setCreating({})}>
-        <IconPlus />
-        New shared pool
-      </Button>
-    </div>
+  const first = list.isSuccess && !list.data.length && !disabled.data?.length && !disabled.isError
+  const accounts = google.accounts.filter(
+    (a) => !a.settings?.root_folder_id || a.settings.root_folder_id === 'root'
   )
-
+  const connected = accounts.length > 0
+  const create = () => setCreating({})
   return (
     <>
       {!pool && (
-        <PageHeader
-          title="Storage Pools"
-          description="Combine accounts from any provider, or use one shared Google Drive folder across accounts."
-        />
-      )}
-      {!pool && <VirtualPoolList wsId={wsId} open={openVirtual} />}
-      {!pool && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">Google shared pools</h2>
-            <p className="text-xs text-muted-foreground">
-              One shared Google Drive folder, used by several accounts.
-            </p>
-          </div>
-          {actions}
-        </div>
+        <>
+          <h1 className="text-[28px] font-black leading-10 tracking-tight max-sm:text-2xl">
+            Storage Pools
+          </h1>
+          <VirtualPoolList wsId={wsId} open={openVirtual} />
+          <header className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h2 className={poolHeading}>Google shared pools</h2>
+              {!first && (
+                <p className="mt-1 text-muted-foreground">
+                  Use one shared Google Drive folder across several accounts.
+                </p>
+              )}
+            </div>
+            {list.isSuccess && !denied && (!first || connected) && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  className={poolOutline}
+                  variant="outline"
+                  disabled={autoSync.isPending}
+                  onClick={rescan}
+                >
+                  <IconRefresh className={autoSync.isPending ? 'animate-spin' : undefined} /> Rescan
+                </Button>
+                {!first && (
+                  <Button className={primaryButton} onClick={create}>
+                    <IconPlus />
+                    New pool
+                  </Button>
+                )}
+              </div>
+            )}
+          </header>
+        </>
       )}
       {!pool && list.isSuccess && !denied && (autoSync.isPending || autoNotice) && (
         <div
           role="status"
           data-pool-auto-status
-          className="rounded-xl border bg-card px-3 py-2 text-xs text-muted-foreground"
+          className="rounded-[15px] border bg-card px-4 py-3 text-[13px] text-muted-foreground"
         >
           {autoSync.isPending ? <BusyLabel>Checking shared folders…</BusyLabel> : autoNotice}
         </div>
@@ -194,92 +201,51 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
         <BusyLabel>Loading pools…</BusyLabel>
       ) : list.isError ? (
         <Notice error={list.error} retry={() => void list.refetch()} />
-      ) : list.data.length ? (
-        <ul className="grid gap-3 @2xl:grid-cols-2">
-          {list.data.map((item) => (
-            <li
-              key={item.id}
-              data-pool-id={item.id}
-              className="flex min-w-0 flex-col rounded-2xl border bg-card transition-colors hover:border-primary/30"
-            >
-              <button
-                type="button"
-                onClick={() => show(item.id, 'files')}
-                className="flex-1 cursor-pointer space-y-3 rounded-t-2xl p-4 text-left transition-colors hover:bg-accent/40 focus-visible:ring-2"
-              >
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 text-base font-semibold wrap-anywhere">{item.name}</span>
-                  <HealthBadge health={item.health} />
-                </span>
-                <span className="block text-xs text-muted-foreground wrap-anywhere">
-                  {item.folder_name} · {item.members.length}{' '}
-                  {item.members.length === 1 ? 'account' : 'accounts'}
-                </span>
-                <Capacity value={item.capacity} label={`Storage used by ${item.name}`} />
-              </button>
-              <div className="flex flex-wrap items-center gap-1 border-t px-2 py-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => show(item.id, 'files')}
-                >
-                  <IconFolder className="size-3.5" />
-                  Files
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => show(item.id, 'overview')}
-                >
-                  <IconLayoutDashboard className="size-3.5" />
-                  Overview
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => show(item.id, 'history')}
-                >
-                  <IconHistory className="size-3.5" />
-                  History
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          No shared pools yet. Share a Google Drive folder as Editor or use New shared pool to add
-          one manually.
-        </p>
-      )}
-      {!pool && list.isSuccess && !denied && (
-        <PoolDisabledList wsId={wsId} onRestore={(item) => setCreating({ candidate: item })} />
-      )}
-      {!pool && list.isSuccess && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Recent activity</h2>
+        <>
+          {disabled.isError && (
+            <Notice error={disabled.error} retry={() => void disabled.refetch()} />
+          )}
+          {first ? (
+            disabled.isPending || google.loading ? (
+              <BusyLabel>Loading accounts…</BusyLabel>
+            ) : google.failed ? (
+              <p role="alert">Could not load Google accounts. Reload the page to try again.</p>
+            ) : (
+              <PoolSetup connected={connected} create={create} />
+            )
+          ) : (
+            <PoolList
+              pools={list.data}
+              disabled={disabled.isError ? [] : (disabled.data ?? [])}
+              show={show}
+              restore={(candidate) => setCreating({ candidate })}
+              scan={
+                scanned &&
+                autoSync.isSuccess &&
+                !autoSync.data.partial && (
+                  <span
+                    className="flex items-center gap-2 text-[13px] text-muted-foreground py-2"
+                    title={new Date(scanned).toLocaleString()}
+                  >
+                    <IconCircleCheck className="size-4 text-emerald-600" />
+                    Scanned {formatRelTime(scanned)}
+                  </span>
+                )
+              }
+            />
+          )}
           <PoolHistory wsId={wsId} />
-        </section>
+        </>
       )}
       {creating && (
         <PoolCreate
           key={creating.candidate?.folder_id ?? 'manual'}
           wsId={wsId}
-          initialCandidate={
-            creating.candidate
-              ? {
-                  folder_id: creating.candidate.folder_id,
-                  name: creating.candidate.name,
-                  owner: null,
-                }
-              : undefined
-          }
+          accounts={accounts}
+          restricted={!!google.accounts.length && !connected}
+          failed={google.failed}
+          initialCandidate={creating.candidate}
           close={() => setCreating(undefined)}
           created={(created) => {
             setCreating(undefined)

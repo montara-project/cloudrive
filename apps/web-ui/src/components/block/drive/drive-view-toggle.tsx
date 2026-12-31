@@ -15,6 +15,10 @@ export function useDriveDisplay() {
     changeView(value)
     localStorage.setItem('drive:view', value)
   }
+  return { view, setView, ...useDriveSort() }
+}
+
+export function useDriveSort() {
   const [sort, setSort] = useState<SortOrder>({ field: 'modified', direction: 'desc' })
   function changeSort(field: SortField) {
     setSort({
@@ -29,7 +33,7 @@ export function useDriveDisplay() {
             : 'desc',
     })
   }
-  return { view, setView, sort, changeSort }
+  return { sort, changeSort }
 }
 
 export function DriveViewToggle({

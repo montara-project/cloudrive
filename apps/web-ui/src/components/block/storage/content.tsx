@@ -1,13 +1,11 @@
-import { Button } from '@cloudrive/shared/ui'
-import { IconPlugConnected } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
-import PageHeader from '@/components/layout/page-header'
+import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
-import { ConnectStorageAccountForm } from './form'
-import StorageOverview from './overview'
+import { ConnectionDialog } from './connection-dialog'
+import { Directory } from './directory'
 
 // OAuthCallbackToast reads the server callback's query result
 // (?connected=<slug>&status=ok|error&reason=…), surfaces it, and strips the
@@ -61,41 +59,22 @@ const REASON_DESCRIPTIONS: Record<string, string> = {
 export default function StorageContent() {
   const [openAdd, setOpenAdd] = useState(false)
   useOAuthCallbackToast()
-  const { workspace, wsId } = useWorkspaceContext()
-
-  const header = (
-    <PageHeader
-      title="Storage"
-      description={
-        <span className="hidden md:inline">
-          {workspace
-            ? `View all cloud accounts connected to ${workspace.name}, then connect or disconnect accounts.`
-            : 'View all cloud accounts, their quotas, then connect or disconnect accounts.'}
-        </span>
-      }
-      actions={
-        <>
-          <Button
-            variant="primary"
-            size="md"
-            className="rounded-full"
-            disabled={!wsId}
-            onClick={() => setOpenAdd(true)}
-          >
-            <IconPlugConnected className="size-4" /> Connect
-          </Button>
-        </>
-      }
-    />
-  )
-
+  const { wsId, orgId, isLoading } = useWorkspaceContext()
+  const user = useSession().data?.user.id
+  if (!wsId || !user)
+    return (
+      <p>{isLoading || !user ? 'Loading accounts…' : 'Select a workspace to manage accounts.'}</p>
+    )
   return (
-    <div className="flex flex-col gap-3 md:gap-4 max-md:[&_header]:flex-nowrap max-md:[&_header>div:first-child]:basis-auto">
-      {header}
-
-      <StorageOverview onConnect={() => setOpenAdd(true)} />
-
-      {wsId && <ConnectStorageAccountForm wsId={wsId} open={openAdd} onOpenChange={setOpenAdd} />}
-    </div>
+    <>
+      <Directory
+        key={JSON.stringify([orgId, wsId, user])}
+        ws={wsId}
+        org={orgId}
+        user={user}
+        connect={() => setOpenAdd(true)}
+      />
+      {openAdd && <ConnectionDialog key={wsId} wsId={wsId} onDismiss={() => setOpenAdd(false)} />}
+    </>
   )
 }

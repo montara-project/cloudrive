@@ -6,16 +6,17 @@ import (
 	"github.com/google/uuid"
 )
 
-// AddMemberRequest is shared by organization and workspace member creation.
-type AddMemberRequest struct {
-	UserID uuid.UUID `json:"user_id"`
-	Role   string    `json:"role"`
+type AddWorkspaceMemberRequest struct {
+	UserID *uuid.UUID `json:"user_id"`
+	Email  string     `json:"email"`
+	Role   string     `json:"role"`
 }
 
-func (dto AddMemberRequest) Validate(v *validator.MapValidator) {
-	v.Field("user_id").Required().UUID()
-	// The allowed role set differs between organizations and workspaces, so
-	// membership in a concrete set is enforced by each handler.
+func (dto AddWorkspaceMemberRequest) Validate(v *validator.MapValidator) {
+	// Either user_id (existing member) or email (looked up server-side) is
+	// required; the handler rejects requests carrying neither or both.
+	v.Field("user_id").UUID()
+	v.Field("email").String()
 	v.Field("role").String()
 }
 

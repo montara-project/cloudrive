@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import {
   actionLabel,
   filterPoolSuggestions,
+  filterPools,
+  selectedCapacity,
   formatOwnerLabel,
   paginateItems,
   percent,
@@ -10,6 +12,7 @@ import {
   summarizeSuggestionIssues,
 } from '../src/components/block/pools/pool-model'
 import { canRetryJob, PoolQueue } from '../src/components/block/pools/pool-queue'
+import { poolTime } from '../src/components/block/pools/pool-time'
 import { transfer } from '../src/components/block/pools/pool-transfer'
 
 const up = (offset, extra) => ({
@@ -311,4 +314,40 @@ test('pool suggestions query scopes by workspace and user without polling or foc
     if (prevWindow === undefined) delete globalThis.window
     else globalThis.window = prevWindow
   }
+})
+
+test('pool list combines health, search and account filters without changing the source order', () => {
+  const pool = (name, health, free_bytes) => ({
+    name,
+    health,
+    folder_name: name + ' folder',
+    capacity: { free_bytes },
+    members: [{ account_id: name, display_name: 'Owner', email: name + '@example.test' }],
+  })
+  const rows = [pool('A', 'healthy', null), pool('C', 'degraded', 0), pool('B', 'healthy', 42)]
+  const names = (tab, query = '', account = '', sort = 'attention') =>
+    filterPools(rows, tab, query, account, sort).map((p) => p.name)
+  expect(names('active')).toEqual(['C', 'A', 'B'])
+  expect(names('attention', ' c@EXAMPLE ')).toEqual(['C'])
+  expect(names('healthy', 'folder', 'B')).toEqual(['B'])
+  expect(names('healthy', '', 'C')).toEqual([])
+  expect(names('active', '', '', 'free')).toEqual(['B', 'C', 'A'])
+  expect(rows.map((p) => p.name)).toEqual(['A', 'C', 'B'])
+})
+
+test('pool setup counts owner once and distinguishes unavailable quotas from zero space', () => {
+  const accounts = [0, 62, 86, null].map((free_bytes, i) => ({ account_id: String(i), free_bytes }))
+  expect(selectedCapacity(accounts, '1', ['1', '2'])).toEqual({ count: 2, total: 148, largest: 86 })
+  expect(selectedCapacity(accounts, '0', [])).toEqual({ count: 1, total: 0, largest: 0 })
+  expect(selectedCapacity(accounts, '1', ['3'])).toEqual({ count: 2, total: null, largest: 62 })
+  expect(selectedCapacity(accounts, '3', [])).toEqual({ count: 1, total: null, largest: null })
+})
+
+test('pool dates use local calendar days and distinguish activity time from file age', () => {
+  const now = new Date(2026, 0, 1, 0, 12)
+  const beforeMidnight = new Date(2025, 11, 31, 23, 56).toISOString()
+  expect(poolTime(beforeMidnight, 'history', now)).toBe('Yesterday, 11:56 PM')
+  expect(poolTime(beforeMidnight, 'files', now)).toBe('Yesterday')
+  expect(poolTime(new Date(2026, 0, 1, 0, 10).toISOString(), 'files', now)).toBe('2 min ago')
+  expect(poolTime(null, 'files', now)).toBe('—')
 })

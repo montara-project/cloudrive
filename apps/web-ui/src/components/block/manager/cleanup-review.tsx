@@ -104,7 +104,7 @@ export default function CleanupReview({
           {failed.length > 0 && (
             <div role="alert" className="space-y-2">
               <p>{count(failed.length, 'item')} not confirmed:</p>
-              <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border">
+              <ul className="scrollbar-seamless max-h-60 divide-y overflow-y-auto rounded-[11px] border border-border">
                 {failed.map((result) => (
                   <li key={itemKey(result)} className="p-2 wrap-anywhere">
                     <p className="font-medium">{names.get(itemKey(result))}</p>
@@ -115,7 +115,12 @@ export default function CleanupReview({
             </div>
           )}
           <div className="flex justify-end">
-            <Button type="button" variant="primary" onClick={close}>
+            <Button
+              type="button"
+              variant="primary"
+              className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
+              onClick={close}
+            >
               Close
             </Button>
           </div>
@@ -144,7 +149,7 @@ export default function CleanupReview({
       {action !== 'restore' && pooled > 0 && (
         <p role="alert">{count(pooled, 'item')} used by a virtual drive.</p>
       )}
-      <ul className="max-h-52 divide-y overflow-y-auto rounded-lg border">
+      <ul className="scrollbar-seamless max-h-52 divide-y overflow-y-auto rounded-[11px] border border-border">
         {items.map((item) => (
           <li key={itemKey(item)} className="p-2">
             <p className="font-medium wrap-anywhere">{item.name}</p>

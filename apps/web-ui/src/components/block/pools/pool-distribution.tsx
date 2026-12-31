@@ -6,54 +6,49 @@ import type { Pool } from '@/lib/api/models/pools'
 
 import { poolQueries } from '@/lib/api/queries/pools'
 
-import { accountLabel, distributionSharePercent } from './pool-model'
-import { Notice } from './pool-parts'
+import { distributionSharePercent } from './pool-model'
+import { Notice, poolHeading } from './pool-parts'
 
 type Props = {
   wsId: string
   pool: Pool
   filesReady: boolean
+  colors: Map<string, string>
 }
 
-export function PoolDistributionCard({ wsId, pool, filesReady }: Props) {
+export function PoolDistributionCard({ wsId, pool, filesReady, colors }: Props) {
   const query = useQuery(poolQueries.distribution(wsId, pool.id, pool.folder_id, filesReady))
-  const memberNames = new Map(pool.members.map((m) => [m.account_id, accountLabel(m)]))
+  const memberNames = new Map(pool.members.map((m) => [m.account_id, m.display_name]))
 
   return (
     <section
       aria-label="Distribution by owner"
       data-pool-distribution
-      className="space-y-3 rounded-2xl border bg-card p-4"
+      className="min-w-0 space-y-4 rounded-[15px] border p-4 sm:p-6"
     >
-      <div className="space-y-0.5">
-        <h2 className="font-semibold">Distribution by owner</h2>
-        <p className="text-xs text-muted-foreground wrap-anywhere">
-          {query.data?.scope ||
-            `Direct files in “${pool.folder_name}” (subfolders excluded) · distinct files by owner`}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className={poolHeading}>Distribution by owner</h2>
+        {query.isSuccess && (
+          <span className="text-muted-foreground tabular-nums">
+            {query.data.files} {query.data.files === 1 ? 'file' : 'files'} ·{' '}
+            {formatBytes(query.data.bytes)}
+          </span>
+        )}
       </div>
-
+      <p className="text-muted-foreground wrap-anywhere">
+        Files directly in {pool.folder_name}, excluding subfolders.
+      </p>
       {!filesReady || query.isPending ? (
         <BusyLabel>Calculating distribution…</BusyLabel>
       ) : query.isError ? (
         <Notice error={query.error} retry={() => void query.refetch()} />
       ) : (
         <>
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-            <span className="font-semibold tabular-nums">
-              {query.data.files} {query.data.files === 1 ? 'file' : 'files'}
-            </span>
-            <span className="text-muted-foreground tabular-nums">
-              {formatBytes(query.data.bytes)} total
-            </span>
-            {query.data.unknown_sizes > 0 && (
-              <span className="text-xs text-muted-foreground">
-                {query.data.unknown_sizes}{' '}
-                {query.data.unknown_sizes === 1 ? 'file with' : 'files with'} unknown size
-              </span>
-            )}
-          </div>
-
+          {query.data.unknown_sizes > 0 && (
+            <p className="text-muted-foreground">
+              {query.data.unknown_sizes} files with unknown size
+            </p>
+          )}
           {(query.data.partial || query.data.stale) && (
             <p
               role="status"
@@ -68,7 +63,7 @@ export function PoolDistributionCard({ wsId, pool, filesReady }: Props) {
           {query.data.accounts.length === 0 ? (
             <p className="text-xs text-muted-foreground">No direct files in this folder yet.</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {query.data.accounts.map((row) => {
                 const label = (row.account_id && memberNames.get(row.account_id)) || row.name
                 const share = distributionSharePercent(
@@ -83,14 +78,18 @@ export function PoolDistributionCard({ wsId, pool, filesReady }: Props) {
                     data-distribution-owner={row.account_id ?? row.name}
                     className="space-y-1.5"
                   >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                      <span className="font-medium wrap-anywhere">{label}</span>
+                    <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                      <span className="font-bold wrap-anywhere">{label}</span>
                       <span className="text-muted-foreground tabular-nums">
                         {row.files} {row.files === 1 ? 'file' : 'files'} · {formatBytes(row.bytes)}
                         {row.unknown_sizes > 0 && ` (+${row.unknown_sizes} unknown)`} · {share}%
                       </span>
                     </div>
-                    <Progress aria-label={`${label} share`} value={share} />
+                    <Progress
+                      aria-label={`${label} share`}
+                      value={share}
+                      indicatorClassName={colors.get(row.account_id ?? '') ?? 'bg-slate-500'}
+                    />
                   </li>
                 )
               })}

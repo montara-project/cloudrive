@@ -6,6 +6,7 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 import { getQueryClient } from '@/lib/providers/query-client'
 
 import { services } from '../services'
+import { loadAccounts } from './load-accounts'
 
 export const LIST_S3_CREDENTIAL_QUERY_KEY = (wsId: string, params?: PaginateDto) => {
   return ['s3/credentials', wsId, params]
@@ -51,6 +52,12 @@ const revoke = (wsId: string) =>
   })
 
 export const s3CredentialQueries = {
+  all: (wsId: string) =>
+    queryOptions({
+      queryKey: ['s3/credentials', wsId, 'all'],
+      queryFn: () => loadAccounts(wsId, services.s3.credentials.list),
+      enabled: !!wsId,
+    }),
   list,
   create,
   revoke,

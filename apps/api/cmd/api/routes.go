@@ -22,15 +22,22 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	r.Post(handlers.GoogleWatchPath, handlers.GoogleWatchCallback(app))
 
 	// Public auth capability discovery so the login page renders only the
-	// sign-in methods enabled on this server (email/password, Google, OIDC,
-	// Turnstile). Registered before the Authula adapter which skips it.
+	// sign-in methods enabled on this server (email/password, Google, GitHub,
+	// Microsoft, OIDC, Turnstile). Registered before the Authula adapter which skips it.
+	providers := oauthProviders(app.Config)
+	enabled := func(name string) bool {
+		p, ok := providers[name]
+		return ok && p.IsEnabled()
+	}
 	r.Get(authBasePath+"/providers", func(c fiber.Ctx) error {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
 			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
 			"magic_link":     app.Config.Resend.Enabled(),
-			"google":         app.Config.Google.ClientID != "" && app.Config.Google.ClientSecret != "",
-			"oidc":           app.Config.Auth.OIDC.Enabled(),
+			"google":         enabled("google"),
+			"github":         enabled("github"),
+			"microsoft":      enabled("microsoft"),
+			"oidc":           enabled(oidcProvider),
 			"oidc_name":      app.Config.Auth.OIDC.ProviderName,
 			"turnstile":      app.Config.Turnstile.Active(),
 		})
@@ -63,6 +70,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 			},
 		}),
 		middlewares.Turnstile(app.Config.Turnstile.Active(), app.Config.Turnstile.Secret, app.Config.Turnstile.Hostnames),
+		redirectFailedCallback(app.Config.App.WebURL),
 		fiberadapter.New(fiberadapter.Config{
 			Handler: app.Auth.Handler(),
 			Next:    func(c fiber.Ctx) bool { return isAppAuthRoute(c.Path()) },
@@ -98,7 +106,6 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Organization members.
 	v1.Get("/organizations/:orgId/members", m.Authorization, h.OrganizationMember.List)
-	v1.Post("/organizations/:orgId/members", m.Authorization, m.Idempotency, h.OrganizationMember.Add)
 	v1.Patch("/organizations/:orgId/members/:userId", m.Authorization, m.Idempotency, h.OrganizationMember.UpdateRole)
 	v1.Delete("/organizations/:orgId/members/:userId", m.Authorization, m.Idempotency, h.OrganizationMember.Remove)
 
@@ -117,16 +124,28 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Patch("/workspaces/:wsId", m.Authorization, m.Idempotency, h.Workspace.Update)
 	v1.Delete("/workspaces/:wsId", m.Authorization, m.Idempotency, h.Workspace.Delete)
 
-	// Workspace members.
+	// Workspace members. Adding by email may create an invitation, so this
+	// route never goes through the idempotency cache (one-time token).
 	v1.Get("/workspaces/:wsId/members", m.Authorization, h.WorkspaceMember.List)
-	v1.Post("/workspaces/:wsId/members", m.Authorization, m.Idempotency, h.WorkspaceMember.Add)
+	v1.Post("/workspaces/:wsId/members", m.Authorization, h.WorkspaceMember.Add)
 	v1.Patch("/workspaces/:wsId/members/:userId", m.Authorization, m.Idempotency, h.WorkspaceMember.UpdateRole)
 	v1.Delete("/workspaces/:wsId/members/:userId", m.Authorization, m.Idempotency, h.WorkspaceMember.Remove)
 
 	// Storage accounts (connected provider accounts).
 	v1.Post("/storage/accounts", m.Authorization, m.Idempotency, h.StorageAccount.Connect)
+	// Read-only probe of unsaved credentials; bounded tighter than the
+	// global limiter because each call dials a user-supplied endpoint.
+	v1.Post("/storage/accounts/test-connection", m.Authorization, limiter.New(limiter.Config{
+		Max:        20,
+		Expiration: time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
+	}), h.StorageAccount.TestConnection)
 	v1.Get("/storage/accounts", m.Authorization, h.StorageAccount.List)
 	v1.Get("/storage/accounts/summary", m.Authorization, h.StorageAccount.Summary)
+	v1.Get("/storage/provider-presets", m.Authorization, h.StorageAccount.ProviderPresets)
+	v1.Post("/storage/provider-presets", m.Authorization, m.Idempotency, h.StorageAccount.ProviderPresets)
+	v1.Get("/storage/accounts/directory", m.Authorization, h.StorageAccount.Directory)
+	v1.Put("/storage/accounts/directory", m.Authorization, m.Idempotency, h.StorageAccount.Directory)
 	v1.Get("/storage/accounts/:accountId", m.Authorization, h.StorageAccount.Get)
 	v1.Patch("/storage/accounts/:accountId", m.Authorization, m.Idempotency, h.StorageAccount.Update)
 	v1.Put("/storage/accounts/:accountId/credentials", m.Authorization, m.Idempotency, h.StorageAccount.Rotate)

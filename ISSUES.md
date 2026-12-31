@@ -119,11 +119,10 @@ No critical findings. What follows is sorted by security level.
 
 ### SEC-011 ·
 
-**Status: ⏸ deferred — product decision — admin-consent enrollment vs invitation-consent; needs an owner call before code changes.** Org/workspace admins can attach arbitrary existing users without consent; members cannot leave
+**Partially resolved 2026-12-30.** New organization members must accept an email invitation. Direct enrollment by user ID was removed.
 
-- **Location:** `internal/handlers/organization_member.go:61-113` (Add: no invitation check), `internal/handlers/workspace_member.go:91-141`; removal requires owner/admin.
-- **Boundary/result:** requires admin privilege (defeats the invitation flow's purpose); cross-tenant reach is blocked by composite FKs. Product decision needed: consent or not; plus a self-serve leave endpoint.
-- **Fix:** require a pending invitation for Add, and allow self-removal.
+- Workspace admins can still assign existing organization members to workspaces. See `internal/handlers/workspace_member.go`.
+- Workspace consent and self-service leave remain open decisions.
 
 ### SEC-012 ·
 

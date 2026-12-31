@@ -19,12 +19,15 @@ import { PoolPreviewError, poolServices } from '@/lib/api/services/pools'
 import { getStoredUser } from '@/lib/auth/token-storage'
 
 import FileIcon from '../dashboard/file-icon'
+import PreviewAudio from '../drive/preview-audio'
+import { collectLimited } from '../drive/preview-audio-peaks'
 import { Pager, Tool } from '../drive/preview-controls'
 import { mediaAllowed, step } from '../drive/preview-format'
 import { PreviewLoading } from '../drive/preview-loading'
 import { Picture } from '../drive/preview-picture'
 import { poolDriveUrl, poolPreviewFormat } from './pool-model'
 
+const PreviewVideo = lazy(() => import('../drive/preview-video'))
 const PDF = lazy(() => import('../drive/preview-pdf'))
 const TextView = lazy(() => import('../drive/preview-text'))
 const Archive = lazy(() => import('../drive/preview-archive'))
@@ -48,6 +51,7 @@ function PoolMedia({
   fileId,
   folderId,
   name,
+  fileSize,
   fail,
 }: {
   kind: 'audio' | 'video'
@@ -56,6 +60,7 @@ function PoolMedia({
   fileId: string
   folderId: string
   name: string
+  fileSize?: number | null
   fail: () => void
 }) {
   const [errorMsg, setErrorMsg] = useState('')
@@ -162,7 +167,13 @@ function PoolMedia({
       </p>
     )
   }
-  const Player = kind
+  const loadedMetadata = () => setLoaded(true)
+  // Authenticated page fetch for the wave only; playback keeps the SW path.
+  const loadWave = async (signal: AbortSignal) =>
+    collectLimited(
+      (await poolServices.mediaStream(wsId, poolId, fileId, folderId, null, signal)).data,
+      signal
+    )
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
       {!loaded && (
@@ -171,17 +182,21 @@ function PoolMedia({
           Loading media…
         </p>
       )}
-      {src && (
-        <Player
-          aria-label={name}
-          controls
-          preload="metadata"
-          className="max-h-full w-full"
-          src={src}
-          onLoadedMetadata={() => setLoaded(true)}
-          onError={fail}
-        />
-      )}
+      {src &&
+        (kind === 'video' ? (
+          <Suspense fallback={null}>
+            <PreviewVideo src={src} label={name} loaded={loadedMetadata} fail={fail} />
+          </Suspense>
+        ) : (
+          <PreviewAudio
+            src={src}
+            label={name}
+            loaded={loadedMetadata}
+            fail={fail}
+            loadWave={loadWave}
+            fileSize={fileSize}
+          />
+        ))}
     </div>
   )
 }
@@ -247,6 +262,7 @@ function PoolPreviewViewer({
             fileId={file.id}
             folderId={folderId}
             name={file.name}
+            fileSize={file.size_bytes}
             fail={fail}
           />
         ) : options.kind === 'image' ? (
@@ -306,6 +322,25 @@ export function PoolPreview({
     }
   }, [])
 
+  // Capture `i` in the player so its PiP hotkey never sees it; pool has no Details.
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'i'
+      )
+        return
+      if ((event.target as HTMLElement).closest?.('[data-media-player]')) event.stopPropagation()
+    }
+    el.addEventListener('keydown', onKey, true)
+    return () => el.removeEventListener('keydown', onKey, true)
+  }, [])
+
   const move = (by: -1 | 1) => setIndex((i) => Math.max(0, Math.min(list.length - 1, i + by)))
 
   return createPortal(
@@ -318,7 +353,8 @@ export function PoolPreview({
       }}
       onKeyDown={(event) => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        const by = step(event.key, (event.target as HTMLElement).tagName)
+        const inPlayer = !!(event.target as HTMLElement).closest?.('[data-media-player]')
+        const by = step(event.key, (event.target as HTMLElement).tagName, inPlayer)
         if (by && index + by >= 0 && index + by < list.length) {
           event.preventDefault()
           move(by)

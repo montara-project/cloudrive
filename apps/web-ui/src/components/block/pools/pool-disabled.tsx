@@ -1,31 +1,24 @@
 import { Button } from '@cloudrive/shared/ui'
 import { IconFolderShare, IconRotate } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
 
 import type { PoolDisabled } from '@/lib/api/models/pools'
 
-import { poolQueries } from '@/lib/api/queries/pools'
-
 type Props = {
-  wsId: string
+  items: PoolDisabled[]
   onRestore: (item: PoolDisabled) => void
 }
 
-export function PoolDisabledList({ wsId, onRestore }: Props) {
-  const disabled = useQuery(poolQueries.disabled(wsId))
-  if (!disabled.data?.length) return null
-
+export function PoolDisabledList({ items, onRestore }: Props) {
+  if (!items.length)
+    return <p className="py-8 text-center text-muted-foreground">No disabled pools.</p>
   return (
-    <details data-pool-disabled-list className="rounded-2xl border bg-card px-4 py-3 text-sm">
-      <summary className="cursor-pointer font-medium select-none">
-        Disabled pools ({disabled.data.length})
-      </summary>
+    <section data-pool-disabled-list>
       <p className="mt-1 text-xs text-muted-foreground">
         These shared folders were removed from Cloudrive and will not be re-added automatically.
         Restore any folder to verify live access and add it back.
       </p>
       <ul className="mt-3 divide-y rounded-xl border bg-background">
-        {disabled.data.map((item) => (
+        {items.map((item) => (
           <li
             key={item.folder_id}
             data-disabled-folder={item.folder_id}
@@ -54,6 +47,6 @@ export function PoolDisabledList({ wsId, onRestore }: Props) {
           </li>
         ))}
       </ul>
-    </details>
+    </section>
   )
 }

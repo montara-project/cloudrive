@@ -30,7 +30,7 @@ func main() {
 		Level: loggerLevel,
 	}))
 
-	db, err := connectDB(&cfg.DB)
+	db, err := connectDB(&cfg.DB, "")
 	if err != nil {
 		logger.Error("failed to connect to database", "error", err.Error())
 		os.Exit(1)
@@ -68,15 +68,16 @@ func main() {
 	// back into the vault. Tokens is wired after the manager exists, because
 	// the registry resolves the provider flows refreshes go through.
 	application.Connectors = &connectors.Registry{
-		GoogleClientID:       cfg.Google.ClientID,
-		GoogleClientSecret:   cfg.Google.ClientSecret,
-		OneDriveClientID:     cfg.OneDrive.ClientID,
-		OneDriveClientSecret: cfg.OneDrive.ClientSecret,
-		OneDriveTenant:       cfg.OneDrive.Tenant,
-		DropboxClientID:      cfg.Dropbox.ClientID,
-		DropboxClientSecret:  cfg.Dropbox.ClientSecret,
-		AuthBaseURL:          cfg.Auth.BaseURL,
-		StagingDir:           cfg.S3.StagingDir,
+		GoogleClientID:        cfg.Google.ClientID,
+		GoogleClientSecret:    cfg.Google.ClientSecret,
+		OneDriveClientID:      cfg.OneDrive.ClientID,
+		OneDriveClientSecret:  cfg.OneDrive.ClientSecret,
+		OneDriveTenant:        cfg.OneDrive.Tenant,
+		DropboxClientID:       cfg.Dropbox.ClientID,
+		DropboxClientSecret:   cfg.Dropbox.ClientSecret,
+		AuthBaseURL:           cfg.Auth.BaseURL,
+		StagingDir:            cfg.S3.StagingDir,
+		AllowPrivateEndpoints: cfg.Storage.AllowPrivateEndpoints,
 		Credentials: func(ctx context.Context, accountID uuid.UUID) ([]byte, error) {
 			return application.Repositories.StorageAccount.Credentials(ctx, accountID)
 		},

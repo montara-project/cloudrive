@@ -1,53 +1,44 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
-import { formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
+import { toastAxiosError } from '@cloudrive/shared/lib'
+import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import {
-  BusyLabel,
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Spinner,
-} from '@cloudrive/shared/ui'
-import {
+  IconAlertTriangle,
+  IconArrowRight,
+  IconChevronDown,
+  IconCloudUpload,
+  IconFolderOpen,
   IconChevronRight,
-  IconDotsVertical,
-  IconDownload,
-  IconExternalLink,
-  IconEye,
-  IconFolder,
   IconFolderPlus,
-  IconFolderShare,
-  IconPencil,
   IconRefresh,
-  IconTrash,
   IconUpload,
-  IconUsers,
 } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 
 import type { Pool, PoolFile } from '@/lib/api/models/pools'
 
+import { distinctLabels } from '@/components/layout/account-labels'
 import { poolQueries, usePoolFileMutations } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
 
 import type { PoolTarget } from './pool-queue'
 
-import FileIcon from '../dashboard/file-icon'
+import { primaryButton } from '../drive/shared-controls'
+import { ConnectionDialog } from '../storage/connection-dialog'
 import { PoolMoveDialog, PoolNewFolderDialog, PoolRenameDialog } from './pool-file-dialogs'
-import { poolDriveUrl, poolPreviewFormat, poolUploadTarget } from './pool-model'
-import { isDenied, Notice } from './pool-parts'
+import { FileRow, fileColumns } from './pool-file-row'
+import { poolPreviewFormat, poolUploadTarget } from './pool-model'
+import { isDenied, Notice, poolHeading } from './pool-parts'
 import { PoolPreview } from './pool-preview'
 
 type Props = {
   wsId: string
   pool: Pool
+  refreshDrive?: () => void
+  actions?: HTMLDivElement | null
+  overview?: () => void
   folder: string | null
   open: (folder: string | null) => void
   upload: (files: File[], target: PoolTarget) => void
@@ -60,7 +51,16 @@ type FileDialogState =
   | { kind: 'trash'; file: PoolFile }
   | { kind: 'preview'; file: PoolFile }
 
-export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
+export function PoolFiles({
+  wsId,
+  pool,
+  actions,
+  overview,
+  refreshDrive,
+  folder,
+  open,
+  upload,
+}: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [dialog, setDialog] = useState<FileDialogState>()
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
@@ -72,11 +72,22 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
   // A rescan between pages can shift rows, so keep one row per file ID.
   const files = [...new Map(pages.flatMap((p) => p.data).map((file) => [file.id, file])).values()]
   const previewableFiles = files.filter((file) => !file.is_folder)
-  const names = new Map(pool.members.map((m) => [m.account_id, m.email || m.display_name]))
+  const names = distinctLabels(
+    pool.members.map((m) => ({
+      id: m.account_id,
+      display_name: m.display_name,
+      account_email: m.email ?? undefined,
+    }))
+  )
+  const emails = new Map(pool.members.map((m) => [m.account_id, m.email]))
   const crumbs = latest?.breadcrumbs ?? []
   const currentFolderId = folder ?? pool.folder_id
   const currentFolderName = crumbs.at(-1)?.name ?? pool.folder_name
   const hidden = latest?.accounts.filter((a) => a.status !== 'ok' && a.status !== 'read_only') ?? []
+  const disconnected =
+    hidden.length === 1 && hidden[0].status === 'disconnected'
+      ? names.get(hidden[0].account_id)
+      : null
   const uploadable = !!latest && pool.members.some((m) => m.can_upload)
 
   const downloadFile = async (file: PoolFile) => {
@@ -93,25 +104,58 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
     }
   }
 
+  const buttons = (
+    <>
+      <Button
+        variant="outline"
+        title="New folder"
+        className="rounded-full h-10 max-md:h-11 px-4 @max-[22rem]:px-2 font-extrabold border-border shadow-none"
+        disabled={!uploadable}
+        onClick={() => setDialog({ kind: 'new-folder' })}
+      >
+        <IconFolderPlus />
+        <span className="sr-only @min-[19rem]:not-sr-only">New folder</span>
+      </Button>
+      <Button
+        variant="primary"
+        className={primaryButton}
+        disabled={!uploadable}
+        onClick={() => input.current?.click()}
+      >
+        <IconUpload />
+        Upload files
+      </Button>
+    </>
+  )
   return (
-    <section aria-label="Pool files" className="space-y-3">
+    <section aria-label="Pool files" className="@container space-y-3.5">
+      {actions && createPortal(buttons, actions)}
       <div className="flex flex-wrap items-center gap-2">
-        <nav
-          aria-label="Folder path"
-          className="mr-auto flex min-w-0 basis-full flex-wrap items-center @xl:basis-auto"
-        >
+        <nav aria-label="Folder path" className="flex min-w-0 flex-wrap items-center mr-auto">
+          {refreshDrive ? (
+            <strong className="text-[21px] font-black tracking-tight wrap-anywhere">
+              {pool.name}
+            </strong>
+          ) : (
+            <IconFolderOpen className="size-5 shrink-0 text-primary mr-2.5" />
+          )}
           {(crumbs.length ? crumbs : [{ id: pool.folder_id, name: pool.folder_name }]).map(
             (crumb, index, all) => (
               <span key={crumb.id} className="flex min-w-0 items-center">
-                {index > 0 && <IconChevronRight className="size-4 shrink-0" />}
+                {(refreshDrive || index > 0) && (
+                  <IconChevronRight className="size-4 shrink-0 mx-2.5 text-muted-foreground" />
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-auto min-h-6 min-w-0 first:pl-0 text-left whitespace-normal wrap-anywhere"
+                  className={
+                    (refreshDrive ? 'text-[17px] font-extrabold px-0' : poolHeading) +
+                    ' h-auto min-h-8 min-w-0 first:pl-0 pr-1 text-left whitespace-normal wrap-anywhere'
+                  }
                   aria-current={latest && index === all.length - 1 ? 'page' : undefined}
                   onClick={() => open(index ? crumb.id : null)}
                 >
-                  {index === 0 && crumb.name === pool.name ? 'Root' : crumb.name}
+                  {crumb.name}
                 </Button>
               </span>
             )
@@ -122,23 +166,15 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
           size="icon"
           aria-label="Refresh files"
           disabled={query.isFetching}
-          onClick={() => void query.refetch()}
+          className="text-muted-foreground max-md:size-11"
+          onClick={async () => {
+            await query.refetch()
+            refreshDrive?.()
+          }}
         >
           <IconRefresh />
         </Button>
-        <Button
-          variant="outline"
-          title="New folder"
-          disabled={!uploadable}
-          onClick={() => setDialog({ kind: 'new-folder' })}
-        >
-          <IconFolderPlus />
-          <span className="sr-only @sm:not-sr-only">New folder</span>
-        </Button>
-        <Button variant="primary" disabled={!uploadable} onClick={() => input.current?.click()}>
-          <IconUpload />
-          Upload files
-        </Button>
+        {actions === undefined && buttons}
         <input
           ref={input}
           type="file"
@@ -152,31 +188,62 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
               upload(selected, poolUploadTarget(wsId, pool, currentFolderId, crumbs))
           }}
         />
+        {(!refreshDrive || (!uploadable && latest)) && (
+          <p className="flex items-center gap-2.5 text-muted-foreground @min-[37rem]:ml-auto">
+            <IconCloudUpload className="size-4 shrink-0" />
+            {uploadable || !latest
+              ? 'Smart upload picks the account with the most free space.'
+              : 'No account in this pool can receive uploads right now.'}
+          </p>
+        )}
       </div>
-      <p className="text-xs text-muted-foreground">
-        {uploadable || !latest
-          ? 'Smart upload uses the account with the most free space.'
-          : 'No account in this pool can receive uploads right now. Check Overview.'}
-      </p>
       {latest?.partial && (
-        <p role="alert" className="rounded-lg border p-3 wrap-anywhere">
-          This list may be incomplete.{' '}
-          {hidden.length > 0 &&
-            `Could not read ${hidden.map((a) => names.get(a.account_id) ?? 'an account').join(', ')}.`}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap gap-x-3 items-center rounded-[10px] bg-amber-500/10 px-4 py-1.5 text-amber-800 dark:text-amber-300"
+        >
+          <IconAlertTriangle className="size-4 shrink-0" />
+          <p className="flex-1 basis-52 font-bold wrap-anywhere">
+            {disconnected ? (
+              disconnected + ' is disconnected. Files from that account may be missing.'
+            ) : (
+              <>
+                This list may be incomplete.{' '}
+                {hidden.length > 0 &&
+                  `Could not read ${hidden.map((a) => names.get(a.account_id) ?? 'an account').join(', ')}.`}
+              </>
+            )}
+          </p>
+          {refreshDrive && hidden.some((a) => a.status === 'disconnected') && (
+            <ConnectionDialog wsId={wsId}>
+              <Button variant="ghost" className="font-extrabold text-inherit px-0 max-md:h-11">
+                Reconnect <IconArrowRight />
+              </Button>
+            </ConnectionDialog>
+          )}
+          {overview && (
+            <Button
+              variant="ghost"
+              className="font-extrabold text-inherit h-8 px-0"
+              onClick={overview}
+            >
+              View {hidden.length > 1 ? 'accounts' : 'account'} in Overview <IconArrowRight />
+            </Button>
+          )}
+        </div>
       )}
       {files.length > 0 && (
-        <div className="overflow-hidden rounded-xl border">
+        <div className="rounded-[15px] border">
           <div
             aria-hidden="true"
             className={
               fileColumns +
-              ' sticky top-0 z-10 hidden border-b bg-muted py-2 text-xs font-medium text-muted-foreground @3xl:grid'
+              ' sticky top-0 z-10 hidden border-b rounded-t-[14px] bg-[#f6f9fd] dark:bg-muted min-h-10 text-[13px] font-bold text-muted-foreground @min-[37rem]:grid'
             }
           >
             <span>Name</span>
             <span>Owner</span>
-            <span className="text-center">Access</span>
+            <span>Access</span>
             <span>Modified</span>
             <span className="text-right">Size</span>
           </div>
@@ -186,6 +253,7 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
                 key={file.id}
                 file={file}
                 names={names}
+                emails={emails}
                 downloading={downloadingId === file.id}
                 canWrite={uploadable}
                 open={() => open(file.id)}
@@ -197,6 +265,19 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
               />
             ))}
           </ul>
+          <div className="flex items-center justify-between min-h-12 border-t px-4 text-muted-foreground">
+            {files.length} {files.length === 1 ? 'item' : 'items'} shown
+            {query.hasNextPage && !query.isError && (
+              <Button
+                variant="ghost"
+                className="text-primary font-extrabold px-0"
+                disabled={query.isFetching}
+                onClick={() => void query.fetchNextPage()}
+              >
+                Load more <IconChevronDown />
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {query.isFetching && !query.isRefetching ? (
@@ -208,10 +289,6 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
             void (query.isFetchNextPageError && !denied ? query.fetchNextPage() : query.refetch())
           }
         />
-      ) : query.hasNextPage ? (
-        <Button variant="outline" onClick={() => void query.fetchNextPage()}>
-          Load more
-        </Button>
       ) : (
         !files.length && <p>{latest?.partial ? 'No readable files.' : 'This folder is empty.'}</p>
       )}
@@ -277,202 +354,5 @@ export function PoolFiles({ wsId, pool, folder, open, upload }: Props) {
         }}
       />
     </section>
-  )
-}
-
-const fileColumns =
-  'min-w-0 items-center gap-x-3 px-3 @3xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)_5rem_7rem_5rem_2.75rem]'
-const modifiedDate = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
-
-type RowProps = {
-  file: PoolFile
-  names: Map<string, string>
-  downloading: boolean
-  canWrite: boolean
-  open: () => void
-  onPreview: () => void
-  onDownload: () => void
-  onRename: () => void
-  onMove: () => void
-  onTrash: () => void
-}
-
-function FileRow({
-  file,
-  names,
-  downloading,
-  canWrite,
-  open,
-  onPreview,
-  onDownload,
-  onRename,
-  onMove,
-  onTrash,
-}: RowProps) {
-  const owner = file.owner
-    ? (file.owner.account_id && names.get(file.owner.account_id)) ||
-      file.owner.email ||
-      file.owner.name
-    : 'Unknown'
-  const access = file.account_ids.filter((id) => names.has(id))
-  const canDownload = !file.is_folder && poolPreviewFormat(file).download
-
-  return (
-    <li
-      data-pool-file={file.id}
-      className={
-        fileColumns +
-        ' grid grid-cols-[minmax(0,1fr)_auto_2.75rem] gap-y-0.5 py-2 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 @3xl:min-h-(--file-row-height) @3xl:py-0'
-      }
-    >
-      {file.is_folder ? (
-        <button
-          type="button"
-          aria-label={`Open folder ${file.name}`}
-          onClick={open}
-          className="col-span-2 flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-left @3xl:col-span-1 font-medium hover:text-primary focus-visible:ring-2"
-        >
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/5">
-            <IconFolder className="size-5 fill-primary/15 text-primary" />
-          </span>
-          <span className="truncate" title={file.name}>
-            {file.name}
-          </span>
-        </button>
-      ) : (
-        <button
-          type="button"
-          aria-label={`Preview ${file.name}`}
-          onClick={onPreview}
-          className="col-span-2 flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-left @3xl:col-span-1 font-medium hover:text-primary focus-visible:ring-2"
-        >
-          <FileIcon fileName={file.name} contentType={file.mime_type} />
-          <span className="truncate" title={file.name}>
-            {file.name}
-          </span>
-        </button>
-      )}
-      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" title={owner}>
-        <span
-          aria-hidden="true"
-          className="hidden size-6 shrink-0 items-center justify-center rounded-full bg-muted font-semibold uppercase text-foreground @3xl:flex"
-        >
-          {owner?.slice(0, 1)}
-        </span>
-        <span className="truncate">
-          <span className="sr-only">Owner </span>
-          {owner || 'Unknown'}
-        </span>
-      </div>
-      <div className="col-span-2 row-span-2 justify-self-end @3xl:col-span-1 @3xl:row-span-1 @3xl:justify-self-center">
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={`View access for ${file.name}, ${access.length} accounts`}
-              className="flex min-h-9 cursor-pointer items-center rounded-lg px-1 hover:bg-muted focus-visible:ring-2"
-            >
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary tabular-nums">
-                <IconUsers className="size-4" />
-                {access.length}
-              </span>
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            aria-label="File access"
-            align="end"
-            className="w-80 max-w-[calc(100vw-2rem)] p-0"
-          >
-            <div className="border-b px-4 py-3">
-              <p className="text-sm font-semibold">
-                Visible to {access.length} {access.length === 1 ? 'account' : 'accounts'}
-              </p>
-              <p className="truncate text-xs text-muted-foreground">{file.name}</p>
-            </div>
-            <ul className="max-h-[min(16rem,45vh)] divide-y overflow-y-auto px-4 text-sm">
-              {file.account_ids.map(
-                (id) =>
-                  names.has(id) && (
-                    <li key={id} className="py-2 wrap-anywhere">
-                      {names.get(id)}
-                    </li>
-                  )
-              )}
-            </ul>
-          </PopoverContent>
-        </Popover>
-      </div>
-      <div className="flex gap-2 text-xs text-muted-foreground tabular-nums @3xl:contents">
-        <span>
-          <span className="sr-only">Modified </span>
-          {file.modified_at ? modifiedDate.format(new Date(file.modified_at)) : '—'}
-        </span>
-        <span className="text-right">
-          {file.is_folder ? (
-            <span className="hidden @3xl:inline">—</span>
-          ) : file.size_bytes === null ? (
-            'Google file'
-          ) : (
-            formatBytes(file.size_bytes)
-          )}
-        </span>
-      </div>
-      <div className="col-start-3 row-start-1 flex justify-end @3xl:col-start-auto @3xl:row-start-auto">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-9"
-              aria-label={`Actions for ${file.name}`}
-            >
-              <IconDotsVertical className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {!file.is_folder && (
-              <DropdownMenuItem onSelect={onPreview}>
-                <IconEye className="size-4" />
-                Preview
-              </DropdownMenuItem>
-            )}
-            {canDownload && (
-              <DropdownMenuItem disabled={downloading} onSelect={onDownload}>
-                {downloading ? <Spinner /> : <IconDownload className="size-4" />}
-                Download
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem asChild>
-              <a href={poolDriveUrl(file.id)} target="_blank" rel="noopener noreferrer">
-                <IconExternalLink className="size-4" />
-                Open in Google Drive
-              </a>
-            </DropdownMenuItem>
-            {canWrite && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onRename}>
-                  <IconPencil className="size-4" />
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onMove}>
-                  <IconFolderShare className="size-4" />
-                  Move
-                </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onSelect={onTrash}>
-                  <IconTrash className="size-4" />
-                  Move to Trash
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </li>
   )
 }

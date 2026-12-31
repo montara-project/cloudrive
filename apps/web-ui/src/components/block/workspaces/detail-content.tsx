@@ -26,11 +26,16 @@ import { toast } from 'sonner'
 import type { Models } from '@/lib/api/models'
 
 import SessionLoading from '@/components/block/auth/session-loading'
-import PageHeader from '@/components/layout/page-header'
+import PageHeader, {
+  destructivePill,
+  outlinePill,
+  pageShell,
+} from '@/components/layout/page-header'
 import { queries } from '@/lib/api/queries'
 
 import MemberDialog from '../common/member-dialog'
 import RowDeleteMenu from '../common/row-delete-menu'
+import { primary } from '../common/settings-form-dialog'
 import TableLimitNote from '../common/table-limit-note'
 import TableSkeleton from '../common/table-skeleton'
 import { EditWorkspaceForm } from './form'
@@ -128,7 +133,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
   if (workspace.isLoading) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className={pageShell}>
         <PageHeader title="Workspace" />
         <SessionLoading className="static py-20" message="Loading details…" />
       </div>
@@ -137,13 +142,14 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
   if (workspace.isError || !workspace.data) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className={pageShell}>
         <PageHeader title="Workspace" />
         <div className="flex flex-col items-center gap-3 py-20 text-center">
           <p className="text-muted-foreground">Workspace not found or unavailable.</p>
           <Button
             variant="outline"
-            onClick={() => navigate({ to: '/settings', search: { tab: 'workspaces' } })}
+            className={outlinePill}
+            onClick={() => navigate({ to: '/settings/workspaces' })}
           >
             <IconArrowLeft className="size-4" /> Back to workspaces
           </Button>
@@ -166,16 +172,20 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
       actions={
         <>
           <Button variant="ghost" size="icon" className="size-8" asChild>
-            <Link aria-label="Back to workspaces" to="/settings" search={{ tab: 'workspaces' }}>
+            <Link aria-label="Back to workspaces" to="/settings/workspaces">
               <IconArrowLeft className="size-4" />
             </Link>
           </Button>
 
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className={outlinePill} onClick={() => setEditing(true)}>
               Edit
             </Button>
-            <Button variant="destructive" size="sm" onClick={() => setDeleting(true)}>
+            <Button
+              variant="destructive"
+              className={destructivePill}
+              onClick={() => setDeleting(true)}
+            >
               <IconTrash className="size-4" /> Delete
             </Button>
           </div>
@@ -185,17 +195,17 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
   )
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={pageShell}>
       {header}
 
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" asChild>
+        <Button variant="outline" className={outlinePill} asChild>
           <Link to="/storage" search={{ org: ws.organization_id, ws: ws.id }}>
             Storage accounts
           </Link>
         </Button>
-        <Button variant="outline" size="sm" asChild>
-          <Link to="/settings" search={{ tab: 's3', org: ws.organization_id, ws: ws.id }}>
+        <Button variant="outline" className={outlinePill} asChild>
+          <Link to="/settings/s3" search={{ org: ws.organization_id, ws: ws.id }}>
             S3 gateway
           </Link>
         </Button>
@@ -205,8 +215,9 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
         icon={IconUsers}
         title="Members"
         description="People with access to this workspace."
+        className="rounded-[14px]"
         toolbar={
-          <Button variant="primary" size="sm" onClick={() => setAddingMember(true)}>
+          <Button className={primary} onClick={() => setAddingMember(true)}>
             <IconPlus className="size-4" /> Add member
           </Button>
         }
@@ -218,7 +229,11 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
             description={axiosErrorMessage(members.error)}
             className="py-10"
             action={
-              <Button variant="outline" onClick={() => void members.refetch()}>
+              <Button
+                variant="outline"
+                className={outlinePill}
+                onClick={() => void members.refetch()}
+              >
                 Try again
               </Button>
             }
@@ -249,17 +264,19 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
 
       <EditWorkspaceForm open={editing} onOpenChange={setEditing} record={ws} />
 
-      <MemberDialog
-        open={addingMember}
-        onOpenChange={setAddingMember}
-        title="Add member"
-        roles={[
-          { value: 'admin', label: 'Admin' },
-          { value: 'member', label: 'Member' },
-          { value: 'viewer', label: 'Viewer' },
-        ]}
-        onSubmit={(body) => addMember.mutateAsync(body)}
-      />
+      {addingMember && (
+        <MemberDialog
+          open
+          onOpenChange={setAddingMember}
+          title="Add member"
+          roles={[
+            { value: 'admin', label: 'Admin' },
+            { value: 'member', label: 'Member' },
+            { value: 'viewer', label: 'Viewer' },
+          ]}
+          onSubmit={(body) => addMember.mutateAsync(body).finally(addMember.reset)}
+        />
+      )}
 
       <SimpleAlertDialog
         open={deleting}
@@ -271,7 +288,7 @@ export default function WorkspaceDetailContent({ wsId }: { wsId: string }) {
           try {
             await del.mutateAsync(wsId)
             toast.success('Workspace deleted')
-            navigate({ to: '/settings', search: { tab: 'workspaces' } })
+            navigate({ to: '/settings/workspaces' })
           } catch (error) {
             toastAxiosError(error)
           }

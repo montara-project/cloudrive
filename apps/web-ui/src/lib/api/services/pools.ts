@@ -21,6 +21,7 @@ import type {
   PoolEvent,
   PoolFiles,
   PoolFolder,
+  PoolLocations,
   PoolSuggestions,
   PoolUpload,
 } from '../models/pools'
@@ -75,6 +76,8 @@ async function streamToHandle(url: string, folderId: string, handle: FileSystemF
 }
 
 export const poolServices = {
+  locations: async (wsId: string, signal: AbortSignal) =>
+    (await api.get<Data<PoolLocations>>(base(wsId, '/locations'), { signal })).data.data,
   list: async (wsId: string, signal: AbortSignal) =>
     (await api.get<Data<Pool[]>>(base(wsId), { signal })).data.data,
   get: async (wsId: string, id: string, signal: AbortSignal) =>

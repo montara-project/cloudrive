@@ -102,8 +102,9 @@
 }
 
 @theme inline {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
   --font-nunito: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
   --font-geist-mono: 'Geist Mono', ui-monospace, monospace;
 
   --color-background: var(--background);
@@ -202,6 +203,15 @@
 .bg-dotgrid {
   background-image: radial-gradient(circle, var(--color-border) 1.5px, transparent 1.5px);
   background-size: 24px 24px;
+}
+
+/* Faint line grid behind the sign-in card */
+.bg-finegrid {
+  --line: color-mix(in srgb, var(--color-border) 25%, transparent);
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 44px 44px;
 }
 
 /* Appearance — Reduce motion (device pref, see lib/providers/appearance):
@@ -326,4 +336,45 @@
 .core-workspace [data-slot='card-header'] {
   min-height: 2.875rem;
   padding-inline: 0.875rem;
+}
+
+[data-slot='sheet-overlay']:has(+ [data-google-access]) {
+  background: rgb(20 36 60 / 20%);
+  backdrop-filter: none;
+}
+
+/* All three menus render in portals outside the dashboard shell. */
+.dashboard-menu {
+  --foreground: #14243d;
+  --muted-foreground: #526781;
+  --border: #e3eaf3;
+  --accent: #f1f7ff;
+  border-color: #d8e3ef;
+  border-radius: 15px;
+  color: var(--foreground);
+  font-family: var(--font-nunito);
+  box-shadow:
+    0 12px 32px #1228491f,
+    0 2px 6px #1228490e;
+}
+
+/* Filters menus follow the user's accent instead of the pinned blue. */
+.dashboard-menu:not(.filters-menu) {
+  --primary: #006dc5;
+}
+
+.dark .dashboard-menu:not(.filters-menu) {
+  --primary: #7ec0ff;
+}
+
+.dark .dashboard-menu {
+  --foreground: #eef2f7;
+  --muted-foreground: #afc1db;
+  --border: #304158;
+  --accent: #1a304d;
+  border-color: var(--border);
+}
+
+.dashboard-menu.filters-menu {
+  --accent: color-mix(in srgb, var(--primary) 5%, transparent);
 }

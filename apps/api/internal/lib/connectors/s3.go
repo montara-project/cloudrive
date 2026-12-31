@@ -1,11 +1,16 @@
 package connectors
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,6 +19,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/minio/minio-go/v7/pkg/s3utils"
 )
 
 // s3Connector proxies object operations to any S3-compatible endpoint (AWS S3,
@@ -91,19 +97,24 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		Region: region,
 	}
 
+	// Block non-public dial targets unless the server opted in; literal IPs
+	// fail here so Connect rejects them without a request. Proxy stays nil.
+	if LiteralEndpointBlocked(host, account.AllowPrivateEndpoints) {
+		return nil, ErrEndpointBlocked
+	}
+	transport, err := minio.DefaultTransport(secure)
+	if err != nil {
+		return nil, err
+	}
 	if tlsSkipVerify {
-		opts.Transport = &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // opt-in for self-hosted endpoints
+		if transport.TLSClientConfig == nil {
+			transport.TLSClientConfig = &tls.Config{}
 		}
+		transport.TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // opt-in for self-hosted endpoints
 	}
-
-	if opts.Transport == nil {
-		transport, err := minio.DefaultTransport(secure)
-		if err != nil {
-			return nil, err
-		}
-		opts.Transport = transport
-	}
+	transport.Proxy = nil
+	transport.DialContext = guardedDialer(account.AllowPrivateEndpoints).DialContext
+	opts.Transport = transport
 	client, err := minio.New(endpoint, opts)
 	if err != nil {
 		return nil, (err)
@@ -124,6 +135,175 @@ func newS3Connector(account AccountInput, creds Credentials) (*s3Connector, erro
 		bucket:     bucket,
 		rootPrefix: rootPrefixFrom(account),
 	}, nil
+}
+
+// Sentinel outcomes of TestS3Connection, mapped to safe messages by callers.
+var (
+	ErrS3TestBucketNotFound = errors.New("bucket not found")
+	ErrS3TestAccessDenied   = errors.New("access denied")
+	ErrS3TestSignature      = errors.New("request signature rejected")
+	ErrS3TestTLS            = errors.New("tls connection failed")
+	ErrS3TestUnreachable    = errors.New("endpoint unreachable")
+	ErrS3TestInvalidBucket  = errors.New("invalid bucket name")
+	ErrS3TestInvalidReply   = errors.New("endpoint did not return an S3 listing")
+	ErrS3TestFailed         = errors.New("connection test failed")
+)
+
+// s3TestTimeout bounds one connection test.
+const s3TestTimeout = 10 * time.Second
+
+// TestS3Connection exercises unsaved credentials with one read-only listing
+// (max one key) against the configured bucket; it writes nothing.
+func TestS3Connection(ctx context.Context, account AccountInput, raw []byte) error {
+	var creds Credentials
+	if err := json.Unmarshal(raw, &creds); err != nil {
+		return fmt.Errorf("parse credentials: %w", err)
+	}
+	conn, err := newS3Connector(account, creds)
+	if err != nil {
+		return err
+	}
+	return conn.testConnection(ctx)
+}
+
+// probeTransport attaches the probe context (Core ignores ctx) and records
+// the reply prefix so the XML root can prove an S3 listing came back.
+type probeTransport struct {
+	base http.RoundTripper
+	ctx  context.Context
+	body *[]byte
+}
+
+func (t probeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	*t.body = (*t.body)[:0]
+	resp, err := t.base.RoundTrip(r.WithContext(t.ctx))
+	if err != nil || resp == nil || resp.Body == nil {
+		return resp, err
+	}
+	resp.Body = &sniffBody{r: resp.Body, buf: t.body}
+	return resp, nil
+}
+
+type sniffBody struct {
+	r   io.ReadCloser
+	buf *[]byte
+}
+
+func (s *sniffBody) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if n > 0 && len(*s.buf) < 8192 {
+		keep := min(n, 8192-len(*s.buf))
+		*s.buf = append(*s.buf, p[:keep]...)
+	}
+	return n, err
+}
+
+func (s *sniffBody) Close() error { return s.r.Close() }
+
+// xmlRootName returns the first element's local name, or "" if none parses.
+func xmlRootName(b []byte) string {
+	dec := xml.NewDecoder(bytes.NewReader(b))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return ""
+		}
+		if start, ok := tok.(xml.StartElement); ok {
+			return start.Name.Local
+		}
+	}
+}
+
+func (c *s3Connector) testConnection(ctx context.Context) error {
+	if err := s3utils.CheckValidBucketName(c.bucket); err != nil {
+		slogWarnS3Test("InvalidBucketName", 0)
+		return ErrS3TestInvalidBucket
+	}
+	ctx, cancel := context.WithTimeout(ctx, s3TestTimeout)
+	defer cancel()
+	opts := c.options
+	opts.MaxRetries = 1
+	var prefix []byte
+	base := opts.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	opts.Transport = probeTransport{base: base, ctx: ctx, body: &prefix}
+	probe, err := minio.NewCore(c.endpoint, &opts)
+	if err != nil {
+		return classifyS3TestError(ctx, err)
+	}
+	if _, err := probe.ListObjectsV2(c.bucket, c.rootPrefix, "", "", "", 1); err != nil {
+		return classifyS3TestError(ctx, err)
+	}
+	if xmlRootName(prefix) != "ListBucketResult" {
+		slogWarnS3Test("Unknown", http.StatusOK)
+		return ErrS3TestInvalidReply
+	}
+	return nil
+}
+
+func slogWarnS3Test(code string, status int) {
+	slog.Warn("S3 connection test failed", "code", code, "status", status)
+}
+
+// recognizedS3TestCodes are the only upstream codes kept for logging.
+var recognizedS3TestCodes = map[string]bool{
+	"NoSuchBucket": true, "AccessDenied": true, "Unauthorized": true,
+	"InvalidAccessKeyId": true, "InvalidClientTokenId": true,
+	"SignatureDoesNotMatch": true, "AuthorizationHeaderMalformed": true,
+	"AuthFailure": true, "RequestTimeTooSkewed": true,
+	"ServiceUnavailable": true, "SlowDown": true, "InternalError": true,
+	"RequestTimeout": true, "TooManyRequests": true,
+}
+
+func classifyS3TestError(ctx context.Context, err error) error {
+	if errors.Is(err, ErrEndpointBlocked) {
+		slogWarnS3Test("Unknown", 0)
+		return ErrEndpointBlocked
+	}
+	e := minio.ToErrorResponse(err)
+	code := e.Code
+	if !recognizedS3TestCodes[code] {
+		code = "Unknown"
+	}
+	slogWarnS3Test(code, e.StatusCode)
+	switch e.Code {
+	case "NoSuchBucket":
+		return ErrS3TestBucketNotFound
+	case "AccessDenied", "Unauthorized", "InvalidAccessKeyId", "InvalidClientTokenId":
+		return ErrS3TestAccessDenied
+	case "AuthorizationHeaderMalformed", "SignatureDoesNotMatch", "AuthFailure", "RequestTimeTooSkewed":
+		return ErrS3TestSignature
+	}
+	if isTLSError(err) {
+		return ErrS3TestTLS
+	}
+	if e.StatusCode == http.StatusForbidden {
+		return ErrS3TestAccessDenied
+	}
+	if e.StatusCode == http.StatusNotFound {
+		return ErrS3TestBucketNotFound
+	}
+	if e.StatusCode == 0 || ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return ErrS3TestUnreachable
+	}
+	return ErrS3TestFailed
+}
+
+func isTLSError(err error) bool {
+	var certErr *tls.CertificateVerificationError
+	var unknownAuthority x509.UnknownAuthorityError
+	var invalidCert x509.CertificateInvalidError
+	var hostnameErr x509.HostnameError
+	var recordHeader tls.RecordHeaderError
+	if errors.As(err, &certErr) || errors.As(err, &unknownAuthority) || errors.As(err, &invalidCert) ||
+		errors.As(err, &hostnameErr) || errors.As(err, &recordHeader) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "http response to https") ||
+		strings.Contains(msg, "certificate") || strings.Contains(msg, "tls:")
 }
 
 func rootPrefixFrom(account AccountInput) string {
@@ -211,7 +391,13 @@ func (c *s3Connector) listObjects(prefix, delimiter, continuationToken string, m
 		maxKeys = 1000
 	}
 
-	result, err := c.core.ListObjectsV2(c.bucket, c.fullPrefix(prefix), "", continuationToken, delimiter, maxKeys)
+	after, found := strings.CutPrefix(continuationToken, s3After)
+	if found {
+		after, continuationToken = c.fullKey(after), ""
+	} else {
+		after = ""
+	}
+	result, err := c.core.ListObjectsV2(c.bucket, c.fullPrefix(prefix), after, continuationToken, delimiter, maxKeys)
 	if err != nil {
 		return ListPage{}, (err)
 	}

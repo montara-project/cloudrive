@@ -55,6 +55,13 @@ func (v *FieldValidator) Match(re *regexp.Regexp) *FieldValidator {
 
 var emailPattern = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 
+var memberEmail = regexp.MustCompile(`^[a-z0-9_%+'-]+(\.[a-z0-9_%+'-]+)*@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+
+// The handler normalizes the address before checking the invitation column limit.
+func IsMemberEmail(s string) bool {
+	return len(s) <= 254 && strings.IndexByte(s, '@') <= 64 && memberEmail.MatchString(s)
+}
+
 func (v *FieldValidator) Email() *FieldValidator {
 	v.registerRule(func(key string, data interface{}) (string, bool) {
 		if data == nil {

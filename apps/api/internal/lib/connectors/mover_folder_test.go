@@ -125,7 +125,7 @@ func TestMoverKeepsS3Metadata(t *testing.T) {
 
 func TestMoverConditionalDeleteProviders(t *testing.T) {
 	for endpoint, want := range map[string]bool{"s3.amazonaws.com": true, "s3.eu-west-1.amazonaws.com": true, "s3.us-west-004.backblazeb2.com": false, "127.0.0.1:9000": false, "s3.amazonaws.com.example.test": false} {
-		c, err := newS3Connector(AccountInput{}, Credentials{"access_key_id": "test", "secret_access_key": "test", "endpoint": endpoint, "bucket": "bucket"})
+		c, err := newS3Connector(AccountInput{AllowPrivateEndpoints: true}, Credentials{"access_key_id": "test", "secret_access_key": "test", "endpoint": endpoint, "bucket": "bucket"})
 		if err != nil || moverAmazon(c) != want {
 			t.Fatal(endpoint, err)
 		}

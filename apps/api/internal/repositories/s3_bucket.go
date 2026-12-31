@@ -77,7 +77,7 @@ func (r *S3BucketRepository) ListByWorkspace(ctx context.Context, workspaceID uu
 	query := fmt.Sprintf(`
 		SELECT %s FROM s3_buckets
 		WHERE workspace_id = $1
-		ORDER BY %s
+		ORDER BY %s, id
 		LIMIT $2 OFFSET $3`,
 		s3BucketColumns,
 		resolveOrder(p.Sorted, s3BucketSortColumns, "created_at DESC"))

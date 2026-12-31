@@ -118,7 +118,7 @@ func startGateway(t *testing.T, repos *fakeRepos) string {
 	Register(app, &Service{
 		Repos: repos,
 		Registry: &connectors.Registry{
-			StagingDir: t.TempDir(),
+			StagingDir: t.TempDir(), AllowPrivateEndpoints: true, // loopback fake S3 servers
 			Credentials: func(_ context.Context, id uuid.UUID) ([]byte, error) {
 				repos.mu.Lock()
 				defer repos.mu.Unlock()

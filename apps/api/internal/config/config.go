@@ -34,6 +34,8 @@ type Config struct {
 	DB        ConfigDB
 	Resend    ConfigResend
 	Google    ConfigGoogle
+	GitHub    ConfigGitHub
+	Microsoft ConfigMicrosoft
 	OneDrive  ConfigOneDrive
 	Dropbox   ConfigDropbox
 	S3        ConfigS3
@@ -155,6 +157,22 @@ type ConfigGoogle struct {
 	ClientSecret string
 }
 
+// ConfigGitHub is the GitHub OAuth app used for sign-in.
+type ConfigGitHub struct {
+	ClientID     string
+	ClientSecret string
+}
+
+// ConfigMicrosoft is the Microsoft Entra app used for sign-in; ConfigOneDrive
+// is the separate app the storage connector uses.
+type ConfigMicrosoft struct {
+	ClientID     string
+	ClientSecret string
+	// Tenant is the Microsoft authority tenant: "common" (default),
+	// "consumers", "organizations", or a directory UUID.
+	Tenant string
+}
+
 type ConfigOneDrive struct {
 	ClientID     string
 	ClientSecret string
@@ -188,6 +206,9 @@ type ConfigS3 struct {
 // new secrets while the rest remain available for decryption during rotation.
 type ConfigStorage struct {
 	CredentialsKeys string
+	// AllowPrivateEndpoints permits S3 and SMB accounts to dial loopback/private addresses
+	// (self-hosted MinIO, NAS shares). Off by default; metadata/link-local stay blocked.
+	AllowPrivateEndpoints bool
 }
 
 // ConfigDiag controls boot failure diagnosis (TypeSafe Jev) and first-boot

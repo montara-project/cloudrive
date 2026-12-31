@@ -19,12 +19,24 @@ func s3Source(raw, settings []byte) *models.S3Source {
 		return nil
 	}
 	src.Endpoint = strings.TrimSuffix(strings.ToLower(src.Endpoint), ".")
+	// Same rule as newS3Connector: TLS is on unless the vault or settings opt out.
+	var creds struct{ Secure any }
+	_ = json.Unmarshal(raw, &creds)
+	switch creds.Secure {
+	case nil, true, "true", "1":
+	default:
+		src.Insecure = true
+	}
 	var opts struct {
 		Bucket, Region string
+		Secure         *bool
 		Root           string `json:"root_prefix"`
 	}
 	if len(settings) > 0 && json.Unmarshal(settings, &opts) != nil {
 		return nil
+	}
+	if opts.Secure != nil {
+		src.Insecure = !*opts.Secure
 	}
 	if opts.Bucket != "" {
 		src.Bucket = opts.Bucket
@@ -36,7 +48,21 @@ func s3Source(raw, settings []byte) *models.S3Source {
 	return &src
 }
 
-func (r *StorageAccountRepository) DescribeS3(ctx context.Context, accounts []models.StorageAccount) error {
+// folderSource drops the username and password while decoding.
+func folderSource(raw, settings []byte) *models.FolderSource {
+	var src models.FolderSource
+	if json.Unmarshal(raw, &src) != nil {
+		return nil
+	}
+	var opts struct{ Share string }
+	if json.Unmarshal(settings, &opts) == nil && opts.Share != "" {
+		src.Share = opts.Share
+	}
+	return &src
+}
+
+// DescribeSources fills the display-safe connection fields of each account.
+func (r *StorageAccountRepository) DescribeSources(ctx context.Context, accounts []models.StorageAccount) error {
 	if len(accounts) == 0 {
 		return nil
 	}
@@ -46,15 +72,15 @@ func (r *StorageAccountRepository) DescribeS3(ctx context.Context, accounts []mo
 		ids = append(ids, accounts[i].ID.String())
 		byID[accounts[i].ID] = &accounts[i]
 	}
-	rows, err := r.queryContext(ctx, `SELECT a.id,s.credentials_encrypted FROM storage_accounts a JOIN providers p ON p.id=a.provider_id JOIN storage_account_secrets s ON s.storage_account_id=a.id WHERE p.protocol='s3_compatible' AND a.id=ANY($1::uuid[]) AND a.deleted_at IS NULL`, ids)
+	rows, err := r.queryContext(ctx, `SELECT a.id,p.protocol,s.credentials_encrypted FROM storage_accounts a JOIN providers p ON p.id=a.provider_id JOIN storage_account_secrets s ON s.storage_account_id=a.id WHERE p.protocol IN ('s3_compatible','smb','local') AND a.id=ANY($1::uuid[]) AND a.deleted_at IS NULL`, ids)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id uuid.UUID
-		var sealed string
-		if err = rows.Scan(&id, &sealed); err != nil {
+		var protocol, sealed string
+		if err = rows.Scan(&id, &protocol, &sealed); err != nil {
 			return err
 		}
 		box, e := r.box()
@@ -62,8 +88,13 @@ func (r *StorageAccountRepository) DescribeS3(ctx context.Context, accounts []mo
 			return e
 		}
 		raw, e := box.Decrypt(sealed)
-		if e == nil {
-			byID[id].Source = s3Source(raw, byID[id].Settings)
+		if e != nil {
+			continue
+		}
+		if a := byID[id]; protocol == "s3_compatible" {
+			a.Source = s3Source(raw, a.Settings)
+		} else {
+			a.FolderSource = folderSource(raw, a.Settings)
 		}
 	}
 	return rows.Err()

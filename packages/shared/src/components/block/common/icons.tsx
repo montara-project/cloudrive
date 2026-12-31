@@ -76,6 +76,14 @@ export const Icons = {
       />
     </svg>
   ),
+  microsoft: (props: IconProps) => (
+    <svg viewBox="0 0 17 17" role="img" {...props}>
+      <path fill="#F25022" d="M0 0h8v8H0z" />
+      <path fill="#7FBA00" d="M9 0h8v8H9z" />
+      <path fill="#00A4EF" d="M0 9h8v8H0z" />
+      <path fill="#FFB900" d="M9 9h8v8H9z" />
+    </svg>
+  ),
   github: (props: IconProps) => (
     <svg viewBox="0 0 438.549 438.549" {...props}>
       <path

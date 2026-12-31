@@ -13,6 +13,9 @@ const api = new ClientFetchApi({
 
 const providerResources = (): ProviderResources => {
   return {
+    presets: (wsId) => api.get('/v1/storage/provider-presets', { params: { workspace_id: wsId } }),
+    addPresets: (wsId, values) =>
+      api.post('/v1/storage/provider-presets', values, { params: { workspace_id: wsId } }),
     list: (params) => {
       return api.get(`/v1/providers`, { params })
     },
