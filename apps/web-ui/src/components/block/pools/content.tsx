@@ -25,7 +25,7 @@ import { PoolDetail } from './pool-detail'
 import { PoolHistory } from './pool-history'
 import { PoolList } from './pool-list'
 import { formatPoolAutoNotice } from './pool-model'
-import { isDenied, Notice, poolOutline } from './pool-parts'
+import { isDenied, Notice, poolHeading, poolOutline } from './pool-parts'
 import { isPending } from './pool-queue'
 import { PoolSetup } from './pool-setup'
 import { usePoolUploads } from './pool-upload-context'
@@ -149,7 +149,7 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
           <VirtualPoolList wsId={wsId} open={openVirtual} />
           <header className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h2 className="text-base font-semibold">Google shared pools</h2>
+              <h2 className={poolHeading}>Google shared pools</h2>
               {!first && (
                 <p className="mt-1 text-muted-foreground">
                   Use one shared Google Drive folder across several accounts.
@@ -181,7 +181,7 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
         <div
           role="status"
           data-pool-auto-status
-          className="rounded-xl border bg-card px-3 py-2 text-xs text-muted-foreground"
+          className="rounded-[15px] border bg-card px-4 py-3 text-[13px] text-muted-foreground"
         >
           {autoSync.isPending ? <BusyLabel>Checking shared folders…</BusyLabel> : autoNotice}
         </div>

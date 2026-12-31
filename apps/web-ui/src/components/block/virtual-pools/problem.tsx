@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react'
+
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
+import { IconAlertTriangle } from '@tabler/icons-react'
 
 import { outlinePill } from '@/components/layout/page-header'
 
@@ -12,5 +15,17 @@ export function Problem({ error, retry }: { error: unknown; retry: () => void })
         Try again
       </Button>
     </div>
+  )
+}
+
+export function WarningNote({ role, children }: { role?: 'alert'; children: ReactNode }) {
+  return (
+    <p
+      role={role}
+      className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+    >
+      <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </p>
   )
 }

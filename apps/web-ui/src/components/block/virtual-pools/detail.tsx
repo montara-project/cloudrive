@@ -1,28 +1,19 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import {
-  Badge,
-  BusyLabel,
-  Button,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@cloudrive/shared/ui'
-import { IconArrowLeft, IconSettings, IconTrash } from '@tabler/icons-react'
+import { BusyLabel, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import { IconArrowLeft, IconFolder, IconSettings, IconTrash, IconUsers } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { lineTab, lineTabs, outlinePill } from '@/components/layout/page-header'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
-import { isGone } from '../pools/pool-parts'
+import { isGone, poolOutline, poolTabs, Status } from '../pools/pool-parts'
 import { PoolAccounts } from './accounts'
 import { DeletePoolDialog } from './delete-dialog'
 import { VirtualFiles } from './files'
 import { VirtualPoolDialog } from './form'
 import { offlineMembers, poolBytes } from './model'
-import { Problem } from './problem'
+import { Problem, WarningNote } from './problem'
 
 export function VirtualPoolDetail({
   wsId,
@@ -45,49 +36,48 @@ export function VirtualPoolDetail({
   const offline = pool ? offlineMembers(pool) : 0
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="icon" title="All pools" aria-label="All pools" onClick={back}>
+      <header className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="outline"
+          size="icon"
+          title="All pools"
+          aria-label="All pools"
+          className="size-9 shrink-0 rounded-[10px] border-border shadow-none max-md:size-11"
+          onClick={back}
+        >
           <IconArrowLeft />
         </Button>
-        <div className="min-w-0 flex-1 basis-48">
-          <h1 className="text-2xl font-black tracking-tight wrap-anywhere sm:text-[28px]">
+        <div className="mr-auto min-w-0 flex-[1_1_260px] space-y-1 wrap-anywhere">
+          <h1 className="flex flex-wrap items-center gap-3 text-[28px] leading-10 font-black tracking-tight">
             {pool?.name ?? 'Virtual pool'}
+            {offline > 0 && <Status ready={false} label={`${offline} offline`} />}
           </h1>
           {pool && (
-            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
+            <p className="text-muted-foreground tabular-nums">
               {pool.members.length} {pool.members.length === 1 ? 'account' : 'accounts'} ·{' '}
               {formatBytes(poolBytes(pool))} stored
-              {offline > 0 && (
-                <Badge appearance="light" variant="warning" size="sm">
-                  {offline} offline
-                </Badge>
-              )}
             </p>
           )}
         </div>
         {pool && allowed && (
-          <>
-            <Button variant="outline" className={outlinePill} onClick={() => setDialog('settings')}>
-              <IconSettings /> Settings
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className={poolOutline} onClick={() => setDialog('settings')}>
+              <IconSettings />
+              Settings
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Delete pool"
-              aria-label={`Delete ${pool.name}`}
-              onClick={() => setDialog('delete')}
-            >
+            <Button variant="outline" className={poolOutline} onClick={() => setDialog('delete')}>
               <IconTrash />
+              Delete pool
             </Button>
-          </>
+          </div>
         )}
-      </div>
+      </header>
       {offline > 0 && (
-        <p role="alert" className="rounded-[14px] border border-border p-3">
+        <WarningNote role="alert">
           {offline === 1 ? 'One account does' : `${offline} accounts do`} not respond or{' '}
           {offline === 1 ? 'is' : 'are'} disconnected. Files stored there stay listed, but cannot be
           opened until the connection works again.
-        </p>
+        </WarningNote>
       )}
       {query.isPending ? (
         <BusyLabel>Loading pool…</BusyLabel>
@@ -95,11 +85,17 @@ export function VirtualPoolDetail({
         <Problem error={query.error} retry={() => void query.refetch()} />
       ) : (
         <Tabs defaultValue="files" className="min-w-0">
-          <TabsList variant="line" size="sm" className={lineTabs}>
-            <TabsTrigger value="files" className={lineTab}>
+          <TabsList
+            variant="line"
+            aria-label="Pool view"
+            className={poolTabs + ' mb-4 max-sm:[&_svg]:hidden'}
+          >
+            <TabsTrigger value="files">
+              <IconFolder className="size-4" />
               Files
             </TabsTrigger>
-            <TabsTrigger value="accounts" className={lineTab}>
+            <TabsTrigger value="accounts">
+              <IconUsers className="size-4" />
               Accounts and rules
             </TabsTrigger>
           </TabsList>

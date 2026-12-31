@@ -1,6 +1,6 @@
 import { axiosErrorMessage, formatBytes } from '@cloudrive/shared/lib'
 import { Button, Progress } from '@cloudrive/shared/ui'
-import { IconAlertTriangle, IconCircleCheck, IconFolderOpen } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCircleCheck, IconFolderOpen, IconStack2 } from '@tabler/icons-react'
 import { isAxiosError } from 'axios'
 
 import type { Pool, PoolCapacity, PoolMemberStatus } from '@/lib/api/models/pools'
@@ -58,7 +58,16 @@ export function PoolIcon() {
   )
 }
 
-function Status({ ready, label }: { ready: boolean; label: string }) {
+/** Tile of a virtual pool, next to `PoolIcon` for Google shared pools. */
+export function PoolTile() {
+  return (
+    <span className="grid size-[38px] shrink-0 place-items-center rounded-[10px] bg-primary/10 text-primary">
+      <IconStack2 className="size-[21px]" aria-hidden />
+    </span>
+  )
+}
+
+export function Status({ ready, label }: { ready: boolean; label: string }) {
   const Icon = ready ? IconCircleCheck : IconAlertTriangle
   return (
     <span

@@ -1,6 +1,7 @@
-import { SimpleAlertScrollableDialogForm } from '@cloudrive/shared/block'
 import { useAppForm } from '@cloudrive/shared/hooks'
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@cloudrive/shared/ui'
+import { IconCheck, IconPlus } from '@tabler/icons-react'
 import { toast } from 'sonner'
 
 import type { VirtualPolicy, VirtualPool } from '@/lib/api/models/virtual-pools'
@@ -13,8 +14,11 @@ import {
 } from '@/lib/api/dtos/virtual-pools'
 import { useVirtualPoolMutations } from '@/lib/api/queries/virtual-pools'
 
+import SettingsFormDialog, { DialogField } from '../common/settings-form-dialog'
+import { inputStyle, PoolInput } from './form-parts'
 import { MembersField } from './members-field'
 import { MANAGED_FILES_WARNING, memberName, policies } from './model'
+import { WarningNote } from './problem'
 import { RulesField } from './rules-field'
 
 export type AccountOption = {
@@ -74,46 +78,70 @@ export function VirtualPoolDialog({
     .map((m) => ({ id: m.account_id, name: memberName(m), slug: m.provider }))
   const accounts = [...active, ...offline]
   return (
-    <SimpleAlertScrollableDialogForm
-      open
-      onOpenChange={(open) => !open && !save.isPending && close()}
-      onSubmit={(e) => {
-        e.preventDefault()
-        void form.handleSubmit()
-      }}
+    <SettingsFormDialog
+      close={close}
+      onSubmit={() => void form.handleSubmit()}
       title={pool ? `Settings for ${pool.name}` : 'New virtual pool'}
       description={
         pool
           ? 'Changes apply to new files. Stored files stay on their current account.'
           : 'Combine accounts from any provider into one place. A file normally stays on one account. Large S3 multipart uploads can span several.'
       }
-      confirmText={pool ? 'Save changes' : 'Create pool'}
-      loading={save.isPending}
-      size="lg"
+      submit={
+        pool ? (
+          <>
+            <IconCheck />
+            Save changes
+          </>
+        ) : (
+          <>
+            <IconPlus />
+            Create pool
+          </>
+        )
+      }
+      busy={pool ? 'Saving…' : 'Creating…'}
+      pending={save.isPending}
     >
-      <form.AppField
-        name="name"
-        children={(field) => <field.TextField label="Pool name" asterisk maxLength={255} />}
-      />
+      <form.AppField name="name" children={() => <PoolInput label="Pool name" maxLength={255} />} />
       <form.AppField
         name="policy"
         children={(field) => (
-          <field.SelectField
+          <DialogField
+            id="pool-policy"
             label="How to choose an account"
-            options={Object.entries(policies).map(([value, { label }]) => ({ value, label }))}
-          />
-        )}
-      />
-      <form.Subscribe
-        selector={({ values }) => ({
-          policy: values.policy as VirtualPolicy,
-          dropsRules: values.policy !== 'rules' && values.rules.length > 0,
-        })}
-        children={({ policy, dropsRules }) => (
-          <p className="text-xs text-muted-foreground">
-            {policies[policy].description}
-            {dropsRules && ' Saving removes the rules of this pool.'}
-          </p>
+            errors={field.state.meta.errors}
+          >
+            <Select
+              value={field.state.value}
+              onValueChange={(value) => field.handleChange(value as VirtualPolicy)}
+              indicatorPosition="right"
+            >
+              <SelectTrigger
+                id="pool-policy"
+                aria-describedby="pool-policy-detail"
+                className={inputStyle}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(policies).map(([value, { label }]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <form.Subscribe
+              selector={({ values }) => values.policy !== 'rules' && values.rules.length > 0}
+              children={(dropsRules) => (
+                <p id="pool-policy-detail" className="text-sm text-muted-foreground">
+                  {policies[field.state.value].description}
+                  {dropsRules && ' Saving removes the rules of this pool.'}
+                </p>
+              )}
+            />
+          </DialogField>
         )}
       />
       <MembersField
@@ -128,12 +156,12 @@ export function VirtualPoolDialog({
         selector={({ values }) => values.policy === 'rules'}
         children={(on) => on && <RulesField form={form} accounts={accounts} />}
       />
-      <p className="rounded-lg border p-3 text-xs">{MANAGED_FILES_WARNING}</p>
+      <WarningNote>{MANAGED_FILES_WARNING}</WarningNote>
       {save.isError && (
         <p role="alert" className="text-sm text-destructive wrap-anywhere">
           {axiosErrorMessage(save.error)}
         </p>
       )}
-    </SimpleAlertScrollableDialogForm>
+    </SettingsFormDialog>
   )
 }

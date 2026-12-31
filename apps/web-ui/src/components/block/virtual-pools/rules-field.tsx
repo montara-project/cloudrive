@@ -1,12 +1,21 @@
-import { Button, FieldError } from '@cloudrive/shared/ui'
-import { IconArrowDown, IconArrowUp, IconPlus, IconX } from '@tabler/icons-react'
+import {
+  Button,
+  FieldError,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@cloudrive/shared/ui'
+import { IconPlus } from '@tabler/icons-react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { newRule } from '@/lib/api/dtos/virtual-pools'
 
 import type { AccountOption, PoolForm } from './form'
 
-const action = 'size-7 pointer-coarse:size-11'
+import { DialogField } from '../common/settings-form-dialog'
+import { addButton, inputStyle, PoolInput, RowActions } from './form-parts'
 
 export function RulesField({ form, accounts }: { form: PoolForm; accounts: AccountOption[] }) {
   return (
@@ -16,84 +25,54 @@ export function RulesField({ form, accounts }: { form: PoolForm; accounts: Accou
       children={(field) => {
         const rules = field.state.value
         return (
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Rules, first match wins</legend>
-            <p className="text-xs text-muted-foreground">
-              A file must meet every condition you fill in. A rule without conditions takes all
-              files. If its account has no room, the pool uses priority order.
-            </p>
+          <fieldset className="min-w-0 space-y-3 border-t pt-[18px]">
+            <legend className="sr-only">Rules</legend>
+            <div>
+              <h3 className="text-base font-extrabold">Rules</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                The first match wins. A file must meet every condition you fill in. A rule without
+                conditions takes all files. If its account has no room, the pool uses priority
+                order.
+              </p>
+            </div>
             {rules.length > 0 && (
-              <ol className="divide-y rounded-lg border">
+              <ol className="divide-y rounded-xl border">
                 {rules.map((_, i) => (
                   // Every input is controlled by the form, so the position is a safe key.
-                  <li key={i} className="space-y-3 p-3">
-                    <div className="flex items-center gap-1">
-                      <span className="flex-1 text-sm font-medium">Rule {i + 1}</span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className={action}
-                        title="Move up"
-                        aria-label={`Move rule ${i + 1} up`}
-                        disabled={i === 0}
-                        onClick={() => field.moveValue(i, i - 1)}
-                      >
-                        <IconArrowUp />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className={action}
-                        title="Move down"
-                        aria-label={`Move rule ${i + 1} down`}
-                        disabled={i === rules.length - 1}
-                        onClick={() => field.moveValue(i, i + 1)}
-                      >
-                        <IconArrowDown />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className={action}
-                        title="Remove rule"
-                        aria-label={`Remove rule ${i + 1}`}
-                        onClick={() => field.removeValue(i)}
-                      >
-                        <IconX />
-                      </Button>
+                  <li key={i} className="space-y-4 p-4">
+                    <div className="flex items-center gap-3">
+                      <h4 className="flex-1 text-[15px] font-extrabold">Rule {i + 1}</h4>
+                      <RowActions
+                        name={`rule ${i + 1}`}
+                        index={i}
+                        count={rules.length}
+                        move={field.moveValue}
+                        remove={field.removeValue}
+                      />
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <form.AppField
                         name={`rules[${i}].prefix`}
-                        children={(f) => (
-                          <f.TextField label="Path starts with" placeholder="photos/2026/" />
+                        children={() => (
+                          <PoolInput label="Path starts with" optional placeholder="photos/2026/" />
                         )}
                       />
                       <form.AppField
                         name={`rules[${i}].extensions`}
-                        children={(f) => <f.TextField label="File types" placeholder="jpg, png" />}
+                        children={() => (
+                          <PoolInput label="File types" optional placeholder="jpg, png" />
+                        )}
                       />
                       <form.AppField
                         name={`rules[${i}].min_mb`}
-                        children={(f) => (
-                          <f.NumberField
-                            label="Minimum size (MB)"
-                            placeholder="Any"
-                            allowNegative={false}
-                          />
+                        children={() => (
+                          <PoolInput label="Minimum size" unit="MB" optional placeholder="Any" />
                         )}
                       />
                       <form.AppField
                         name={`rules[${i}].max_mb`}
-                        children={(f) => (
-                          <f.NumberField
-                            label="Maximum size (MB)"
-                            placeholder="Any"
-                            allowNegative={false}
-                          />
+                        children={() => (
+                          <PoolInput label="Maximum size" unit="MB" optional placeholder="Any" />
                         )}
                       />
                     </div>
@@ -103,22 +82,33 @@ export function RulesField({ form, accounts }: { form: PoolForm; accounts: Accou
                         <form.AppField
                           name={`rules[${i}].account_id`}
                           children={(f) => (
-                            <f.SelectField
-                              label="Store on"
-                              placeholder="Select an account in this pool"
-                              asterisk
-                              options={accounts
-                                .filter((a) => members.some((m) => m.account_id === a.id))
-                                .map((a) => ({ value: a.id, label: a.name, original: a }))}
-                              itemRender={({ label, original }) => (
-                                <AccountIdentity
-                                  name={label}
-                                  slug={original?.slug}
-                                  brand={original?.brand}
-                                  provider={original?.provider}
-                                />
-                              )}
-                            />
+                            <DialogField id={f.name} label="Store on" errors={f.state.meta.errors}>
+                              <Select
+                                value={f.state.value}
+                                onValueChange={f.handleChange}
+                                indicatorPosition="right"
+                              >
+                                <SelectTrigger
+                                  id={f.name}
+                                  aria-invalid={!!f.state.meta.errors.length}
+                                  aria-describedby={
+                                    f.state.meta.errors.length ? f.name + '-error' : undefined
+                                  }
+                                  className={inputStyle}
+                                >
+                                  <SelectValue placeholder="Select an account in this pool" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {accounts
+                                    .filter((a) => members.some((m) => m.account_id === a.id))
+                                    .map(({ id, ...account }) => (
+                                      <SelectItem key={id} value={id}>
+                                        <AccountIdentity {...account} />
+                                      </SelectItem>
+                                    ))}
+                                </SelectContent>
+                              </Select>
+                            </DialogField>
                           )}
                         />
                       )}
@@ -130,7 +120,7 @@ export function RulesField({ form, accounts }: { form: PoolForm; accounts: Accou
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              className={addButton}
               onClick={() => field.pushValue(newRule())}
             >
               <IconPlus /> Add rule

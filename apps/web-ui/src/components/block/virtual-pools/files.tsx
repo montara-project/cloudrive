@@ -1,26 +1,33 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
 import { Button, LoadingRows, Spinner } from '@cloudrive/shared/ui'
-import { IconDownload, IconFolder, IconRefresh, IconTrash, IconUpload } from '@tabler/icons-react'
+import {
+  IconCloudUpload,
+  IconDownload,
+  IconFolder,
+  IconFolderOpen,
+  IconRefresh,
+  IconTrash,
+  IconUpload,
+} from '@tabler/icons-react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import type { VirtualEntry, VirtualPool } from '@/lib/api/models/virtual-pools'
 
-import { outlinePill } from '@/components/layout/page-header'
 import { useVirtualPoolMutations, virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
 
 import FileIcon from '../dashboard/file-icon'
-import { primaryButton } from '../drive/shared-controls'
+import { primaryButton, SharedEmpty } from '../drive/shared-controls'
 import { usePoolUploads } from '../pools/pool-upload-context'
 import { MAX_UPLOAD_NOTE } from './model'
 import { NewFolderButton, PrefixPath } from './prefix-path'
 import { Problem } from './problem'
 
 const columns =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 @2xl:grid-cols-[minmax(0,1fr)_8rem_6rem_4rem] @2xl:pointer-coarse:grid-cols-[minmax(0,1fr)_8rem_6rem_6rem]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 @2xl:grid-cols-[minmax(0,1fr)_8rem_6rem_4.5rem] @2xl:pointer-coarse:grid-cols-[minmax(0,1fr)_8rem_6rem_6rem]'
 const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function VirtualFiles({
@@ -80,13 +87,13 @@ export function VirtualFiles({
     }
   })
   return (
-    <section aria-label="Pool files" className="space-y-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <PrefixPath prefix={prefix} open={open} />
+    <section aria-label="Pool files" className="space-y-3.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <PrefixPath large prefix={prefix} open={open} />
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 pointer-coarse:size-11"
+          className="text-muted-foreground max-md:size-11"
           title="Refresh files"
           aria-label="Refresh files"
           disabled={listing.isFetching}
@@ -96,13 +103,17 @@ export function VirtualFiles({
         </Button>
         {virtual && (
           <>
-            <NewFolderButton prefix={prefix} open={open} />
+            <NewFolderButton
+              prefix={prefix}
+              open={open}
+              className="h-10 rounded-full border-border px-4 font-extrabold shadow-none max-md:h-11"
+            />
             <Button
               className={primaryButton}
               title={`Drop files or upload · ${MAX_UPLOAD_NOTE}`}
               onClick={() => input.current?.click()}
             >
-              <IconUpload /> Upload
+              <IconUpload /> Upload files
             </Button>
             <input
               ref={input}
@@ -124,12 +135,12 @@ export function VirtualFiles({
       ) : (
         <>
           {entries.length > 0 && (
-            <div className="rounded-[14px] border border-border bg-card">
+            <div className="rounded-[15px] border">
               <div
                 aria-hidden="true"
                 className={
                   columns +
-                  ' sticky top-0 z-10 hidden rounded-t-[14px] border-b bg-muted py-2 text-xs font-medium text-muted-foreground @2xl:grid'
+                  ' sticky top-0 z-10 hidden min-h-10 rounded-t-[14px] border-b bg-[#f6f9fd] text-[13px] font-bold text-muted-foreground @2xl:grid dark:bg-muted'
                 }
               >
                 <span>Name</span>
@@ -150,6 +161,19 @@ export function VirtualFiles({
                   />
                 ))}
               </ul>
+              <div className="flex min-h-12 items-center justify-between border-t px-4 text-muted-foreground">
+                {entries.length} {entries.length === 1 ? 'item' : 'items'} shown
+                {listing.hasNextPage && !listing.isError && (
+                  <Button
+                    variant="ghost"
+                    className="px-0 font-extrabold text-primary"
+                    disabled={listing.isFetchingNextPage}
+                    onClick={() => void listing.fetchNextPage()}
+                  >
+                    {listing.isFetchingNextPage && <Spinner />} Load more
+                  </Button>
+                )}
+              </div>
             </div>
           )}
           {listing.isError ? (
@@ -159,25 +183,31 @@ export function VirtualFiles({
                 void (listing.isFetchNextPageError ? listing.fetchNextPage() : listing.refetch())
               }
             />
-          ) : listing.hasNextPage ? (
-            <Button
-              variant="outline"
-              className={outlinePill}
-              disabled={listing.isFetchingNextPage}
-              onClick={() => void listing.fetchNextPage()}
-            >
-              {listing.isFetchingNextPage && <Spinner />} Load more
-            </Button>
           ) : (
-            !entries.length && (
-              <p className="rounded-[14px] border border-border p-6 text-center text-muted-foreground">
-                {!virtual
-                  ? 'This folder is empty.'
-                  : prefix
-                    ? 'This folder is empty. It is saved with the first file you upload here.'
-                    : `This pool is empty. Drop files here or use Upload, ${MAX_UPLOAD_NOTE}.`}
-              </p>
-            )
+            !entries.length &&
+            // Hidden rows can leave a page empty while the next one still has files.
+            (listing.hasNextPage ? (
+              <Button
+                variant="outline"
+                className="h-10 rounded-full border-border px-5 font-extrabold shadow-none max-md:h-11"
+                disabled={listing.isFetchingNextPage}
+                onClick={() => void listing.fetchNextPage()}
+              >
+                {listing.isFetchingNextPage && <Spinner />} Load more
+              </Button>
+            ) : (
+              <SharedEmpty
+                icon={virtual ? IconCloudUpload : IconFolderOpen}
+                title={prefix ? 'This folder is empty' : 'This pool is empty'}
+                description={
+                  !virtual
+                    ? 'Uploaded files will appear here.'
+                    : prefix
+                      ? 'The folder is saved with the first file you upload here.'
+                      : `Drop files here or use Upload files, ${MAX_UPLOAD_NOTE}.`
+                }
+              />
+            ))
           )}
         </>
       )}
@@ -199,7 +229,7 @@ export function VirtualFiles({
   )
 }
 
-const rowAction = 'size-7 pointer-coarse:size-11'
+const rowAction = 'size-8 max-md:size-11 pointer-coarse:size-11'
 
 function Row({
   entry,
@@ -225,7 +255,8 @@ function Row({
     <li
       data-virtual-entry={entry.key}
       className={
-        columns + ' min-h-[46px] py-1 transition-colors focus-within:bg-muted/40 hover:bg-muted/40'
+        columns +
+        ' min-h-[50px] py-1 transition-colors hover:bg-primary/5 focus-within:bg-primary/5'
       }
     >
       {folder ? (
@@ -233,10 +264,10 @@ function Row({
           type="button"
           aria-label={`Open folder ${entry.name}`}
           onClick={open}
-          className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 text-left font-medium hover:text-primary focus-visible:ring-2 pointer-coarse:min-h-11"
+          className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 text-left font-bold hover:text-primary focus-visible:ring-2 pointer-coarse:min-h-11"
         >
-          <span className="grid size-7 shrink-0 place-items-center">
-            <IconFolder className="size-5 fill-primary/15 text-primary" />
+          <span className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-primary/10">
+            <IconFolder className="size-4.5 text-primary" />
           </span>
           <span className="truncate" title={entry.name}>
             {entry.name}
@@ -244,21 +275,25 @@ function Row({
         </button>
       ) : (
         <div className="flex min-w-0 items-center gap-2.5">
-          <FileIcon fileName={entry.name} contentType={entry.content_type} className="size-7" />
+          <FileIcon
+            fileName={entry.name}
+            contentType={entry.content_type}
+            className="size-[30px]"
+          />
           <div className="min-w-0">
-            <p className="truncate font-medium" title={entry.name}>
+            <p className="truncate font-bold" title={entry.name}>
               {entry.name}
             </p>
-            <p className="text-xs text-muted-foreground tabular-nums @2xl:hidden">
+            <p className="text-[13px] text-muted-foreground tabular-nums @2xl:hidden">
               {size} · {modified}
             </p>
           </div>
         </div>
       )}
-      <span className="hidden text-xs text-muted-foreground tabular-nums @2xl:block">
+      <span className="hidden text-muted-foreground tabular-nums @2xl:block">
         {folder ? '' : modified}
       </span>
-      <span className="hidden text-right text-xs text-muted-foreground tabular-nums @2xl:block">
+      <span className="hidden text-right text-muted-foreground tabular-nums @2xl:block">
         {folder ? '' : size}
       </span>
       <div className="flex justify-end gap-1">
