@@ -1,6 +1,6 @@
 import { axiosErrorMessage, formatBytes, toastAxiosError } from '@cloudrive/shared/lib'
 import { Badge, Button, LoadingRows } from '@cloudrive/shared/ui'
-import { IconArrowRight, IconFileText } from '@tabler/icons-react'
+import { IconArrowRight, IconFileText, IconUserSearch } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
@@ -20,13 +20,24 @@ export default function OwnershipList({ wsId, owner }: { wsId: string; owner: bo
   const rows = query.data?.pages.flat() ?? []
   const busy = acceptOwnership.isPending || cancelOwnership.isPending || checkOwnership.isPending
   return (
-    <Section title="Ownership requests" description="Changing the owner keeps the original link.">
+    <Section title="Ownership requests">
       {query.isPending ? (
         <LoadingRows label="Loading ownership requests…" count={2} />
       ) : query.isError && !rows.length ? (
         <Failure error={query.error} retry={() => void query.refetch()} />
       ) : !rows.length ? (
-        <p className="text-muted-foreground">No ownership requests yet.</p>
+        <div className="flex items-center gap-[18px] rounded-[15px] border border-[#dfe7f0] p-[26px_28px] dark:border-border">
+          <span className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-[#eaf4ff] text-[#006dc5] dark:bg-[#14294a] dark:text-[#7db9ff]">
+            <IconUserSearch size={24} />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <p className="text-[17px] font-extrabold text-foreground">No ownership requests yet</p>
+            <p className="text-[15px] font-semibold text-muted-foreground">
+              When reviewing a proposal, you can request an ownership change for eligible files to
+              keep their original links.
+            </p>
+          </div>
+        </div>
       ) : (
         <ul className="divide-y rounded-xl border bg-card">
           {rows.map((item) => (

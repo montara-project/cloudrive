@@ -32,7 +32,7 @@ export function Section({
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-[1_1_20rem]">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 className="text-xl font-extrabold text-foreground">{title}</h2>
           {description && <p className="text-muted-foreground">{description}</p>}
         </div>
         {actions}
