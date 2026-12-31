@@ -1,11 +1,12 @@
 import { Button, Skeleton } from '@cloudrive/shared/ui'
+import { IconUsers } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { CreditCard, Mail, Pencil, UserCheck } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -23,7 +24,7 @@ export default function OrganizationsBoard() {
     return isLoading ? (
       <Skeleton className="h-60" />
     ) : (
-      <p className="py-6">Select an organization to manage members.</p>
+      <PageEmpty icon={IconUsers} message="Select an organization to manage members." />
     )
   return <Board key={organization.id} organization={organization} />
 }

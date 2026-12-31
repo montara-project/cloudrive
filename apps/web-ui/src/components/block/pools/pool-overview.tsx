@@ -1,11 +1,12 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { IconAlertTriangle, IconInfoCircle, IconKey } from '@tabler/icons-react'
+import { IconAlertTriangle, IconInfoCircle, IconKey, IconSearch } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import type { Pool } from '@/lib/api/models/pools'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { poolQueries } from '@/lib/api/queries/pools'
 
 import { plural } from '../dashboard/dashboard-model'
@@ -199,7 +200,7 @@ export function PoolOverview({ wsId, pool }: { wsId: string; pool: Pool }) {
             ))}
           </ul>
           {!sorted.length && (
-            <p className="text-center p-6 text-muted-foreground">No accounts match your search.</p>
+            <PageEmpty icon={IconSearch} message="No accounts match your search." size="section" />
           )}
         </div>
       </section>

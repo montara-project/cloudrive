@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 import type { DuplicateGroup } from '@/lib/api/dtos/manager-cleanup'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
 import { duplicateTargets, isKept, itemKey, type Choice } from './cleanup-model'
@@ -28,7 +29,7 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
       {query.data?.pages.some((page) => page.metadata.partial) && (
         <p role="alert">These results are incomplete. Scan again to see everything.</p>
       )}
-      {!groups.length && <p className="text-muted-foreground">No duplicates found.</p>}
+      {!groups.length && <PageEmpty message="No duplicates found." size="section" />}
       {targets.length > 0 && (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background py-2">
           <span role="status" className="tabular-nums">

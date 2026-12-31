@@ -3,6 +3,7 @@ import { IconPlus } from '@tabler/icons-react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -108,7 +109,7 @@ export default function WorkspacesBoard() {
             </ul>
           </div>
         ) : (
-          <p>No workspaces in {organization.name} yet.</p>
+          <PageEmpty message={`No workspaces in ${organization.name} yet.`} size="section" />
         )}
         {selected && (
           <WorkspaceDetails

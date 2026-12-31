@@ -24,6 +24,7 @@ import { toast } from 'sonner'
 
 import type { CapacityAccount, CapacityOverview } from '@/lib/api/dtos/manager-capacity'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { providerTitle } from '@/components/layout/account-name'
 import { useCapacityMutations } from '@/lib/api/queries/manager-capacity'
 
@@ -357,7 +358,9 @@ export default function Overview({
             </button>
           )
         })}
-        {!results.length && <p className="p-8 text-center">No matching accounts</p>}
+        {!results.length && (
+          <PageEmpty icon={IconSearch} message="No matching accounts" size="section" />
+        )}
         <DrivePagination
           page={page}
           start={start}

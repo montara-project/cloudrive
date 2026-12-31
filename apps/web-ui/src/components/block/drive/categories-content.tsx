@@ -31,6 +31,7 @@ import { useEffect, useState } from 'react'
 
 import type { CategoryFilters } from '@/lib/api/services/types/s3'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useMonitoredCategories } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -227,7 +228,7 @@ export default function CategoriesContent() {
         )}
       </header>
       {!wsId ? (
-        <p>Select a workspace to browse files.</p>
+        <PageEmpty message="Select a workspace to browse files." />
       ) : (
         <>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2 @min-[46rem]:pb-0 max-md:[&>button]:h-11">

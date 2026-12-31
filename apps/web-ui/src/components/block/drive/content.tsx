@@ -1,12 +1,11 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
-import { IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useState, useRef } from 'react'
 
 import type { DriveEntry, FailedAccount } from '@/lib/api/services/types/s3'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { listingLabels } from '@/components/layout/account-labels'
 import { accountName as cleanName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -288,17 +287,10 @@ export default function DriveContent() {
   if (!wsId) {
     return (
       <div className="flex flex-col gap-4">
-        <Empty className="rounded-2xl border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconFolder />
-            </EmptyMedia>
-            <EmptyTitle>No workspace selected</EmptyTitle>
-            <EmptyDescription>
-              Pick a workspace in the sidebar to browse its provider drives.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <PageEmpty
+          message="No workspace selected"
+          description="Pick a workspace in the sidebar to browse its provider drives."
+        />
       </div>
     )
   }
@@ -450,15 +442,18 @@ export default function DriveContent() {
                   ) : query.isLoading || (searching && term !== debounced) ? (
                     <DriveRowsSkeleton grid={view === 'grid'} />
                   ) : !filtered.length ? (
-                    <p className="py-12 text-center text-sm text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
-                      {query.isError || failures.size
-                        ? 'No entries available.'
-                        : entries.length || searching
-                          ? 'No matching entries on loaded pages.'
-                          : split.hidden
-                            ? 'All loaded items are in the virtual drives above.'
-                            : 'No files yet.'}
-                    </p>
+                    <PageEmpty
+                      message={
+                        query.isError || failures.size
+                          ? 'No entries available.'
+                          : entries.length || searching
+                            ? 'No matching entries on loaded pages.'
+                            : split.hidden
+                              ? 'All loaded items are in the virtual drives above.'
+                              : 'No files yet.'
+                      }
+                      size="section"
+                    />
                   ) : null}
                 </DriveEntries>
               </div>

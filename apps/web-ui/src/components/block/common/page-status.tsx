@@ -1,5 +1,14 @@
-import { BusyLabel, Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
-import { IconAlertTriangle } from '@tabler/icons-react'
+import {
+  BusyLabel,
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@cloudrive/shared/ui'
+import { IconAlertTriangle, IconFolderOpen } from '@tabler/icons-react'
+import { type ReactNode } from 'react'
 
 import { outlinePill } from '@/components/layout/page-header'
 
@@ -17,6 +26,40 @@ export function PageLoading({ label, size = 'page' }: { label: string; size?: St
   )
 }
 
+/** Centered empty state. `children` holds an optional action, such as clearing filters. */
+export function PageEmpty({
+  icon: Icon = IconFolderOpen,
+  message,
+  description,
+  size = 'page',
+  role,
+  children,
+}: {
+  icon?: typeof IconFolderOpen
+  message: string
+  description?: string
+  size?: StatusSize
+  role?: 'alert'
+  children?: ReactNode
+}) {
+  return (
+    <Empty role={role} className={`p-4 wrap-anywhere ${heights[size]}`}>
+      <EmptyHeader>
+        <EmptyMedia
+          variant="icon"
+          className="size-12 rounded-full text-muted-foreground"
+          aria-hidden
+        >
+          <Icon />
+        </EmptyMedia>
+        <EmptyTitle className="text-base">{message}</EmptyTitle>
+        {description && <EmptyDescription>{description}</EmptyDescription>}
+      </EmptyHeader>
+      {children}
+    </Empty>
+  )
+}
+
 /** Centered error state. Leave out `retry` when trying again cannot help. */
 export function PageError({
   message,
@@ -28,22 +71,12 @@ export function PageError({
   size?: StatusSize
 }) {
   return (
-    <Empty role="alert" className={`p-4 wrap-anywhere ${heights[size]}`}>
-      <EmptyHeader>
-        <EmptyMedia
-          variant="icon"
-          className="size-12 rounded-full text-muted-foreground"
-          aria-hidden
-        >
-          <IconAlertTriangle />
-        </EmptyMedia>
-        <EmptyTitle className="text-base">{message}</EmptyTitle>
-      </EmptyHeader>
+    <PageEmpty role="alert" icon={IconAlertTriangle} message={message} size={size}>
       {retry && (
         <Button type="button" variant="outline" className={outlinePill} onClick={retry}>
           Try again
         </Button>
       )}
-    </Empty>
+    </PageEmpty>
   )
 }

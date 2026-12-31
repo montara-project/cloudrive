@@ -15,12 +15,13 @@ import {
   IconSearch,
   IconCircleCheck,
   IconAlertCircle,
+  IconCloud,
 } from '@tabler/icons-react'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
 import setup from '@/assets/storage-setup.webp'
-import { PageError, PageLoading } from '@/components/block/common/page-status'
+import { PageEmpty, PageError, PageLoading } from '@/components/block/common/page-status'
 import { useSyncMonitor, type SyncMonitor } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { useSyncHistory } from '@/lib/api/queries/sync'
@@ -56,7 +57,7 @@ export default function SyncContent() {
         {isLoading ? (
           <PageLoading label="Loading workspace…" />
         ) : !available ? (
-          <p>Workspace unavailable. Select a workspace to view sync activity.</p>
+          <PageEmpty message="Workspace unavailable. Select a workspace to view sync activity." />
         ) : (
           <Monitor
             key={wsId}
@@ -274,11 +275,15 @@ function Activity({ name, refreshing, wsId, orgId, account, data, refresh }: Act
             </table>
           </div>
         ) : (
-          <p>
-            {data.accounts.length
-              ? 'No matching accounts.'
-              : 'No active accounts in this workspace.'}
-          </p>
+          <PageEmpty
+            icon={IconCloud}
+            message={
+              data.accounts.length
+                ? 'No matching accounts.'
+                : 'No active accounts in this workspace.'
+            }
+            size="section"
+          />
         )}
         <Pager name="accounts" current={current} pages={pages} change={setPage} />
       </section>
@@ -329,7 +334,7 @@ function Activity({ name, refreshing, wsId, orgId, account, data, refresh }: Act
                 })}
               </ol>
             ) : (
-              <p>No activity yet.</p>
+              <PageEmpty icon={IconHistory} message="No activity yet." size="section" />
             )}
             <Pager
               name="events"

@@ -2,6 +2,7 @@ import { LoadingRows } from '@cloudrive/shared/ui'
 import { IconAlertTriangle, IconLock } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useGatewayAccess } from '@/hooks/use-gateway-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -21,7 +22,8 @@ export default function S3GatewayContent() {
   })
 
   if (isLoading) return <LoadingRows label="Loading workspace…" count={3} />
-  if (!wsId) return <p>Pick a workspace in the sidebar to manage the S3 gateway.</p>
+  if (!wsId)
+    return <PageEmpty message="Pick a workspace in the sidebar to manage the S3 gateway." />
 
   const name = workspace?.name || 'this workspace'
   return (

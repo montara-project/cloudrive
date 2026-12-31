@@ -10,6 +10,7 @@ import {
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useState, type ComponentProps } from 'react'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { balanceQueries, useBalanceMutations } from '@/lib/api/queries/manager-balance'
 
 import { AccountPicker } from './account-picker'
@@ -111,7 +112,7 @@ export default function Rebalance({
               onCreate={create}
             />
           ) : (
-            <p className="text-muted-foreground">No proposals yet.</p>
+            <PageEmpty icon={IconScale} message="No proposals yet." size="section" />
           )
         ) : (
           <ul className="space-y-3">

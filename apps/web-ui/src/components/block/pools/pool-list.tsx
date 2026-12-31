@@ -11,6 +11,8 @@ import { useState, type ReactNode } from 'react'
 
 import type { Pool, PoolDisabled } from '@/lib/api/models/pools'
 
+import { PageEmpty } from '@/components/block/common/page-status'
+
 import { Choice, listHeader, Search } from '../drive/shared-controls'
 import { PoolDisabledList } from './pool-disabled'
 import { accountLabel, filterPools, poolLabels } from './pool-model'
@@ -165,9 +167,12 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
               ))}
             </ul>
             {!rows.length && (
-              <p className="p-8 text-center text-muted-foreground">
-                {search || account ? 'No pools match these filters.' : 'No pools in this view.'}
-              </p>
+              <PageEmpty
+                message={
+                  search || account ? 'No pools match these filters.' : 'No pools in this view.'
+                }
+                size="section"
+              />
             )}
           </div>
         </TabsContent>

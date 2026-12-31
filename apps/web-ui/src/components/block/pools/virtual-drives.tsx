@@ -14,7 +14,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { parseAsString, useQueryStates } from 'nuqs'
 import { useState } from 'react'
 
-import { PageError, PageLoading } from '@/components/block/common/page-status'
+import { PageEmpty, PageError, PageLoading } from '@/components/block/common/page-status'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { poolQueries } from '@/lib/api/queries/pools'
 
@@ -39,7 +39,7 @@ export default function VirtualDrives() {
       ) : isLoading ? (
         <PageLoading label="Loading workspace…" />
       ) : (
-        <p>Select a workspace to see its virtual drives.</p>
+        <PageEmpty message="Select a workspace to see its virtual drives." />
       )}
     </div>
   )

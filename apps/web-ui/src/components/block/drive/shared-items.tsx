@@ -14,7 +14,7 @@ import { useState } from 'react'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { queries } from '@/lib/api/queries'
 
 import type { useGoogleAccounts } from './google-accounts'
@@ -267,11 +267,14 @@ export function SharedItems({
               })}
             </ul>
             {!rows.length && !listing.data?.partial && (
-              <p className="p-8 text-center">
-                {items.length
-                  ? 'No items match these filters.'
-                  : 'No items shared with these accounts.'}
-              </p>
+              <PageEmpty
+                message={
+                  items.length
+                    ? 'No items match these filters.'
+                    : 'No items shared with these accounts.'
+                }
+                size="section"
+              />
             )}
             {rows.length > limit && (
               <div className="flex min-h-14 items-center justify-center border-t">

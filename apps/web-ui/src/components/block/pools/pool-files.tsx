@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 
 import type { Pool, PoolFile } from '@/lib/api/models/pools'
 
-import { PageLoading } from '@/components/block/common/page-status'
+import { PageEmpty, PageLoading } from '@/components/block/common/page-status'
 import { distinctLabels } from '@/components/layout/account-labels'
 import { poolQueries, usePoolFileMutations } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
@@ -296,7 +296,9 @@ export function PoolFiles({
           }
         />
       ) : (
-        !files.length && <p>{latest?.partial ? 'No readable files.' : 'This folder is empty.'}</p>
+        !files.length && (
+          <PageEmpty message={latest?.partial ? 'No readable files.' : 'This folder is empty.'} />
+        )
       )}
 
       {dialog?.kind === 'new-folder' && (

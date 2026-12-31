@@ -13,6 +13,7 @@ import type {
 } from '@/lib/api/dtos/manager-cleanup'
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
 import { DrivePagination } from '../drive/drive-pagination'
@@ -69,11 +70,14 @@ export default function CleanupList({
         <p role="alert">These results are incomplete. Scan again to see everything.</p>
       )}
       {!items.length && (
-        <p className="text-muted-foreground">
-          {query.hasNextPage
-            ? 'Nothing found on this page. Load more to keep checking.'
-            : 'Nothing found.'}
-        </p>
+        <PageEmpty
+          message={
+            query.hasNextPage
+              ? 'Nothing found on this page. Load more to keep checking.'
+              : 'Nothing found.'
+          }
+          size="section"
+        />
       )}
       {items.length > 0 && (
         <div className="@container overflow-hidden rounded-2xl border">

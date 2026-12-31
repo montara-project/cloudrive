@@ -2,7 +2,7 @@ import { LoadingRows } from '@cloudrive/shared/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { useAccountLinks } from '@/components/layout/use-account-links'
 import { useGatewayAccess } from '@/hooks/use-gateway-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -19,7 +19,8 @@ export default function S3Content() {
   const accounts = useAccountLinks(wsId)
   const buckets = useQuery(queries.s3.buckets.list(wsId, { limit: 100 }))
   if (isLoading) return <LoadingRows label="Loading workspace…" count={3} />
-  if (!wsId) return <p>Pick a workspace in the sidebar to manage the S3 gateway.</p>
+  if (!wsId)
+    return <PageEmpty message="Pick a workspace in the sidebar to manage the S3 gateway." />
   const name = workspace?.name || 'this workspace'
   const rows = buckets.data?.data ?? []
   return (

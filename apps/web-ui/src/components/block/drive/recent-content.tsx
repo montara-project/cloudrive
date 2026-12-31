@@ -12,6 +12,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 
 import illustration from '@/assets/recent.png'
+import { PageEmpty } from '@/components/block/common/page-status'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -46,7 +47,7 @@ export default function RecentContent() {
       ) : (
         <>
           {title}
-          <p>Pick a workspace in the sidebar to see its recent files.</p>
+          <PageEmpty message="Pick a workspace in the sidebar to see its recent files." />
         </>
       )}
     </div>
@@ -302,13 +303,17 @@ function RecentPage({ wsId }: { wsId: string }) {
         </RecentResults>
       ) : (
         !isError && (
-          <p className="border-t py-12 text-center text-muted-foreground">
-            {filtered
-              ? 'No files match your search and filters.'
-              : warning
-                ? 'No files available from the responding sources.'
-                : 'No recent files yet.'}
-          </p>
+          <div className="border-t">
+            <PageEmpty
+              message={
+                filtered
+                  ? 'No files match your search and filters.'
+                  : warning
+                    ? 'No files available from the responding sources.'
+                    : 'No recent files yet.'
+              }
+            />
+          </div>
         )
       )}
     </>

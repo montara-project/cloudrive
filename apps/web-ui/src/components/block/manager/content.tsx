@@ -12,7 +12,7 @@ import { useState } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -55,7 +55,7 @@ export default function StorageManager() {
       {isLoading || (wsId && members.isPending) ? (
         <LoadingRows label="Loading Storage Manager…" count={3} />
       ) : !wsId ? (
-        <p>Select a workspace to manage its storage.</p>
+        <PageEmpty message="Select a workspace to manage its storage." />
       ) : !allowed ? (
         <PageError message="Only organization owners and admins can use Storage Manager." />
       ) : (

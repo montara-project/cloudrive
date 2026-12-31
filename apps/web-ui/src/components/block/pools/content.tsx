@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 import type { PoolDisabled } from '@/lib/api/models/pools'
 
-import { PageError, PageLoading } from '@/components/block/common/page-status'
+import { PageEmpty, PageError, PageLoading } from '@/components/block/common/page-status'
 import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -58,7 +58,7 @@ export default function PoolsContent() {
           {isLoading ? (
             <PageLoading label="Loading workspace…" />
           ) : (
-            <p>Select a workspace to see its pools.</p>
+            <PageEmpty message="Select a workspace to see its pools." />
           )}
         </>
       )}

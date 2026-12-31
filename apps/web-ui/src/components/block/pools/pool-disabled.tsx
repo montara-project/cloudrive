@@ -3,14 +3,15 @@ import { IconFolderShare, IconRotate } from '@tabler/icons-react'
 
 import type { PoolDisabled } from '@/lib/api/models/pools'
 
+import { PageEmpty } from '@/components/block/common/page-status'
+
 type Props = {
   items: PoolDisabled[]
   onRestore: (item: PoolDisabled) => void
 }
 
 export function PoolDisabledList({ items, onRestore }: Props) {
-  if (!items.length)
-    return <p className="py-8 text-center text-muted-foreground">No disabled pools.</p>
+  if (!items.length) return <PageEmpty message="No disabled pools." size="section" />
   return (
     <section data-pool-disabled-list>
       <p className="mt-1 text-xs text-muted-foreground">

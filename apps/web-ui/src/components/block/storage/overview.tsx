@@ -1,6 +1,7 @@
 import { ReactTable } from '@cloudrive/shared/block'
 import { useIsMobile } from '@cloudrive/shared/hooks'
 import { LoadingRows, Skeleton } from '@cloudrive/shared/ui'
+import { IconSearch } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
@@ -8,7 +9,7 @@ import { useEffect, useRef } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { queries } from '@/lib/api/queries'
 
 import { columns } from './columns'
@@ -201,12 +202,11 @@ function Accounts({
           if (next[0]) onSort(next[0].id, next[0].desc)
         }}
         emptyMessage={
-          <div className="py-10 text-center text-sm">
-            No matching accounts.{' '}
+          <PageEmpty icon={IconSearch} message="No matching accounts." size="section">
             <button className="text-primary" onClick={reset}>
               Reset filters
             </button>
-          </div>
+          </PageEmpty>
         }
       />
       {total > 0 && (

@@ -16,7 +16,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 import { useState, useEffect, type ReactNode } from 'react'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { accountName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -278,11 +278,16 @@ function ReadFolder({
           ) : !filtered.length ? (
             <>
               {listingNotes}
-              <p className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto py-12 text-center text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
-                {entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
-                  ? 'No matching entries on loaded pages.'
-                  : 'This folder is empty.'}
-              </p>
+              <div className="scrollbar-seamless flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <PageEmpty
+                  message={
+                    entries.length || query.hasNextPage || pages.some((p) => p.metadata.partial)
+                      ? 'No matching entries on loaded pages.'
+                      : 'This folder is empty.'
+                  }
+                  size="section"
+                />
+              </div>
             </>
           ) : (
             <DriveEntries

@@ -11,13 +11,14 @@ import {
   IconRestore,
   IconTrash,
   IconX,
+  IconSearch,
 } from '@tabler/icons-react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import googleDrive from '@/assets/googleDrive.svg'
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey, type DriveEntry } from '@/lib/api/services/types/s3'
@@ -78,7 +79,7 @@ export default function TrashContent() {
       {isLoading || google.loading ? (
         <LoadingRows label="Loading accounts…" count={3} />
       ) : !wsId ? (
-        <p>No workspace selected</p>
+        <PageEmpty message="No workspace selected" />
       ) : google.failed ? (
         <PageError message="Could not load Google accounts." retry={refresh} />
       ) : !account ? (
@@ -320,7 +321,9 @@ function TrashItems({
             </span>
             <span className="text-right">Actions</span>
           </div>
-          {!visible.length && <p className="p-5">No matching items</p>}
+          {!visible.length && (
+            <PageEmpty icon={IconSearch} message="No matching items" size="section" />
+          )}
           <ul>
             {visible.map((item) => {
               const allowed = !!trashRestore(item, account, writable)

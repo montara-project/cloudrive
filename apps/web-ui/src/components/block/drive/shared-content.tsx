@@ -12,7 +12,7 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 
-import { PageError } from '@/components/block/common/page-status'
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -146,7 +146,7 @@ export default function SharedContent() {
     return (
       <div>
         <h1 className="text-2xl font-black">Shared</h1>
-        <p>Pick a workspace in the sidebar to see its members.</p>
+        <PageEmpty message="Pick a workspace in the sidebar to see its members." />
       </div>
     )
   return (
