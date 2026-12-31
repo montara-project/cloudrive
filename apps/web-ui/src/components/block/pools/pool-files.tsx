@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 
 import type { Pool, PoolFile } from '@/lib/api/models/pools'
 
+import { PageLoading } from '@/components/block/common/page-status'
 import { distinctLabels } from '@/components/layout/account-labels'
 import { poolQueries, usePoolFileMutations } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
@@ -281,9 +282,14 @@ export function PoolFiles({
         </div>
       )}
       {query.isFetching && !query.isRefetching ? (
-        <BusyLabel>Loading files…</BusyLabel>
+        files.length ? (
+          <BusyLabel>Loading files…</BusyLabel>
+        ) : (
+          <PageLoading label="Loading files…" size="section" />
+        )
       ) : query.isError ? (
         <Notice
+          size={files.length ? undefined : 'section'}
           error={query.error}
           retry={() =>
             void (query.isFetchNextPageError && !denied ? query.fetchNextPage() : query.refetch())

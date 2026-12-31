@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
+import { PageError } from '@/components/block/common/page-status'
 import { queries } from '@/lib/api/queries'
 
 import { columns } from './columns'
@@ -98,9 +99,11 @@ export default function StorageOverview({ wsId, syncAt }: { wsId: string; syncAt
         reset={reset}
       />
       {result.isError ? (
-        <p role="alert">
-          Could not load accounts. <button onClick={() => void result.refetch()}>Retry</button>
-        </p>
+        <PageError
+          message="Could not load accounts."
+          retry={() => void result.refetch()}
+          size="section"
+        />
       ) : !result.data || providers.isLoading ? (
         <LoadingRows className="@container p-4" details count={5} label="Loading accounts…" />
       ) : (

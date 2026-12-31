@@ -19,6 +19,7 @@ import {
 import type { PrivacyPrefs, User } from '@/lib/api/models/user'
 
 import cover from '@/assets/profile-cover.webp'
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -90,7 +91,7 @@ export default function PrivacyContent() {
         ) : isLoading ? (
           <LoadingRows count={3} label="Loading settings…" />
         ) : (
-          <p role="alert">Could not load your privacy settings.</p>
+          <PageError message="Could not load your privacy settings." />
         )}
       </div>
     </div>

@@ -24,7 +24,7 @@ export default function OwnershipList({ wsId, owner }: { wsId: string; owner: bo
       {query.isPending ? (
         <LoadingRows label="Loading ownership requests…" count={2} />
       ) : query.isError && !rows.length ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <Failure error={query.error} retry={() => void query.refetch()} size="section" />
       ) : !rows.length ? (
         <div className="flex items-center gap-[18px] rounded-[15px] border border-[#dfe7f0] p-[26px_28px] dark:border-border">
           <span className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-[#eaf4ff] text-[#006dc5] dark:bg-[#14294a] dark:text-[#7db9ff]">

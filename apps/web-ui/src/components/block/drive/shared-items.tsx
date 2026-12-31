@@ -14,6 +14,7 @@ import { useState } from 'react'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
+import { PageError } from '@/components/block/common/page-status'
 import { queries } from '@/lib/api/queries'
 
 import type { useGoogleAccounts } from './google-accounts'
@@ -152,7 +153,7 @@ export function SharedItems({
       {listing.isLoading ? (
         <LoadingRows label="Loading shared items…" count={8} />
       ) : listing.isError ? (
-        <p role="alert">Could not load shared items. Refresh to try again.</p>
+        <PageError message="Could not load shared items." retry={() => void listing.refetch()} />
       ) : (
         <>
           {listing.data?.partial && (

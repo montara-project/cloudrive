@@ -35,7 +35,7 @@ export default function CleanupFolders({ wsId, account }: { wsId: string; accoun
       {query.isPending ? (
         <LoadingRows label="Loading folder sizes…" count={5} />
       ) : query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <Failure error={query.error} retry={() => void query.refetch()} size="section" />
       ) : (
         <>
           {query.data.metadata.partial && (

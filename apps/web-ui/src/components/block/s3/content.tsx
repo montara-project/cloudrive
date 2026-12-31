@@ -2,6 +2,7 @@ import { LoadingRows } from '@cloudrive/shared/ui'
 import { useQuery } from '@tanstack/react-query'
 import { useQueryState } from 'nuqs'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useAccountLinks } from '@/components/layout/use-account-links'
 import { useGatewayAccess } from '@/hooks/use-gateway-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -26,16 +27,10 @@ export default function S3Content() {
       <div className="mx-auto max-w-[1140px] pt-2 pb-3 wrap-anywhere md:pt-[22px]">
         <GatewayHeader workspace={name} />
         {buckets.isError ? (
-          <p role="alert">
-            Could not load bucket mappings.{' '}
-            <button
-              type="button"
-              className="text-primary underline"
-              onClick={() => void buckets.refetch()}
-            >
-              Try again
-            </button>
-          </p>
+          <PageError
+            message="Could not load bucket mappings."
+            retry={() => void buckets.refetch()}
+          />
         ) : buckets.isPending || accounts.loading ? (
           <LoadingRows label="Loading bucket mappings…" count={3} />
         ) : (

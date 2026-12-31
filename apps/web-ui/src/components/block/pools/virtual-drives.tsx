@@ -1,5 +1,5 @@
 import { cn, hrefToLocation } from '@cloudrive/shared/lib'
-import { Button, BusyLabel } from '@cloudrive/shared/ui'
+import { Button } from '@cloudrive/shared/ui'
 import {
   IconAdjustmentsHorizontal,
   IconArrowRight,
@@ -14,6 +14,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { parseAsString, useQueryStates } from 'nuqs'
 import { useState } from 'react'
 
+import { PageError, PageLoading } from '@/components/block/common/page-status'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { poolQueries } from '@/lib/api/queries/pools'
 
@@ -35,8 +36,10 @@ export default function VirtualDrives() {
     >
       {wsId ? (
         <DriveBrowser key={wsId} orgId={orgId} wsId={wsId} />
+      ) : isLoading ? (
+        <PageLoading label="Loading workspace…" />
       ) : (
-        <p>{isLoading ? 'Loading workspace…' : 'Select a workspace to see its virtual drives.'}</p>
+        <p>Select a workspace to see its virtual drives.</p>
       )}
     </div>
   )
@@ -104,9 +107,9 @@ function DriveBrowser({ wsId, orgId }: { wsId: string; orgId: string }) {
         )}
       </header>
       {list.isPending ? (
-        <BusyLabel>Loading virtual drives…</BusyLabel>
+        <PageLoading label="Loading virtual drives…" />
       ) : list.isError ? (
-        <Notice error={list.error} retry={() => void list.refetch()} />
+        <Notice error={list.error} retry={() => void list.refetch()} size="page" />
       ) : !drives.length ? (
         <FirstSetup wsId={wsId} orgId={orgId} created={choose} />
       ) : (
@@ -237,9 +240,9 @@ function FirstSetup({
   const accounts = google.accounts.filter(
     (a) => !a.settings?.root_folder_id || a.settings.root_folder_id === 'root'
   )
-  if (google.loading) return <BusyLabel>Loading accounts…</BusyLabel>
+  if (google.loading) return <PageLoading label="Loading accounts…" />
   if (google.failed)
-    return <p role="alert">Could not load Google accounts. Reload the page to try again.</p>
+    return <PageError message="Could not load Google accounts. Reload the page to try again." />
   return (
     <>
       <PoolSetup

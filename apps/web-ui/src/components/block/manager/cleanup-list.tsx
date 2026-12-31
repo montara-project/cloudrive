@@ -62,7 +62,7 @@ export default function CleanupList({
     .filter((entry) => entry.items.length)
   if (query.isPending) return <LoadingRows label="Loading files…" count={5} />
   if (query.isError && !items.length)
-    return <Failure error={query.error} retry={() => void query.refetch()} />
+    return <Failure error={query.error} retry={() => void query.refetch()} size="section" />
   return (
     <div className="space-y-3">
       {query.data?.pages.some((page) => page.metadata.partial) && (

@@ -6,6 +6,7 @@ import { isAxiosError } from 'axios'
 import type { Pool, PoolCapacity, PoolMemberStatus } from '@/lib/api/models/pools'
 
 import driveLogo from '@/assets/googleDrive.svg'
+import { PageError, type StatusSize } from '@/components/block/common/page-status'
 
 import { memberStatus, percent, poolHealth } from './pool-model'
 
@@ -17,12 +18,25 @@ export function isGone(error: unknown) {
   return isDenied(error) || (isAxiosError(error) && error.response?.status === 404)
 }
 
-export function Notice({ error, retry }: { error: unknown; retry: () => void }) {
-  if (isDenied(error))
-    return <p role="alert">Only organization owners and admins can use Storage Pools.</p>
+export function Notice({
+  error,
+  retry,
+  size,
+}: {
+  error: unknown
+  retry: () => void
+  /** Set it to center the message in an otherwise empty page or section. */
+  size?: StatusSize
+}) {
+  const denied = isDenied(error)
+  const message = denied
+    ? 'Only organization owners and admins can use Storage Pools.'
+    : axiosErrorMessage(error)
+  if (size) return <PageError message={message} retry={denied ? undefined : retry} size={size} />
+  if (denied) return <p role="alert">{message}</p>
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2">
-      <span className="wrap-anywhere">{axiosErrorMessage(error)}</span>
+      <span className="wrap-anywhere">{message}</span>
       <Button type="button" variant="outline" onClick={retry}>
         Try again
       </Button>

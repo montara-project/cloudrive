@@ -1,5 +1,6 @@
 import { CloudriveLogo } from '@cloudrive/shared/block'
 import { cn } from '@cloudrive/shared/lib'
+import { Spinner } from '@cloudrive/shared/ui'
 
 export const SESSION_UNREACHABLE = 'Cannot reach Cloudrive. Trying again…'
 
@@ -36,7 +37,10 @@ export default function SessionLoading({
             className="max-w-full flex-wrap justify-center max-[22rem]:[&>span]:text-2xl"
           />
         </div>
-        <p className="font-nunito text-sm font-semibold text-muted-foreground">{message}</p>
+        <p className="flex items-center justify-center gap-2 font-nunito text-sm font-semibold text-muted-foreground">
+          <Spinner />
+          {message}
+        </p>
       </div>
     </div>
   )

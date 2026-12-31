@@ -12,6 +12,7 @@ import { useState } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { PageError } from '@/components/block/common/page-status'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -56,7 +57,7 @@ export default function StorageManager() {
       ) : !wsId ? (
         <p>Select a workspace to manage its storage.</p>
       ) : !allowed ? (
-        <p role="alert">Only organization owners and admins can use Storage Manager.</p>
+        <PageError message="Only organization owners and admins can use Storage Manager." />
       ) : (
         <Manager
           key={wsId}
@@ -118,7 +119,7 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
           {overview.isPending ? (
             <LoadingRows label="Loading storage…" count={4} />
           ) : overview.isError ? (
-            <Failure error={overview.error} retry={() => void overview.refetch()} />
+            <Failure error={overview.error} retry={() => void overview.refetch()} size="page" />
           ) : (
             <Overview wsId={wsId} data={overview.data} cleanup={() => void setTab('cleanup')} />
           )}

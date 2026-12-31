@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import type { PoolDisabled } from '@/lib/api/models/pools'
 
+import { PageError, PageLoading } from '@/components/block/common/page-status'
 import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -54,7 +55,11 @@ export default function PoolsContent() {
       ) : (
         <>
           <PageHeader title="Storage Pools" />
-          <p>{isLoading ? 'Loading workspace…' : 'Select a workspace to see its pools.'}</p>
+          {isLoading ? (
+            <PageLoading label="Loading workspace…" />
+          ) : (
+            <p>Select a workspace to see its pools.</p>
+          )}
         </>
       )}
     </div>
@@ -198,9 +203,9 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
           upload={(files, target) => void queue?.add(files, target)}
         />
       ) : list.isPending ? (
-        <BusyLabel>Loading pools…</BusyLabel>
+        <PageLoading label="Loading pools…" size="section" />
       ) : list.isError ? (
-        <Notice error={list.error} retry={() => void list.refetch()} />
+        <Notice error={list.error} retry={() => void list.refetch()} size="section" />
       ) : (
         <>
           {disabled.isError && (
@@ -208,9 +213,12 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
           )}
           {first ? (
             disabled.isPending || google.loading ? (
-              <BusyLabel>Loading accounts…</BusyLabel>
+              <PageLoading label="Loading accounts…" size="section" />
             ) : google.failed ? (
-              <p role="alert">Could not load Google accounts. Reload the page to try again.</p>
+              <PageError
+                message="Could not load Google accounts. Reload the page to try again."
+                size="section"
+              />
             ) : (
               <PoolSetup connected={connected} create={create} />
             )

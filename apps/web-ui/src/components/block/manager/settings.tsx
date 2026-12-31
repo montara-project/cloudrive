@@ -49,7 +49,8 @@ export default function Settings({ wsId }: { wsId: string }) {
   const [account, choose] = useState('')
   const [index, setIndex] = useState(0)
   if (query.isPending) return <LoadingRows label="Loading limits…" count={3} />
-  if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />
+  if (query.isError)
+    return <Failure error={query.error} retry={() => void query.refetch()} size="page" />
   const all = query.data.accounts
   if (!all.length) return <FirstConnection wsId={wsId} tab="settings" />
   const matches = byUrgency(
@@ -211,7 +212,7 @@ function Rules({ wsId }: { wsId: string }) {
       {query.isPending ? (
         <LoadingRows label="Loading rules…" count={3} />
       ) : query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <Failure error={query.error} retry={() => void query.refetch()} size="section" />
       ) : !query.data.length ? (
         <p>Rules need an active Google Drive account connected at its root folder.</p>
       ) : (

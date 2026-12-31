@@ -178,6 +178,7 @@ export function VirtualFiles({
           )}
           {listing.isError ? (
             <Problem
+              size={entries.length ? undefined : 'section'}
               error={listing.error}
               retry={() =>
                 void (listing.isFetchNextPageError ? listing.fetchNextPage() : listing.refetch())

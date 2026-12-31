@@ -16,6 +16,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 import { useState, useEffect, type ReactNode } from 'react'
 
+import { PageError } from '@/components/block/common/page-status'
 import { AccountIdentity } from '@/components/layout/account-identity'
 import { accountName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -252,10 +253,10 @@ function ReadFolder({
           className="@container flex min-h-[min(27dvh,120px)] flex-1 flex-col overflow-hidden"
         >
           {failed ? (
-            <p role="alert">
-              Cannot open this item. It may have moved, access may have changed, or the shortcut is
-              invalid.
-            </p>
+            <PageError
+              message="Cannot open this item. It may have moved, access may have changed, or the shortcut is invalid."
+              size="section"
+            />
           ) : file || (navigation && query.isPending) ? (
             <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <DrivePreview

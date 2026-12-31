@@ -17,6 +17,7 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import googleDrive from '@/assets/googleDrive.svg'
+import { PageError } from '@/components/block/common/page-status'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey, type DriveEntry } from '@/lib/api/services/types/s3'
@@ -79,7 +80,7 @@ export default function TrashContent() {
       ) : !wsId ? (
         <p>No workspace selected</p>
       ) : google.failed ? (
-        <p role="alert">Could not load Google accounts.</p>
+        <PageError message="Could not load Google accounts." retry={refresh} />
       ) : !account ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center lg:pb-[13vh]">
           <span className="grid size-20 place-items-center rounded-3xl bg-blue-50 dark:bg-blue-950">
@@ -216,12 +217,11 @@ function TrashItems({
       </div>
       {listing.isLoading && <LoadingRows label="Loading items…" count={3} />}
       {listing.isError && (
-        <p className="p-4" role="alert">
-          Could not load Trash.{' '}
-          <Button variant="outline" onClick={() => listing.refetch()}>
-            Retry
-          </Button>
-        </p>
+        <PageError
+          message="Could not load Trash."
+          retry={() => void listing.refetch()}
+          size="section"
+        />
       )}
       {partial && (
         <p className="p-4" role="alert">

@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -68,12 +69,7 @@ function Board({ organization }: { organization: Models.Organization }) {
           )}
         </div>
         {members.isError ? (
-          <p role="alert">
-            Could not load members.{' '}
-            <button className="text-primary" onClick={() => void members.refetch()}>
-              Retry
-            </button>
-          </p>
+          <PageError message="Could not load members." retry={() => void members.refetch()} />
         ) : members.isPending ? (
           <Skeleton className="h-64" />
         ) : (

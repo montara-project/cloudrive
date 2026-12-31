@@ -20,7 +20,7 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
   const targets = duplicateTargets(groups, choices)
   if (query.isPending) return <LoadingRows label="Loading duplicates…" count={5} />
   if (query.isError && !groups.length)
-    return <Failure error={query.error} retry={() => void query.refetch()} />
+    return <Failure error={query.error} retry={() => void query.refetch()} size="section" />
   const choose = (group: DuplicateGroup, choice: Choice) =>
     setChoices(new Map(choices).set(group.md5 + group.size, choice))
   return (

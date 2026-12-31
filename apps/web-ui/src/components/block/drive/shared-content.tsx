@@ -12,6 +12,7 @@ import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useQueryState } from 'nuqs'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -86,7 +87,7 @@ function GoogleShares({ drives, editable }: { drives: boolean; editable: boolean
   const { orgId, wsId } = useWorkspaceContext()
   const google = useGoogleAccounts(wsId)
   if (google.failed)
-    return <p role="alert">Could not load Google accounts. Refresh to try again.</p>
+    return <PageError message="Could not load Google accounts. Refresh to try again." />
   if (google.loading) return <LoadingRows label="Loading accounts…" count={3} />
   if (!google.accounts.length) {
     const connect = google.canConnect && !google.hasConnection
@@ -193,12 +194,10 @@ export default function SharedContent() {
         >
           {key === 'members' ? (
             members.isError ? (
-              <p role="alert">
-                Could not load workspace members.{' '}
-                <Button variant="outline" onClick={() => void members.refetch()}>
-                  Retry
-                </Button>
-              </p>
+              <PageError
+                message="Could not load workspace members."
+                retry={() => void members.refetch()}
+              />
             ) : !members.data ? (
               <LoadingRows label="Loading members…" count={5} />
             ) : (

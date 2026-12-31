@@ -100,7 +100,7 @@ export default function Rebalance({
         {proposals.isPending ? (
           <LoadingRows label="Loading proposals…" count={3} />
         ) : proposals.isError && !rows.length ? (
-          <Failure error={proposals.error} retry={() => void proposals.refetch()} />
+          <Failure error={proposals.error} retry={() => void proposals.refetch()} size="section" />
         ) : !rows.length ? (
           showSetup ? (
             <FirstProposalSetup

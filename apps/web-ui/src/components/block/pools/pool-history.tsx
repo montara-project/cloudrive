@@ -1,5 +1,5 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { BusyLabel, Button } from '@cloudrive/shared/ui'
+import { Button } from '@cloudrive/shared/ui'
 import {
   IconAlertTriangle,
   IconArrowUp,
@@ -16,6 +16,7 @@ import { useState } from 'react'
 
 import type { Pool } from '@/lib/api/models/pools'
 
+import { PageLoading } from '@/components/block/common/page-status'
 import { poolQueries } from '@/lib/api/queries/pools'
 
 import { GoogleAccount } from '../drive/shared-controls'
@@ -50,9 +51,9 @@ export function PoolHistory({ wsId, pool }: { wsId: string; pool?: Pool }) {
     ...poolQueries.history(wsId, poolId, page),
     placeholderData: keepPreviousData,
   })
-  if (history.isPending) return <BusyLabel>Loading history…</BusyLabel>
+  if (history.isPending) return <PageLoading label="Loading history…" size="section" />
   if (!history.data || isDenied(history.error))
-    return <Notice error={history.error} retry={() => void history.refetch()} />
+    return <Notice error={history.error} retry={() => void history.refetch()} size="section" />
   const { data, metadata } = history.data
   const pages = Math.max(1, Math.ceil(metadata.total / PAGE))
   const all = !!poolId || expanded
