@@ -572,6 +572,7 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	}
 
 	page := ListPage{IsTruncated: result.NextPageToken != "", NextContinuationToken: result.NextPageToken}
+	// Never cache listed names. Siblings can share a name and a literal slash is not a path.
 	for _, f := range result.Files {
 		key := f.Name
 		if prefix != "" && !strings.HasSuffix(prefix, "/") {
@@ -579,7 +580,6 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 		} else if prefix != "" {
 			key = prefix + f.Name
 		}
-		c.remember(key, f)
 
 		if delimiter == "/" && f.MimeType == "application/vnd.google-apps.folder" {
 			page.FolderObjects = append(page.FolderObjects, Object{Starred: f.Starred, ID: f.ID, Key: key, LastModified: f.ModTime})
@@ -590,6 +590,42 @@ func (c *gdriveConnector) ListObjects(ctx context.Context, prefix, delimiter, co
 	}
 
 	return page, nil
+}
+
+// CheckGoogleFolder checks every existing ancestor without trusting cached names.
+// A manually typed prefix may include directories yet to be created.
+func CheckGoogleFolder(ctx context.Context, conn Connector, prefix string) error {
+	c, ok := conn.(*gdriveConnector)
+	if !ok {
+		return ErrNotSupported
+	}
+	fresh := &gdriveConnector{rootFolder: c.rootFolder, tokenSrc: c.tokenSrc, paths: map[string]driveFile{}}
+	client, err := fresh.client(ctx)
+	if err != nil {
+		return err
+	}
+	parent := fresh.rootFolder
+	key := ""
+	for part := range strings.SplitSeq(prefix, "/") {
+		key += part
+		f, found, err := fresh.lookup(ctx, client, key, parent)
+		if err != nil {
+			return err
+		}
+		if !found {
+			break
+		}
+		if f.MimeType != folderMime {
+			return ErrCollision
+		}
+		parent = f.ID
+		key += "/"
+	}
+	// A previous mapping may still cache the old folder and its descendants.
+	c.mu.Lock()
+	c.paths = fresh.paths
+	c.mu.Unlock()
+	return nil
 }
 
 // --- path helpers and the path → file cache ---

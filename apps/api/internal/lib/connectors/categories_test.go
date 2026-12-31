@@ -41,7 +41,11 @@ func TestCategoryCloudPages(t *testing.T) {
 	})
 	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: transport})
 	src := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "synthetic"})
-	for _, conn := range []Connector{&onedriveConnector{driveID: "d", rootItem: "rootID", tokenSrc: src}, &dropboxConnector{rootPath: "/root", tokenSrc: src}} {
+	for _, conn := range []Connector{&onedriveConnector{driveID: "d", rootItem: "rootID", tokenSrc: src}, &dropboxConnector{rootPath: "/root/", tokenSrc: src}} {
+		listed, err := conn.ListObjects(ctx, "docs/", "/", "", 100)
+		if err != nil || !listed.IsTruncated || len(listed.CommonPrefixes) != 1 || listed.CommonPrefixes[0] != "docs/child/" {
+			t.Error("folder browser", listed, err)
+		}
 		page, err := CategoryObjects(ctx, conn, "docs/", "", 100)
 		if err != nil || !page.IsTruncated || len(page.CommonPrefixes) != 1 || page.CommonPrefixes[0] != "docs/child/" {
 			t.Fatal(page, err)

@@ -94,7 +94,7 @@ func (c *dropboxConnector) client(ctx context.Context) *http.Client {
 
 // dropboxFull joins the account root path with the key's Dropbox path.
 func (c *dropboxConnector) dropboxFull(key string) string {
-	return c.rootPath + "/" + key
+	return strings.TrimRight(c.rootPath, "/") + "/" + key
 }
 
 func (c *dropboxConnector) rpcError(resp *http.Response, op string) error {
@@ -543,6 +543,9 @@ func (c *dropboxConnector) DeleteObject(ctx context.Context, key string) error {
 }
 
 func (c *dropboxConnector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
+	if delimiter == "/" {
+		return c.folderPage(ctx, prefix, continuationToken, maxKeys, true)
+	}
 	if delimiter != "" {
 		return ListPage{}, ErrNotSupported
 	}
@@ -578,12 +581,7 @@ func (c *dropboxConnector) ListObjects(ctx context.Context, prefix, delimiter, c
 
 	page := ListPage{Objects: objects}
 	if len(objects) >= maxKeys && maxKeys > 0 {
-		// Dropbox returns has_more with a cursor; a bounded listing that
-		// fills the page is treated as truncated with a synthetic cursor —
-		// the caller resumes through list_folder/continue with the dir
-		// cursor from the provider, which we cannot recover here. Instead,
-		// report what we have; callers needing exact pagination should list
-		// with an empty delimiter through the cache-warming path.
+		// Only folderPage exposes the provider cursor.
 		page.IsTruncated = false
 	}
 	return page, nil

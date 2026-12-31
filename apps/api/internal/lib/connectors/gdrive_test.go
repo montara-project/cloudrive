@@ -44,3 +44,50 @@ func TestGoogleDriveListObjects(t *testing.T) {
 		t.Fatalf("no delimiter: %+v, %v", flat, err)
 	}
 }
+
+func TestGoogleDriveListingDoesNotResolveUnverifiedNames(t *testing.T) {
+	responses := driveTransport{
+		"'top' in parents and trashed = false": `{"files":[{"id":"1","name":"Team","mimeType":"application/vnd.google-apps.folder"},{"id":"2","name":"Team","mimeType":"application/vnd.google-apps.folder"},{"id":"3","name":"A/B","mimeType":"application/vnd.google-apps.folder"}]}`,
+		driveNameQuery("Team", "top"):          `{"files":[{"id":"1"},{"id":"2"}]}`,
+		driveNameQuery("A", "top"):             `{"files":[]}`,
+	}
+	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: responses})
+	c := &gdriveConnector{rootFolder: "top", paths: map[string]driveFile{}, tokenSrc: freshToken{}}
+	if _, err := c.ListObjects(ctx, "", "/", "", 200); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckGoogleFolder(ctx, c, "Team/child"); err != ErrAmbiguousPath {
+		t.Error("accepted ambiguous ancestor", err)
+	}
+	if err := CheckGoogleFolder(ctx, c, "A/B"); err != nil {
+		t.Error("new nested prefix", err)
+	}
+	client, _ := c.client(ctx)
+	if _, ok, err := c.resolve(ctx, client, "Team"); ok || err != ErrAmbiguousPath {
+		t.Error("duplicate name resolved", ok, err)
+	}
+	if _, ok, err := c.resolve(ctx, client, "A/B"); ok || err != nil {
+		t.Error("literal slash resolved as nested path", ok, err)
+	}
+}
+
+func TestCheckedGoogleFolderReplacesOldGatewayPath(t *testing.T) {
+	responses := driveTransport{
+		driveNameQuery("Team", "top"):   `{"files":[{"id":"old","mimeType":"application/vnd.google-apps.folder"}]}`,
+		driveNameQuery("report", "old"): `{"files":[{"id":"old-report"}]}`,
+		driveNameQuery("report", "new"): `{"files":[{"id":"new-report"}]}`,
+	}
+	ctx := context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: responses})
+	c := &gdriveConnector{rootFolder: "top", paths: map[string]driveFile{}, tokenSrc: freshToken{}}
+	gateway := gatewayTree{Connector: c}
+	if obj, err := gateway.StatObject(ctx, "Team/report"); err != nil || obj.ID != "old-report" {
+		t.Fatal(obj, err)
+	}
+	responses[driveNameQuery("Team", "top")] = `{"files":[{"id":"new","mimeType":"application/vnd.google-apps.folder"}]}`
+	if err := CheckGoogleFolder(ctx, c, "Team"); err != nil {
+		t.Fatal(err)
+	}
+	if obj, err := gateway.StatObject(ctx, "Team/report"); err != nil || obj.ID != "new-report" {
+		t.Fatal("wrong object after bucket validation", obj.ID, err)
+	}
+}

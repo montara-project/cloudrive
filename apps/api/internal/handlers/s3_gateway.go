@@ -210,6 +210,10 @@ func (h *s3GatewayHandler) CreateBucket(c fiber.Ctx) error {
 		return err
 	}
 
+	prefix := strings.TrimPrefix(req.RootPrefix, "/")
+	if prefix != "" && !validDrivePath(strings.TrimSuffix(prefix, "/")) {
+		return apperr.New(apperr.KindBadRequest, "Invalid bucket folder path")
+	}
 	bucket := models.S3Bucket{
 		OrganizationID: workspace.OrganizationID,
 		WorkspaceID:    workspace.ID,
@@ -243,12 +247,8 @@ func (h *s3GatewayHandler) CreateBucket(c fiber.Ctx) error {
 			return apperr.New(apperr.KindNotFound, "Pool not found in this workspace")
 		}
 	} else {
-		account, err := h.app.Repositories.StorageAccount.Get(c.Context(), bucket.StorageAccountID.UUID)
-		if err != nil {
+		if err := h.checkBucketAccount(c.Context(), wsID, bucket.StorageAccountID.UUID, strings.TrimSuffix(prefix, "/")); err != nil {
 			return err
-		}
-		if account.WorkspaceID != wsID {
-			return apperr.New(apperr.KindForbidden, "Storage account belongs to a different workspace")
 		}
 	}
 	if bucket.ID, err = uuid.NewV7(); err != nil {
@@ -616,6 +616,9 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), 15*time.Second)
 	defer cancel()
 	scoped := c.Query("account") != ""
+	if scoped && len(accounts) == 0 {
+		return apperr.New(apperr.KindNotFound, "Storage account unavailable. Check the connection in Storage.")
+	}
 	result := h.collectDrive(ctx, accounts, 8, func(ctx context.Context, a accountWithProvider, conn connectors.Connector, _ *driveProgress) (driveResult, error) {
 		return driveEntriesForAccount(ctx, a, conn, prefix, scoped)
 	})

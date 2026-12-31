@@ -522,6 +522,9 @@ func (c *onedriveConnector) DeleteObject(ctx context.Context, key string) error 
 }
 
 func (c *onedriveConnector) ListObjects(ctx context.Context, prefix, delimiter, continuationToken string, maxKeys int) (ListPage, error) {
+	if delimiter == "/" {
+		return c.categoryPage(ctx, prefix, continuationToken)
+	}
 	if delimiter != "" {
 		return ListPage{}, ErrNotSupported
 	}

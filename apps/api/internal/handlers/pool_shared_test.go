@@ -292,6 +292,9 @@ func TestS3BucketDestinations(t *testing.T) {
 	f.exec("INSERT INTO virtual_pools(id,workspace_id,name) VALUES($1,$2,'v'),($3,$4,'v')", virtual, f.ws, foreign, f.other)
 	name := func() string { return "b-" + uuid.NewString() }
 	f.call("POST", "/buckets", fiber.Map{"name": name()}, 400, nil)
+	for _, bad := range []string{"../docs", "docs//", "x\\y", "a/ /b", "a\tb"} {
+		f.call("POST", "/buckets", fiber.Map{"name": name(), "storage_account_id": f.owner, "root_prefix": bad}, 400, nil)
+	}
 	f.call("POST", "/buckets", fiber.Map{"name": name(), "virtual_pool_id": virtual, "shared_pool_id": f.pool}, 400, nil)
 	f.call("POST", "/buckets", fiber.Map{"name": name(), "virtual_pool_id": foreign}, 404, nil)
 	f.callIn(f.other, "POST", "/buckets", fiber.Map{"name": name(), "shared_pool_id": f.pool}, 404, nil)

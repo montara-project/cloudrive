@@ -14,6 +14,31 @@ export function rootScope(prefix: string) {
   return path && !path.endsWith('/') ? path + '/' : path
 }
 
+/** Why a typed folder path cannot be a bucket prefix, or undefined when it can. */
+export function prefixProblem(prefix: string, slug?: string) {
+  if ((slug === 'local' || slug === 'smb') && prefix.includes(':'))
+    return 'This storage account does not allow colons in folder names.'
+  const scoped = rootScope(prefix)
+  if (!scoped) return undefined
+  for (const segment of scoped.slice(0, -1).split('/')) {
+    if (!segment.trim()) return 'Remove empty or blank folder names from the path.'
+    if (/\p{Cc}/u.test(segment)) return 'Folder names cannot contain control characters.'
+    if (segment === '.' || segment === '..')
+      return `Folder path segment “${segment}” is not allowed.`
+    if (segment.includes('\\'))
+      return 'Folder names cannot contain a backslash. Use / between folders.'
+  }
+  return undefined
+}
+
+/** Entry names listed more than once; Google Drive allows them, S3 paths cannot tell them apart. */
+export function duplicateFolderNames(names: string[]) {
+  const seen = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const name of names) (seen.has(name) ? duplicates : seen).add(name)
+  return duplicates
+}
+
 /** A valid bucket name for a label. A name that is taken gets the next number. */
 export function suggestBucketName(label: string, taken: string[]) {
   const words = label.replace(/[^\p{L}\p{N}]+/gu, '-')

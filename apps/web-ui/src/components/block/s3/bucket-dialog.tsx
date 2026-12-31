@@ -27,7 +27,8 @@ import { parsePoolRef } from '@/lib/api/pool-ref'
 import { queries } from '@/lib/api/queries'
 
 import { ProviderLogo } from '../manager/manager-account'
-import { rootScope, suggestBucketName, type BucketDestination } from './bucket-model'
+import { TargetFolderField } from './bucket-folder-picker'
+import { prefixProblem, rootScope, suggestBucketName, type BucketDestination } from './bucket-model'
 
 export const primary =
   'h-[42px] rounded-full bg-[#0078d4] px-5 font-extrabold text-white shadow-none hover:bg-[#0068ba] max-md:h-11'
@@ -41,7 +42,7 @@ type Props = {
   destinations: BucketDestination[]
   rows: Models.S3Bucket[]
   operation: 'create' | Models.S3Bucket
-  /** The mapped destination, or the account to enable as a whole. */
+  /** The mapped destination, or the account to enable. */
   account?: BucketDestination
   close: () => void
   created: (id: string) => void
@@ -77,15 +78,22 @@ export function BucketDialog({
           await remove.mutateAsync(operation.id)
           toast.success('Bucket mapping deleted')
         } else {
+          const target = destinations.find((a) => a.id === value.destination)
           if (
             !CreateS3BucketSchema.safeParse(value).success ||
+            prefixProblem(value.root_prefix, target?.slug) ||
             value.name === conflict ||
-            !destinations.some((a) => a.id === value.destination)
+            !target
           )
             return
-          const res = await create.mutateAsync(s3BucketBody(value))
+          const scoped = rootScope(value.root_prefix)
+          const res = await create.mutateAsync(s3BucketBody({ ...value, root_prefix: scoped }))
           created(res.data.id)
-          toast.success(enabling ? `S3 enabled for ${enabling.label}` : 'Bucket created')
+          toast.success(
+            enabling
+              ? `S3 enabled for ${enabling.label}${scoped ? ' /' + scoped : ''}`
+              : 'Bucket created'
+          )
         }
         close()
       } catch (error) {
@@ -121,6 +129,7 @@ export function BucketDialog({
               const validName = CreateS3BucketSchema.shape.name.safeParse(value.name).success
               const taken = conflict === value.name
               const prefix = rootScope(value.root_prefix)
+              const prefixIssue = prefixProblem(value.root_prefix, selected?.slug)
               const invalid = taken || (!!value.name && !validName)
               return (
                 <>
@@ -137,7 +146,7 @@ export function BucketDialog({
                         {deleting
                           ? `S3 clients will immediately lose access through this bucket. The files in ${account?.label || 'the mapped destination'} will stay in ${account?.providerName || 'their original storage location'}.`
                           : enabling
-                            ? 'S3 clients reach the files in this account through a bucket. Choose its name.'
+                            ? 'S3 clients reach the files in this account through a bucket. Choose its name and, if you like, a target folder.'
                             : `Choose which files S3 clients can access in ${workspace}.`}
                       </DialogDescription>
                     </div>
@@ -187,7 +196,16 @@ export function BucketDialog({
                               : 'Use 3–63 lowercase letters, numbers, dots or hyphens. Start and end with a letter or number. The name must be unique across the gateway.'}
                           </p>
                         </div>
-                        {!enabling && (
+                        {enabling ? (
+                          <TargetFolderField
+                            wsId={wsId}
+                            account={enabling}
+                            value={value.root_prefix}
+                            editable={false}
+                            disabled={pending}
+                            onChange={(prefix) => form.setFieldValue('root_prefix', prefix)}
+                          />
+                        ) : (
                           <>
                             <div>
                               <label htmlFor="bucket-account" className={label}>
@@ -196,7 +214,10 @@ export function BucketDialog({
                               <Select
                                 value={value.destination}
                                 disabled={pending}
-                                onValueChange={(id) => form.setFieldValue('destination', id)}
+                                onValueChange={(id) => {
+                                  form.setFieldValue('destination', id)
+                                  form.setFieldValue('root_prefix', '')
+                                }}
                               >
                                 <SelectTrigger
                                   id="bucket-account"
@@ -223,36 +244,53 @@ export function BucketDialog({
                                 </SelectContent>
                               </Select>
                             </div>
-                            <div>
-                              <label htmlFor="bucket-prefix" className={label}>
-                                Root prefix{' '}
-                                <span className="font-semibold text-muted-foreground">
-                                  (optional)
-                                </span>
-                              </label>
-                              <div className="relative">
-                                <IconFolder
-                                  size={18}
-                                  className="absolute top-3.5 left-3.5 text-muted-foreground"
-                                />
-                                <Input
-                                  id="bucket-prefix"
-                                  aria-describedby="prefix-help"
-                                  spellCheck={false}
-                                  disabled={pending}
-                                  value={value.root_prefix}
-                                  onChange={(e) =>
-                                    form.setFieldValue('root_prefix', e.target.value)
-                                  }
-                                  placeholder="For example, Campaign assets/"
-                                  className={control}
-                                />
+                            {selected && !parsePoolRef(selected.id) ? (
+                              <TargetFolderField
+                                key={selected.id}
+                                wsId={wsId}
+                                account={selected}
+                                value={value.root_prefix}
+                                editable
+                                disabled={pending}
+                                onChange={(prefix) => form.setFieldValue('root_prefix', prefix)}
+                              />
+                            ) : (
+                              <div>
+                                <label htmlFor="bucket-prefix" className={label}>
+                                  Root prefix{' '}
+                                  <span className="font-semibold text-muted-foreground">
+                                    (optional)
+                                  </span>
+                                </label>
+                                <div className="relative">
+                                  <IconFolder
+                                    size={18}
+                                    className="absolute top-3.5 left-3.5 text-muted-foreground"
+                                  />
+                                  <Input
+                                    id="bucket-prefix"
+                                    aria-describedby="prefix-help"
+                                    aria-invalid={!!prefixIssue}
+                                    spellCheck={false}
+                                    disabled={pending}
+                                    value={value.root_prefix}
+                                    onChange={(e) =>
+                                      form.setFieldValue('root_prefix', e.target.value)
+                                    }
+                                    placeholder="For example, Campaign assets/"
+                                    className={control}
+                                  />
+                                </div>
+                                <p
+                                  id="prefix-help"
+                                  aria-live="polite"
+                                  className={cn(help, prefixIssue && 'text-destructive')}
+                                >
+                                  {prefixIssue ??
+                                    'End the prefix with /. Leave it blank to expose the entire account or pool.'}
+                                </p>
                               </div>
-                              <p id="prefix-help" className={help}>
-                                End the prefix with /. Leave it blank to expose the entire account
-                                or pool.
-                              </p>
-                            </div>
+                            )}
                           </>
                         )}
                         {selected && (
@@ -267,7 +305,7 @@ export function BucketDialog({
                           >
                             <p className="font-extrabold whitespace-pre-wrap">
                               {prefix
-                                ? `S3 clients can access files under ${prefix} only.`
+                                ? `This bucket allows access to files under ${prefix} only.`
                                 : `This bucket would expose all files in ${selected.label}.`}
                             </p>
                             <p>
@@ -301,7 +339,10 @@ export function BucketDialog({
                     <Button
                       type="submit"
                       className={cn(primary, deleting && 'bg-[#bf3043] hover:bg-[#a21a2f]')}
-                      disabled={pending || (!deleting && (!selected || !validName || taken))}
+                      disabled={
+                        pending ||
+                        (!deleting && (!selected || !validName || taken || !!prefixIssue))
+                      }
                     >
                       {pending ? (
                         <BusyLabel>{deleting ? 'Deleting…' : 'Creating…'}</BusyLabel>

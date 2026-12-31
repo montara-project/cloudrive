@@ -27,6 +27,8 @@ export default function AccountAccess({ accounts, rows, canManage, enable, disab
         {accounts.map((account) => {
           const mapped = rows.filter((row) => row.storage_account_id === account.id)
           const bucket = mapped.find((row) => !rootScope(row.root_prefix))
+          const folders = new Set(mapped.map((row) => rootScope(row.root_prefix)).filter(Boolean))
+            .size
           const active = account.status === 'active'
           return (
             <li
@@ -46,7 +48,7 @@ export default function AccountAccess({ accounts, rows, canManage, enable, disab
                       <code className="font-geist-mono text-foreground">{bucket.name}</code>
                     </>
                   ) : mapped.length ? (
-                    `S3 on for ${mapped.length} ${mapped.length === 1 ? 'folder' : 'folders'}`
+                    `S3 ${active ? 'on' : 'paused'} for ${folders} ${folders === 1 ? 'folder' : 'folders'}`
                   ) : (
                     'S3 off'
                   )}
@@ -63,20 +65,28 @@ export default function AccountAccess({ accounts, rows, canManage, enable, disab
                 <Button
                   variant="ghost"
                   className="max-md:h-11"
-                  aria-label={`Disable S3 for ${account.label}`}
+                  aria-label={
+                    mapped.length > 1
+                      ? `Remove bucket ${bucket.name}`
+                      : `Disable S3 for ${account.label}`
+                  }
                   onClick={() => disable(bucket)}
                 >
-                  Disable
+                  {mapped.length > 1 ? 'Remove bucket' : 'Disable'}
                 </Button>
               )}
               {canManage && !bucket && active && (
                 <Button
                   variant="outline"
                   className="rounded-full font-bold text-primary shadow-none max-md:h-11"
-                  aria-label={`Enable S3 for ${account.label}`}
+                  aria-label={
+                    mapped.length
+                      ? `Add bucket for ${account.label}`
+                      : `Enable S3 for ${account.label}`
+                  }
                   onClick={() => enable(account)}
                 >
-                  Enable S3
+                  {mapped.length ? 'Add bucket' : 'Enable S3'}
                 </Button>
               )}
             </li>
