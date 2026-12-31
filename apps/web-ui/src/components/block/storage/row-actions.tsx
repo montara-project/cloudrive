@@ -71,7 +71,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
           >
             <IconChartPie /> Refresh usage
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          <DropdownMenuSeparator className="-mx-1.5" />
           <DropdownMenuItem
             variant="destructive"
             onClick={() => select({ account, label, action: 'disconnect' })}
