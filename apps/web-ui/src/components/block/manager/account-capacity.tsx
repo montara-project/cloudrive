@@ -8,10 +8,8 @@ import {
   SheetTitle,
 } from '@cloudrive/shared/ui'
 import {
-  IconAdjustmentsHorizontal,
   IconAlertTriangle,
   IconBan,
-  IconBrush,
   IconBuilding,
   IconChevronLeft,
   IconChevronRight,
@@ -32,6 +30,8 @@ import LimitsDialog from './limits-dialog'
 import { accountLabel, ProviderLogo } from './manager-account'
 import {
   capacityStatus,
+  driveFiles,
+  type driveActions,
   failures,
   forecastText,
   levels,
@@ -83,6 +83,8 @@ export default function AccountCapacity({
   previous,
   next,
   cleanup,
+  actions,
+  move,
 }: {
   wsId: string
   account: CapacityAccount
@@ -91,6 +93,8 @@ export default function AccountCapacity({
   previous?: () => void
   next?: () => void
   cleanup: () => void
+  actions: ReturnType<typeof driveActions>
+  move: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [days, setDays] = useState(30)
@@ -102,7 +106,7 @@ export default function AccountCapacity({
   const parts: [string, number | null, string][] = [
     [
       a.drive_bytes === null ? 'Used space' : 'Files in Drive',
-      a.drive_bytes === null ? a.used_bytes : Math.max(0, a.drive_bytes - (a.trash_bytes ?? 0)),
+      driveFiles(a) ?? a.used_bytes,
       'bg-[#107ed5]',
     ],
     ['Trash', a.drive_bytes === null ? null : a.trash_bytes, 'bg-amber-500'],
@@ -110,7 +114,8 @@ export default function AccountCapacity({
     ['Free space', a.free_bytes, 'bg-[#d6e2ef] dark:bg-slate-600'],
   ]
   const organization = a.quota_kind === 'organization'
-  const emptyDrive = a.drive_bytes === 0 && (organization || !a.trash_bytes)
+  const primary = 'h-11 rounded-full bg-[#0078d4] px-3 text-white hover:bg-[#0069bf]'
+  const outline = 'h-11 rounded-xl border-border px-3 shadow-none'
   const forecast = organization || a.total_bytes === null ? undefined : query.data?.forecast
   return (
     <Sheet
@@ -289,27 +294,35 @@ export default function AccountCapacity({
             </section>
           )}
         </div>
-        <footer className="flex flex-wrap justify-between gap-y-2 border-t p-4 sm:px-7">
+        <footer className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t p-4 sm:px-7">
           <Button
             variant="outline"
-            className="h-10 rounded-xl border-border shadow-none"
+            className={outline + ' justify-self-start'}
             onClick={() => setEditing(true)}
           >
-            <IconAdjustmentsHorizontal />
             Edit limits
           </Button>
           <Button
-            className="h-10 rounded-full bg-[#0078d4] px-5 text-white hover:bg-[#0069bf]"
-            disabled={emptyDrive}
-            aria-describedby={emptyDrive ? 'empty-drive' : undefined}
+            variant={actions.primary ? 'outline' : 'primary'}
+            className={actions.primary ? outline : primary}
+            disabled={actions.empty}
+            aria-describedby={actions.empty ? 'move-reason' : undefined}
             onClick={cleanup}
           >
-            <IconBrush />
             Clean up
           </Button>
-          {emptyDrive && (
-            <p id="empty-drive" className="w-full text-right text-xs text-muted-foreground">
-              There’s nothing in Drive to clean up.
+          <Button
+            variant={actions.primary ? 'primary' : 'outline'}
+            className={actions.primary ? primary : outline}
+            disabled={!!actions.reason}
+            aria-describedby={actions.reason ? 'move-reason' : undefined}
+            onClick={move}
+          >
+            Move files
+          </Button>
+          {actions.reason && (
+            <p id="move-reason" className="col-span-3 text-right text-xs text-muted-foreground">
+              {actions.reason}
             </p>
           )}
         </footer>

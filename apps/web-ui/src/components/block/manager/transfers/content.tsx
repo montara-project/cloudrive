@@ -8,6 +8,8 @@ import { PageLoading } from '@/components/block/common/page-status'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { parsePoolRef } from '@/lib/api/pool-ref'
 
+import type { TransferStart } from '../overview-model'
+
 import { primaryButton, SharedEmpty } from '../../drive/shared-controls'
 import { ConnectionDialog } from '../../storage/connection-dialog'
 import { FirstConnection } from '../first-connection'
@@ -19,7 +21,11 @@ import { ReviewDialog } from './review-dialog'
 import { SetupDialog } from './setup-dialog'
 import { useTransferAccounts } from './use-transfer-accounts'
 
-type Props = { prefill?: TransferPrefill; onPrefillUsed?: () => void }
+type Props = {
+  initial?: TransferStart
+  prefill?: TransferPrefill
+  onPrefillUsed?: () => void
+}
 
 export default function Transfers(props: Props) {
   const { wsId, allowed } = usePoolAccess()
@@ -32,7 +38,7 @@ export default function Transfers(props: Props) {
   return <TransferCenter key={wsId} wsId={wsId} {...props} />
 }
 
-function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string }) {
+function TransferCenter({ wsId, initial, prefill, onPrefillUsed }: Props & { wsId: string }) {
   const { accounts, loading, error, retry } = useTransferAccounts(wsId)
   const [view, setView] = useState('browse')
   const [draft, setDraft] = useState<Draft & { clearSubmitted: () => void }>()
@@ -101,6 +107,7 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
             </SharedEmpty>
           ) : (
             <DualPane
+              initial={initial}
               compareSlot={compareSlot}
               key={handover ?? 'browse'}
               wsId={wsId}
