@@ -43,12 +43,12 @@ h1{margin-bottom:8px;font-size:22px;line-height:1.3;font-weight:600}
 p{color:var(--muted);overflow-wrap:anywhere}
 .note{display:flex;gap:10px;margin:20px 0 24px;padding:12px;border-radius:10px;background:var(--note);color:var(--text);font-size:14px;line-height:1.5}
 form{display:flex;gap:12px}
-button,a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:10px;color:var(--text);font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
-a:hover{background:var(--hover)}
+button,.btn-cancel{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:10px;color:var(--text);font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
+.btn-cancel:hover{background:var(--hover)}
 button{background:#2563eb;border-color:#2563eb;color:#fff}
 button:hover{background:#1d4ed8}
 :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-@media (max-width:480px){main{padding:24px}form{flex-direction:column}button,a{flex:none}}
+@media (max-width:480px){main{padding:24px}form{flex-direction:column}button,.btn-cancel{flex:none}}
 `
 
 var confirmationPage = template.Must(template.New("confirm").Parse(`<!doctype html>
@@ -63,9 +63,9 @@ var confirmationPage = template.Must(template.New("confirm").Parse(`<!doctype ht
 <main>
 <div class="brand"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.6-9.96 6 6 0 0 1 11.5 1.02A4.5 4.5 0 0 1 17.5 19Z"/><path d="M9 13h6M9 16h6"/></svg>Cloudrive</div>
 <h1>Confirm storage connection</h1>
-<p>“{{.Name}}” already uses this account in your organization. Continue connecting it here?</p>
+<p>“{{.EmailOff}}{{.Name}}{{.EmailEnd}}” already uses this account in your organization. Continue connecting it here?</p>
 <p class="note"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>An existing connection in this workspace will be refreshed.</p>
-<form method="post" action="{{.Action}}"><input type="hidden" name="ticket" value="{{.Ticket}}"><button>Continue</button><a href="{{.Cancel}}">Cancel</a></form>
+<form method="post" action="{{.Action}}"><input type="hidden" name="ticket" value="{{.Ticket}}"><button>Continue</button><a class="btn-cancel" href="{{.Cancel}}">Cancel</a></form>
 </main>
 </body>
 </html>`))
@@ -96,7 +96,15 @@ func (h *storageAccountOAuthHandler) prompt(c fiber.Ctx, name string, entry pend
 	h.pending.Unlock()
 	time.AfterFunc(2*time.Minute, func() { h.pending.Lock(); delete(h.pending.entries, ticket); h.pending.Unlock() })
 	var buf bytes.Buffer
-	err = confirmationPage.Execute(&buf, map[string]string{"Name": name, "Action": "/v1/storage/oauth/" + entry.provider.Slug + "/confirm", "Ticket": ticket, "Cancel": h.app.Config.App.WebURL + "/storage"})
+	// html/template strips literal comments. Trust only the fixed Cloudflare markers.
+	err = confirmationPage.Execute(&buf, map[string]any{
+		"EmailOff": template.HTML("<!--email_off-->"),
+		"EmailEnd": template.HTML("<!--/email_off-->"),
+		"Name":     name,
+		"Action":   "/v1/storage/oauth/" + entry.provider.Slug + "/confirm",
+		"Ticket":   ticket,
+		"Cancel":   h.app.Config.App.WebURL + "/storage",
+	})
 	if err != nil {
 		return err
 	}

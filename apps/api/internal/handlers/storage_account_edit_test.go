@@ -185,7 +185,7 @@ func TestOAuthConfirmation(t *testing.T) {
 	h := storageAccountOAuthHandler{app: &app.Application{Repositories: repositories.New(config.ConfigApp{}, nil, box)}}
 	api := fiber.New(fiber.Config{ErrorHandler: middlewares.ErrorHandler(slog.Default())})
 	api.Get("/", func(c fiber.Ctx) error {
-		return h.prompt(c, "<b>Test</b>", pendingOAuth{provider: models.Provider{Slug: "google_drive"}}, connectors.Credentials{"access_token": "private-token"})
+		return h.prompt(c, "<b>Test</b> — user@example.com", pendingOAuth{provider: models.Provider{Slug: "google_drive"}}, connectors.Credentials{"access_token": "private-token"})
 	})
 	api.Post("/:provider_slug", h.Confirm)
 	res, err := api.Test(httptest.NewRequest("GET", "/", nil))
@@ -194,7 +194,7 @@ func TestOAuthConfirmation(t *testing.T) {
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || bytes.Contains(data, []byte("private-token")) || !bytes.Contains(data, []byte("&lt;b&gt;Test")) {
+	if res.StatusCode != 200 || bytes.Contains(data, []byte("private-token")) || !bytes.Contains(data, []byte("<!--email_off-->&lt;b&gt;Test&lt;/b&gt; — user@example.com<!--/email_off-->")) {
 		t.Fatal("unsafe confirmation")
 	}
 	// The browser drops the page's styles unless the served bytes match the CSP hash.
