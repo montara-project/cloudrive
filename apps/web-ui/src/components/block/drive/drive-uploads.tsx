@@ -12,7 +12,7 @@ import { type Job, UploadQueue } from './upload-queue'
 export function DriveUploads(props: DestinationProps) {
   const { wsId } = props
   const [jobs, setJobs] = useState<Job[]>([])
-  const [queue] = useState(() => new UploadQueue(setJobs))
+  const [queue] = useState(() => new UploadQueue(setJobs, undefined, true))
   const execute = queries.drive.execute(wsId, syncStars)
   const { mutateAsync } = useMutation({
     ...execute,

@@ -153,7 +153,7 @@ export function DriveDestination({
       <Button
         size={hero ? 'lg' : 'sm'}
         disabled={!context && !target && !hero}
-        title="Drop files or upload · 64 MiB each"
+        title="Drop files or upload"
         aria-label="Upload files"
         className={
           hero
@@ -175,7 +175,7 @@ export function DriveDestination({
         <span className={context ? 'max-sm:hidden' : ''}>{hero ? 'Upload files' : 'Upload'}</span>
       </Button>
       {!context && !hero && (
-        <span className="text-xs text-muted-foreground">Drop files on Upload · 64 MiB each</span>
+        <span className="text-xs text-muted-foreground">Drop files on Upload</span>
       )}
       {pending && (
         <DriveDestinationPicker

@@ -215,7 +215,7 @@ export type DriveAction = {
   | {
       action: 'upload'
       file: File
-      /** One per file, the same on every retry. Only pools use it. */
+      /** One per file, the same on every retry. */
       uploadId?: string
       keepBoth?: boolean
       replace?: boolean
