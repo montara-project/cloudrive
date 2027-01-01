@@ -24,6 +24,7 @@ type MetadataItem struct {
 	Object
 	Name, Prefix, Owner, ParentID string
 	Folder, Unlinked, OwnedByMe   bool
+	NoDownload                    bool
 	// Ancestors are the folder IDs this account found above a file.
 	Ancestors []string
 }

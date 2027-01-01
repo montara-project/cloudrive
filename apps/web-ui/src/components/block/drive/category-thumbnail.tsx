@@ -6,14 +6,18 @@ import type { CategoryEntry } from '@/lib/api/services/types/s3'
 
 import { previewQuery } from '@/lib/api/queries/drive-preview'
 import { bindPreviewURL } from '@/lib/api/services/drive-preview'
+import { externalSource } from '@/lib/category-sources'
 
 import FileIcon from '../dashboard/file-icon'
+import { readKey } from './preview-format'
 
 type Props = { wsId: string; file: CategoryEntry }
 
 function GoogleThumbnail({ wsId, file }: Props) {
+  const external = externalSource(file)
+  const key = external ? readKey(file.name) : file.prefix + file.name
   const { data } = useQuery(
-    previewQuery(wsId, file.account_id, file.prefix + file.name, file.id, 2, true)
+    previewQuery(wsId, file.account_id, key, file.id, 2, true, external && file.id)
   )
   const [url, setUrl] = useState('')
   const [broken, setBroken] = useState(false)

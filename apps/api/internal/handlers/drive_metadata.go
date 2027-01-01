@@ -110,7 +110,7 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 			kind = "folder"
 		}
 		entries = append(entries, DriveEntry{
-			Source: f.Source, DriveID: f.DriveID, ParentID: f.ParentID, ReadOnly: f.Unlinked || (f.Source != "" && f.Source != "my_drive"), Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
+			Source: f.Source, DriveID: f.DriveID, ParentID: f.ParentID, NoDownload: f.NoDownload, ReadOnly: f.Unlinked || (f.Source != "" && f.Source != "my_drive"), Owner: f.Owner, Starred: f.Starred, ID: f.ID, Name: f.Name, Prefix: f.Prefix, Unlinked: f.Unlinked,
 			Type: kind, ContentType: f.ContentType, Size: f.Size, LastModified: f.LastModified,
 			AccountID: a.ID.String(), AccountName: accountLabel(a), ProviderSlug: "google_drive", ancestors: f.Ancestors,
 		})
@@ -129,6 +129,7 @@ type DriveEntry struct {
 	Shortcut         bool      `json:"shortcut,omitempty"`
 	ShortcutTargetID string    `json:"shortcut_target_id,omitempty"`
 	ReadOnly         bool      `json:"read_only,omitempty"`
+	NoDownload       bool      `json:"no_download,omitempty"`
 	Owner            string    `json:"owner,omitempty"`
 	Starred          bool      `json:"starred,omitempty"`
 	ID               string    `json:"id"`

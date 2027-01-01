@@ -56,6 +56,8 @@ export type DriveEntry = {
   shortcut?: boolean
   shortcut_target_id?: string
   read_only?: boolean
+  /** Google reported canDownload=false when the file was indexed. */
+  no_download?: boolean
   owner?: string
   starred?: boolean
   id: string

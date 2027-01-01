@@ -17,10 +17,11 @@ import type { DriveEntry, DriveAction } from '@/lib/api/services/types/s3'
 
 import { previewQuery } from '@/lib/api/queries/drive-preview'
 import { PreviewConflictError } from '@/lib/api/services/drive-preview'
+import { googleFileLink } from '@/lib/category-sources'
 
 import FileIcon from '../dashboard/file-icon'
 import { Tool, Details, Pager, typeLabel, type Navigation } from './preview-controls'
-import { format, step } from './preview-format'
+import { format, readKey, step } from './preview-format'
 import { PreviewLoading } from './preview-loading'
 import { Picture } from './preview-picture'
 
@@ -50,6 +51,7 @@ function Fallback({
   conflict,
 }: { message: string; conflict: boolean } & Source) {
   const [broken, setBroken] = useState(false)
+  const href = googleFileLink(file)
   const fail = useCallback(() => setBroken(true), [])
   const thumb = useQuery({
     ...previewQuery(ws, file.account_id, fileKey, file.id, 2, true, readPath),
@@ -73,6 +75,16 @@ function Fallback({
       <p role="alert" className="text-sm text-muted-foreground">
         {message}
       </p>
+      {href && (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-bold text-primary hover:underline"
+        >
+          Buka di Google Drive
+        </a>
+      )}
     </section>
   )
 }
@@ -184,11 +196,7 @@ export function DrivePreview({
   const [info, setInfo] = useState(false)
   const file = navigation || readPath ? entry : list[index]
   const options = file && format(file)
-  const key = !file
-    ? ''
-    : readPath
-      ? file.name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
-      : (file.prefix ?? prefix) + file.name
+  const key = !file ? '' : readPath ? readKey(file.name) : (file.prefix ?? prefix) + file.name
   const downloading =
     pendingAction?.action === 'download' &&
     pendingAction.account === file?.account_id &&

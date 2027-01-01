@@ -37,7 +37,8 @@ import { initialsFor } from '../settings/workspaces-parts'
 import { CategoryThumbnail } from './category-thumbnail'
 import { FileInfo } from './drive-access'
 import { DriveMenu } from './drive-actions'
-import { categoryDay } from './drive-display'
+import { categoryDay, externalReadable } from './drive-display'
+import { ExternalFileMenu } from './external-file-menu'
 import { Files701Panel } from './files701'
 import { PoolBadges } from './virtual-drives'
 
@@ -112,20 +113,16 @@ function OpenInDrive({ file, grid }: { file: CategoryEntry; grid: boolean }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={'Open ' + file.name + ' in Google Drive'}
-      title="Open in Google Drive"
+      aria-label={'Buka ' + file.name + ' di Google Drive'}
+      title="Buka di Google Drive"
       className={cn(
-        'flex min-h-8 min-w-8 items-center justify-center gap-2 justify-self-end rounded-lg px-1.5 text-[13px] font-extrabold text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary focus-visible:bg-primary/10 focus-visible:text-primary focus-visible:ring-2 max-md:size-11',
+        'flex min-h-8 min-w-8 items-center justify-center gap-2 justify-self-end rounded-lg px-1.5 text-[13px] font-extrabold text-primary group-hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:ring-2 max-md:size-11',
         grid
           ? 'absolute right-0 bottom-0'
           : '@max-[52rem]:absolute @max-[52rem]:top-2 @max-[52rem]:right-1'
       )}
     >
-      {!grid && (
-        <span className="hidden @min-[52rem]:group-hover:inline @min-[52rem]:group-focus-within:inline">
-          Open in Drive
-        </span>
-      )}
+      {!grid && <span className="hidden @min-[52rem]:inline">Buka di Google Drive</span>}
       <IconExternalLink className="size-4.5 shrink-0" />
     </a>
   )
@@ -143,7 +140,7 @@ function Location({
   const { orgId, wsId } = useWorkspaceContext()
   const origin = externalSource(file)
   if (origin) {
-    const href = googleFileLink(file)
+    const href = enabled ? undefined : googleFileLink(file)
     return (
       <div className="min-w-0 text-xs wrap-anywhere">
         <p>{originLabel({ ...file, source: origin })} · Read-only</p>
@@ -218,12 +215,18 @@ function CategoryItem({
   hidden: Set<string>
 }) {
   const menu = useRef<MenuHandle>(null)
+  const externalMenu = useRef<Pick<MenuHandle, 'preview'>>(null)
   const title = (
     <span className="truncate" title={file.name}>
       {file.name}
     </span>
   )
   const remote = source && source !== 'my_drive'
+  const origin = externalSource(file)
+  const link = remote && !enabled
+  const readOnly = remote && (
+    <span className="shrink-0 text-xs font-normal text-muted-foreground">Read-only</span>
+  )
   const account =
     source && file.provider_slug === 'google_drive' ? (
       <span className="flex min-w-0 items-center gap-2 font-bold">
@@ -245,7 +248,7 @@ function CategoryItem({
   ) : (
     <Location file={file} enabled={enabled} grid={grid} />
   )
-  const controls = remote ? (
+  const controls = link ? (
     <OpenInDrive file={file} grid={grid} />
   ) : (
     enabled && (
@@ -259,28 +262,36 @@ function CategoryItem({
       >
         {!grid && (
           <span className="hidden @min-[52rem]:flex [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-            <FileInfo entry={file} prefix={file.prefix} tabIndex={0} />
+            <FileInfo
+              entry={file}
+              prefix={origin ? originLabel({ ...file, source: origin }) + '/' : file.prefix}
+              tabIndex={0}
+            />
           </span>
         )}
-        <DriveMenu
-          ref={menu}
-          entry={file}
-          entries={files}
-          actions={actions}
-          horizontal
-          quick={!grid}
-        />
+        {origin ? (
+          <ExternalFileMenu ref={externalMenu} file={file} actions={actions} quick={!grid} />
+        ) : (
+          <DriveMenu
+            ref={menu}
+            entry={file}
+            entries={files}
+            actions={actions}
+            horizontal
+            quick={!grid}
+          />
+        )}
       </div>
     )
   )
-  const Preview = remote ? 'span' : 'button'
-  const preview = remote
+  const Preview = link ? 'span' : 'button'
+  const preview = link
     ? {}
     : {
         type: 'button' as const,
         disabled: !enabled,
         'aria-label': 'Preview ' + file.name,
-        onClick: () => menu.current?.preview(),
+        onClick: () => (origin ? externalMenu : menu).current?.preview(),
       }
   if (grid)
     return (
@@ -300,6 +311,7 @@ function CategoryItem({
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
           {account}
           {location}
+          {readOnly}
         </div>
         {pools}
       </li>
@@ -329,6 +341,7 @@ function CategoryItem({
             />
           )}
           {title}
+          {readOnly}
           {file.starred && (
             <IconStar
               aria-label="Starred"
@@ -393,7 +406,9 @@ export function CategoryResults({
       source={source}
       email={emails.get(file.account_id)}
       files={available}
-      enabled={enabled.has(file)}
+      enabled={
+        enabled.has(file) || (actions.byAccount.has(file.account_id) && externalReadable(file))
+      }
       grid={grid}
       actions={actions}
       showPools={showPools}
@@ -435,7 +450,7 @@ export function CategoryResults({
     !hidden.has('Location') && (source === 'unlinked' ? '20%' : '16%'),
     !hidden.has('Size') && '8%',
     !hidden.has('Modified') && (remote ? '12%' : '16%'),
-    remote ? '140px' : 'calc(3 * var(--action-size) + 8px)',
+    remote ? '184px' : 'calc(3 * var(--action-size) + 8px)',
   ]
     .filter(Boolean)
     .join(' ')
@@ -479,7 +494,7 @@ export function CategoryResults({
             {!hidden.has('Size') && heading('size')}
             {!hidden.has('Modified') && heading('modified')}
             {remote ? (
-              <span className="text-right">Open in Google Drive</span>
+              <span className="text-right">Actions</span>
             ) : (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

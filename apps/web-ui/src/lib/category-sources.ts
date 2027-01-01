@@ -1,9 +1,4 @@
-import type {
-  CategoryEntry,
-  CategorySource,
-  DriveEntry,
-  SourceProgress,
-} from './api/services/types/s3'
+import type { CategorySource, DriveEntry, SourceProgress } from './api/services/types/s3'
 
 export const sourceLabels = {
   my_drive: 'My Drive',
@@ -45,7 +40,7 @@ export function externalSource(file: DriveEntry) {
   return file.source && file.source !== 'my_drive' ? file.source : undefined
 }
 
-export function googleFileLink(file: CategoryEntry) {
+export function googleFileLink(file: DriveEntry) {
   if (!externalSource(file) || file.provider_slug !== 'google_drive' || !file.id?.trim()) return
   return 'https://drive.google.com/open?' + new URLSearchParams({ id: file.id })
 }

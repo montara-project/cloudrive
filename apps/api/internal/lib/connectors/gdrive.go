@@ -59,6 +59,7 @@ type driveFile struct {
 	SharedWithMeTime string
 	OwnedByMe        bool // untagged, so categoryFile can replace it
 	ResourceKey      string
+	DriveID          string
 	Capabilities     struct{ CanDownload, CanListChildren *bool }
 
 	Owners []struct {

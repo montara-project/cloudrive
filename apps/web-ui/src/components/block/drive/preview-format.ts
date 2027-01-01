@@ -56,6 +56,9 @@ export function format(file: DriveEntry) {
           : 2
   return { filename, extension, kind, limit, download: !native || pdf }
 }
+// A file read by its Google ID has no usable path, so its name alone is the key.
+export const readKey = (name: string) =>
+  name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
 export function step(key: string, tag: string, inPlayer = false) {
   if (inPlayer || ['AUDIO', 'VIDEO', 'INPUT', 'TEXTAREA'].includes(tag)) return 0
   return key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
