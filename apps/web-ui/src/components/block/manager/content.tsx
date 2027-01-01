@@ -12,10 +12,13 @@ import { useState } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { capacityQueries } from '@/lib/api/queries/manager-capacity'
+
+import type { TransferStart } from './overview-model'
 
 import Cleanup from './cleanup'
 import Overview, { CheckNow } from './overview'
@@ -41,6 +44,10 @@ const icons = {
 }
 const names = Object.keys(tabs) as Tab[]
 
+function revealTab(button: HTMLButtonElement | null) {
+  button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+
 export default function StorageManager() {
   const { wsId, isLoading } = useWorkspaceContext()
   const { orgId, userId, allowed } = usePoolAccess()
@@ -54,9 +61,9 @@ export default function StorageManager() {
       {isLoading || (wsId && members.isPending) ? (
         <LoadingRows label="Loading Storage Manager…" count={3} />
       ) : !wsId ? (
-        <p>Select a workspace to manage its storage.</p>
+        <PageEmpty message="Select a workspace to manage its storage." />
       ) : !allowed ? (
-        <p role="alert">Only organization owners and admins can use Storage Manager.</p>
+        <PageError message="Only organization owners and admins can use Storage Manager." />
       ) : (
         <Manager
           key={wsId}
@@ -73,7 +80,11 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
     'tab',
     parseAsStringLiteral(names).withDefault('overview').withOptions({ history: 'push' })
   )
-  const [prefill, setPrefill] = useState<TransferPrefill>()
+  const [prefill, setPrefill] = useState<TransferPrefill | TransferStart>()
+  function transfer(next?: TransferPrefill | TransferStart) {
+    setPrefill(next)
+    void setTab('transfers')
+  }
   const [scanSlot, setScanSlot] = useState<HTMLDivElement | null>(null)
   const overview = useQuery({ ...capacityQueries.overview(wsId), enabled: tab === 'overview' })
   return (
@@ -89,7 +100,10 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
       </header>
       <Tabs
         value={tab}
-        onValueChange={(value) => void setTab(value as Tab)}
+        onValueChange={(value) => {
+          setPrefill(undefined)
+          void setTab(value as Tab)
+        }}
         className="min-w-0 flex-1 gap-0"
       >
         <TabsList
@@ -102,6 +116,7 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
             return (
               <TabsTrigger
                 key={name}
+                ref={name === tab ? revealTab : undefined}
                 value={name}
                 className="min-h-12 flex-none gap-2 px-0 text-[15px] font-extrabold text-muted-foreground data-[state=active]:text-[#0078d4] dark:data-[state=active]:text-blue-300"
               >
@@ -118,27 +133,29 @@ function Manager({ wsId, owner }: { wsId: string; owner: boolean }) {
           {overview.isPending ? (
             <LoadingRows label="Loading storage…" count={4} />
           ) : overview.isError ? (
-            <Failure error={overview.error} retry={() => void overview.refetch()} />
+            <Failure error={overview.error} retry={() => void overview.refetch()} size="page" />
           ) : (
-            <Overview wsId={wsId} data={overview.data} cleanup={() => void setTab('cleanup')} />
+            <Overview
+              transfer={transfer}
+              rebalance={() => void setTab('rebalance')}
+              wsId={wsId}
+              data={overview.data}
+              cleanup={() => void setTab('cleanup')}
+            />
           )}
         </TabsContent>
         <TabsContent value="cleanup" className="mt-6 min-w-0">
-          <Cleanup
-            slot={scanSlot}
-            wsId={wsId}
-            owner={owner}
-            transfer={(next) => {
-              setPrefill(next)
-              void setTab('transfers')
-            }}
-          />
+          <Cleanup slot={scanSlot} wsId={wsId} owner={owner} transfer={transfer} />
         </TabsContent>
         <TabsContent value="rebalance" className="mt-6 min-w-0">
-          <Rebalance wsId={wsId} owner={owner} showTransfers={() => void setTab('transfers')} />
+          <Rebalance wsId={wsId} owner={owner} showTransfers={() => transfer()} />
         </TabsContent>
         <TabsContent value="transfers" className="mt-6 min-w-0">
-          <Transfers prefill={prefill} onPrefillUsed={() => setPrefill(undefined)} />
+          <Transfers
+            initial={prefill && 'source' in prefill ? prefill : undefined}
+            prefill={prefill && 'items' in prefill ? prefill : undefined}
+            onPrefillUsed={() => setPrefill(undefined)}
+          />
         </TabsContent>
         <TabsContent value="settings" className="mt-6 min-w-0">
           <Settings wsId={wsId} />

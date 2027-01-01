@@ -13,18 +13,33 @@ import {
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 
+import { PageError, type StatusSize } from '@/components/block/common/page-status'
 import { isDenied } from '@/components/block/pools/pool-parts'
 
-export function Problem({ error, retry }: { error: unknown; retry: () => void }) {
-  if (isDenied(error))
+export function Problem({
+  error,
+  retry,
+  size,
+}: {
+  error: unknown
+  retry: () => void
+  /** Set it to center the message in an otherwise empty page or section. */
+  size?: StatusSize
+}) {
+  const denied = isDenied(error)
+  const message = denied
+    ? 'Only organization owners and admins can transfer files.'
+    : axiosErrorMessage(error)
+  if (size) return <PageError message={message} retry={denied ? undefined : retry} size={size} />
+  if (denied)
     return (
       <p role="alert" className="p-3 text-sm">
-        Only organization owners and admins can transfer files.
+        {message}
       </p>
     )
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 p-3 text-sm">
-      <span className="min-w-0 wrap-anywhere">{axiosErrorMessage(error)}</span>
+      <span className="min-w-0 wrap-anywhere">{message}</span>
       <Button type="button" size="sm" variant="outline" onClick={retry}>
         Try again
       </Button>
@@ -93,24 +108,26 @@ export function Pager({
     >
       <span role="status">Page {pages.page.toLocaleString()}</span>
       <Button
-        size="icon"
+        size="xs"
+        mode="icon"
         variant="outline"
-        className="size-[30px] border-border max-md:size-11"
+        className="max-sm:size-8 border-border"
         aria-label="Previous page"
         disabled={pages.page === 1}
         onClick={() => show(pages.previous)}
       >
-        <IconChevronLeft />
+        <IconChevronLeft className="size-3.5" />
       </Button>
       <Button
-        size="icon"
+        size="xs"
+        mode="icon"
         variant="outline"
-        className="size-[30px] border-border max-md:size-11"
+        className="max-sm:size-8 border-border"
         aria-label="Next page"
         disabled={!next}
         onClick={() => next && !loading && show(() => pages.next(next))}
       >
-        <IconChevronRight />
+        <IconChevronRight className="size-3.5" />
       </Button>
     </nav>
   )

@@ -13,7 +13,7 @@ import type {
   TrashPoolFileDto,
   UpdatePoolDto,
 } from '../dtos/pools'
-import type { Pool } from '../models/pools'
+import type { Pool, PoolFileSort } from '../models/pools'
 
 import { poolServices } from '../services/pools'
 
@@ -22,6 +22,7 @@ const SUGGESTIONS_STALE_MS = 5 * 60 * 1000
 export const poolKey = (wsId: string, id?: string) =>
   id ? (['pools', wsId, id] as const) : (['pools', wsId] as const)
 export const poolSuggestionsKey = (wsId: string) => ['pool-suggestions', wsId] as const
+export const poolContentsKey = (wsId: string) => [...poolKey(wsId), 'contents'] as const
 export const poolDisabledKey = (wsId: string) => [...poolKey(wsId), 'disabled'] as const
 
 // Access can be revoked at any time, so pool data is refetched on every visit
@@ -56,14 +57,19 @@ export const poolQueries = {
       queryKey: [...poolKey(wsId, id), 'detail'],
       queryFn: ({ signal }) => poolServices.get(wsId, id, signal),
     }),
-  files: (wsId: string, id: string, folder?: string) =>
+  files: (wsId: string, id: string, folder?: string, sort: PoolFileSort = 'name') =>
     infiniteQueryOptions({
       ...live,
       refetchOnWindowFocus: false,
-      queryKey: [...poolKey(wsId, id), 'files', folder],
+      queryKey: [...poolKey(wsId, id), 'files', folder, sort],
       initialPageParam: 0,
       queryFn: ({ pageParam, signal }) =>
-        poolServices.files(wsId, id, { folder_id: folder, offset: pageParam, limit: PAGE }, signal),
+        poolServices.files(
+          wsId,
+          id,
+          { folder_id: folder, sort, offset: pageParam, limit: PAGE },
+          signal
+        ),
       getNextPageParam: ({ metadata, data }) => {
         const next = metadata.offset + data.length
         return data.length && next < metadata.total ? next : undefined
@@ -144,6 +150,11 @@ export function usePoolMutations(wsId: string, id = '') {
       mutationFn: (body: UpdatePoolDto) => poolServices.update(wsId, id, body),
       onSuccess: saved,
     }),
+    share: useMutation({
+      retry: false,
+      mutationFn: (accountId: string) => poolServices.share(wsId, id, accountId),
+      onSuccess: saved,
+    }),
     refresh: useMutation({
       retry: false,
       mutationFn: () => poolServices.refresh(wsId, id),
@@ -164,11 +175,13 @@ export function usePoolMutations(wsId: string, id = '') {
 export function usePoolFileMutations(wsId: string, poolId: string) {
   const client = useQueryClient()
   const invalidate = () => {
+    void client.invalidateQueries({ queryKey: poolContentsKey(wsId) })
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'files'] })
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'distribution'] })
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'history'] })
   }
   return {
+    refresh: invalidate,
     createFolder: useMutation({
       retry: false,
       mutationFn: (body: CreatePoolFolderDto) => poolServices.createFolder(wsId, poolId, body),

@@ -49,7 +49,7 @@ export function Choice({
     <div
       className={
         'flex items-center rounded-[10px] max-w-full ' +
-        (active ? 'bg-primary/10 text-primary border border-primary/30' : '')
+        (active ? 'bg-primary/10 text-primary ring-1 ring-inset ring-primary/30' : '')
       }
     >
       <DropdownMenu>
@@ -57,7 +57,7 @@ export function Choice({
           <Button
             variant={active ? 'ghost' : 'outline'}
             aria-label={title + (label ? ', ' + label : '')}
-            className={outline + (active ? ' h-9 pr-1' : '') + ' min-w-0 max-w-full'}
+            className={outline + (active ? ' pr-1' : '') + ' min-w-0 max-w-full'}
           >
             {icon}
             <span className="truncate">{label || title}</span>
@@ -79,7 +79,7 @@ export function Choice({
       </DropdownMenu>
       {active && (
         <button
-          className="core-action grid place-items-center cursor-pointer"
+          className="grid size-8 max-md:size-9 shrink-0 place-items-center rounded-lg cursor-pointer hover:bg-primary/10"
           aria-label={'Clear ' + title}
           onClick={() => change('')}
         >

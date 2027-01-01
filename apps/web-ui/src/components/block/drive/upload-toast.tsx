@@ -22,6 +22,7 @@ export function UploadToast({
   done,
   issues,
   hint,
+  summary,
   finished,
   collapsed,
   onToggle,
@@ -35,6 +36,8 @@ export function UploadToast({
   issues: number
   /** Shown above the list while files are still uploading. */
   hint?: string
+  /** Overall progress and bulk actions. Stays visible while the list is collapsed. */
+  summary?: ReactNode
   finished: boolean
   collapsed: boolean
   onToggle: () => void
@@ -99,6 +102,7 @@ export function UploadToast({
               {collapsed ? <IconChevronUp /> : <IconChevronDown />}
             </Button>
           </div>
+          {summary}
           <div
             hidden={collapsed}
             className="scrollbar-seamless max-h-[35dvh] overflow-y-auto border-t"

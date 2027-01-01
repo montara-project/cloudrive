@@ -4,6 +4,7 @@ import { IconFolder } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
 import { count, Failure } from './parts'
@@ -12,7 +13,7 @@ export default function CleanupFolders({ wsId, account }: { wsId: string; accoun
   const [path, setPath] = useState<{ id: string; name: string }[]>([])
   const query = useQuery(cleanupQueries.folders(wsId, account, path.at(-1)?.id ?? ''))
   if (!account)
-    return <p className="text-muted-foreground">Select one account to see its folder sizes.</p>
+    return <PageEmpty message="Select one account to see its folder sizes." size="section" />
   const largest = Math.max(1, ...(query.data?.data.map((folder) => folder.size ?? 0) ?? []))
   return (
     <div className="space-y-3">
@@ -35,7 +36,7 @@ export default function CleanupFolders({ wsId, account }: { wsId: string; accoun
       {query.isPending ? (
         <LoadingRows label="Loading folder sizes…" count={5} />
       ) : query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <Failure error={query.error} retry={() => void query.refetch()} size="section" />
       ) : (
         <>
           {query.data.metadata.partial && (
@@ -48,7 +49,7 @@ export default function CleanupFolders({ wsId, account }: { wsId: string; accoun
             </p>
           )}
           {!query.data.data.length ? (
-            <p className="text-muted-foreground">No folders here.</p>
+            <PageEmpty message="No folders here." size="section" />
           ) : (
             <ul className="divide-y rounded-xl border bg-card">
               {query.data.data.map((folder) => (

@@ -8,6 +8,7 @@ import type {
   CleanupSummary,
   CleanupTarget,
   DuplicateGroup,
+  FolderContents,
   FolderUsage,
 } from '../dtos/manager-cleanup'
 
@@ -17,6 +18,13 @@ const known = (params: object) =>
   Object.fromEntries(Object.entries(params).filter(([, value]) => value !== ''))
 
 export const managerCleanup = {
+  unhide: (ws: string, folder_id: string) => managerHttp.post(ws, 'cleanup/unhide', { folder_id }),
+  pools: (ws: string, signal: AbortSignal) =>
+    managerHttp.get<Record<string, FolderContents | null>>(ws, 'cleanup/pools', {}, signal),
+  emptyBatch: (ws: string, action: 'trash' | 'hide', items: CleanupTarget[]) =>
+    managerHttp.post<CleanupResult[]>(ws, 'cleanup/empty', { items, action, confirm: true }),
+  empty: (ws: string, action: 'trash' | 'hide', target: CleanupTarget) =>
+    managerHttp.post<CleanupResult>(ws, 'cleanup/empty', { ...target, action, confirm: true }),
   scan: (ws: string, start: boolean, signal?: AbortSignal) =>
     managerHttp.post<{ done: boolean; accounts: CleanupScan[] }>(
       ws,
@@ -36,7 +44,12 @@ export const managerCleanup = {
     managerHttp.page<CleanupPage<CleanupItem>>(
       ws,
       'cleanup/items',
-      known({ ...filters, category, limit: 50, cursor }),
+      known({
+        ...filters,
+        category,
+        limit: category === 'empty' || category === 'shortcut' ? 25 : 50,
+        cursor,
+      }),
       signal
     ),
   duplicates: (ws: string, account: string, cursor: string, signal?: AbortSignal) =>

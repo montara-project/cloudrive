@@ -29,7 +29,8 @@ export function quotaNote(account: CapacityAccount, all: CapacityAccount[]) {
   const shared = all.filter(
     (other) => other.quota_group === account.quota_group && other.account_id !== account.account_id
   )
-  if (account.quota_kind === 'organization') return 'Used space can cover the whole organization.'
+  if (account.quota_kind === 'organization')
+    return 'Usage covers the whole organization. Google does not report a separate personal limit.'
   if (account.quota_kind === 'unlimited') return 'This account has no storage limit.'
   if (account.quota_kind === 'unverified') return 'The provider did not confirm the storage limit.'
   if (shared.length) return `Shares its storage limit with ${shared.map((a) => a.name).join(', ')}.`
@@ -102,6 +103,7 @@ export function capacityStatus(account: CapacityAccount) {
   if (account.failure) return 'Check failed'
   if (uploadBlock(account)) return 'Uploads blocked'
   if (!account.measured_at) return 'Not measured'
+  if (account.quota_kind === 'organization') return 'Org storage'
   return levels[account.level].label
 }
 
@@ -124,4 +126,53 @@ export function filterCapacity(
   if (sort === 'Most upload space')
     return matches.sort((a, b) => (b.available_bytes ?? -1) - (a.available_bytes ?? -1))
   return byUrgency(matches)
+}
+
+export const driveFiles = (a: CapacityAccount) =>
+  a.drive_bytes === null ? null : Math.max(0, a.drive_bytes - (a.trash_bytes ?? 0))
+
+export type TransferStart = { source: string; destination: string }
+
+export function moveDestination(
+  source: CapacityAccount,
+  accounts: CapacityAccount[],
+  supported: Set<string>
+) {
+  let best = ''
+  let most = 0
+  for (const a of accounts) {
+    if (
+      a.account_id === source.account_id ||
+      a.quota_group === source.quota_group ||
+      !supported.has(a.account_id) ||
+      a.status !== 'active' ||
+      a.failure ||
+      !a.measured_at ||
+      a.quota_kind === 'organization' ||
+      a.quota_kind === 'unverified' ||
+      a.available_bytes === null ||
+      a.available_bytes <= most
+    )
+      continue
+    most = a.available_bytes
+    best = a.account_id
+  }
+  return best
+}
+
+export function driveActions(a: CapacityAccount, supported: Set<string>) {
+  const files = driveFiles(a)
+  const empty = a.drive_bytes === 0 && !a.trash_bytes
+  let reason = ''
+  if (empty) reason = 'There’s nothing in Drive to move or clean up.'
+  else if (files === 0) reason = 'There are no Drive files outside Trash to move.'
+  else if (a.status !== 'active' || a.failure === 'denied')
+    reason = 'Reconnect this account to move files.'
+  else if (!supported.has(a.account_id)) reason = 'Transfers are unavailable for this account.'
+  else if (supported.size < 2) reason = 'Connect another account or pool to move files.'
+  return {
+    empty,
+    reason,
+    primary: !reason && files !== null && (files > (a.other_bytes ?? 0) || needsAttention(a)),
+  }
 }

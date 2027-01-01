@@ -12,6 +12,8 @@ import { useEffect, useState } from 'react'
 
 import type { CategoryPage } from '@/lib/api/services/types/s3'
 
+import { PageEmpty } from '@/components/block/common/page-status'
+
 import { categoryStep } from './category-step'
 
 type Props = {
@@ -83,11 +85,16 @@ export function CategoryLoading({ query, count, partial, denied, expired, refres
           </Button>
         )}
       {!count && !hasNextPage && !meta?.indexing && (
-        <p>
-          {partial || meta?.retryable
-            ? 'No files available from responding accounts.'
-            : 'No matching files.'}
-        </p>
+        <div className="order-first w-full">
+          <PageEmpty
+            message={
+              partial || meta?.retryable
+                ? 'No files available from responding accounts.'
+                : 'No matching files.'
+            }
+            size="section"
+          />
+        </div>
       )}
     </>
   )

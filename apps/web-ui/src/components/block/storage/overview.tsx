@@ -1,6 +1,7 @@
 import { ReactTable } from '@cloudrive/shared/block'
 import { useIsMobile } from '@cloudrive/shared/hooks'
 import { LoadingRows, Skeleton } from '@cloudrive/shared/ui'
+import { IconSearch } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
@@ -8,6 +9,7 @@ import { useEffect, useRef } from 'react'
 
 import type { Models } from '@/lib/api/models'
 
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { queries } from '@/lib/api/queries'
 
 import { columns } from './columns'
@@ -98,9 +100,11 @@ export default function StorageOverview({ wsId, syncAt }: { wsId: string; syncAt
         reset={reset}
       />
       {result.isError ? (
-        <p role="alert">
-          Could not load accounts. <button onClick={() => void result.refetch()}>Retry</button>
-        </p>
+        <PageError
+          message="Could not load accounts."
+          retry={() => void result.refetch()}
+          size="section"
+        />
       ) : !result.data || providers.isLoading ? (
         <LoadingRows className="@container p-4" details count={5} label="Loading accounts…" />
       ) : (
@@ -198,12 +202,11 @@ function Accounts({
           if (next[0]) onSort(next[0].id, next[0].desc)
         }}
         emptyMessage={
-          <div className="py-10 text-center text-sm">
-            No matching accounts.{' '}
+          <PageEmpty icon={IconSearch} message="No matching accounts." size="section">
             <button className="text-primary" onClick={reset}>
               Reset filters
             </button>
-          </div>
+          </PageEmpty>
         }
       />
       {total > 0 && (
@@ -233,19 +236,19 @@ function Accounts({
             </span>
             <button
               aria-label="Previous page"
-              className="grid size-9 place-items-center rounded hover:bg-muted disabled:opacity-40"
+              className="grid size-7 max-sm:size-8 place-items-center rounded hover:bg-muted disabled:opacity-40"
               disabled={page === 0 || pending}
               onClick={() => changePage(page - 1)}
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft className="size-3.5" />
             </button>
             <button
               aria-label="Next page"
-              className="grid size-9 place-items-center rounded hover:bg-muted disabled:opacity-40"
+              className="grid size-7 max-sm:size-8 place-items-center rounded hover:bg-muted disabled:opacity-40"
               disabled={page + 1 >= pages || pending}
               onClick={() => changePage(page + 1)}
             >
-              <ChevronRight size={16} />
+              <ChevronRight className="size-3.5" />
             </button>
           </div>
         </div>

@@ -10,6 +10,7 @@ import type {
 
 import { services } from '../services'
 import { loadStars } from './starred'
+import { trashPage, type TrashCursor } from './trash-page'
 
 export const DRIVE_LIST_QUERY_KEY = (
   wsId: string,
@@ -159,6 +160,21 @@ export const driveQueries = {
         return typeof next === 'string' && next && !tokens.includes(next) ? next : undefined
       },
       enabled: !!wsId && !!account && (view !== 'search' || !!term),
+      retry: false,
+    }),
+  /** One list over several accounts. Accounts that fail are named, not hidden. */
+  trash: (wsId: string, accounts: string[]) =>
+    infiniteQueryOptions({
+      queryKey: ['drive', wsId, 'metadata', 'trash', accounts],
+      initialPageParam: accounts.map((account): TrashCursor => ({ account, tokens: [''] })),
+      queryFn: ({ pageParam, signal }) =>
+        trashPage(pageParam, (account, token) =>
+          services.s3.drive
+            .metadata(wsId, { account, view: 'trash', term: '', token }, signal)
+            .then((response) => response.data)
+        ),
+      getNextPageParam: (page) => (page.next.length ? page.next : undefined),
+      enabled: !!wsId && accounts.length > 0,
       retry: false,
     }),
   execute: (wsId: string, onChange: (wsId: string, request: DriveAction) => void) =>

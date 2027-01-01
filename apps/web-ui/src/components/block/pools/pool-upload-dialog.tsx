@@ -10,10 +10,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@cloudrive/shared/ui'
-import { IconUpload } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { Pool } from '@/lib/api/models/pools'
@@ -24,14 +23,15 @@ import { poolQueries } from '@/lib/api/queries/pools'
 
 import type { PoolTarget } from './pool-queue'
 
+import { UploadMenu } from '../drive/upload-menu'
 import { ConnectionDialogShell } from '../storage/connection-dialog-shell'
 import { inputStyle } from '../storage/connection-fields'
 import { VirtualFolderStep } from '../virtual-pools/folder-step'
 import { usePoolDestinations } from '../virtual-pools/use-pool-destinations'
 import { PoolFolderBrowser, usePoolFolder } from './pool-folder-browser'
-import { poolUploadTarget } from './pool-model'
 import { isGone, Notice } from './pool-parts'
 import { usePoolUploads } from './pool-upload-context'
+import { usePoolSelectionUpload } from './use-pool-selection-upload'
 
 type Props = {
   wsId: string
@@ -167,13 +167,13 @@ function Destination({ poolId, ...props }: DestinationProps) {
 }
 
 function FolderStep({ wsId, pool, files, footer, upload, close }: Props & Footer & { pool: Pool }) {
-  const input = useRef<HTMLInputElement>(null)
   const [folderId, setFolderId] = useState(pool.folder_id)
   const view = usePoolFolder(wsId, pool, folderId)
   const canUpload = pool.members.some((member) => member.can_upload)
+  const choose = usePoolSelectionUpload(wsId, pool, folderId, view.crumbs, upload)
   const send = (chosen: File[]) => {
     if (!chosen.length) return
-    upload(chosen, poolUploadTarget(wsId, pool, folderId, view.crumbs))
+    choose(chosen)
     close()
   }
   return (
@@ -184,26 +184,15 @@ function FolderStep({ wsId, pool, files, footer, upload, close }: Props & Footer
           No account in this pool can receive uploads right now. Check its Overview.
         </p>
       )}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        aria-label="Files for virtual drive"
-        onChange={(e) => send([...(e.target.files ?? [])])}
-      />
       {footer &&
         createPortal(
-          <Button
-            type="button"
+          <UploadMenu
             variant="primary"
             className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
             disabled={!view.ready || !canUpload}
-            onClick={() => (files.length ? send(files) : input.current?.click())}
-          >
-            <IconUpload />
-            {files.length ? 'Upload here' : 'Choose files'}
-          </Button>,
+            chosenFiles={files}
+            choose={send}
+          />,
           footer
         )}
     </>

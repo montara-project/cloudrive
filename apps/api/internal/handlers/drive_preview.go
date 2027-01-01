@@ -80,72 +80,75 @@ func mediaType(ext string, b []byte) string {
 }
 
 // Validate the beginning even when a seek asks only for bytes in the middle.
+// A recent check of the same file is reused, which leaves one provider request.
 func sendMedia(c fiber.Ctx, ctx context.Context, s *driveStream, editor connectors.DriveEditor, op connectors.DriveOperation) error {
 	fail := func(status int) error { s.Close(); return c.SendStatus(status) }
 	value := c.Get("Range")
-	if value != "" {
-		op.Range = "bytes=0-511"
+	cacheKey := strings.Join([]string{c.Params("accountId"), op.ID, op.Key, op.ReadPath}, "\x00")
+	meta, warm := mediaHeaders.get(cacheKey)
+	if warm {
+		// A range the cached size cannot serve may be valid for a newer file.
+		_, _, warm = connectors.MediaRange(value, meta.size)
 	}
-	body, obj, err := editor.Drive(ctx, op)
-	if err != nil {
-		s.Close()
-		return downloadError(c, op, err)
+	if !warm {
+		if value != "" {
+			op.Range = "bytes=0-511"
+		}
+		body, obj, err := editor.Drive(ctx, op)
+		if err != nil {
+			s.Close()
+			return downloadError(c, op, err)
+		}
+		s.body = body
+		reader := bufio.NewReader(body)
+		head, err := reader.Peek(512)
+		if err != nil && err != io.EOF {
+			return fail(502)
+		}
+		kind := mediaType(extension(op.Key), head)
+		if kind == "" {
+			return fail(415)
+		}
+		s.Reader = reader
+		meta = mediaHeaders.put(cacheKey, kind, obj)
 	}
-	s.body = body
-	reader := bufio.NewReader(body)
-	head, err := reader.Peek(512)
-	if err != nil && err != io.EOF {
-		return fail(502)
-	}
-	kind := mediaType(extension(op.Key), head)
-	if kind == "" {
-		return fail(415)
-	}
-	s.Reader = reader
-	length := obj.Size
+	length := meta.size
 	c.Set("Accept-Ranges", "bytes")
 	if value != "" {
-		start, end, ok := connectors.MediaRange(value, obj.Size)
+		start, end, ok := connectors.MediaRange(value, meta.size)
 		if !ok {
-			c.Set("Content-Range", fmt.Sprintf("bytes */%d", obj.Size))
+			c.Set("Content-Range", fmt.Sprintf("bytes */%d", meta.size))
 			return fail(416)
 		}
 		length = end - start + 1
-		if start != 0 || end >= 512 {
-			body.Close()
-			s.body = nil
+		if warm || start != 0 || end >= 512 {
+			if s.body != nil {
+				s.body.Close()
+				s.body = nil
+			}
 			op.Range = value
-			op.ID = obj.ID
+			op.ID = meta.id
 			part, actual, err := editor.Drive(ctx, op)
 			if err != nil {
+				mediaHeaders.drop(cacheKey)
 				s.Close()
 				return downloadError(c, op, err)
 			}
 			s.Reader, s.body = part, part
-			var cause string
-			switch {
-			case actual.ID != obj.ID:
-				cause = "range_id"
-			case actual.Size != obj.Size:
-				cause = "range_size"
-			case actual.ETag != obj.ETag:
-				cause = "range_etag"
-			case !actual.LastModified.Equal(obj.LastModified):
-				cause = "range_modified"
-			}
-			if cause != "" {
+			if cause := meta.mismatch(actual); cause != "" {
+				mediaHeaders.drop(cacheKey)
 				s.Close()
 				return downloadConflict(c, op, cause)
 			}
 		}
 		c.Status(206)
-		c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, obj.Size))
+		c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, meta.size))
 	}
 	if length >= 0 {
 		s.Reader = io.LimitReader(s.Reader, length)
 	}
 	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(op.Key)}))
-	c.Set("Content-Type", kind)
+	c.Set("Content-Type", meta.kind)
 	return c.SendStream(s, int(length))
 }
 

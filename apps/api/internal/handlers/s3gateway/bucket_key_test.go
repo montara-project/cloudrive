@@ -2,6 +2,8 @@ package s3gateway
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +80,28 @@ func TestGatewayBucketKey(t *testing.T) {
 	}
 	if got := names(open); got != 2 {
 		t.Errorf("workspace key lists %d buckets, want 2", got)
+	}
+	dav := func(access, secret, path string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequestWithContext(ctx, "PROPFIND", "http://"+host+DavPath+path, nil)
+		req.SetBasicAuth(access, secret)
+		req.Header.Set("Depth", "1")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(body)
+	}
+	if status, body := dav(access, secret, "/"); status != 207 || !strings.Contains(body, "/mine/") || strings.Contains(body, "private") {
+		t.Errorf("limited key over WebDAV: %d %s", status, body)
+	}
+	if status, _ := dav(access, secret, "/private/"); status != 404 {
+		t.Errorf("another bucket over WebDAV: got %d, want 404", status)
+	}
+	if status, body := dav(openAccess, openSecret, "/"); status != 207 || !strings.Contains(body, "/private/") {
+		t.Errorf("workspace key over WebDAV: %d %s", status, body)
 	}
 	if err := put(open, "private", "ok.txt"); err != nil {
 		t.Error("workspace key:", err)

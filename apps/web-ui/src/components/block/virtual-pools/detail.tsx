@@ -1,9 +1,10 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { BusyLabel, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
 import { IconArrowLeft, IconFolder, IconSettings, IconTrash, IconUsers } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { PageLoading } from '@/components/block/common/page-status'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
@@ -80,9 +81,9 @@ export function VirtualPoolDetail({
         </WarningNote>
       )}
       {query.isPending ? (
-        <BusyLabel>Loading pool…</BusyLabel>
+        <PageLoading label="Loading pool…" />
       ) : !pool ? (
-        <Problem error={query.error} retry={() => void query.refetch()} />
+        <Problem error={query.error} retry={() => void query.refetch()} size="page" />
       ) : (
         <Tabs defaultValue="files" className="min-w-0">
           <TabsList

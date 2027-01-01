@@ -49,7 +49,8 @@ export default function Settings({ wsId }: { wsId: string }) {
   const [account, choose] = useState('')
   const [index, setIndex] = useState(0)
   if (query.isPending) return <LoadingRows label="Loading limits…" count={3} />
-  if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />
+  if (query.isError)
+    return <Failure error={query.error} retry={() => void query.refetch()} size="page" />
   const all = query.data.accounts
   if (!all.length) return <FirstConnection wsId={wsId} tab="settings" />
   const matches = byUrgency(
@@ -200,7 +201,8 @@ function Rules({ wsId }: { wsId: string }) {
         <div>
           <h2 className="text-xl font-extrabold">Rebalance rules</h2>
           <p className="mt-1 text-muted-foreground">
-            Scheduled checks suggest files to move. Nothing moves without your approval.
+            Scheduled checks suggest files to balance or archive. Nothing moves without your
+            approval.
           </p>
         </div>
         <span className="flex items-center gap-2 text-muted-foreground">
@@ -211,7 +213,7 @@ function Rules({ wsId }: { wsId: string }) {
       {query.isPending ? (
         <LoadingRows label="Loading rules…" count={3} />
       ) : query.isError ? (
-        <Failure error={query.error} retry={() => void query.refetch()} />
+        <Failure error={query.error} retry={() => void query.refetch()} size="section" />
       ) : !query.data.length ? (
         <p>Rules need an active Google Drive account connected at its root folder.</p>
       ) : (
@@ -244,13 +246,16 @@ function Rules({ wsId }: { wsId: string }) {
               </span>
               <div>
                 <strong>
-                  {p.trigger_percent}% → {p.target_percent}%
+                  {p.archive_target_account_id
+                    ? `Archive to ${p.archive_target_name}`
+                    : `${p.trigger_percent}% → ${p.target_percent}%`}
                 </strong>
                 <p className="text-[13px] text-muted-foreground">Every {p.interval_hours} hours</p>
               </div>
               <div className="@max-4xl:col-span-full">
                 <strong>
                   Files over {formatBytes(p.min_size_bytes)} · Unchanged for {p.min_age_days} days
+                  {p.archive_types.length > 0 && ` · ${p.archive_types.join(', ')}`}
                 </strong>
                 <p title={when(p.last_run_at)} className="text-[13px] text-muted-foreground">
                   {p.last_result && (lastResults[p.last_result] ?? 'No result available') + ' · '}

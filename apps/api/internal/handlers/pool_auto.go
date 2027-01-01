@@ -17,9 +17,10 @@ import (
 const poolAutoMaxVerify = 25
 
 type poolAutoResult struct {
-	Created int  `json:"created"`
-	Partial bool `json:"partial"`
-	Skipped int  `json:"skipped"`
+	Empty   []poolDisabledView `json:"empty,omitempty"`
+	Created int                `json:"created"`
+	Partial bool               `json:"partial"`
+	Skipped int                `json:"skipped"`
 }
 
 type poolDisabledView struct {
@@ -104,9 +105,7 @@ func isTransientPoolError(err error) bool {
 	return false
 }
 
-// Auto explicitly discovers shared Google My Drive folders in this workspace,
-// verifies only the observed accounts via live PoolInspect, and creates pools
-// for eligible folders that are neither already configured nor disabled.
+// Auto verifies observed accounts and only adds empty folders selected by ID.
 func (h *poolHandler) Auto(c fiber.Ctx) error {
 	ws, user, err := h.scope(c)
 	if err != nil {
@@ -115,6 +114,12 @@ func (h *poolHandler) Auto(c fiber.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
 	defer cancel()
 
+	var body struct {
+		Include []string `json:"include_empty"`
+	}
+	if len(c.Body()) > 0 && (len(c.Body()) > 16384 || c.Bind().Body(&body) != nil || len(body.Include) > poolAutoMaxVerify) {
+		return apperr.New(apperr.KindBadRequest, "Invalid folder selection")
+	}
 	disc, err := h.discoverPoolCandidates(c.Context(), ctx, ws, user, true)
 	if err != nil {
 		return err
@@ -169,7 +174,7 @@ func (h *poolHandler) Auto(c fiber.Ctx) error {
 			return err
 		}
 
-		created, partial, err := h.tryAutoCreatePool(ctx, ws, user, folderID, cand.suggestion.Name, checks)
+		created, partial, err := h.tryAutoCreatePool(ctx, ws, user, folderID, cand.suggestion.Name, checks, body.Include, &result)
 		if partial {
 			result.Partial = true
 		}
@@ -194,7 +199,7 @@ func (h *poolHandler) Auto(c fiber.Ctx) error {
 	return dtos.OK(c, result)
 }
 
-func (h *poolHandler) tryAutoCreatePool(ctx context.Context, ws, user uuid.UUID, folderID, fallbackName string, checks []poolCheck) (created, partial bool, err error) {
+func (h *poolHandler) tryAutoCreatePool(ctx context.Context, ws, user uuid.UUID, folderID, fallbackName string, checks []poolCheck, include []string, result *poolAutoResult) (created, partial bool, err error) {
 	ownerIdx := -1
 	for i, check := range checks {
 		if check.err != nil {
@@ -251,6 +256,20 @@ func (h *poolHandler) tryAutoCreatePool(ctx context.Context, ws, user uuid.UUID,
 		name = poolAutoName(fallbackName)
 	}
 
+	probe, ok := owner.source.(interface {
+		CleanupEmpty(context.Context, string) (bool, error)
+	})
+	if !ok {
+		return false, true, nil
+	}
+	empty, err := probe.CleanupEmpty(ctx, folderID)
+	if err != nil {
+		return false, true, nil
+	}
+	if empty && !slices.Contains(include, folderID) {
+		result.Empty = append(result.Empty, poolDisabledView{FolderID: folderID, Name: name})
+		return false, partial, nil
+	}
 	err = h.tx(ctx, ws, user, func(tx *sql.Tx) error {
 		if err := lockPoolFolder(ctx, tx, ws, folderID); err != nil {
 			return err

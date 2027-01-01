@@ -15,11 +15,13 @@ import {
   IconSearch,
   IconCircleCheck,
   IconAlertCircle,
+  IconCloud,
 } from '@tabler/icons-react'
 import { useQueryState } from 'nuqs'
 import { useState } from 'react'
 
 import setup from '@/assets/storage-setup.webp'
+import { PageEmpty, PageError, PageLoading } from '@/components/block/common/page-status'
 import { useSyncMonitor, type SyncMonitor } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { useSyncHistory } from '@/lib/api/queries/sync'
@@ -53,9 +55,9 @@ export default function SyncContent() {
     <div className="@container font-nunito text-[15px] font-semibold text-[#14243d] [--muted-foreground:#465f7c] [--border:#dfe8f2] [--primary:#006dc5] dark:text-[#eff5ff] dark:[--muted-foreground:#afc1db] dark:[--border:#304158] dark:[--primary:#9addff]">
       <div className="mx-auto max-w-[1140px] space-y-6 pt-2 pb-3 wrap-anywhere md:pt-[22px]">
         {isLoading ? (
-          <p>Loading workspace…</p>
+          <PageLoading label="Loading workspace…" />
         ) : !available ? (
-          <p>Workspace unavailable. Select a workspace to view sync activity.</p>
+          <PageEmpty message="Workspace unavailable. Select a workspace to view sync activity." />
         ) : (
           <Monitor
             key={wsId}
@@ -85,16 +87,9 @@ function Monitor({
   clear: () => void
 }) {
   const monitor = useSyncMonitor(wsId)
-  if (monitor.isPending) return <p>Loading sync status…</p>
+  if (monitor.isPending) return <PageLoading label="Loading sync status…" />
   if (!monitor.data)
-    return (
-      <div role="alert">
-        Sync status unavailable.{' '}
-        <Button variant="outline" onClick={() => void monitor.refetch()}>
-          Try again
-        </Button>
-      </div>
-    )
+    return <PageError message="Sync status unavailable." retry={() => void monitor.refetch()} />
   const { accounts } = monitor.data
   const selected = accounts.find((a) => a.account_id === account)
   return (
@@ -280,11 +275,15 @@ function Activity({ name, refreshing, wsId, orgId, account, data, refresh }: Act
             </table>
           </div>
         ) : (
-          <p>
-            {data.accounts.length
-              ? 'No matching accounts.'
-              : 'No active accounts in this workspace.'}
-          </p>
+          <PageEmpty
+            icon={IconCloud}
+            message={
+              data.accounts.length
+                ? 'No matching accounts.'
+                : 'No active accounts in this workspace.'
+            }
+            size="section"
+          />
         )}
         <Pager name="accounts" current={current} pages={pages} change={setPage} />
       </section>
@@ -298,9 +297,9 @@ function Activity({ name, refreshing, wsId, orgId, account, data, refresh }: Act
           )}
         </div>
         {history.isPending ? (
-          <p>Loading history…</p>
+          <PageLoading label="Loading history…" size="section" />
         ) : history.isError ? (
-          <p role="alert">Could not load activity history. Try refreshing.</p>
+          <PageError message="Could not load activity history. Try refreshing." size="section" />
         ) : (
           <>
             {events.length ? (
@@ -335,7 +334,7 @@ function Activity({ name, refreshing, wsId, orgId, account, data, refresh }: Act
                 })}
               </ol>
             ) : (
-              <p>No activity yet.</p>
+              <PageEmpty icon={IconHistory} message="No activity yet." size="section" />
             )}
             <Pager
               name="events"

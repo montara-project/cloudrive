@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"io"
@@ -184,7 +185,7 @@ func TestOAuthConfirmation(t *testing.T) {
 	h := storageAccountOAuthHandler{app: &app.Application{Repositories: repositories.New(config.ConfigApp{}, nil, box)}}
 	api := fiber.New(fiber.Config{ErrorHandler: middlewares.ErrorHandler(slog.Default())})
 	api.Get("/", func(c fiber.Ctx) error {
-		return h.prompt(c, "<b>Test</b>", pendingOAuth{provider: models.Provider{Slug: "google_drive"}}, connectors.Credentials{"access_token": "private-token"})
+		return h.prompt(c, "<b>Test</b> — user@example.com", pendingOAuth{provider: models.Provider{Slug: "google_drive"}}, connectors.Credentials{"access_token": "private-token"})
 	})
 	api.Post("/:provider_slug", h.Confirm)
 	res, err := api.Test(httptest.NewRequest("GET", "/", nil))
@@ -193,8 +194,15 @@ func TestOAuthConfirmation(t *testing.T) {
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || bytes.Contains(data, []byte("private-token")) || !bytes.Contains(data, []byte("&lt;b&gt;Test")) {
+	if res.StatusCode != 200 || bytes.Contains(data, []byte("private-token")) || !bytes.Contains(data, []byte("<!--email_off-->&lt;b&gt;Test&lt;/b&gt; — user@example.com<!--/email_off-->")) {
 		t.Fatal("unsafe confirmation")
+	}
+	// The browser drops the page's styles unless the served bytes match the CSP hash.
+	_, css, _ := strings.Cut(string(data), "<style>")
+	css, _, _ = strings.Cut(css, "</style>")
+	sum := sha256.Sum256([]byte(css))
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"';") {
+		t.Fatal("stylesheet does not match CSP", csp)
 	}
 	h.pending.Lock()
 	var ticket string

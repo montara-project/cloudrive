@@ -9,7 +9,7 @@ import (
 )
 
 const shortcutMime = "application/vnd.google-apps.shortcut"
-const readFields = "id,name,mimeType,parents,trashed,size,modifiedTime,sharedWithMeTime,resourceKey,shortcutDetails(targetId,targetMimeType,targetResourceKey),capabilities(canListChildren,canDownload)"
+const readFields = "id,name,mimeType,parents,trashed,driveId,size,modifiedTime,sharedWithMeTime,resourceKey,shortcutDetails(targetId,targetMimeType,targetResourceKey),capabilities(canListChildren,canDownload)"
 
 var googleReadID = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,256}$`)
 
@@ -38,8 +38,8 @@ func (t *keyedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.base.RoundTrip(req)
 }
 
-// Re-prove membership on every request. Only a real root descendant or
-// Google-confirmed incoming share can start a trail. Subsequent IDs must be
+// Re-prove membership on every request. Only a real root descendant, a
+// Google-confirmed incoming share or a shared drive item can start a trail. Subsequent IDs must be
 // direct children. Shortcut destinations come exclusively from Google.
 func (c *gdriveConnector) walkReadPath(ctx context.Context, client *http.Client, trail string) (driveFile, []string, error) {
 	var empty driveFile
@@ -97,7 +97,7 @@ func (c *gdriveConnector) walkReadPath(ctx context.Context, client *http.Client,
 			if len(f.Parents) > 1 {
 				return false
 			}
-			if c.rootFolder == "root" && f.SharedWithMeTime != "" {
+			if c.rootFolder == "root" && (f.SharedWithMeTime != "" || f.DriveID != "") {
 				return true
 			}
 			if len(f.Parents) != 1 {

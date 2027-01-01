@@ -23,6 +23,9 @@ func (h *s3GatewayHandler) RegisterCleanup(v1 fiber.Router, auth fiber.Handler) 
 	v1.Get(base+"/items", auth, h.cleanupItems)
 	v1.Get(base+"/duplicates", auth, h.cleanupDuplicates)
 	v1.Get(base+"/folders", auth, h.cleanupFolders)
+	v1.Get(base+"/pools", auth, h.cleanupPools)
+	v1.Post(base+"/empty", auth, h.cleanupEmptyAction)
+	v1.Post(base+"/unhide", auth, h.cleanupUnhide)
 	v1.Post(base+"/actions", auth, h.cleanupActions)
 	v1.Post(base+"/delete", auth, h.cleanupDelete)
 }
@@ -215,7 +218,7 @@ func (h *s3GatewayHandler) cleanupSummary(c fiber.Ctx) error {
 			return err
 		}
 		return tx.QueryRowContext(ctx, cleanupOwned+cleanupGroups+`
- SELECT count(*),coalesce(sum(n-1),0),coalesce(sum(reclaim),0) FROM groups`, o.ws, f.account, 1).Scan(&dup.Groups, &dup.Count, &dup.Bytes)
+ SELECT count(*),coalesce(sum(extra),0),coalesce(sum(reclaim),0) FROM groups`, o.ws, f.account, 1).Scan(&dup.Groups, &dup.Count, &dup.Bytes)
 	})
 	if err != nil {
 		return err

@@ -10,6 +10,7 @@ import type {
   TransferJob,
 } from '@/lib/api/dtos/transfer-center'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import {
   isRestoring,
   transferQueries,
@@ -61,9 +62,7 @@ export function ItemList({
     <>
       <div ref={top} />
       {list.data && !items.length && (
-        <p className="p-3 text-sm text-muted-foreground">
-          {pages.page === 1 ? empty : 'No files on this page.'}
-        </p>
+        <PageEmpty message={pages.page === 1 ? empty : 'No files on this page.'} size="section" />
       )}
       <ul aria-busy={list.isPlaceholderData} className="divide-y text-sm aria-busy:opacity-60">
         {items.map((item) => (

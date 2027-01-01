@@ -18,6 +18,7 @@ import { useState } from 'react'
 import type { User } from '@/lib/api/models/user'
 
 import cover from '@/assets/profile-cover.webp'
+import { PageError } from '@/components/block/common/page-status'
 import { useSession, useSignOut } from '@/hooks/use-session'
 import { authClient } from '@/lib/auth/client'
 import { getAuthProviders } from '@/lib/auth/email-auth'
@@ -39,14 +40,12 @@ export default function SecurityContent() {
         {session.isPending || providers.isPending ? (
           <LoadingRows label="Loading settings…" count={3} />
         ) : !user ? (
-          <p role="alert">Could not load your session.</p>
+          <PageError message="Could not load your session." />
         ) : providers.isError ? (
-          <p role="alert">
-            Could not load security settings.{' '}
-            <Button variant="ghost" onClick={() => void providers.refetch()}>
-              Retry
-            </Button>
-          </p>
+          <PageError
+            message="Could not load security settings."
+            retry={() => void providers.refetch()}
+          />
         ) : (
           <SecurityPanel key={user.id} user={user} available={!!providers.data?.password_reset} />
         )}

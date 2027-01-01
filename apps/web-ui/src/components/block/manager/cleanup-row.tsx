@@ -9,7 +9,7 @@ import type { CleanupItem } from '@/lib/api/dtos/manager-cleanup'
 import { AccountIdentity } from '@/components/layout/account-identity'
 
 import FileIcon from '../dashboard/file-icon'
-import { reasons } from './cleanup-model'
+import { emptyLabel, reasons } from './cleanup-model'
 import { ProviderLogo } from './manager-account'
 import { day } from './parts'
 export const cleanupGrid =
@@ -45,6 +45,15 @@ export function CleanupRow({
         )}
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="font-bold wrap-anywhere">{item.name}</p>
+          {item.empty_descendant_count != null && (
+            <p className="text-xs text-muted-foreground">
+              {emptyLabel(item.empty_descendant_count)}
+            </p>
+          )}
+          {item.pool_name && <p className="text-xs wrap-anywhere">Pool · {item.pool_name}</p>}
+          {item.actions.includes('hide') && !item.actions.includes('trash') && (
+            <p className="text-xs">Google Drive Trash unavailable</p>
+          )}
           {item.key && item.key !== item.name && (
             <p className="text-xs text-muted-foreground wrap-anywhere">
               {item.key.endsWith('/' + item.name)

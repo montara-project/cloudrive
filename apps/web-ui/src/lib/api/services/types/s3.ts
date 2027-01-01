@@ -26,8 +26,8 @@ export type S3BucketResources = {
   recentFiles: (wsId: string, params?: PaginateDto) => Promise<AxiosListResponse<S3RecentFile>>
 }
 
-// S3RecentFile is one object aggregated across the workspace's gateway
-// buckets, keyed relative to the bucket's root prefix.
+// S3RecentFile is a bucket object or one Google file. Its key opens through
+// storage_account_id, which can differ from the account that uploaded it.
 export type S3RecentFile = {
   type?: 'file' | 'folder'
   read_only?: boolean
@@ -43,16 +43,22 @@ export type S3RecentFile = {
   last_modified: string
   storage_account_id: string
   provider_slug?: string
+  uploader_account_id?: string
+  uploader_name?: string
+  pools?: CategoryEntry['pools']
 }
 
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 export type DriveEntry = {
+  empty_subtree?: boolean | null
   source?: CategorySource
   parent_id?: string
   shortcut?: boolean
   shortcut_target_id?: string
   read_only?: boolean
+  /** Google reported canDownload=false when the file was indexed. */
+  no_download?: boolean
   owner?: string
   starred?: boolean
   id: string
@@ -120,6 +126,8 @@ export type CategoryEntry = DriveEntry & {
   prefix: string
   pools?: { id: string; name: string }[]
   category: FileCategory
+  /** Signed API path for an <img>. It is stable for a day so the browser can cache it. */
+  thumbnail_url?: string
   drive_id?: string
   drive_name?: string
 }
@@ -191,7 +199,8 @@ export type DriveResources = {
   execute: (wsId: string, request: DriveAction) => Promise<void>
   list: (
     wsId: string,
-    params?: Scope & { prefix?: string; offset?: number; limit?: number }
+    params?: Scope & { prefix?: string; offset?: number; limit?: number },
+    signal?: AbortSignal
   ) => Promise<AxiosListResponse<DriveEntry>>
   search: (
     wsId: string,
@@ -208,7 +217,7 @@ export type DriveAction = {
   | {
       action: 'upload'
       file: File
-      /** One per file, the same on every retry. Only pools use it. */
+      /** One per file, the same on every retry. */
       uploadId?: string
       keepBoth?: boolean
       replace?: boolean
@@ -219,5 +228,6 @@ export type DriveAction = {
   | { action: 'move' | 'rename'; destination: string }
   | { action: 'download'; filename: string; readPath?: string }
   | { action: 'restore'; id: string }
-  | { action: 'folder' | 'trash' | 'delete' }
+  | { action: 'folder'; signal?: AbortSignal }
+  | { action: 'trash' | 'delete' }
 )

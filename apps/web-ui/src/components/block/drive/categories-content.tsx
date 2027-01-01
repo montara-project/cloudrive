@@ -31,6 +31,7 @@ import { useEffect, useState } from 'react'
 
 import type { CategoryFilters } from '@/lib/api/services/types/s3'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useMonitoredCategories } from '@/hooks/use-sync-monitor'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -45,7 +46,7 @@ import { useDriveActions } from './drive-actions'
 import { sortEntries } from './drive-display'
 import { AccountFilter, DriveSort, SourceFilters, useDriveFilters } from './drive-filters'
 import { FirstConnection } from './drive-header'
-import { DriveViewToggle, useDriveSort } from './drive-view-toggle'
+import { DriveViewToggle, useCategoryView, useDriveSort } from './drive-view-toggle'
 import { uniqueEntries701 } from './files701'
 import { PoolFilter, useVirtualDrives } from './virtual-drives'
 
@@ -149,9 +150,8 @@ export default function CategoriesContent() {
   )
   const names = listingLabels(actions.names, entries)
   const { sort, changeSort } = useDriveSort()
-  const [views, setViews] = useState<Record<string, string>>({})
   const currentTab = section ?? 'all'
-  const view = views[currentTab] ?? (photos ? 'grid' : 'list')
+  const { view, setView } = useCategoryView(currentTab, photos ? 'grid' : 'list')
   const files = sortEntries(
     entries.map((e) => ({ ...e, account_name: names.get(e.account_id)! })),
     sort
@@ -181,10 +181,7 @@ export default function CategoriesContent() {
   const displayControls = (
     <div className="col-span-full ml-auto flex items-center gap-1 font-bold max-md:[&_button]:size-11 @max-[23rem]:gap-0 @max-[23rem]:[&>div]:ml-0">
       <DriveSort sort={sort} changeSort={changeSort} />
-      <DriveViewToggle
-        view={view}
-        setView={(value) => setViews({ ...views, [currentTab]: value })}
-      />
+      <DriveViewToggle view={view} setView={setView} tiles={photos} />
     </div>
   )
   function clearFilters() {
@@ -227,7 +224,7 @@ export default function CategoriesContent() {
         )}
       </header>
       {!wsId ? (
-        <p>Select a workspace to browse files.</p>
+        <PageEmpty message="Select a workspace to browse files." />
       ) : (
         <>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2 @min-[46rem]:pb-0 max-md:[&>button]:h-11">
@@ -408,32 +405,33 @@ export default function CategoriesContent() {
                 </p>
               )}
 
-              {empty ? (
-                <NoMatches
-                  title={title}
-                  docs={!!docs}
-                  description={photos ? 'photos or videos' : docs ? 'documents' : 'files'}
-                  account={names.get(accounts)}
-                  term={term}
-                  clearFilters={
-                    term || accounts || providers || source || pool_id || category !== section
-                      ? clearFilters
-                      : undefined
-                  }
-                  switchSection={() => choose(docs ? 'gallery' : 'documents')}
-                />
-              ) : (
-                <CategoryResults
-                  source={source}
-                  key={context}
-                  files={files}
-                  actions={actions}
-                  showPools={virtualDrives.visible}
-                  grid={view === 'grid'}
-                  timeline={!!photos && sort.field === 'modified'}
-                  sort={sort}
-                  changeSort={changeSort}
-                >
+              <CategoryResults
+                source={source}
+                key={context}
+                files={files}
+                actions={actions}
+                showPools={virtualDrives.visible}
+                grid={view === 'grid'}
+                tiles={photos && view === 'tiles'}
+                timeline={!!photos && sort.field === 'modified'}
+                sort={sort}
+                changeSort={changeSort}
+              >
+                {empty ? (
+                  <NoMatches
+                    title={title}
+                    docs={!!docs}
+                    description={photos ? 'photos or videos' : docs ? 'documents' : 'files'}
+                    account={names.get(accounts)}
+                    term={term}
+                    clearFilters={
+                      term || accounts || providers || source || pool_id || category !== section
+                        ? clearFilters
+                        : undefined
+                    }
+                    switchSection={() => choose(docs ? 'gallery' : 'documents')}
+                  />
+                ) : (
                   <div
                     role="status"
                     className="flex flex-wrap items-center justify-center gap-2 py-2.5 text-sm empty:hidden"
@@ -465,8 +463,8 @@ export default function CategoriesContent() {
                       />
                     )}
                   </div>
-                </CategoryResults>
-              )}
+                )}
+              </CategoryResults>
             </>
           )}
         </>

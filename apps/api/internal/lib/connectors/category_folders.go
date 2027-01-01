@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	categoryFields = "id,name,mimeType,size,modifiedTime,parents,trashed,starred,driveId,ownedByMe,sharedWithMeTime,owners(displayName)"
-	folderFields   = categoryFields + ",capabilities(canListChildren)"
+	itemFields     = "id,name,mimeType,size,modifiedTime,parents,trashed,starred,driveId,ownedByMe,sharedWithMeTime,owners(displayName)"
+	categoryFields = itemFields + ",capabilities(canDownload)"
+	folderFields   = itemFields + ",capabilities(canListChildren,canDownload)"
 	// One page may relist this much below changed folders before a full
 	// rescan becomes the better use of the request budget.
 	subtreeLists = 10

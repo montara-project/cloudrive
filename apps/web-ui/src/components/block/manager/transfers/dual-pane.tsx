@@ -21,6 +21,7 @@ import { parsePoolRef } from '@/lib/api/pool-ref'
 import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 import { transferQueries } from '@/lib/api/queries/transfer-center'
 
+import type { TransferStart } from '../overview-model'
 import type { DragData, DropData } from './pane-row'
 import type { TransferAccount } from './use-transfer-accounts'
 
@@ -46,6 +47,7 @@ export function DualPane({
   wsId,
   compareSlot,
   accounts,
+  initial,
   prefill,
   onPrefillUsed,
   start: openDraft,
@@ -53,17 +55,24 @@ export function DualPane({
   wsId: string
   compareSlot: HTMLDivElement | null
   accounts: TransferAccount[]
+  initial?: TransferStart
   prefill?: TransferPrefill
   onPrefillUsed?: () => void
   start: (draft: Draft & { clearSubmitted: () => void }) => void
 }) {
-  const [places, setPlaces] = useState<Record<Side, Location>>({
-    left: { account: prefill ? '' : (accounts[0]?.id ?? ''), trail: [] },
-    right: {
-      account: accounts.find((a) => a.id !== (prefill?.account_id ?? accounts[0]?.id))?.id ?? '',
+  const valid = (id: string) => (accounts.some((a) => a.id === id) ? id : '')
+  const [places, setPlaces] = useState<Record<Side, Location>>(() => ({
+    left: {
+      account: initial ? valid(initial.source) : prefill ? '' : (accounts[0]?.id ?? ''),
       trail: [],
     },
-  })
+    right: {
+      account: initial
+        ? valid(initial.destination)
+        : (accounts.find((a) => a.id !== (prefill?.account_id ?? accounts[0]?.id))?.id ?? ''),
+      trail: [],
+    },
+  }))
   const capacity = useQuery(capacityQueries.overview(wsId))
   const find = (id: string) => capacity.data?.accounts.find((a) => a.account_id === id)
   const [selected, setSelected] = useState<Record<Side, Picked[]>>({ left: [], right: [] })
@@ -253,6 +262,7 @@ export function DualPane({
           <ActionBar>
             {sending.map((side) => (
               <Actions
+                prefer={initial?.source === places[side].account ? 'move' : 'copy'}
                 clear={() => setSelected({ ...selected, [side]: [] })}
                 available={find(places[other[side]].account)?.available_bytes}
                 key={side}

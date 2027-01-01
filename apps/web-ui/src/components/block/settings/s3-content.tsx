@@ -2,6 +2,7 @@ import { LoadingRows } from '@cloudrive/shared/ui'
 import { IconAlertTriangle, IconLock } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useGatewayAccess } from '@/hooks/use-gateway-access'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -9,6 +10,7 @@ import { queries } from '@/lib/api/queries'
 import GatewayHeader from '../s3/gateway-header'
 import S3Anatomy from './s3-anatomy'
 import S3KeysCard from './s3-keys'
+import S3WebDav from './s3-webdav'
 
 export default function S3GatewayContent() {
   const { workspace, wsId, orgId, isLoading } = useWorkspaceContext()
@@ -21,7 +23,8 @@ export default function S3GatewayContent() {
   })
 
   if (isLoading) return <LoadingRows label="Loading workspace…" count={3} />
-  if (!wsId) return <p>Pick a workspace in the sidebar to manage the S3 gateway.</p>
+  if (!wsId)
+    return <PageEmpty message="Pick a workspace in the sidebar to manage the S3 gateway." />
 
   const name = workspace?.name || 'this workspace'
   return (
@@ -77,6 +80,7 @@ export default function S3GatewayContent() {
             <S3Anatomy endpoint={endpoint} region={region} bucket={buckets.data?.data[0]?.name} />
           )}
         </section>
+        {endpoint && <S3WebDav endpoint={endpoint} />}
         <S3KeysCard key={wsId} wsId={wsId} workspace={name} canManage={canManage} />
       </div>
     </div>

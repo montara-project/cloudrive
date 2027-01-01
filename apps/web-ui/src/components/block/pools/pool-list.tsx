@@ -1,4 +1,4 @@
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import { DropdownMenuItem, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
 import {
   IconCloud,
   IconFolder,
@@ -11,6 +11,10 @@ import { useState, type ReactNode } from 'react'
 
 import type { Pool, PoolDisabled } from '@/lib/api/models/pools'
 
+import { PageEmpty } from '@/components/block/common/page-status'
+
+import type { usePoolContents } from './pool-contents'
+
 import { Choice, listHeader, Search } from '../drive/shared-controls'
 import { PoolDisabledList } from './pool-disabled'
 import { accountLabel, filterPools, poolLabels } from './pool-model'
@@ -22,14 +26,15 @@ const sorts = new Map([
   ['free', 'Most free space'],
 ])
 const columns =
-  '@min-[52rem]:grid-cols-[minmax(0,1.4fr)_minmax(132px,0.95fr)_0.7fr_1.2fr_0.65fr_auto] gap-x-2.5 @min-[65rem]:gap-x-4'
+  '@min-[52rem]:grid-cols-[minmax(0,1.4fr)_minmax(132px,0.95fr)_0.7fr_1.2fr_0.65fr_4rem] gap-x-2.5 @min-[65rem]:gap-x-4'
 const actions = [
-  ['files', 'Files', IconFolder],
+  ['files', 'Open Files', IconFolder],
   ['overview', 'Overview', IconLayoutDashboard],
   ['history', 'History', IconHistory],
 ] as const
 
 type Props = {
+  contents: ReturnType<typeof usePoolContents>
   pools: Pool[]
   disabled: PoolDisabled[]
   scan: ReactNode
@@ -37,7 +42,7 @@ type Props = {
   restore: (item: PoolDisabled) => void
 }
 
-export function PoolList({ pools, disabled, scan, show, restore }: Props) {
+export function PoolList({ contents, pools, disabled, scan, show, restore }: Props) {
   const [tab, setTab] = useState(pools.length ? 'active' : 'disabled')
   const [search, setSearch] = useState('')
   const [account, setAccount] = useState('')
@@ -53,7 +58,13 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
     ['', 'All accounts'],
     ...pools.flatMap((p) => p.members.map((m) => [m.account_id, accountLabel(m)] as const)),
   ])
-  const rows = filterPools(pools, tab, search, accounts.has(account) ? account : '', sort)
+  const rows = filterPools(
+    pools.filter(contents.matches),
+    tab,
+    search,
+    accounts.has(account) ? account : '',
+    sort
+  )
   const names = poolLabels(pools)
   return (
     <Tabs value={tab} onValueChange={setTab}>
@@ -87,6 +98,7 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
               change={setSearch}
               className="flex-[1_1_270px] max-w-[370px] @max-[49rem]:basis-full @max-[49rem]:max-w-none"
             />
+            {contents.controls}
             <Choice
               label="Accounts"
               icon={IconCloud}
@@ -111,7 +123,7 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
               <span>Ready accounts</span>
               <span>Storage used</span>
               <span>Free space</span>
-              <span className="w-[176px] @min-[65rem]:w-[258px]" />
+              <span className="text-center">Actions</span>
             </div>
             <ul className="divide-y">
               {rows.map((item) => (
@@ -130,9 +142,12 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
                     <PoolIcon />
                     <span className="min-w-0">
                       <span className="block text-[15px] font-extrabold">{names.get(item.id)}</span>
-                      <span className="block text-[13px] text-muted-foreground">
-                        {item.folder_name}
-                      </span>
+                      {item.folder_name.trim().toLowerCase() !== item.name.trim().toLowerCase() && (
+                        <span className="block text-[13px] text-muted-foreground">
+                          {item.folder_name}
+                        </span>
+                      )}
+                      {contents.label(item)}
                     </span>
                   </button>
                   <HealthBadge health={item.health} />
@@ -146,28 +161,28 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
                     {freeSpace(item.capacity.free_bytes)}
                     <span className="@min-[52rem]:sr-only"> free</span>
                   </span>
-                  <div className="flex flex-wrap justify-end gap-1 @min-[52rem]:w-[176px] @min-[65rem]:w-[258px] @min-[52rem]:@max-[65rem]:[&_svg]:hidden @max-[28rem]:justify-between @max-[28rem]:border-t">
-                    {actions.map(([view, label, Icon]) => (
-                      <Button
-                        key={view}
-                        variant="ghost"
-                        size="sm"
-                        aria-label={label + ' for ' + names.get(item.id)}
-                        className="gap-1.5 px-2 @min-[52rem]:@max-[65rem]:px-1.5 text-[13px] font-bold @max-[19rem]:px-0 text-muted-foreground hover:bg-primary/10 hover:text-primary max-md:h-11"
-                        onClick={() => show(item.id, view)}
-                      >
-                        <Icon />
-                        {label}
-                      </Button>
-                    ))}
+                  <div className="justify-self-end @min-[52rem]:justify-self-center">
+                    {contents.menu(
+                      item,
+                      actions.map(([view, label, Icon]) => (
+                        <DropdownMenuItem key={view} onSelect={() => show(item.id, view)}>
+                          <Icon />
+                          {label}
+                        </DropdownMenuItem>
+                      )),
+                      names.get(item.id)
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
             {!rows.length && (
-              <p className="p-8 text-center text-muted-foreground">
-                {search || account ? 'No pools match these filters.' : 'No pools in this view.'}
-              </p>
+              <PageEmpty
+                message={
+                  search || account ? 'No pools match these filters.' : 'No pools in this view.'
+                }
+                size="section"
+              />
             )}
           </div>
         </TabsContent>

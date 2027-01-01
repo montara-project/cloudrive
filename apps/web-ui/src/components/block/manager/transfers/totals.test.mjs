@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import {
   destinationSpace,
   freedNote,
+  projectedUsage,
   remaining,
   selectable,
   shownSelection,
@@ -82,4 +83,22 @@ test('a move explains why no space is freed yet', () => {
   expect(freedNote(true, true)).toContain('Trash')
   expect(freedNote(true, false)).toContain('older versions')
   expect(freedNote(false, true)).toContain('originals stay')
+})
+
+test('usage after copy and after retained originals are removed', () => {
+  const from = { ...account, used_bytes: 80, total_bytes: 100 }
+  const to = { ...from, quota_group: 'b', used_bytes: 40 }
+  expect(projectedUsage(from, to, 20, false)).toEqual({ source: [80, 80], destination: [40, 60] })
+  expect(projectedUsage(from, to, 20, true)).toEqual({ source: [80, 60], destination: [40, 60] })
+  expect(projectedUsage(from, to, 90, true)).toEqual({ source: [80, 0], destination: [40, 130] })
+  for (const extra of [
+    { quota_group: 'q' },
+    { quota_kind: 'organization' },
+    { quota_kind: 'unverified' },
+    { total_bytes: null },
+    { used_bytes: null },
+    { partial: true },
+  ])
+    expect(projectedUsage(from, { ...to, ...extra }, 20, true)).toBeUndefined()
+  expect(projectedUsage(undefined, to, 20, true)).toBeUndefined()
 })

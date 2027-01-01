@@ -169,6 +169,14 @@ func (h *poolHandler) scan(ctx context.Context, ws, user uuid.UUID, pool poolVie
 	})
 }
 
+// poolFileOrders whitelists the sort values. Folders always come first, and
+// the name and file ID break ties so pages stay stable.
+var poolFileOrders = map[string]string{
+	"name":     "",
+	"modified": "modified_at DESC NULLS LAST,",
+	"uploaded": "uploaded_at DESC NULLS LAST,modified_at DESC NULLS LAST,",
+}
+
 func (h *poolHandler) Files(c fiber.Ctx) error {
 	ws, user, id, err := h.poolScope(c)
 	if err != nil {
@@ -183,6 +191,10 @@ func (h *poolHandler) Files(c fiber.Ctx) error {
 		return apperr.New(apperr.KindBadRequest, "Invalid limit")
 	}
 	limit = min(limit, 100)
+	order, ok := poolFileOrders[c.Query("sort", "name")]
+	if !ok {
+		return apperr.New(apperr.KindBadRequest, "Invalid sort")
+	}
 	folder := ""
 	if raw := c.Query("folder_id"); raw != "" {
 		if folder, err = parsePoolFolder(raw); err != nil {
@@ -225,23 +237,28 @@ func (h *poolHandler) Files(c fiber.Ctx) error {
 	err = h.tx(ctx, ws, user, func(tx *sql.Tx) error {
 		// Access counts only through members proven usable by this request
 		// that are still connected when the page is read.
-		if err := tx.QueryRowContext(ctx, `WITH usable AS (
+		if err := tx.QueryRowContext(ctx, `WITH RECURSIVE usable AS (
  SELECT m.account_id FROM storage_pool_members m JOIN storage_accounts a ON a.id=m.account_id JOIN providers p ON p.id=a.provider_id
  WHERE m.pool_id=$1 AND m.account_id=ANY($3::uuid[]) AND m.status IN ('ok','read_only') AND a.workspace_id=$6 AND `+activeCategoryAccount+poolRoot+`
  ), visible AS (
- SELECT f.*,x.accounts,x.download FROM storage_pool_files f JOIN LATERAL (
+ SELECT f.*,x.accounts,x.download,u.uploaded_at FROM storage_pool_files f JOIN LATERAL (
  SELECT jsonb_agg(account_id ORDER BY account_id) AS accounts,bool_or(can_download) AS download
  FROM storage_pool_access x JOIN usable USING(account_id) WHERE (x.pool_id,x.file_id)=(f.pool_id,f.file_id)
- ) x ON x.accounts IS NOT NULL WHERE f.pool_id=$1 AND f.parent_id=$2
+ ) x ON x.accounts IS NOT NULL LEFT JOIN (
+ SELECT file_id,max(finished_at) AS uploaded_at FROM storage_pool_uploads WHERE pool_id=$1 AND state='completed' GROUP BY file_id
+ ) u ON u.file_id=f.file_id WHERE f.pool_id=$1 AND f.parent_id=$2
  ), page AS (
- SELECT *,row_number() OVER (ORDER BY is_folder DESC,lower(name),name,file_id) AS n FROM visible
+ SELECT *,row_number() OVER (ORDER BY is_folder DESC,`+order+`lower(name),name,file_id) AS n FROM visible
  ORDER BY n LIMIT $4 OFFSET $5
- )
+ ), roots AS (
+ SELECT o.account_id,v.file_id FROM page v JOIN storage_pool_members o ON o.pool_id=v.pool_id AND o.permission_id=v.owner_permission_id
+ JOIN usable USING(account_id) WHERE v.is_folder
+ )`+emptyTrees+`
  SELECT (SELECT count(*) FROM visible),coalesce((SELECT jsonb_agg(jsonb_build_object(
- 'id',v.file_id,'name',v.name,'mime_type',v.mime_type,'is_folder',v.is_folder,'size_bytes',v.size_bytes,'parent_id',v.parent_id,'modified_at',v.modified_at,
+ 'empty_subtree',e.descendants>=0,'id',v.file_id,'name',v.name,'mime_type',v.mime_type,'is_folder',v.is_folder,'size_bytes',v.size_bytes,'parent_id',v.parent_id,'modified_at',v.modified_at,'uploaded_at',v.uploaded_at,
  'owner',CASE WHEN v.owner_name<>'' OR v.owner_email<>'' OR o.account_id IS NOT NULL THEN jsonb_build_object('name',v.owner_name,'email',v.owner_email,'account_id',o.account_id) END,
  'can_download',v.download,'account_ids',v.accounts) ORDER BY v.n)
- FROM page v LEFT JOIN storage_pool_members o ON o.pool_id=v.pool_id AND o.permission_id=v.owner_permission_id),'[]'::jsonb)`,
+ FROM page v LEFT JOIN storage_pool_members o ON o.pool_id=v.pool_id AND o.permission_id=v.owner_permission_id LEFT JOIN empties e ON e.account_id=o.account_id AND e.file_id=v.file_id),'[]'::jsonb)`,
 			id, folder, usable, limit, offset, ws).Scan(&total, &data); err != nil {
 			return err
 		}

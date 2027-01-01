@@ -179,7 +179,7 @@ func TestVirtualProtectBalance(t *testing.T) {
 	w.exec("UPDATE category_objects SET search_name=$1 WHERE object_key=$2", testBlob, categoryObjectKey("blob"))
 	var policy balancePolicy
 	policy.MinSize = 1
-	ids, err := w.b.indexed(t.Context(), full, policy)
+	ids, _, _, err := w.b.indexed(t.Context(), full, policy)
 	if err != nil || slices.Contains(ids, "blob") || !slices.Contains(ids, "plain") {
 		t.Fatal(ids, err)
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"path"
 	"slices"
 	"sort"
@@ -250,18 +251,35 @@ func (h *s3GatewayHandler) DriveSearch(c fiber.Ctx) error {
 			return a.Provider.Slug != "google_drive" || tokens[a.ID.String()] == ""
 		})
 	}
-	result := h.collectDrive(c.Context(), accounts, 4, func(ctx context.Context, a accountWithProvider, conn connectors.Connector, progress *driveProgress) (driveResult, error) {
+	// Later pages only continue live Google cursors.
+	var index map[string]*searchIndex
+	if tokens == nil && len(accounts) > 0 {
+		user, _ := currentUser(c)
+		index, err = h.searchIndexed(c.Context(), categoryOwner{user, ws}, accounts, strings.ToLower(term))
+		if err != nil {
+			slog.Warn("search index unavailable, searching live", "error", err)
+			index = nil
+		}
+	}
+	live, tokens := liveSearch(accounts, index, tokens)
+	result := h.collectDrive(c.Context(), live, 4, func(ctx context.Context, a accountWithProvider, conn connectors.Connector, progress *driveProgress) (driveResult, error) {
 		if a.Provider.Slug == "google_drive" {
 			lister, ok := conn.(connectors.MetadataLister)
 			if !ok {
 				return driveResult{}, connectors.ErrNotSupported
 			}
-			page, err := lister.Metadata(ctx, "search", term, tokens[a.ID.String()])
+			view, token := googleSearchView(tokens[a.ID.String()])
+			page, err := lister.Metadata(ctx, view, term, token)
+			if page.Next != "" && view == "search-folders" {
+				page.Next = searchFoldersToken + page.Next
+			}
 			return driveResult{entries: metadataEntries(page, a.StorageAccount), partial: page.Partial, next: page.Next}, err
 		}
 		return searchObjects(ctx, a, conn, strings.ToLower(term), progress)
 	})
+	meta := mergeSearchIndex(&result, accounts, index)
 	entries := result.entries
+	h.markEmpty(c.Context(), ws, entries)
 	sort.Slice(entries, func(i, j int) bool {
 		a, b := entries[i], entries[j]
 		if !a.LastModified.Equal(b.LastModified) {
@@ -285,11 +303,10 @@ func (h *s3GatewayHandler) DriveSearch(c fiber.Ctx) error {
 	for i := range entries {
 		data[i] = searchEntry{&entries[i], entries[i].Prefix}
 	}
-	return dtos.List(c, data, dtos.Metadata{
-		"next_cursor":     encodeDriveCursor(result.tokens),
-		"partial":         len(result.failed)+len(result.truncated) > 0,
-		"failed_accounts": result.failed,
-	})
+	meta["next_cursor"] = encodeDriveCursor(result.tokens)
+	meta["partial"] = len(result.failed)+len(result.truncated) > 0
+	meta["failed_accounts"] = result.failed
+	return dtos.List(c, data, meta)
 }
 
 const searchDirectoryLimit = 500 // includes the account root

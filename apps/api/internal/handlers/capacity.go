@@ -69,6 +69,7 @@ type capacityReport struct {
 func (h *s3GatewayHandler) RegisterCapacity(v1 fiber.Router, auth fiber.Handler) {
 	const path = "/workspaces/:wsId/manager/capacity"
 	v1.Get(path, auth, h.capacityList)
+	v1.Get(path+"/alerts", auth, h.capacityAlerts)
 	v1.Post(path+"/refresh", auth, h.capacityRefresh)
 	v1.Put(path+"/accounts/:accountId", auth, h.capacityUpdate)
 	v1.Get(path+"/accounts/:accountId/history", auth, h.capacityHistory)

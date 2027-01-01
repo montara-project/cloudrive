@@ -114,6 +114,7 @@ func startGateway(t *testing.T, repos *fakeRepos) string {
 	app := fiber.New(fiber.Config{
 		BodyLimit:         5 * 1024 * 1024 * 1024, // mirror the production gateway
 		StreamRequestBody: true,
+		RequestMethods:    Methods,
 	})
 	Register(app, &Service{
 		Repos: repos,

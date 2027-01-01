@@ -13,6 +13,7 @@ import type {
 } from '@/lib/api/dtos/manager-cleanup'
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
 import { DrivePagination } from '../drive/drive-pagination'
@@ -22,6 +23,7 @@ import { cleanupGrid, CleanupRow } from './cleanup-row'
 import { Failure, More } from './parts'
 
 const labels = {
+  hide: 'Hide from Cloudrive',
   trash: 'Move to Trash',
   restore: 'Restore',
   delete: 'Delete permanently',
@@ -56,24 +58,27 @@ export default function CleanupList({
   const available = shown.filter((i) => selectableItems.has(i))
   const marked = available.filter((i) => checked.has(itemKey(i))).length
   const selected = selectable.filter((item) => checked.has(itemKey(item)))
-  const actions = (['trash', 'restore', 'delete'] as const)
+  const actions = (['hide', 'trash', 'restore', 'delete'] as const)
     .filter((action) => action !== 'delete' || owner)
     .map((action) => ({ action, items: selected.filter((item) => item.actions.includes(action)) }))
-    .filter((entry) => entry.items.length)
+    .filter((entry) => entry.items.length || (category === 'empty' && entry.action === 'trash'))
   if (query.isPending) return <LoadingRows label="Loading files…" count={5} />
   if (query.isError && !items.length)
-    return <Failure error={query.error} retry={() => void query.refetch()} />
+    return <Failure error={query.error} retry={() => void query.refetch()} size="section" />
   return (
     <div className="space-y-3">
       {query.data?.pages.some((page) => page.metadata.partial) && (
         <p role="alert">These results are incomplete. Scan again to see everything.</p>
       )}
       {!items.length && (
-        <p className="text-muted-foreground">
-          {query.hasNextPage
-            ? 'Nothing found on this page. Load more to keep checking.'
-            : 'Nothing found.'}
-        </p>
+        <PageEmpty
+          message={
+            query.hasNextPage
+              ? 'Nothing found on this page. Load more to keep checking.'
+              : 'Nothing found.'
+          }
+          size="section"
+        />
       )}
       {items.length > 0 && (
         <div className="@container overflow-hidden rounded-2xl border">
@@ -174,14 +179,19 @@ export default function CleanupList({
           {actions.map(({ action, items: targets }) => (
             <Button
               key={action}
+              disabled={!targets.length}
               className={'order-3 ' + (action === 'trash' ? 'text-destructive' : '')}
               type="button"
               variant={action === 'delete' ? 'destructive' : 'outline'}
               onClick={() => setReview({ action, items: targets })}
             >
               {action === 'trash' && <IconTrash />}
-              {labels[action]}
-              {targets.length !== selected.length && ' (' + targets.length + ')'}
+              {category === 'empty' && action === 'trash'
+                ? 'Move to Google Drive Trash'
+                : labels[action]}
+              {!!targets.length &&
+                targets.length !== selected.length &&
+                ' (' + targets.length + ')'}
             </Button>
           ))}
         </div>

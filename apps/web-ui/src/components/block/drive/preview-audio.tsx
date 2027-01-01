@@ -24,8 +24,8 @@ const usable = (seconds: number) => (Number.isFinite(seconds) && seconds > 0 ? s
 const thumbRing =
   'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
-// Same frame as the video player. A hidden native <audio> does the playing, so
-// range requests stay in drive-media.js; the wave loads separately afterwards.
+// Same frame as the video player. A hidden native <audio> does the playing on
+// the signed URL; the wave loads separately afterwards.
 export default function PreviewAudio({
   src,
   label,
@@ -160,7 +160,8 @@ export default function PreviewAudio({
           const length = usable(el.duration)
           setDuration(length)
           setTime(length ? Math.min(el.currentTime || 0, length) : el.currentTime || 0)
-          startWave(length)
+          // A renewed URL reloads the same file, so keep a wave already drawn.
+          if (!wave) startWave(length)
           loaded()
         }}
         onDurationChange={(event) => setDuration(usable(event.currentTarget.duration))}

@@ -12,6 +12,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 
 import illustration from '@/assets/recent.png'
+import { PageEmpty } from '@/components/block/common/page-status'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -46,7 +47,7 @@ export default function RecentContent() {
       ) : (
         <>
           {title}
-          <p>Pick a workspace in the sidebar to see its recent files.</p>
+          <PageEmpty message="Pick a workspace in the sidebar to see its recent files." />
         </>
       )}
     </div>
@@ -116,7 +117,13 @@ function RecentPage({ wsId }: { wsId: string }) {
   )
   const names = listingLabels(
     actions.names,
-    files.filter((f) => !f.bucket)
+    files
+      .filter((f) => !f.bucket)
+      .flatMap((f) =>
+        f.uploader_account_id
+          ? [f, { ...f, account_id: f.uploader_account_id, account_name: f.uploader_name ?? '' }]
+          : [f]
+      )
   )
   const sources = new Map<string, string>()
   for (const account of actions.readable) {
@@ -131,8 +138,9 @@ function RecentPage({ wsId }: { wsId: string }) {
   }
   const labeled = files.map((file) => {
     const name = file.bucket || names.get(file.account_id) || file.account_name
-    sources.set(file.sourceKey, name)
-    return name === file.account_name ? file : { ...file, account_name: name }
+    const uploader = file.uploader_account_id && names.get(file.uploader_account_id)
+    sources.set(file.sourceKey, uploader || name)
+    return { ...file, account_name: name, uploader_name: uploader || undefined }
   })
   const matches = recentMatches(labeled, filters, now)
   const searching = !!filters.search.trim()
@@ -295,13 +303,17 @@ function RecentPage({ wsId }: { wsId: string }) {
         </RecentResults>
       ) : (
         !isError && (
-          <p className="border-t py-12 text-center text-muted-foreground">
-            {filtered
-              ? 'No files match your search and filters.'
-              : warning
-                ? 'No files available from the responding sources.'
-                : 'No recent files yet.'}
-          </p>
+          <div className="border-t">
+            <PageEmpty
+              message={
+                filtered
+                  ? 'No files match your search and filters.'
+                  : warning
+                    ? 'No files available from the responding sources.'
+                    : 'No recent files yet.'
+              }
+            />
+          </div>
         )
       )}
     </>

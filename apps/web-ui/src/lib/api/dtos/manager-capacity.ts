@@ -58,6 +58,20 @@ export type CapacityOverview = {
   }
   accounts: CapacityAccount[]
 }
+/** One problem to act on. `account_id` is empty when no account could take an upload. */
+export type CapacityAlert = {
+  id: string
+  account_id: string | null
+  count: number
+  reason: string
+  used_percent: number | null
+  at: string
+} & (
+  | { kind: 'account'; state: string }
+  | { kind: 'capacity'; state: 'full' | 'reserve' | 'critical' | 'warning' | 'reserve_soon' }
+  | { kind: 'sync'; state: 'failed' | 'warning' }
+  | { kind: 'upload'; state: 'failed' }
+)
 export type CapacitySample = {
   day: string
   measured_at: string

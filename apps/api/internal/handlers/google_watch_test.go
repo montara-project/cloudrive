@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -90,11 +91,12 @@ func TestGoogleWatchPostgres(t *testing.T) {
 	exec(`INSERT INTO category_drive_scans(account_id,drive_id,page_token) VALUES($1,'d','token-d')`, account)
 	address := "https://api.example.org" + GoogleWatchPath
 	type channel struct{ ID, Token, Address, Type, Expiration, ResourceID string }
-	notify := func(ch channel, state string, n, want int) {
+	notify := func(ch channel, state string, n, want int) string {
 		t.Helper()
 		// A new handler for every delivery simulates a restart or different replica.
 		server := fiber.New()
-		server.Post(GoogleWatchPath, watchCallback(db, address))
+		var logs strings.Builder
+		server.Post(GoogleWatchPath, watchCallback(db, address, slog.New(slog.NewTextHandler(&logs, nil))))
 		req := httptest.NewRequest("POST", GoogleWatchPath, nil)
 		for key, val := range map[string]string{"Channel-ID": ch.ID, "Channel-Token": ch.Token, "Resource-ID": ch.ResourceID, "Resource-State": state, "Message-Number": strconv.Itoa(n)} {
 			req.Header.Set("X-Goog-"+key, val)
@@ -102,9 +104,13 @@ func TestGoogleWatchPostgres(t *testing.T) {
 		res, err := server.Test(req)
 		must(err)
 		defer res.Body.Close()
+		if want == 403 && (!strings.Contains(logs.String(), "reason=") || ch.Token != "" && strings.Contains(logs.String(), ch.Token)) {
+			t.Fatal("expected a safe rejection reason")
+		}
 		if res.StatusCode != want {
 			t.Fatalf("state %s: got %d want %d", state, res.StatusCode, want)
 		}
+		return logs.String()
 	}
 	channels := map[string]channel{}
 	calls, stops := 0, 0
@@ -161,8 +167,13 @@ func TestGoogleWatchPostgres(t *testing.T) {
 	}
 	old := channels["d"]
 	bad := old
-	bad.ID = uuid.NewString()
+	bad.Token = ""
 	notify(bad, "changed", 2, 403)
+	bad = old
+	bad.ID = uuid.NewString()
+	if !strings.Contains(notify(bad, "changed", 2, 403), "unknown_channel") {
+		t.Fatal("missing unknown channel reason")
+	}
 	bad = old
 	bad.ResourceID = "wrong"
 	notify(bad, "changed", 2, 403)
@@ -171,6 +182,7 @@ func TestGoogleWatchPostgres(t *testing.T) {
 	notify(bad, "changed", 2, 403)
 	notify(bad, "sync", 1, 403)
 	notify(old, "invalid", 2, 403)
+	notify(old, "sync", 100, 204)
 	wakes(0)
 	for n := 2; n <= 64; n++ {
 		notify(old, "changed", n, 204)
@@ -197,7 +209,9 @@ func TestGoogleWatchPostgres(t *testing.T) {
 	}
 	exec("DELETE FROM google_watch_retries WHERE account_id=$1", account)
 	step(nil)
-	notify(old, "changed", 66, 403)
+	if !strings.Contains(notify(old, "changed", 66, 403), "retired_or_expired") {
+		t.Fatal("missing retired channel reason")
+	}
 	step(nil)
 	if stops != 1 {
 		t.Fatal("old channel not stopped")

@@ -45,6 +45,7 @@ type gdriveConnector struct {
 	rootFolder    string // Drive folder id acting as the bucket root
 	tokenSrc      oauth2.TokenSource
 	categoryScope [32]byte
+	fullDrive     bool
 
 	edit    sync.Mutex
 	uploads map[string]driveReservation // guarded by edit
@@ -57,7 +58,9 @@ type gdriveConnector struct {
 type driveFile struct {
 	ShortcutDetails  struct{ TargetID, TargetMimeType, TargetResourceKey string }
 	SharedWithMeTime string
+	OwnedByMe        bool // untagged, so categoryFile can replace it
 	ResourceKey      string
+	DriveID          string
 	Capabilities     struct{ CanDownload, CanListChildren *bool }
 
 	Owners []struct {
@@ -98,6 +101,7 @@ func newGoogleDriveConnector(reg *Registry, account AccountInput, creds Credenti
 		accountID:     account.ID.String(),
 		rootFolder:    rootFolder,
 		categoryScope: categoryScope(reg, account, creds),
+		fullDrive:     slices.Contains(strings.Fields(creds.string("scope")), "https://www.googleapis.com/auth/drive"),
 		tokenSrc:      reg.tokenSource(account.ID, "google_drive", creds.OAuth(), conf),
 		paths:         map[string]driveFile{},
 	}, nil

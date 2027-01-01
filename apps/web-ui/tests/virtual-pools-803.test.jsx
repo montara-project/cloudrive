@@ -1,11 +1,20 @@
 import { expect, mock, test } from 'bun:test'
 
 const calls = []
+let uploadReply
 const reply = { data: { data: {}, metadata: { next_cursor: null } } }
 const record =
   (method) =>
   async (url, ...rest) => {
     calls.push([method, url, ...rest])
+    if (url.includes('/uploads')) {
+      if (uploadReply) return uploadReply(method, ...rest)
+      return {
+        data: {
+          data: { id: 'session', offset: 0, state: method === 'put' ? 'completed' : 'uploading' },
+        },
+      }
+    }
     return reply
   }
 mock.module('@/config/env', () => ({ env: { API_URL: 'http://api.test' } }))
@@ -159,13 +168,13 @@ test('an upload without a reply is not repeated by itself, and a retry keeps its
   await queue.resume(jobs[0].controller, send, 'replace')
   expect(jobs[0].state).toBe('accepted')
   expect(new Set(ids).size).toBe(1)
-  const [method, url, file, options] = calls[0]
-  expect([method, url, file.name]).toEqual([
-    'put',
-    '/v1/workspaces/w/virtual-pools/p/upload',
-    'a.txt',
+  expect(calls[0].slice(0, 3)).toEqual([
+    'post',
+    '/v1/workspaces/w/virtual-pools/p/uploads',
+    { key: 'docs/a.txt', size: 1, idempotency_key: ids[0], replace: true },
   ])
-  expect(options.params).toEqual({ key: 'docs/a.txt', upload_id: ids[0], replace: true })
+  expect(calls[1][1]).toBe('/v1/workspaces/w/virtual-pools/p/uploads/session/chunk')
+  expect(calls[1][3].headers['Upload-Offset']).toBe('0')
   // Clearing one workspace leaves the other's results.
   queue.clear('other')
   expect(jobs).toHaveLength(1)
@@ -227,4 +236,44 @@ test('unreported capacity is distinct from full storage even with an explicit li
   expect(estimate.total).toBe(0)
   expect(estimate.unknown).toBe(1)
   expect(estimate.withAccount('missing')).toBeNull()
+})
+
+test('lost chunk reply resumes at server offset and cancel aborts the session', async () => {
+  const controller = new AbortController()
+  const file = new File(['abcd'], 'x')
+  const options = { key: 'x', signal: controller.signal }
+  const offsets = []
+  let canceled = false
+  uploadReply = async (method, blob, config) => {
+    if (method === 'delete') {
+      canceled = true
+      return
+    }
+    if (method === 'put') {
+      offsets.push(config.headers['Upload-Offset'])
+      if (offsets.length === 1) throw Object.assign(new Error('lost'), { isAxiosError: true })
+      if (offsets.length === 3) {
+        controller.abort()
+        throw new Error('canceled')
+      }
+      expect(await blob.text()).toBe('d')
+    }
+    return {
+      data: {
+        data: {
+          id: 'session',
+          offset: method === 'get' ? 3 : 0,
+          state: method === 'put' ? 'completed' : 'uploading',
+        },
+      },
+    }
+  }
+  try {
+    await virtualPoolServices.upload('w', 'p', file, options)
+    expect(offsets).toEqual(['0', '3'])
+    await expect(virtualPoolServices.upload('w', 'p', file, options)).rejects.toThrow('canceled')
+    expect(canceled).toBe(true)
+  } finally {
+    uploadReply = undefined
+  }
 })

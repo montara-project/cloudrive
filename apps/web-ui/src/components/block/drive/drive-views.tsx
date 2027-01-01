@@ -30,6 +30,7 @@ import { Access, FileInfo } from './drive-access'
 import { DriveMenu, type useDriveActions } from './drive-actions'
 import { canSelect } from './drive-display'
 import { readHref } from './google-read-link'
+import { EmptyBadge } from './shared-controls'
 import { ShortcutIcon } from './shortcut-icon'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
@@ -77,7 +78,7 @@ type DriveEntriesViewProps = {
   select: (id: string) => void
   sort: SortOrder
   changeSort: (field: SortField) => void
-  /** Scroll container for the rows; the header stays outside it. */
+  /** Row scroll container excludes the header. */
   ref?: Ref<HTMLDivElement>
   children?: ReactNode
 } & (
@@ -266,6 +267,7 @@ function Entry({
             >
               {name}
             </p>
+            {entry.empty_subtree && <EmptyBadge />}
             {!options.openReadEntry && (!entry.read_only || entry.shortcut) && !entry.unlinked && (
               <span className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-aria-pressed:opacity-100 max-md:opacity-100!">
                 <StarToggle
@@ -324,7 +326,7 @@ function Entry({
           {options.toggle && !columns?.has('Access') && (
             <span
               role="gridcell"
-              className="hidden w-[12%] items-center gap-2 text-[13px] text-muted-foreground @4xl:flex"
+              className="hidden w-22 items-center gap-2 text-[13px] text-muted-foreground @4xl:flex"
             >
               <Access entry={entry} />
             </span>
@@ -332,7 +334,7 @@ function Entry({
           {!columns?.has('Size') && (
             <span
               role="gridcell"
-              className="hidden w-[8%] wrap-anywhere text-right text-[13px] text-muted-foreground tabular-nums @2xl:block"
+              className="hidden w-16 wrap-anywhere text-right text-[13px] text-muted-foreground tabular-nums @2xl:block"
             >
               {size}
             </span>
@@ -341,7 +343,7 @@ function Entry({
             <span
               role="gridcell"
               title={entry.last_modified}
-              className="hidden w-[13%] text-right text-[13px] text-muted-foreground tabular-nums @2xl:block"
+              className="hidden w-24 text-right text-[13px] text-muted-foreground tabular-nums @2xl:block"
             >
               {date}
             </span>
@@ -446,11 +448,11 @@ export function DriveEntries(props: DriveEntriesViewProps) {
             <span className="hidden w-[18%] @2xl:block">Account</span>
           )}
           {options.toggle && !columns.has('Access') && (
-            <span className="hidden w-[12%] @4xl:block">Access</span>
+            <span className="hidden w-22 @4xl:block">Access</span>
           )}
-          {!columns.has('Size') && heading('size', 'Size', 'hidden w-[8%] justify-end @2xl:flex')}
+          {!columns.has('Size') && heading('size', 'Size', 'hidden w-16 justify-end @2xl:flex')}
           {!columns.has('Modified') &&
-            heading('modified', 'Modified', 'hidden w-[13%] justify-end @2xl:flex')}
+            heading('modified', 'Modified', 'hidden w-24 justify-end @2xl:flex')}
           {options.toggle && (
             <div className="hidden w-[calc(3*var(--action-size)+8px)] justify-end @2xl:flex">
               <DropdownMenu>

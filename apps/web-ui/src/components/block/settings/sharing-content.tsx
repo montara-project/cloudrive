@@ -24,6 +24,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 
 import type { User } from '@/lib/api/models/user'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -56,7 +57,7 @@ export default function SharingContent() {
     return isLoading ? (
       <LoadingRows count={3} label="Loading settings…" />
     ) : (
-      <p role="alert">Could not load your sharing settings.</p>
+      <PageError message="Could not load your sharing settings." />
     )
   return (
     <div className="@container font-nunito text-[15px] font-semibold text-[#14243d] [--muted-foreground:#465f7c] [--border:#dfe8f2] dark:text-foreground dark:[--muted-foreground:#afc1db] dark:[--border:#304158]">

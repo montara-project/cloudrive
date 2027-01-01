@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { PageEmpty, PageLoading } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
@@ -13,8 +14,10 @@ export default function StorageContent() {
   const { wsId, orgId, isLoading } = useWorkspaceContext()
   const user = useSession().data?.user.id
   if (!wsId || !user)
-    return (
-      <p>{isLoading || !user ? 'Loading accounts…' : 'Select a workspace to manage accounts.'}</p>
+    return isLoading || !user ? (
+      <PageLoading label="Loading accounts…" />
+    ) : (
+      <PageEmpty message="Select a workspace to manage accounts." />
     )
   return (
     <>

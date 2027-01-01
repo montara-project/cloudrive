@@ -1,6 +1,6 @@
 import { SimpleAlertDialog } from '@cloudrive/shared/block'
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { BusyLabel, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
 import {
   IconArrowLeft,
   IconPencil,
@@ -15,6 +15,7 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { PageLoading } from '@/components/block/common/page-status'
 import { poolQueries, usePoolMutations } from '@/lib/api/queries/pools'
 
 import type { PoolTarget } from './pool-queue'
@@ -62,9 +63,9 @@ export function PoolDetail({ wsId, poolId, busy, back, upload }: Props) {
     <div className="space-y-5">
       {(!pool || isGone(query.error)) && backButton}
       {query.isPending ? (
-        <BusyLabel>Checking accounts…</BusyLabel>
+        <PageLoading label="Checking accounts…" />
       ) : !pool || isGone(query.error) ? (
-        <Notice error={query.error} retry={() => void query.refetch()} />
+        <Notice error={query.error} retry={() => void query.refetch()} size="page" />
       ) : (
         <>
           {query.isError && (

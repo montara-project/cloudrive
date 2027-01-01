@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 
 import type { Entry703, Scope703 } from '@/lib/api/dtos/access703'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -126,7 +127,7 @@ export function SharedDrives703({ wsId, google }: { wsId: string; google: Google
             name={google.names.get(active.id)!}
           />
         ) : (
-          <p className="p-5">Choose an unrestricted Google account.</p>
+          <PageEmpty message="Choose an unrestricted Google account." size="section" />
         )}
         <p className="mt-auto flex items-center gap-2 border-t p-5 text-[13px] text-muted-foreground">
           <IconLock className="size-4 shrink-0" />
@@ -272,15 +273,18 @@ function DriveList({ name, ...scope }: Scope703 & { name: string }) {
         </p>
       )}
       {list.isSuccess && !list.hasNextPage && !entries.length && (
-        <p className="p-4">
-          {term
-            ? 'No matches in loaded results.'
-            : current
-              ? 'This folder is empty.'
-              : 'No shared drives.'}
-        </p>
+        <PageEmpty
+          message={
+            term
+              ? 'No matches in loaded results.'
+              : current
+                ? 'This folder is empty.'
+                : 'No shared drives.'
+          }
+          size="section"
+        />
       )}
-      <ul className="divide-y border-t">
+      <ul className="divide-y border-t empty:hidden">
         {entries.map((entry) => {
           const folder = !current || entry.mimeType === 'application/vnd.google-apps.folder'
           const icon = current ? (

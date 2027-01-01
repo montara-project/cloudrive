@@ -134,7 +134,13 @@ export function matches(
       return false
     counts.all++
     counts[r.status]++
-    return !v.status || v.status === 'all' || v.status === r.status || v.status === a.status
+    // A link can ask for several statuses at once, separated by commas.
+    return (
+      !v.status ||
+      v.status === 'all' ||
+      v.status === r.status ||
+      v.status.split(',').includes(a.status)
+    )
   })
   rows.sort((a, b) => {
     const group = groupName(a, v.group).localeCompare(groupName(b, v.group))

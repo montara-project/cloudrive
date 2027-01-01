@@ -20,11 +20,13 @@ import type {
   PoolDistribution,
   PoolEvent,
   PoolFiles,
+  PoolFileSort,
   PoolFolder,
   PoolLocations,
   PoolSuggestions,
   PoolUpload,
 } from '../models/pools'
+import type { SignedMediaURL } from './drive-preview'
 
 import { ClientFetchApi } from '../client-fetch'
 
@@ -82,10 +84,12 @@ export const poolServices = {
     (await api.get<Data<Pool[]>>(base(wsId), { signal })).data.data,
   get: async (wsId: string, id: string, signal: AbortSignal) =>
     (await api.get<Data<Pool>>(base(wsId, `/${id}`), { signal })).data.data,
+  share: async (wsId: string, id: string, account_id: string) =>
+    (await api.post<Data<Pool>>(base(wsId, `/${id}/members/share`), { account_id })).data.data,
   refresh: async (wsId: string, id: string) =>
     (await api.post<Data<Pool>>(base(wsId, `/${id}/refresh`))).data.data,
-  auto: async (wsId: string) =>
-    (await api.post<Data<PoolAutoResult>>(base(wsId, '/auto'))).data.data,
+  auto: async (wsId: string, include_empty: string[] = []) =>
+    (await api.post<Data<PoolAutoResult>>(base(wsId, '/auto'), { include_empty })).data.data,
   disabled: async (wsId: string, signal: AbortSignal) =>
     (await api.get<Data<PoolDisabled[]>>(base(wsId, '/disabled'), { signal })).data.data,
   create: async (wsId: string, body: CreatePoolDto) =>
@@ -110,7 +114,7 @@ export const poolServices = {
   files: async (
     wsId: string,
     id: string,
-    params: { folder_id?: string; offset: number; limit: number },
+    params: { folder_id?: string; sort: PoolFileSort; offset: number; limit: number },
     signal: AbortSignal
   ) => (await api.get<PoolFiles>(base(wsId, `/${id}/files`), { params, signal })).data,
   distribution: async (wsId: string, id: string, folder_id: string, signal: AbortSignal) =>
@@ -120,8 +124,8 @@ export const poolServices = {
         signal,
       })
     ).data.data,
-  createFolder: async (wsId: string, id: string, body: CreatePoolFolderDto) =>
-    (await api.post(base(wsId, `/${id}/folders`), body)).data,
+  createFolder: async (wsId: string, id: string, body: CreatePoolFolderDto, signal?: AbortSignal) =>
+    (await api.post<Data<{ id: string }>>(base(wsId, `/${id}/folders`), body, { signal })).data,
   renameFile: async (wsId: string, id: string, fileId: string, body: RenamePoolFileDto) =>
     (await api.patch(base(wsId, `/${id}/files/${encodeURIComponent(fileId)}`), body)).data,
   moveFile: async (wsId: string, id: string, fileId: string, body: MovePoolFileDto) =>
@@ -211,12 +215,24 @@ export const poolServices = {
       throw error
     }
   },
+  mediaURL: async (
+    wsId: string,
+    id: string,
+    fileId: string,
+    folderId: string,
+    signal: AbortSignal
+  ): Promise<SignedMediaURL> => {
+    const { data } = await api.get<Data<SignedMediaURL>>(
+      base(wsId, `/${id}/files/${encodeURIComponent(fileId)}/media-url`),
+      { params: { folder_id: folderId }, signal }
+    )
+    return { ...data.data, url: api.getUri({ url: data.data.url }) }
+  },
   mediaStream: async (
     wsId: string,
     id: string,
     fileId: string,
     folderId: string,
-    range: string | null,
     signal: AbortSignal
   ) => {
     const url = base(wsId, `/${id}/files/${encodeURIComponent(fileId)}/preview`)
@@ -226,9 +242,7 @@ export const poolServices = {
         responseType: 'stream',
         signal,
         timeout: 0,
-        headers: range ? { Range: range } : {},
         params: { folder_id: folderId, stream: true },
-        validateStatus: (status) => [200, 206, 416].includes(status),
       })
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 409) {
@@ -260,6 +274,8 @@ export function poolUploadApi(wsId: string, poolId: string) {
         await api.put<Data<PoolUpload>>(`${url}/${id}/chunk`, body, {
           params: { offset },
           headers: { 'Content-Type': 'application/octet-stream' },
+          // A dead mobile connection must not hold a chunk for the default 5 minutes.
+          timeout: 120_000,
           signal,
         })
       ).data.data,

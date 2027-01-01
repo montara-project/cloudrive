@@ -17,6 +17,8 @@ import { IconArrowUp, IconRefresh } from '@tabler/icons-react'
 import type { CapacityAccount } from '@/lib/api/dtos/manager-capacity'
 import type { TransferNode } from '@/lib/api/dtos/transfer-center'
 
+import { PageEmpty } from '@/components/block/common/page-status'
+
 import type { PaneRows } from './use-pane-rows'
 import type { TransferAccount } from './use-transfer-accounts'
 
@@ -210,9 +212,7 @@ export function Pane({
         )}
       >
         {!account ? (
-          <p className="p-6 text-center text-muted-foreground">
-            Select an account or pool to see its files.
-          </p>
+          <PageEmpty message="Select an account or pool to see its files." size="section" />
         ) : loading ? (
           <LoadingRows label="Loading folder…" className="px-3 py-2" />
         ) : !comparison && listing.isError && !listing.data ? (
@@ -238,9 +238,12 @@ export function Pane({
                 ))}
               </ul>
             ) : (
-              <p className="p-6 text-center text-muted-foreground">
-                {comparison && differences ? 'No differences here.' : 'This folder is empty.'}
-              </p>
+              <PageEmpty
+                message={
+                  comparison && differences ? 'No differences here.' : 'This folder is empty.'
+                }
+                size="section"
+              />
             )}
             {!comparison && listing.isError && (
               <Problem error={listing.error} retry={() => void listing.fetchNextPage()} />

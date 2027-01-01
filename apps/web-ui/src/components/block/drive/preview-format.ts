@@ -56,6 +56,9 @@ export function format(file: DriveEntry) {
           : 2
   return { filename, extension, kind, limit, download: !native || pdf }
 }
+// A file read by its Google ID has no usable path, so its name alone is the key.
+export const readKey = (name: string) =>
+  name.replace(/[/\\\p{Cc}]/gu, '_').replace(/^\.{1,2}$|^\s*$/, 'file')
 export function step(key: string, tag: string, inPlayer = false) {
   if (inPlayer || ['AUDIO', 'VIDEO', 'INPUT', 'TEXTAREA'].includes(tag)) return 0
   return key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0
@@ -66,12 +69,4 @@ export function formatClock(seconds: number) {
   const minutes = Math.floor((total % 3600) / 60)
   const secs = String(total % 60).padStart(2, '0')
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${minutes}:${secs}`
-}
-export function mediaAllowed(
-  grant: { url: string; user: string; until: number },
-  url: string,
-  user: string | undefined,
-  now: number
-) {
-  return !!user && grant.user === user && grant.url === url && now < grant.until
 }

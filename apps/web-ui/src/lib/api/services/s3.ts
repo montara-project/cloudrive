@@ -6,6 +6,7 @@ import { env } from '@/config/env'
 import type { DriveResources, S3BucketResources, S3CredentialResources } from './types/s3'
 
 import { ClientFetchApi } from '../client-fetch'
+import { driveUpload } from './drive-upload'
 
 const api = new ClientFetchApi({
   baseURL: String(env.API_URL),
@@ -138,6 +139,13 @@ const driveResources = (): DriveResources => {
         case 'download':
           return download(url, key, request.filename, request.id, request.readPath)
         case 'upload': {
+          if (
+            request.uploadId &&
+            !request.keepBoth &&
+            !request.replace &&
+            (await driveUpload(api, url + 's', request))
+          )
+            break
           const { data } = await api.put<{ key: string } | ''>(url, request.file, {
             params: {
               ...params,
@@ -155,7 +163,7 @@ const driveResources = (): DriveResources => {
           await api.patch(url, null, { params })
           break
         case 'folder':
-          await api.post(url, null, { params })
+          await api.post(url, null, { params, signal: request.signal })
           break
         case 'move':
         case 'rename':
@@ -165,8 +173,9 @@ const driveResources = (): DriveResources => {
           await api.delete(url, { params })
       }
     },
-    list: (wsId, params) => {
+    list: (wsId, params, signal) => {
       return api.get(`/v1/workspaces/${wsId}/drive`, {
+        signal,
         params: {
           prefix: params?.prefix || undefined,
           account: params?.account || undefined,

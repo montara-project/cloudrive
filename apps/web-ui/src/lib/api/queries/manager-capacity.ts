@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import type { CapacityLimitsBody } from '../dtos/manager-capacity'
 
@@ -13,6 +13,16 @@ export const capacityQueries = {
       ...managerLive,
       queryKey: key(ws, 'overview'),
       queryFn: ({ signal }) => managerCapacity.overview(ws, signal),
+    }),
+  /** `statuses` asks again as soon as an account connects or disconnects. */
+  alerts: (ws: string, statuses: string) =>
+    queryOptions({
+      queryKey: key(ws, 'alerts', statuses),
+      queryFn: ({ signal }) => managerCapacity.alerts(ws, signal),
+      placeholderData: keepPreviousData,
+      staleTime: 60_000,
+      refetchInterval: 5 * 60_000,
+      retry: false,
     }),
   history: (ws: string, account: string, days: number) =>
     queryOptions({

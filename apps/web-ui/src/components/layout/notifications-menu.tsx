@@ -13,17 +13,19 @@ import {
   KeyRound,
   RefreshCw,
   Settings,
+  X,
 } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { useSession } from '@/hooks/use-session'
 import { useSyncMonitor } from '@/hooks/use-sync-monitor'
+import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 import { transferQueries } from '@/lib/api/queries/transfer-center'
 
 import { WorkspaceIndexing } from './indexing-status'
 import { indexingSummary } from './indexing-summary'
-import { readNoticeIds, workspaceNotices } from './notifications'
+import { liveNoticeIds, readNoticeIds, workspaceNotices } from './notifications'
 import { useAccountLinks } from './use-account-links'
 
 const amber = 'bg-[#FFF0D8] text-[#B35B09] dark:bg-amber-950 dark:text-amber-300'
@@ -34,6 +36,14 @@ const icons = {
   sync: [RefreshCw, 'bg-[#EFEAFF] text-[#6950BF] dark:bg-purple-950 dark:text-purple-300'],
   transfer: [CheckCheck, 'bg-[#E0F6EE] text-[#008367] dark:bg-emerald-950 dark:text-emerald-300'],
 } as const
+
+function storeIds(key: string, ids: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(ids))
+  } catch {
+    // Keep the current session usable if the browser blocks storage.
+  }
+}
 
 function received(at: string) {
   const date = new Date(at)
@@ -66,7 +76,11 @@ function Inbox({
   const [expanded, setExpanded] = useState(false)
   const statusId = useId()
   const statusButton = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const [read, setRead] = useState(() => readNoticeIds(storageKey))
+  // shortcut: dismissals live in this browser like read marks, store them on the server to share them between devices.
+  const dismissedKey = storageKey.replace('.read.', '.dismissed.')
+  const [dismissed, setDismissed] = useState(() => readNoticeIds(dismissedKey))
   const { data: session } = useSession()
   const accounts = useAccountLinks(wsId)
   const sync = useSyncMonitor(wsId)
@@ -77,12 +91,30 @@ function Inbox({
     enabled: allowed && open,
     refetchInterval: false,
   })
+  const alerts = useQuery({
+    ...capacityQueries.alerts(wsId, accounts.links.map((a) => a.id + a.status).join()),
+    enabled: allowed && !accounts.loading,
+  })
+  const current = allowed && !alerts.isPlaceholderData ? alerts.data : undefined
+  const [pruned, setPruned] = useState(current)
+  if (current && current !== pruned) {
+    setPruned(current)
+    setRead(liveNoticeIds(read, current))
+    setDismissed(liveNoticeIds(dismissed, current))
+  }
+  useEffect(() => {
+    if (!current) return
+    for (const key of [storageKey, dismissedKey])
+      storeIds(key, liveNoticeIds(readNoticeIds(key), current))
+  }, [current, storageKey, dismissedKey])
+  const hidden = new Set(dismissed)
   const notices = workspaceNotices(
     accounts.failed ? [] : accounts.links,
     sync.data?.accounts ?? [],
     allowed && jobs.isSuccess ? jobs.data.jobs : [],
-    session?.user.notification_prefs?.storage_alert !== false
-  )
+    session?.user.notification_prefs?.storage_alert !== false,
+    allowed ? alerts.data : undefined
+  ).filter((item) => !hidden.has(item.id))
   const seen = new Set(read)
   const unread = notices.filter((item) => !seen.has(item.id)).length
   function markRead(ids: string[]) {
@@ -92,11 +124,15 @@ function Inbox({
       Math.max(notices.length, 500)
     )
     setRead(next)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-    } catch {
-      // Keep the current session usable if the browser blocks storage.
-    }
+    storeIds(storageKey, next)
+  }
+
+  function dismiss(id: string) {
+    const next = [...new Set([id, ...readNoticeIds(dismissedKey), ...dismissed])].slice(0, 500)
+    setDismissed(next)
+    storeIds(dismissedKey, next)
+    // The focused button is about to disappear.
+    list.current?.focus()
   }
 
   function close() {
@@ -116,7 +152,12 @@ function Inbox({
         >
           <Bell className="size-[19px]! opacity-100!" aria-hidden="true" />
           {unread > 0 && (
-            <span className="absolute top-1.5 right-1.5 size-[7px] rounded-full bg-[#0078D4] ring-2 ring-popover" />
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-[#0078D4] px-1 text-[10px] leading-none font-extrabold text-white ring-2 ring-popover"
+            >
+              {unread > 9 ? '9+' : unread}
+            </span>
           )}
         </Button>
       </PopoverTrigger>
@@ -154,54 +195,72 @@ function Inbox({
               <CheckCheck className="size-[17px] max-[400px]:hidden" /> Mark all as read
             </button>
           </div>
-          <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain border-b">
+          <div
+            ref={list}
+            tabIndex={-1}
+            className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto overscroll-contain border-b outline-none"
+          >
             {notices.map((notice) => {
               const [Icon, color] = icons[notice.kind]
               const fresh = !seen.has(notice.id)
               return (
-                <Link
+                <div
                   key={notice.id}
-                  to={notice.to}
-                  search={{ org: orgId, ws: wsId, ...notice.search }}
-                  onClick={() => {
-                    markRead([notice.id])
-                    close()
-                  }}
                   className={cn(
-                    'flex min-h-[76px] items-center gap-3 border-b px-[17px] py-2.5 leading-[1.4] wrap-anywhere last:border-b-0 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-[400px]:gap-2 max-[400px]:px-3',
+                    'flex items-center border-b pr-1.5 last:border-b-0 hover:bg-muted',
                     fresh && 'bg-accent'
                   )}
                 >
-                  <span
-                    className={cn(
-                      'grid size-[38px] shrink-0 place-items-center rounded-[11px]',
-                      color
-                    )}
+                  <Link
+                    to={notice.to}
+                    search={{ org: orgId, ws: wsId, ...notice.search }}
+                    onClick={() => {
+                      markRead([notice.id])
+                      close()
+                    }}
+                    className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3 py-2.5 pl-[17px] leading-[1.4] wrap-anywhere focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset max-[400px]:gap-2 max-[400px]:pl-3"
                   >
-                    <Icon className="size-[19px]" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-x-1.5">
-                      <span className="min-w-[8rem] flex-1 text-[14.5px] font-extrabold">
-                        {notice.title}
+                    <span
+                      className={cn(
+                        'grid size-[38px] shrink-0 place-items-center rounded-[11px]',
+                        color
+                      )}
+                    >
+                      <Icon className="size-[19px]" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-1.5">
+                        <span className="min-w-[8rem] flex-1 text-[14.5px] font-extrabold">
+                          {notice.title}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
+                          {fresh && (
+                            <span className="size-[7px] rounded-full bg-[#0078D4]">
+                              <span className="sr-only">Unread</span>
+                            </span>
+                          )}
+                          {received(notice.at)}
+                        </span>
                       </span>
-                      <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
-                        {fresh && (
-                          <span className="size-[7px] rounded-full bg-[#0078D4]">
-                            <span className="sr-only">Unread</span>
-                          </span>
-                        )}
-                        {received(notice.at)}
+                      <span className="mt-[5px] block text-sm leading-[1.4] font-semibold text-muted-foreground">
+                        {notice.detail}
                       </span>
                     </span>
-                    <span className="mt-[5px] block text-sm leading-[1.4] font-semibold text-muted-foreground">
-                      {notice.detail}
-                    </span>
-                  </span>
-                </Link>
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Dismiss ${notice.title}`}
+                    title="Dismiss"
+                    onClick={() => dismiss(notice.id)}
+                    className="size-9! shrink-0 text-muted-foreground max-md:size-11! pointer-coarse:size-11!"
+                  >
+                    <X className="size-4!" aria-hidden="true" />
+                  </Button>
+                </div>
               )
             })}
-            {accounts.failed || (allowed && jobs.isError) ? (
+            {accounts.failed || (allowed && (jobs.isError || alerts.isError)) ? (
               <p role="alert" className="px-5 py-4 text-sm font-semibold text-muted-foreground">
                 Some notifications are unavailable. Refresh the page to retry.
               </p>

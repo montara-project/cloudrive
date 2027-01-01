@@ -23,10 +23,10 @@ export function queries704(ws: string, account: string) {
         staleTime: 45000,
         retry: false,
       }),
-    item: (id: string) =>
+    item: (params: { id: string; trashed?: string }) =>
       queryOptions({
-        queryKey: [...key, 'item', id],
-        queryFn: ({ signal }) => api.get<ToolFile>('item', { id }, signal),
+        queryKey: [...key, 'item', params],
+        queryFn: ({ signal }) => api.get<ToolFile>('item', params, signal),
         retry: false,
       }),
     pages: (

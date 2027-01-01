@@ -6,6 +6,7 @@ import {
   IconInfoCircle,
   IconRefresh,
   IconUsers,
+  IconSearch,
 } from '@tabler/icons-react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -13,6 +14,7 @@ import { useEffect, useState } from 'react'
 
 import googleDrive from '@/assets/googleDrive.svg'
 import illustration from '@/assets/starred.png'
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
@@ -42,7 +44,7 @@ export default function StarredContent() {
     return (
       <>
         {title}
-        <p>Pick a workspace in the sidebar to see its starred items.</p>
+        <PageEmpty message="Pick a workspace in the sidebar to see its starred items." />
       </>
     )
   return <StarredPage key={wsId} wsId={wsId} />
@@ -206,7 +208,7 @@ function StarredItems({
       <>
         {undo}
         {unavailable ? (
-          <p className="py-12 text-center text-muted-foreground">No starred items available.</p>
+          <PageEmpty message="No starred items available." />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center lg:pb-[120px]">
             <img
@@ -303,14 +305,13 @@ function StarredItems({
             )}
           </RecentResults>
         ) : !folders.length ? (
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-            No matching bookmarks.
+          <PageEmpty icon={IconSearch} message="No matching bookmarks." size="section">
             <Button variant="ghost" className="text-primary" onClick={() => change(defaults)}>
               Clear search and filters
             </Button>
-          </div>
+          </PageEmpty>
         ) : (
-          <p className="text-muted-foreground">No starred files.</p>
+          <PageEmpty message="No starred files." size="section" />
         )}
       </section>
     </>

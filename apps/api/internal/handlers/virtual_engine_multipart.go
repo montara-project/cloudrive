@@ -73,7 +73,11 @@ func (e *virtualEngine) UploadPart(ctx context.Context, key, uploadID string, pa
 		return "", err
 	}
 	// The total is unknown, but only large files are sent in parts.
-	blob, etag, err := e.store(ctx, r, virtualUpload{key: key, contentType: u.result.ContentType, size: size, ruleSize: math.MaxInt64, prefer: account.UUID})
+	ruleSize := int64(math.MaxInt64)
+	if e.session != nil {
+		ruleSize = e.session.Size
+	}
+	blob, etag, err := e.store(ctx, r, virtualUpload{key: key, contentType: u.result.ContentType, size: size, ruleSize: ruleSize, prefer: account.UUID})
 	if err != nil {
 		return "", err
 	}
@@ -92,6 +96,13 @@ func (e *virtualEngine) UploadPart(ctx context.Context, key, uploadID string, pa
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE virtual_uploads SET expires_at=clock_timestamp()+interval '7 days' WHERE id=$1", u.id); err != nil {
 			return err
+		}
+		if e.session != nil {
+			e.session.parts = append(e.session.parts, connectors.CompletedPart{PartNumber: partNumber, ETag: etag})
+			e.session.Sent += size
+			if err = e.session.save(ctx, tx, "uploading"); err != nil {
+				return err
+			}
 		}
 		return virtualLinked(tx.ExecContext(ctx, `UPDATE virtual_blobs SET state='stored',upload_id=$3,part=$4,etag=$5 WHERE pool_id=$1 AND id=$2 AND state='writing'`, e.pool, blob, u.id, partNumber, etag))
 	})
@@ -121,8 +132,20 @@ func (e *virtualEngine) CompleteMultipartUpload(ctx context.Context, key, upload
 		if err != nil {
 			return err
 		}
-		if old, _, err = e.link(ctx, tx, &next, true); err != nil {
+		var taken *virtualObject
+		if old, taken, err = e.link(ctx, tx, &next, e.session == nil || e.session.Replace); err != nil {
 			return err
+		}
+		if taken != nil {
+			return connectors.ErrCollision
+		}
+		if e.session != nil {
+			if next.Size != e.session.Size {
+				return connectors.ErrInvalidPath
+			}
+			if err = e.session.save(ctx, tx, "completed"); err != nil {
+				return err
+			}
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE virtual_blobs SET object_id=$2,upload_id=NULL WHERE upload_id=$1 AND part=ANY($3::int[])", u.id, next.id, numbers); err != nil {
 			return err
@@ -206,6 +229,11 @@ func (e *virtualEngine) AbortMultipartUpload(ctx context.Context, key, uploadID 
 		}
 		if u.done {
 			return fmt.Errorf("multipart upload: %w", connectors.ErrMissing)
+		}
+		if e.session != nil {
+			if err = e.session.save(ctx, tx, "canceled"); err != nil {
+				return err
+			}
 		}
 		if old, err = e.free(ctx, tx, u.id); err != nil {
 			return err

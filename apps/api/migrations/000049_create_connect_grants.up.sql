@@ -1,6 +1,6 @@
 -- One-time codes of the connect flow (docs/connect.md). Rows live for minutes,
 -- so the foreign keys need no index of their own.
-CREATE TABLE "connect_grants" (
+CREATE TABLE IF NOT EXISTS "connect_grants" (
     "code_hash" bytea PRIMARY KEY CHECK (octet_length("code_hash") = 32),
     "client_id" text NOT NULL CHECK (length("client_id") BETWEEN 1 AND 64),
     "redirect_uri" text NOT NULL CHECK (length("redirect_uri") BETWEEN 1 AND 2048),

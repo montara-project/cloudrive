@@ -7,8 +7,7 @@ import { poolKinds, poolSlugs } from '@/lib/api/pool-ref'
 
 import type { Destination } from '../drive/upload-queue'
 
-/** The server accepts one request per file, so it cannot be larger than this. */
-export const MAX_UPLOAD_NOTE = '64 MiB each'
+export const MAX_UPLOAD_NOTE = '10,000 MiB each'
 
 export const policies: Record<VirtualPolicy, { label: string; description: string }> = {
   priority: {
@@ -81,6 +80,7 @@ export const virtualTarget = (ws: string, pool: Pick<VirtualPool, 'id' | 'name'>
   slug: poolSlugs.virtual,
   provider: poolKinds.virtual,
   workspace: ws,
+  maxUpload: 10000 * 1024 ** 2,
 })
 
 /** Pool answers come from Cloudrive itself. Without an answer the file may still have arrived. */
