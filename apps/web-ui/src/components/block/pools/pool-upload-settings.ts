@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 
 import type { PoolQueue } from './pool-queue'
 
+import { DEFAULT_CHUNK, MAX_CHUNK } from './pool-chunk'
+
 export const uploadModes = {
-  save: { label: 'Save', files: 1 },
-  balanced: { label: 'Balanced', files: 3 },
-  fast: { label: 'Fast', files: 4 },
+  save: { label: 'Save', files: 1, chunk: DEFAULT_CHUNK / 2 },
+  balanced: { label: 'Balanced', files: 3, chunk: DEFAULT_CHUNK },
+  fast: { label: 'Fast', files: 4, chunk: MAX_CHUNK },
 } as const
 export type UploadMode = keyof typeof uploadModes
 
@@ -75,7 +77,7 @@ export function useUploadSettings(queue: PoolQueue, uploading: boolean) {
     setMode: (next: UploadMode) => {
       setMode(next)
       write(MODE, next)
-      void queue.setLimit(uploadModes[next].files)
+      void queue.setLimit(uploadModes[next].files, uploadModes[next].chunk)
     },
     /** Missing when the browser cannot keep the screen on. */
     awake: canKeepAwake() ? awake : undefined,

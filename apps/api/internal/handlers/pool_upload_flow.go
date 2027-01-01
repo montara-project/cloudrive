@@ -161,6 +161,11 @@ func (h *poolUploads) advance(ctx context.Context, u *poolUpload, chunk []byte) 
 		if err != nil {
 			return h.rejected(ctx, u, src, session, err)
 		}
+		// This retry can be shorter than the chunk Google stored. Count it and
+		// stay pending, so the next chunk asks again and catches up.
+		if ahead := p.Offset - u.Sent; !p.Done && ahead > int64(len(chunk)) && ahead <= poolChunkMax {
+			return h.count(ctx, u, chunk, true)
+		}
 		if p.Done || p.Offset != u.Sent {
 			return h.accept(ctx, u, src, session, p, chunk)
 		}
@@ -229,14 +234,19 @@ func (h *poolUploads) accept(ctx context.Context, u *poolUpload, src connectors.
 	if n < 0 || n > int64(len(chunk)) { // the checksum can no longer follow this session
 		return h.rejected(ctx, u, src, session, connectors.ErrPoolSessionGone)
 	}
-	sum, err := u.digest(chunk[:n])
+	return h.count(ctx, u, chunk[:n], false)
+}
+
+// count adds stored bytes to the checksum and the offset.
+func (h *poolUploads) count(ctx context.Context, u *poolUpload, stored []byte, pending bool) error {
+	sum, err := u.digest(stored)
 	if err != nil {
 		return err
 	}
 	if u.HashState, err = sum.(encoding.BinaryMarshaler).MarshalBinary(); err != nil {
 		return err
 	}
-	u.Sent, u.Pending = p.Offset, false
+	u.Sent, u.Pending = u.Sent+int64(len(stored)), pending
 	return h.save(ctx, u, nil)
 }
 

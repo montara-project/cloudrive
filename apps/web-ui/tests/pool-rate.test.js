@@ -142,17 +142,29 @@ test('cancelAll closes many open sessions at most three at a time and honors a 4
 test('speed is smoothed, needs a few seconds and falls to zero when nothing is sent', () => {
   const meter = new SpeedMeter()
   meter.reset(0)
-  meter.add(MB, 1000)
+  meter.add(MB, 0, 1000)
   expect(meter.rate(1000)).toBe(0)
-  for (let second = 2; second <= 40; second++) meter.add(MB, second * 1000)
+  for (let second = 2; second <= 40; second++) meter.add(MB, 0, second * 1000)
   expect(meter.rate(40_000)).toBe(MB)
-  meter.add(10 * MB, 40_500)
+  meter.add(10 * MB, 0, 40_500)
   expect(meter.rate(40_500)).toBeLessThan(1.5 * MB)
   expect(meter.rate(55_000)).toBeLessThan(MB)
   expect(meter.rate(80_000)).toBe(0)
   meter.reset(80_000)
-  meter.add(6 * MB, 82_000)
+  meter.add(6 * MB, 0, 82_000)
   expect(meter.rate(83_000)).toBe(2 * MB)
+})
+
+test('large chunks give a steady speed, and a real stall still shows', () => {
+  const meter = new SpeedMeter()
+  meter.reset(0)
+  // One 8 MiB chunk every 16 seconds is 0.5 MB/s, also while the next one is on its way.
+  for (let at = 16_000; at <= 96_000; at += 16_000) {
+    meter.add(8 * MB, 16_000, at)
+    for (const later of [0, 5000, 15_000]) expect(meter.rate(at + later)).toBe(MB / 2)
+  }
+  expect(meter.rate(96_000 + 32_000)).toBeLessThan(MB / 3)
+  expect(meter.rate(96_000 + 46_000)).toBe(0)
 })
 
 test('the pace label shows speed, time left, pauses and unknown speed', () => {

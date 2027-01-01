@@ -5,6 +5,7 @@ import type { PoolUpload } from '@/lib/api/models/pools'
 import type { DropInfo } from '@/lib/api/models/upload-link'
 import type { PoolUploadApi } from '@/lib/api/services/pools'
 
+import { ChunkSizer } from '../pools/pool-chunk'
 import { canRetryJob } from '../pools/pool-queue'
 import { transfer } from '../pools/pool-transfer'
 
@@ -39,6 +40,7 @@ export const canRetryDrop = (item: DropItem) => item.state === 'failed' && canRe
 export function useDropQueue(api: PoolUploadApi, info?: DropInfo) {
   const [items, setItems] = useState<DropItem[]>([])
   const running = useRef(Promise.resolve())
+  const [sizer] = useState(() => new ChunkSizer())
   const aborts = useRef(new Map<string, AbortController>())
   const active = items.some((item) => item.state === 'waiting' || item.state === 'uploading')
 
@@ -60,6 +62,7 @@ export function useDropQueue(api: PoolUploadApi, info?: DropInfo) {
         file,
         key: id,
         signal,
+        sizer,
         onUpdate: (upload) =>
           patch(id, { progress: file.size ? (upload.offset / file.size) * 100 : 0 }),
       })

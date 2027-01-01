@@ -272,6 +272,8 @@ export function poolUploadApi(wsId: string, poolId: string) {
         await api.put<Data<PoolUpload>>(`${url}/${id}/chunk`, body, {
           params: { offset },
           headers: { 'Content-Type': 'application/octet-stream' },
+          // A dead mobile connection must not hold a chunk for the default 5 minutes.
+          timeout: 120_000,
           signal,
         })
       ).data.data,

@@ -43,7 +43,8 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
             void client.invalidateQueries({ queryKey })
         },
         undefined,
-        uploadModes[savedMode()].files
+        uploadModes[savedMode()].files,
+        uploadModes[savedMode()].chunk
       )
   )
   const settings = useUploadSettings(queue, jobs.some(isPending))

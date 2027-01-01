@@ -3,6 +3,7 @@ import type { PoolUploadApi } from '@/lib/api/services/pools'
 
 import type { PendingUpload } from './pool-queue-storage'
 
+import { ChunkSizer } from './pool-chunk'
 import { RateGate, slots, SpeedMeter } from './pool-rate'
 import { fingerprint, transfer, uploadError } from './pool-transfer'
 
@@ -60,6 +61,7 @@ export class PoolQueue {
   private wait?: Parameters<typeof transfer>[1]['wait']
   private limit: number
   private gate: RateGate
+  private sizer: ChunkSizer
   private closing = slots(CANCELS)
   private meters = new Map<string, SpeedMeter>()
 
@@ -68,7 +70,8 @@ export class PoolQueue {
     notify: (jobs: PoolJob[]) => void,
     settled: (job: PoolJob) => void,
     wait?: Parameters<typeof transfer>[1]['wait'],
-    limit = 3
+    limit = 3,
+    chunk?: number
   ) {
     this.api = (target) => {
       const calls = api(target)
@@ -86,6 +89,7 @@ export class PoolQueue {
     this.settled = settled
     this.wait = wait
     this.limit = limit
+    this.sizer = new ChunkSizer(chunk)
     this.gate = new RateGate(wait, () => {
       if (!this.gate.held) for (const meter of this.meters.values()) meter.reset()
       this.update()
@@ -191,8 +195,9 @@ export class PoolQueue {
   }
 
   /** Changes how many files upload at once. Files already uploading are never interrupted. */
-  setLimit(limit: number) {
+  setLimit(limit: number, chunk = this.sizer.most) {
     this.limit = limit
+    this.sizer.most = chunk
     return this.start()
   }
 
@@ -251,9 +256,10 @@ export class PoolQueue {
         signal,
         wait: this.wait,
         gate: this.gate,
-        onUpdate: (upload, sent) => {
+        sizer: this.sizer,
+        onUpdate: (upload, sent, ms) => {
           job.upload = upload
-          if (sent) this.meters.get(job.wsId)?.add(sent)
+          if (sent) this.meters.get(job.wsId)?.add(sent, ms)
           this.timer ??= setTimeout(() => this.update(), NOTIFY_MS)
         },
       })
