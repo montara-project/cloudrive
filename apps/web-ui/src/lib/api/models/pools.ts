@@ -195,6 +195,8 @@ export type PoolUpload = {
   state: 'uploading' | 'completed' | 'canceled' | 'failed'
   offset: number
   chunk_size: number
+  /** Missing on servers that accept only `chunk_size`. */
+  max_chunk_size?: number
   account_name: string
   account_email: string
   failovers: number

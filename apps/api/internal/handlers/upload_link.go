@@ -242,6 +242,7 @@ func (h *UploadLinkHandler) redact(c fiber.Ctx, err error) error {
 			Reason    string    `json:"reason"`
 			Offset    int64     `json:"offset"`
 			ChunkSize int64     `json:"chunk_size"`
+			ChunkMax  int64     `json:"max_chunk_size"`
 			Failovers int       `json:"failovers"`
 		} `json:"data,omitempty"`
 	}

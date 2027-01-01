@@ -3,13 +3,15 @@ import { isAxiosError } from 'axios'
 import type { PoolUpload } from '@/lib/api/models/pools'
 import type { PoolUploadApi } from '@/lib/api/services/pools'
 
+import { ChunkSizer } from './pool-chunk'
 import { RateGate, sleep } from './pool-rate'
 
 const LIMIT = 6
 // A rate limit says nothing about the file, so it gets more tries (about 15 minutes).
 const RATE_LIMIT = 20
 const MAX_HOLD_S = 300
-const transient = new Set([408, 429, 500, 502, 503, 504])
+// 520 to 524 are Cloudflare failing to reach or wait for the server.
+const transient = new Set([408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524])
 
 export type Failure = { status?: number; code?: string; upload?: PoolUpload; retryAfter: number }
 
@@ -60,11 +62,13 @@ type Transfer = {
   upload?: PoolUpload
   folder?: string
   signal: AbortSignal
-  /** `sent` is how many new bytes this answer confirmed. */
-  onUpdate: (upload: PoolUpload, sent: number) => void
+  /** `sent` is how many new bytes this answer confirmed, and `ms` how long they took. */
+  onUpdate: (upload: PoolUpload, sent: number, ms: number) => void
   wait?: typeof sleep
   /** Shared by a queue, so that one 429 pauses all of its files. */
   gate?: RateGate
+  /** Shared by a queue, so that every file starts with a size that works. */
+  sizer?: ChunkSizer
 }
 
 /**
@@ -84,6 +88,7 @@ export async function transfer(
     onUpdate,
     wait = sleep,
     gate = new RateGate(wait),
+    sizer = new ChunkSizer(),
     ...open
   }: Transfer
 ): Promise<PoolUpload> {
@@ -105,6 +110,9 @@ export async function transfer(
       continue
     }
     const checking = ask
+    const sending = !!upload && !canceling && !checking
+    const started = Date.now()
+    let size = 0
     try {
       let next: PoolUpload
       if (!upload)
@@ -117,17 +125,17 @@ export async function transfer(
         })
       else if (canceling) next = await api.cancel(upload.id)
       else if (ask) next = await api.status(upload.id)
-      else
-        next = await api.chunk(
-          upload.id,
-          upload.offset,
-          file.slice(upload.offset, upload.offset + upload.chunk_size),
-          signal
-        )
+      else {
+        size = Math.min(sizer.next(file.size), upload.max_chunk_size ?? upload.chunk_size)
+        const body = file.slice(upload.offset, upload.offset + size)
+        next = await api.chunk(upload.id, upload.offset, body, signal)
+      }
       const moved = !upload || next.offset > upload.offset || next.failovers > upload.failovers
-      const sent = upload && !canceling && !checking ? Math.max(0, next.offset - upload.offset) : 0
+      const sent = upload && sending ? Math.max(0, next.offset - upload.offset) : 0
+      const ms = Date.now() - started
+      if (sending) sizer.done(size, sent, ms)
       upload = next
-      onUpdate(upload, sent)
+      onUpdate(upload, sent, ms)
       if (upload.state !== 'uploading') return upload
       ask = false
       if (moved) failures = limited = 0
@@ -138,20 +146,23 @@ export async function transfer(
     } catch (error) {
       if (upload && !canceling && signal.aborted) continue
       const failure = uploadError(error)
+      const { status } = failure
+      if (sending && (!status || status === 408 || status >= 500)) sizer.failed(size)
+      const smaller = sending && status === 413 && sizer.refused(size)
       if (failure.upload) {
         upload = failure.upload
-        onUpdate(upload, 0)
+        onUpdate(upload, 0, 0)
         if (upload.state !== 'uploading') return upload
       }
       ask = !!upload
-      if (failure.status === 429) {
+      if (status === 429) {
         if (++limited > RATE_LIMIT) throw error
         // Jitter keeps other tabs and devices from returning in the same moment.
         gate.hold(backoff(limited, failure.retryAfter, MAX_HOLD_S) + Math.random() * 1000)
         continue
       }
       unsure ||= !upload && canRetry(failure)
-      if (!canRetry(failure) || ++failures > LIMIT) throw error
+      if (!(smaller || canRetry(failure)) || ++failures > LIMIT) throw error
       await pause(failure.retryAfter)
     }
   }

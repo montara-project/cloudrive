@@ -62,28 +62,38 @@ export function slots(free: number) {
 const WINDOW_MS = 30_000
 const WARMUP_MS = 3000
 
-/** Bytes per second over the last 30 seconds, so single chunks do not make it jump. */
+/**
+ * Bytes per second over the last 30 seconds. Every chunk counts over the time it
+ * took, so a few large chunks read as steadily as many small ones.
+ */
 export class SpeedMeter {
   private since = 0
-  private samples: { at: number; bytes: number }[] = []
+  private samples: { at: number; bytes: number; ms: number }[] = []
 
   reset(now = Date.now()) {
     this.since = now
     this.samples = []
   }
 
-  add(bytes: number, now = Date.now()) {
+  add(bytes: number, ms = 0, now = Date.now()) {
     this.samples = this.samples.filter(({ at }) => at > now - WINDOW_MS)
-    this.samples.push({ at: now, bytes })
+    this.samples.push({ at: now, bytes, ms })
   }
 
   /** 0 while there is too little to measure. */
   rate(now = Date.now()) {
-    const elapsed = Math.min(WINDOW_MS, now - this.since)
-    if (elapsed < WARMUP_MS) return 0
+    // Silence is a stall only once it lasts longer than a chunk usually takes.
+    const usual = Math.min(WINDOW_MS, Math.max(0, ...this.samples.map(({ ms }) => ms)))
+    const end = Math.max(this.samples.at(-1)?.at ?? 0, now - usual)
+    const start = Math.max(this.since, end - WINDOW_MS)
+    if (end - start < WARMUP_MS) return 0
     let bytes = 0
-    for (const sample of this.samples) if (sample.at > now - WINDOW_MS) bytes += sample.bytes
-    return (bytes * 1000) / elapsed
+    for (const sample of this.samples) {
+      if (sample.at <= start) continue
+      const inside = sample.ms ? Math.min(1, (sample.at - start) / sample.ms) : 1
+      bytes += sample.bytes * inside
+    }
+    return (bytes * 1000) / (end - start)
   }
 }
 
