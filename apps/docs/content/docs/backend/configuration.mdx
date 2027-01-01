@@ -46,6 +46,11 @@ in kebab case (`DB_DSN` → `--db-dsn`).
 | `RESEND_FROM_EMAIL`     | yes      |                                                     |
 | `RESEND_DEBUG_TO_EMAIL` | yes      | Checked at boot; not read by the current mail code. |
 
+Magic-link sign-in is on whenever Resend is configured. Set `DISABLE_MAGIC_LINK=true`
+(default `false`) to turn it off: `/v1/auth/magic-link/*` returns `404` and the login page
+hides the option. Users who only ever signed in with a magic link then need another enabled
+method for the same email address.
+
 ## Storage providers
 
 | Variable                                                             | Notes                                                                                                                                                              |

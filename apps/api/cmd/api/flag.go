@@ -93,15 +93,16 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.App.CORSAllowedOrigins, "cors-allowed-origins", envString("CORS_ALLOWED_ORIGINS", "*"), "CORS Allowed Origins")
 	flag.StringVar(&cfg.App.WebURL, "web-url", envString("WEB_URL", ""), "Public URL of the web UI (used for post-OAuth redirects)")
 	flag.StringVar(&cfg.Auth.BaseURL, "auth-base-url", envString("AUTH_BASE_URL", ""), "Public URL of this API, used in auth email links and OAuth callbacks (default http://localhost:<port>)")
+	flag.BoolVar(&cfg.Auth.DisableMagicLink, "disable-magic-link", envBool("DISABLE_MAGIC_LINK", false), "Turn off magic-link sign-in even when Resend is configured")
 	// comma-separated CIDRs/IPs of reverse proxies whose X-Forwarded-For may be
 	// trusted. Leave empty when the app is exposed directly.
 	flag.StringVar(&trustedProxies, "trusted-proxies", envString("TRUSTED_PROXIES", ""), "Trusted proxy IPs/CIDRs (comma-separated)")
 	flag.StringVar(&rateLimitExemptIPs, "rate-limit-exempt-ips", envString("RATE_LIMIT_EXEMPT_IPS", ""), "Comma-separated client IPs exempt from the rate limiter")
 
 	// IP blocking: a static deny list, plus auto-blocking of IPs that keep
-	// failing authentication (brute force).
+	// failing password sign-in (brute force).
 	flag.StringVar(&blockedIPs, "blocked-ips", envString("BLOCKED_IPS", ""), "Blocked client IPs/CIDRs (comma-separated)")
-	flag.IntVar(&cfg.App.IPBlockMaxFailures, "ip-block-max-failures", envInt("IP_BLOCK_MAX_FAILURES", 10), "Failed auth attempts within ip-block-duration that block an IP; 0 disables auto-blocking")
+	flag.IntVar(&cfg.App.IPBlockMaxFailures, "ip-block-max-failures", envInt("IP_BLOCK_MAX_FAILURES", 10), "Failed password sign-ins within ip-block-duration that block an IP; 0 disables auto-blocking")
 	flag.DurationVar(&cfg.App.IPBlockDuration, "ip-block-duration", envDuration("IP_BLOCK_DURATION", 15*time.Minute), "Failure counting window and auto-block length")
 
 	// Idempotent boot seeders (provider catalog + SUPER_USER).

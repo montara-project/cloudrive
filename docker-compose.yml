@@ -74,6 +74,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
       RESEND_DEBUG_TO_EMAIL: ${RESEND_DEBUG_TO_EMAIL:-}
+      # true turns off magic-link sign-in
+      DISABLE_MAGIC_LINK: ${DISABLE_MAGIC_LINK:-false}
 
       # Google sign-in and Google Drive
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

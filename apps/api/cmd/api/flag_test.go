@@ -145,3 +145,20 @@ func TestPasswordLoginFailClosed(t *testing.T) {
 		t.Fatal("PasswordLogin should stay true when OIDC is not configured")
 	}
 }
+
+func TestMagicLink(t *testing.T) {
+	resend := config.ConfigResend{ApiKey: "re_key", FromEmail: "app@example.com"}
+	for _, tc := range []struct {
+		name string
+		cfg  config.Config
+		want bool
+	}{
+		{"resend configured", config.Config{Resend: resend}, true},
+		{"disabled", config.Config{Resend: resend, Auth: config.ConfigAuth{DisableMagicLink: true}}, false},
+		{"no resend", config.Config{}, false},
+	} {
+		if got := tc.cfg.MagicLink(); got != tc.want {
+			t.Errorf("%s: MagicLink() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

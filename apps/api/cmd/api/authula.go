@@ -177,7 +177,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 		ServiceHooks:             &emailpasswordplugintypes.EmailPasswordServiceHooksConfig{PasswordReset: &emailpasswordplugintypes.PasswordResetServiceHooksConfig{BeforeRequestPasswordReset: requireOwnPasswordReset}},
 	})
 	plugins = append(plugins, emailPassword)
-	if cfg.Resend.Enabled() {
+	if cfg.MagicLink() {
 		plugins = append(plugins, magiclinkplugin.New(magiclinkplugintypes.MagicLinkPluginConfig{
 			Enabled:                        true,
 			ExpiresIn:                      15 * time.Minute,

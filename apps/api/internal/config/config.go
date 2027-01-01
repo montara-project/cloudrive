@@ -128,13 +128,20 @@ func (c Config) PasswordLogin() bool {
 	return !(c.Auth.OIDC.DisablePasswordLogin && c.Auth.OIDC.Configured())
 }
 
+// MagicLink reports whether magic-link sign-in is offered: it needs Resend
+// to mail the link, and DISABLE_MAGIC_LINK turns it off.
+func (c Config) MagicLink() bool {
+	return c.Resend.Enabled() && !c.Auth.DisableMagicLink
+}
+
 // ConfigAuth configures Authula and public API callback URLs.
 type ConfigAuth struct {
 	// BaseURL is the public origin of this API (AUTH_BASE_URL), used by
 	// Authula for auth email links and OAuth2 callbacks, and for storage
 	// provider OAuth redirect URIs.
-	BaseURL string
-	OIDC    ConfigOIDC
+	BaseURL          string
+	DisableMagicLink bool
+	OIDC             ConfigOIDC
 }
 
 type ConfigDB struct {

@@ -33,7 +33,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
 			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
-			"magic_link":     app.Config.Resend.Enabled(),
+			"magic_link":     app.Config.MagicLink(),
 			"google":         enabled("google"),
 			"github":         enabled("github"),
 			"microsoft":      enabled("microsoft"),
@@ -49,6 +49,11 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	// plugin, which the super-user seeder still needs.
 	if !app.Config.PasswordLogin() {
 		r.Use(authBasePath+"/email-password", func(fiber.Ctx) error { return fiber.ErrNotFound })
+	}
+	// Stops links mailed before the switch: Authula's hooks run even without the
+	// plugin, and openEmailedLink would delete the user's accounts.
+	if !app.Config.MagicLink() {
+		r.Use(authBasePath+"/magic-link", func(fiber.Ctx) error { return fiber.ErrNotFound })
 	}
 
 	isDev := app.Config.App.Env == config.EnvDevelopment
