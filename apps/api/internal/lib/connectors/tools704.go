@@ -29,6 +29,7 @@ type Tools704Request struct {
 	ID, Token, Format, Name, Text, Kind, After, Before, Owner, Starred string
 	Revision, Head, Confirm                                            string
 	Pin                                                                bool
+	Trashed                                                            bool // only item and revisions may read a trashed file
 }
 type Tools704Provider interface {
 	Tools704(context.Context, json.RawMessage, string, Tools704Request) (any, error)
@@ -39,6 +40,7 @@ type toolSession struct {
 	root      string
 	folders   map[string]bool
 	remaining int
+	trashed   string // the one file that may be in Trash
 }
 type toolFile struct {
 	CopyAllowed bool `json:"copyAllowed"`
@@ -71,7 +73,7 @@ func (c *gdriveConnector) Tools704(ctx context.Context, settings json.RawMessage
 		return nil, err
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	s := toolSession{ctx, client, "", map[string]bool{}, 80}
+	s := toolSession{ctx: ctx, client: client, folders: map[string]bool{}, remaining: 80}
 	if op == "changes" {
 		return c.toolsChanges(&s, root)
 	}
@@ -89,12 +91,19 @@ func (c *gdriveConnector) Tools704(ctx context.Context, settings json.RawMessage
 	if op == "search" {
 		return s.search(q)
 	}
+	if q.Trashed && (op == "item" || op == "revisions") {
+		s.trashed = q.ID
+	}
 	f, err := s.scoped(q.ID)
 	if err != nil {
 		return nil, err
 	}
 	switch op {
 	case "item":
+		if *f.Trashed { // a version can only be restored outside Trash
+			f.Caps.Write = false
+			return f, nil
+		}
 		if f.Caps.Copy && f.Caps.Read && f.Caps.Download && f.Head != "" {
 			parent, e := s.get(f.Parents[0])
 			f.CopyAllowed = e == nil && parent.Caps.Add && parent.Mime == folderMime
@@ -197,7 +206,7 @@ func (s *toolSession) get(id string) (f toolFile, err error) {
 		return f, ErrDenied
 	}
 	f.etag, err = s.request("GET", driveAPI+"/files/"+id+"?fields="+toolFields, nil, "", "", &f, 1<<20)
-	if err == nil && (!toolID.MatchString(f.ID) || (id != "root" && id != f.ID) || f.Trashed == nil || *f.Trashed || f.Mime == "") {
+	if err == nil && (!toolID.MatchString(f.ID) || (id != "root" && id != f.ID) || f.Trashed == nil || *f.Trashed && f.ID != s.trashed || f.Mime == "") {
 		err = ErrMissing
 	}
 	return
@@ -210,7 +219,7 @@ func (s *toolSession) scoped(id string) (toolFile, error) {
 	return f, s.verify(f)
 }
 func (s *toolSession) verify(f toolFile) error {
-	if !toolID.MatchString(f.ID) || f.ID == s.root || f.Trashed == nil || *f.Trashed || f.Mime == "" {
+	if !toolID.MatchString(f.ID) || f.ID == s.root || f.Trashed == nil || *f.Trashed && f.ID != s.trashed || f.Mime == "" {
 		return ErrDenied
 	}
 	if err := refuseBlob(f.Name); err != nil {
