@@ -1,6 +1,7 @@
 import ProviderIcon from '@cloudrive/shared/block/provider-icon'
 import { formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
 import { IconChevronRight, IconPlus } from '@tabler/icons-react'
+import { Link } from '@tanstack/react-router'
 
 import type { ProviderUsage } from './dashboard-model'
 
@@ -32,12 +33,12 @@ export default function StorageByProvider({
     <section className="flex min-w-0 flex-col rounded-xl border bg-card">
       <header className="flex items-center justify-between gap-3 border-b px-4 py-3.5 md:px-5">
         <h2 className="font-extrabold text-foreground">Storage</h2>
-        <a
+        <Link
           {...hrefToLocation('/storage')}
           className="rounded-md text-sm text-[#006AC0] dark:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Manage storage
-        </a>
+        </Link>
       </header>
 
       <div className="flex flex-col gap-3 border-b px-4 py-4 md:px-5">
@@ -82,7 +83,7 @@ export default function StorageByProvider({
         <ul className="flex flex-col">
           {groups.map((group, index) => (
             <li key={group.id} className="border-b last:border-b-0">
-              <a
+              <Link
                 {...hrefToLocation('/storage?provider=' + encodeURIComponent(group.id))}
                 className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset md:px-5"
               >
@@ -112,7 +113,7 @@ export default function StorageByProvider({
                   aria-hidden="true"
                   className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
                 />
-              </a>
+              </Link>
             </li>
           ))}
         </ul>

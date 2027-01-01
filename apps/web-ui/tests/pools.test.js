@@ -116,7 +116,7 @@ test('an empty file sends one empty chunk', async () => {
 })
 
 test('busy answers back off exponentially and stop after six tries', async () => {
-  const api = fake([up(0), ...Array.from({ length: 7 }, () => http(429, 'provider_busy', up(0)))])
+  const api = fake([up(0), ...Array.from({ length: 7 }, () => http(409, 'busy', up(0)))])
   const { result, waits } = send(api)
   await expect(result).rejects.toThrow('http')
   expect(waits).toEqual([1000, 2000, 4000, 8000, 16000, 30000])

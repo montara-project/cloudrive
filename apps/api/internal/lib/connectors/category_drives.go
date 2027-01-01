@@ -87,6 +87,7 @@ func (f categoryFile) categoryItem(prefix, source string) MetadataItem {
 		item.Owner = f.Owners[0].DisplayName
 	}
 	item.DriveID = f.DriveID
+	item.NoDownload = f.Capabilities.CanDownload != nil && !*f.Capabilities.CanDownload
 	return item
 }
 

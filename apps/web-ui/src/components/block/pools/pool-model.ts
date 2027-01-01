@@ -1,3 +1,4 @@
+import type { FolderContents } from '@/lib/api/dtos/manager-cleanup'
 import type {
   Pool,
   PoolAutoResult,
@@ -303,4 +304,14 @@ export function driveLocations(pools: Pool[], rows: PoolLocation[]) {
   }
   for (const group of groups.values()) group.sort((a, b) => Number(a.shortcut) - Number(b.shortcut))
   return groups
+}
+
+export const contentFilters = ['All', 'With files', 'Empty'] as const
+export function matchesContents(
+  value: FolderContents | null | undefined,
+  filter: (typeof contentFilters)[number]
+) {
+  if (filter === 'All') return true
+  if (!value) return false
+  return filter === 'Empty' ? value.files === 0 && value.folders === 0 : value.files > 0
 }

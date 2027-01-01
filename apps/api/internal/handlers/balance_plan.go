@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -100,36 +101,41 @@ func (b *balanceHandler) targets(ctx context.Context, ws uuid.UUID, accounts []p
 }
 
 // indexed lists owned files by size times age. The index only suggests: every
-// file is read live before it is proposed.
-func (b *balanceHandler) indexed(ctx context.Context, account uuid.UUID, p balancePolicy) ([]string, error) {
+// file is read live before it is proposed. files and bytes count every match.
+func (b *balanceHandler) indexed(ctx context.Context, account uuid.UUID, p balancePolicy) (ids []string, files, bytes int64, err error) {
+	types, err := json.Marshal(append([]string{}, p.Types...))
+	if err != nil {
+		return nil, 0, 0, err
+	}
 	tx, err := b.pools.app.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout='20s'"); err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT f.id FROM (SELECT entry->>'id' AS id,(entry->>'size')::bigint AS size,(entry->>'last_modified')::timestamptz AS modified
+	rows, err := tx.QueryContext(ctx, `SELECT f.id,count(*) OVER (),(sum(f.size) OVER ())::bigint FROM (SELECT entry->>'id' AS id,lower(entry->>'name') AS name,lower(entry->>'content_type') AS mime,(entry->>'size')::bigint AS size,(entry->>'last_modified')::timestamptz AS modified
  FROM category_files WHERE account_id=$1 AND scan_drive='' AND COALESCE(entry->>'source','my_drive')='my_drive' AND`+notVirtualBlob("search_name")+`) f
  WHERE f.size>=$2 AND f.modified<=now()-make_interval(days=>$3)
+ AND ($5::jsonb='[]' OR EXISTS(SELECT FROM jsonb_array_elements_text($5::jsonb) t
+  WHERE CASE WHEN strpos(t,'/')=0 THEN right(f.name,length(t)+1)='.'||t ELSE f.mime LIKE replace(t,'*','%') END))
  AND NOT EXISTS(SELECT FROM balance_ownerships o WHERE o.file_id=f.id AND o.state NOT IN ('completed','canceled','failed'))
  AND NOT EXISTS(SELECT FROM balance_items i JOIN balance_proposals p ON p.id=i.proposal_id
   WHERE i.file_id=f.id AND i.state IN ('submitting','submitted') AND p.decided_at>now()-interval '7 days')
- ORDER BY f.size::numeric*extract(epoch FROM now()-f.modified) DESC,f.id LIMIT $4`, account, p.MinSize, p.MinAge, balanceIndexed)
+ ORDER BY f.size::numeric*extract(epoch FROM now()-f.modified) DESC,f.id LIMIT $4`, account, p.MinSize, p.MinAge, balanceIndexed, string(types))
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	defer rows.Close()
-	var ids []string
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		if err := rows.Scan(&id, &files, &bytes); err != nil {
+			return nil, 0, 0, err
 		}
 		ids = append(ids, id)
 	}
-	return ids, rows.Err()
+	return ids, files, bytes, rows.Err()
 }
 
 // balanceMovable reports whether the live file may leave its account.
@@ -218,11 +224,12 @@ func (b *balanceHandler) propose(ctx context.Context, ws, user, account uuid.UUI
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if !room.Known || room.Total <= 0 || room.Identity == "" {
+	archive := p.Archive != nil
+	if !archive && (!room.Known || room.Total <= 0) || room.Identity == "" {
 		return uuid.Nil, balanceNoPlan("capacity_unknown")
 	}
 	target := room.Total / 100 * p.Target
-	if room.Used <= target || origin == "schedule" && room.Used < room.Total/100*p.Trigger {
+	if !archive && (room.Used <= target || origin == "schedule" && room.Used < room.Total/100*p.Trigger) {
 		return uuid.Nil, balanceNoPlan("below_trigger")
 	}
 	source, err := b.open(ctx, from)
@@ -236,14 +243,19 @@ func (b *balanceHandler) propose(ctx context.Context, ws, user, account uuid.UUI
 	if id.PermissionID != room.Identity {
 		return uuid.Nil, errPoolChanged
 	}
-	targets, err := b.targets(ctx, ws, accounts, policies, room.Identity, p.Destinations)
+	var targets []*balanceTarget
+	if archive {
+		targets, err = b.archiveTargets(ctx, ws, accounts, policies, room.Identity, *p.Archive)
+	} else {
+		targets, err = b.targets(ctx, ws, accounts, policies, room.Identity, p.Destinations)
+	}
 	if err != nil {
 		return uuid.Nil, err
 	}
 	if len(targets) == 0 {
 		return uuid.Nil, balanceNoPlan("no_destination")
 	}
-	ids, err := b.indexed(ctx, account, p)
+	ids, matched, matchedBytes, err := b.indexed(ctx, account, p)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -251,6 +263,7 @@ func (b *balanceHandler) propose(ctx context.Context, ws, user, account uuid.UUI
 	var picks []balancePick
 	var freed int64
 	eligible := false
+	enough := func() bool { return len(picks) >= p.MaxItems || !archive && room.Used-freed <= target }
 	var failure error
 	for chunk := range slices.Chunk(ids, 8) {
 		files := make([]connectors.BalanceFile, len(chunk))
@@ -267,15 +280,19 @@ func (b *balanceHandler) propose(ctx context.Context, ws, user, account uuid.UUI
 			if !balanceMovable(f, room.Identity) || f.Quota <= 0 || f.Size < p.MinSize || time.Since(f.ModifiedAt) < time.Duration(p.MinAge)*24*time.Hour {
 				continue
 			}
+			// Cold storage cannot keep the people a file is shared with.
+			if archive && (f.Shared || !f.CanCopy || !f.CanTrash || len(p.Types) > 0 && !fileTypeMatches(p.Types, f.Name, f.MimeType)) {
+				continue
+			}
 			eligible = true
-			if room.Used-freed <= target || len(picks) >= p.MaxItems {
+			if enough() {
 				break
 			}
 			if pick := b.pick(ctx, f, p, quota.LimitKnown, targets); pick != nil {
 				picks, freed = append(picks, *pick), freed+f.Quota
 			}
 		}
-		if room.Used-freed <= target || len(picks) >= p.MaxItems {
+		if enough() {
 			break
 		}
 	}
@@ -291,6 +308,10 @@ func (b *balanceHandler) propose(ctx context.Context, ws, user, account uuid.UUI
 	default:
 		return uuid.Nil, balanceNoPlan("no_candidates")
 	}
+	kind := "balance"
+	if archive {
+		kind, target = "archive", max(room.Used-freed, 0)
+	}
 	var proposal uuid.UUID
 	err = b.pools.tx(ctx, ws, user, func(tx *sql.Tx) error {
 		locked := []poolAccount{from}
@@ -299,15 +320,15 @@ func (b *balanceHandler) propose(ctx context.Context, ws, user, account uuid.UUI
 				locked = append(locked, t.account)
 			}
 		}
-		if err := lockAccounts(ctx, tx, ws, locked); err != nil {
+		if err := lockAccountsFrom(ctx, tx, ws, locked, balanceAccountSources); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE balance_proposals SET state='expired' WHERE source_account_id=$1 AND state='open' AND expires_at<=now()`, account); err != nil {
 			return err
 		}
-		err := tx.QueryRowContext(ctx, `INSERT INTO balance_proposals(workspace_id,source_account_id,source_epoch,source_identity,origin,used_bytes,total_bytes,target_bytes,estimated_bytes,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(source_account_id) WHERE state='open' DO NOTHING RETURNING id`,
-			ws, account, from.Epoch, room.Identity, origin, room.Used, room.Total, target, freed, user).Scan(&proposal)
+		err := tx.QueryRowContext(ctx, `INSERT INTO balance_proposals(workspace_id,source_account_id,source_epoch,source_identity,origin,used_bytes,total_bytes,target_bytes,estimated_bytes,created_by,kind,matched_files,matched_bytes)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(source_account_id) WHERE state='open' DO NOTHING RETURNING id`,
+			ws, account, from.Epoch, room.Identity, origin, room.Used, room.Total, target, freed, user, kind, matched, matchedBytes).Scan(&proposal)
 		if errors.Is(err, sql.ErrNoRows) {
 			return balanceNoPlan("open_proposal")
 		}

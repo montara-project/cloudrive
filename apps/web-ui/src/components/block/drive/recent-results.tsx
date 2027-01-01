@@ -29,6 +29,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import type { MenuHandle, useDriveActions } from './drive-actions'
 import type { RecentEntry, RecentFilters } from './recent-display'
 
+import { PreviewList } from '../drive/preview-host'
 import { formatRelTime } from '../settings/s3-parts'
 import { CategoryThumbnail } from './category-thumbnail'
 import { FileInfo } from './drive-access'
@@ -39,6 +40,7 @@ import { readHref } from './google-read-link'
 import { recentPeriod } from './recent-display'
 import { ShortcutIcon } from './shortcut-icon'
 import { BookmarkButton, FileAccount, type Bookmarks } from './starred-actions'
+import { PoolBadges } from './virtual-drives'
 
 type Props = {
   files: RecentEntry[]
@@ -147,7 +149,10 @@ function RecentItem({
   )
   const source = (
     <div className="flex min-w-0 items-center gap-2 font-bold">
-      <FileAccount file={file} brand={actions.byAccount.get(account)?.brand} />
+      <FileAccount
+        file={{ ...file, account_name: file.uploader_name ?? file.account_name }}
+        brand={actions.byAccount.get(file.uploader_account_id ?? account)?.brand}
+      />
     </div>
   )
   const location = (
@@ -274,6 +279,7 @@ function RecentItem({
           {location}
           <span className="ml-auto">{date}</span>
         </div>
+        <PoolBadges file={file} />
       </li>
     )
   return (
@@ -291,6 +297,7 @@ function RecentItem({
         )}
       >
         {open}
+        <PoolBadges file={file} />
       </div>
       {!hidden.has('Source') && source}
       {!hidden.has('Location') && location}
@@ -326,7 +333,7 @@ export function RecentResults({
     const [label, detail] =
       filters.group === 'date'
         ? recentPeriod(file.last_modified, now, filters.time)
-        : [filters.group === 'source' ? file.account_name : '', '']
+        : [filters.group === 'source' ? (file.uploader_name ?? file.account_name) : '', '']
     const key = filters.group === 'source' ? file.sourceKey : label
     if (!groups.has(key)) groups.set(key, { label, detail, items: [] })
     groups.get(key)!.items.push(file)
@@ -345,6 +352,7 @@ export function RecentResults({
       className={grid ? 'space-y-3' : 'rounded-2xl border'}
       style={{ '--columns': widths } as CSSProperties}
     >
+      <PreviewList actions={actions} files={entries} />
       <Files701Panel files={actions.files} />
       {!grid && (
         <div

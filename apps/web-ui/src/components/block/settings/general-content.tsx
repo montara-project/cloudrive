@@ -14,6 +14,7 @@ import { useMutation } from '@tanstack/react-query'
 
 import type { User } from '@/lib/api/models/user'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
@@ -53,7 +54,7 @@ export default function GeneralContent() {
         ) : isLoading ? (
           <LoadingRows count={3} label="Loading settings…" />
         ) : (
-          <p role="alert">Could not load your general settings.</p>
+          <PageError message="Could not load your general settings." />
         )}
       </div>
     </div>

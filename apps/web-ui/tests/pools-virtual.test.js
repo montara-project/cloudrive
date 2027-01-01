@@ -4,6 +4,7 @@ import {
   distributionSharePercent,
   driveLocations,
   formatPoolAutoNotice,
+  matchesContents,
   poolDriveUrl,
   poolPreviewFormat,
   poolViewHref,
@@ -144,4 +145,13 @@ test('virtual drive shows the original first and ignores unrelated or inaccessib
   const rows = [alias, { ...alias, folder_id: 'other' }, { ...alias, account_id: 'c' }, root]
   expect([...driveLocations(pools, rows)]).toEqual([['p', [root, alias]]])
   expect(rows[0]).toBe(alias)
+})
+
+test('pool filters distinguish empty, zero-byte, folder-only and unknown contents', () => {
+  expect(matchesContents(null, 'All')).toBe(true)
+  expect(matchesContents(undefined, 'Empty')).toBe(false)
+  expect(matchesContents(null, 'With files')).toBe(false)
+  expect(matchesContents({ files: 0, folders: 1 }, 'Empty')).toBe(false)
+  expect(matchesContents({ files: 1, folders: 0, bytes: 0 }, 'With files')).toBe(true)
+  expect(matchesContents({ files: 0, folders: 0 }, 'Empty')).toBe(true)
 })

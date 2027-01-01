@@ -29,6 +29,14 @@ export type PoolMember = PoolCapacity & {
   checked_at: string | null
 }
 
+/** Where new files go first. Accounts without room are skipped. */
+export type PoolRouting = {
+  strategy: 'most_free' | 'priority' | 'size_route'
+  account_ids: string[]
+  min_size_bytes: number
+  file_types: string[]
+}
+
 export type Pool = {
   id: string
   name: string
@@ -38,6 +46,7 @@ export type Pool = {
   owner_account_id: string
   health: 'healthy' | 'degraded' | 'unavailable' | 'unchecked'
   capacity: PoolCapacity & { known_accounts: number; unknown_accounts: number }
+  upload_routing: PoolRouting
   members: PoolMember[]
 }
 
@@ -91,6 +100,7 @@ export type PoolSuggestions = {
 }
 
 export type PoolAutoResult = {
+  empty?: PoolDisabled[]
   created: number
   partial: boolean
   skipped: number
@@ -139,13 +149,18 @@ export type PoolDiscovery = {
   accounts: PoolCandidate[]
 }
 
+export type PoolFileSort = 'name' | 'modified' | 'uploaded'
+
 export type PoolFile = {
+  empty_subtree?: boolean | null
   id: string
   name: string
   mime_type: string
   is_folder: boolean
   size_bytes: number | null
   modified_at: string | null
+  /** When Cloudrive last finished uploading this file. Null for files added another way. */
+  uploaded_at: string | null
   owner: (Person & { account_id: string | null }) | null
   account_ids: string[]
 }
@@ -182,6 +197,8 @@ export type PoolUpload = {
   state: 'uploading' | 'completed' | 'canceled' | 'failed'
   offset: number
   chunk_size: number
+  /** Missing on servers that accept only `chunk_size`. */
+  max_chunk_size?: number
   account_name: string
   account_email: string
   failovers: number

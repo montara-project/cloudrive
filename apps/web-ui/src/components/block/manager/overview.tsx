@@ -11,7 +11,6 @@ import {
 } from '@cloudrive/shared/ui'
 import {
   IconAlertTriangle,
-  IconChartLine,
   IconChevronRight,
   IconCircleDot,
   IconCloud,
@@ -24,20 +23,32 @@ import { toast } from 'sonner'
 
 import type { CapacityAccount, CapacityOverview } from '@/lib/api/dtos/manager-capacity'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { providerTitle } from '@/components/layout/account-name'
 import { useCapacityMutations } from '@/lib/api/queries/manager-capacity'
+
+import type { TransferStart } from './overview-model'
 
 import { DrivePagination } from '../drive/drive-pagination'
 import { formatRelTime } from '../settings/s3-parts'
 import AccountCapacity, { Status } from './account-capacity'
 import { FirstConnection } from './first-connection'
 import { ProviderLogo, accountLabel } from './manager-account'
-import { capacityStatus, filterCapacity, needsAttention, uploadBlock } from './overview-model'
+import {
+  capacityStatus,
+  driveActions,
+  driveFiles,
+  moveDestination,
+  filterCapacity,
+  needsAttention,
+  uploadBlock,
+} from './overview-model'
 import { count, when } from './parts'
+import { useTransferAccounts } from './transfers/use-transfer-accounts'
 
 const primary = 'rounded-full bg-[#0078d4] px-5 font-extrabold text-white hover:bg-[#0069bf]'
 const row =
-  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 @4xl:grid-cols-[minmax(0,1.5fr)_9rem_minmax(0,1fr)_7rem] @6xl:grid-cols-[minmax(0,2fr)_minmax(9rem,1.1fr)_minmax(0,1.5fr)_0.75fr_0.95fr_0.85fr_7rem]'
+  'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 @4xl:grid-cols-[minmax(0,1.5fr)_9rem_minmax(0,1fr)_9rem] @6xl:grid-cols-[minmax(0,2fr)_minmax(9rem,1.1fr)_minmax(0,1.5fr)_0.75fr_0.95fr_0.85fr_9rem]'
 export function CheckNow({ wsId, accounts }: { wsId: string; accounts: CapacityAccount[] }) {
   const { refresh } = useCapacityMutations(wsId)
   const latest = accounts.reduce(
@@ -148,6 +159,7 @@ function Summary({ data, review }: { data: CapacityOverview; review: () => void 
                 ' reserve.'
               : 'Review accounts approaching their storage limits.'}
           </span>
+          <span className="mt-1 block text-[13px] font-bold underline">Review rebalance</span>
         </button>
       )}
     </section>
@@ -158,12 +170,23 @@ export default function Overview({
   wsId,
   data,
   cleanup,
+  transfer,
+  rebalance,
 }: {
   wsId: string
   data: CapacityOverview
   cleanup: () => void
+  transfer: (pair: TransferStart) => void
+  rebalance: () => void
 }) {
   const { accounts } = data
+  const transfers = useTransferAccounts(wsId)
+  const supported = new Set(transfers.accounts.map((a) => a.id))
+  const move = (source: CapacityAccount) =>
+    transfer({
+      source: source.account_id,
+      destination: moveDestination(source, accounts, supported),
+    })
   const [term, setTerm] = useState('')
   const [provider, setProvider] = useState('all')
   const [status, setStatus] = useState('all')
@@ -209,15 +232,7 @@ export default function Overview({
   }
   return (
     <div className="space-y-3.5">
-      <Summary
-        data={data}
-        review={() => {
-          setProvider('all')
-          setTerm('')
-          setStatus('attention')
-          setIndex(0)
-        }}
-      />
+      <Summary data={data} review={rebalance} />
       <div className="flex flex-wrap items-center gap-2.5">
         <h2 className="mr-auto text-xl font-extrabold">
           Accounts{' '}
@@ -269,10 +284,12 @@ export default function Overview({
           <span className="@max-6xl:hidden">Reserve</span>
           <span className="@max-6xl:hidden">Upload space</span>
           <span className="@max-6xl:hidden">Last checked</span>
-          <span>History</span>
+          <span>Actions</span>
         </div>
         {results.slice(start, start + 10).map((a) => {
           const name = accountLabel(a)
+          const { reason } = driveActions(a, supported)
+          const files = driveFiles(a)
           const state = capacityStatus(a)
           const color =
             state === 'Uploads blocked' || state === 'Almost full'
@@ -283,22 +300,11 @@ export default function Overview({
                   ? 'bg-[#278de9]'
                   : 'bg-slate-400'
           return (
-            <button
+            <div
               key={a.account_id}
-              aria-label={[
-                'Show trend for ' + name,
-                a.email,
-                providerTitle(a.provider),
-                state,
-                formatBytes(a.used_bytes) + ' used',
-                formatBytes(a.reserve_bytes) + ' reserve',
-                formatBytes(a.available_bytes) + ' available',
-                'Checked ' + when(a.measured_at),
-              ].join(', ')}
-              onClick={() => select(a.account_id)}
               className={
                 row +
-                ' min-h-[50px] w-full border-t py-2 text-left text-[13px] text-muted-foreground hover:bg-blue-50 focus-visible:outline-offset-[-2px] dark:hover:bg-muted @4xl:py-1'
+                ' relative min-h-[50px] w-full border-t py-2 text-left text-[13px] text-muted-foreground hover:bg-blue-50 dark:hover:bg-muted @4xl:py-1'
               }
             >
               <span className="flex min-w-0 items-center gap-3">
@@ -309,7 +315,7 @@ export default function Overview({
                 </span>
               </span>
               <Status label={state} />
-              <span className="space-y-1.5 @max-4xl:col-span-2 @6xl:mr-6">
+              <span className="space-y-1 @max-4xl:col-span-2">
                 <span className="flex flex-wrap justify-between gap-1">
                   <strong className="text-foreground">
                     {a.used_bytes === null
@@ -326,6 +332,11 @@ export default function Overview({
                       className={'block h-full rounded-full ' + color}
                       style={{ width: Math.min(100, a.used_percent) + '%' }}
                     />
+                  </span>
+                )}
+                {files !== null && a.other_bytes !== null && (
+                  <span className="block text-xs" title="Other includes Gmail and Google Photos">
+                    Drive {formatBytes(files)} · Other {formatBytes(a.other_bytes)}
                   </span>
                 )}
               </span>
@@ -349,15 +360,41 @@ export default function Overview({
               <span title={when(a.measured_at)} className="@4xl:@max-6xl:hidden">
                 {a.measured_at ? formatRelTime(a.measured_at) : 'Never'}
               </span>
-              <span className="flex items-center gap-2 font-bold text-primary">
-                <IconChartLine size={17} />
-                Trend
-                <IconChevronRight size={15} className="ml-auto text-muted-foreground" />
+              <span className="flex items-center justify-between gap-1 font-bold text-primary">
+                <button
+                  aria-label={[
+                    'Show trend for ' + name,
+                    a.email,
+                    providerTitle(a.provider),
+                    state,
+                    formatBytes(a.used_bytes) + ' used',
+                    formatBytes(a.reserve_bytes) + ' reserve',
+                    formatBytes(a.available_bytes) + ' available',
+                    'Checked ' + when(a.measured_at),
+                  ].join(', ')}
+                  onClick={() => select(a.account_id)}
+                  className="min-h-11 after:absolute after:inset-0 hover:underline @4xl:min-h-8"
+                >
+                  Trend
+                </button>
+                <Button
+                  variant="ghost"
+                  className="relative h-11 px-2 text-[13px] font-bold text-primary disabled:pointer-events-auto @4xl:h-8"
+                  aria-label={'Move files from ' + name}
+                  aria-description={reason || undefined}
+                  title={reason || 'Move files from ' + name}
+                  disabled={!!reason}
+                  onClick={() => move(a)}
+                >
+                  Move files
+                </Button>
               </span>
-            </button>
+            </div>
           )
         })}
-        {!results.length && <p className="p-8 text-center">No matching accounts</p>}
+        {!results.length && (
+          <PageEmpty icon={IconSearch} message="No matching accounts" size="section" />
+        )}
         <DrivePagination
           page={page}
           start={start}
@@ -384,6 +421,8 @@ export default function Overview({
             active + 1 < results.length ? () => select(results[active + 1].account_id) : undefined
           }
           cleanup={cleanup}
+          actions={driveActions(results[active], supported)}
+          move={() => move(results[active])}
         />
       )}
     </div>

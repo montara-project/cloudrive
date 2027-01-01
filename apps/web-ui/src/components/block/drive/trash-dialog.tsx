@@ -22,7 +22,8 @@ import type { Request701 } from './files701'
 
 import { countLabel, locationName, summary, TrashIcon } from './trash-display'
 
-export type TrashAccount = { name: string; email?: string | null }
+/** `several` names the account of each item, because the selection spans accounts. */
+export type TrashAccount = { name: string; email?: string | null; several?: Map<string, string> }
 export function TrashDialog({
   account,
   request,
@@ -56,7 +57,7 @@ export function TrashDialog({
     ? `Google Drive didn’t confirm ${failures?.size === 1 ? 'whether ' + failed.name + ' was ' + (deleting ? 'deleted' : 'restored') : 'all changes'}. Check ${failures?.size === 1 && !deleting ? locationName(failed) : 'Google Drive'} before trying again.`
     : deleting
       ? 'This permanently deletes the listed items and all owned contents of selected folders. You can’t undo this action.'
-      : `Restore ${count} to ${account.name}’s Google Drive? Review the original locations below.`
+      : `Restore ${count} to ${account.several ? account.name : account.name + '’s Google Drive'}? Review the original locations below.`
   return (
     <Dialog
       open
@@ -109,6 +110,7 @@ export function TrashDialog({
                       {item.shortcut ? ' (shortcut only)' : ''}
                     </strong>
                     <div className="text-[13px] text-muted-foreground">
+                      {account.several && account.several.get(item.account_id) + ' · '}
                       <IconFolder size={15} className="inline" /> {locationName(item)} · ID{' '}
                       {item.id}
                     </div>

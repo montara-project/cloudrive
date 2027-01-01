@@ -1,5 +1,5 @@
 export type CleanupListCategory = 'large' | 'old' | 'orphaned' | 'shortcut' | 'empty' | 'trash'
-export type CleanupAction = 'trash' | 'restore' | 'delete'
+export type CleanupAction = 'hide' | 'trash' | 'restore' | 'delete'
 export type CleanupScan = {
   account_id: string
   account_name: string
@@ -17,7 +17,19 @@ export type CleanupSummary = {
     Record<'large' | 'old' | 'orphaned' | 'trash' | 'shortcuts' | 'empty', CleanupCounter>)[]
   duplicates: CleanupCounter & { groups: number }
 }
+export type FolderContents = {
+  files: number
+  folders: number
+  bytes: number
+  unknown_sizes: number
+  version: string
+  name: string
+  can_trash: boolean
+}
 export type CleanupItem = {
+  empty_descendant_count?: number
+  pool_id?: string
+  pool_name?: string
   account_id: string
   account_name: string
   provider_slug: string
@@ -43,8 +55,10 @@ export type DuplicateGroup = {
   md5: string
   size: number
   count: number
+  accounts: number
   reclaimable_bytes: number
   suggested_keep: CleanupKeep
+  keep_reason: 'shared' | 'no_quota' | 'free_space' | 'oldest'
   items: CleanupItem[]
 }
 export type FolderUsage = {
@@ -61,12 +75,15 @@ export type CleanupPage<T> = {
   metadata: { next_cursor: string; partial: boolean; direct?: { files: number; size: number } }
 }
 export type CleanupTarget = {
+  empty_descendant_count?: number
+  pool_id?: string
   account_id: string
   file_id: string
   version: string
   keep?: CleanupKeep
 }
 export type CleanupResult = {
+  name?: string
   account_id: string
   file_id: string
   ok: boolean

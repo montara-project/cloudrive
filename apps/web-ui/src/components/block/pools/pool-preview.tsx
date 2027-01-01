@@ -1,11 +1,12 @@
 import { IconDownload, IconExternalLink, IconLoader2, IconX } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import {
   Component,
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,26 +14,23 @@ import {
 import { createPortal } from 'react-dom'
 
 import type { PoolFile } from '@/lib/api/models/pools'
+import type { SignedMediaURL } from '@/lib/api/services/drive-preview'
 
 import { poolQueries } from '@/lib/api/queries/pools'
-import { PoolPreviewError, poolServices } from '@/lib/api/services/pools'
-import { getStoredUser } from '@/lib/auth/token-storage'
+import { poolServices } from '@/lib/api/services/pools'
 
 import FileIcon from '../dashboard/file-icon'
-import PreviewAudio from '../drive/preview-audio'
 import { collectLimited } from '../drive/preview-audio-peaks'
 import { Pager, Tool } from '../drive/preview-controls'
-import { mediaAllowed, step } from '../drive/preview-format'
+import { step } from '../drive/preview-format'
 import { PreviewLoading } from '../drive/preview-loading'
 import { Picture } from '../drive/preview-picture'
+import SignedMedia from '../drive/preview-signed-media'
 import { poolDriveUrl, poolPreviewFormat } from './pool-model'
 
-const PreviewVideo = lazy(() => import('../drive/preview-video'))
 const PDF = lazy(() => import('../drive/preview-pdf'))
 const TextView = lazy(() => import('../drive/preview-text'))
 const Archive = lazy(() => import('../drive/preview-archive'))
-
-const currentUserId = () => getStoredUser<{ id: string }>()?.id
 
 class PreviewBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
   state = { failed: false }
@@ -44,180 +42,45 @@ class PreviewBoundary extends Component<{ children: ReactNode; fallback: ReactNo
   }
 }
 
-function PoolMedia({
+export type PreviewFile = Pick<PoolFile, 'id' | 'name' | 'mime_type' | 'size_bytes'>
+
+/** Where the viewer reads files from. Must be stable: media signs its link again when it changes. */
+export type PreviewSource = {
+  preview: (id: string, limit: number) => UseQueryOptions<Blob, Error, Blob, (string | number)[]>
+  mediaURL: (id: string, signal: AbortSignal) => Promise<SignedMediaURL>
+  mediaStream: (id: string, signal: AbortSignal) => Promise<{ data: ReadableStream<Uint8Array> }>
+  /** The file's page at its provider, when it has one. */
+  externalURL?: (id: string) => string
+}
+
+function PreviewMedia({
   kind,
-  wsId,
-  poolId,
-  fileId,
-  folderId,
-  name,
-  fileSize,
-  fail,
+  source,
+  file,
 }: {
   kind: 'audio' | 'video'
-  wsId: string
-  poolId: string
-  fileId: string
-  folderId: string
-  name: string
-  fileSize?: number | null
-  fail: () => void
+  source: PreviewSource
+  file: PreviewFile
 }) {
-  const [errorMsg, setErrorMsg] = useState('')
-  const [src, setSrc] = useState('')
-  const [loaded, setLoaded] = useState(false)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
-    async function start() {
-      const service = navigator.serviceWorker
-      const user = currentUserId()
-      if (!service || !user) throw Error()
-      await service.register('/drive-media.js')
-      const registration = await service.ready
-      if (!service.controller) {
-        await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(reject, 5000)
-          service.addEventListener(
-            'controllerchange',
-            () => {
-              clearTimeout(timer)
-              resolve()
-            },
-            { once: true, signal }
-          )
-          registration.active?.postMessage('claim-drive-media')
-        })
-      }
-      if (signal.aborted) return
-      const grant = {
-        user,
-        url: location.origin + '/_drive_media/' + crypto.randomUUID(),
-        until: Date.now() + 2 * 60 * 60 * 1000,
-      }
-      service.addEventListener(
-        'message',
-        async (event) => {
-          if (
-            event.source !== service.controller ||
-            event.data?.type !== 'drive-media' ||
-            !event.ports[0]
-          )
-            return
-          const port = event.ports[0]
-          const allowed = () => mediaAllowed(grant, event.data.url, currentUserId(), Date.now())
-          try {
-            if (!allowed()) throw Error()
-            const response = await poolServices.mediaStream(
-              wsId,
-              poolId,
-              fileId,
-              folderId,
-              event.data.range,
-              signal
-            )
-            if (!allowed() || signal.aborted) {
-              await response.data.cancel()
-              throw Error()
-            }
-            const headers: Record<string, string> = {
-              'Cache-Control': 'private, no-store',
-              'X-Content-Type-Options': 'nosniff',
-            }
-            for (const header of [
-              'content-length',
-              'content-range',
-              'accept-ranges',
-              'content-type',
-            ]) {
-              const value = response.headers[header]
-              if (value) headers[header] = String(value)
-            }
-            port.postMessage({ status: response.status, headers, stream: response.data }, [
-              response.data,
-            ])
-          } catch (error) {
-            if (error instanceof PoolPreviewError && !signal.aborted && allowed()) {
-              setErrorMsg(error.message)
-              controller.abort()
-              port.postMessage({
-                status: error.status ?? 409,
-                headers: { 'Cache-Control': 'private, no-store' },
-              })
-            } else port.postMessage(null)
-          } finally {
-            port.close()
-          }
-        },
-        { signal }
-      )
-      setSrc(grant.url)
-    }
-    start().catch(() => {
-      if (!signal.aborted) fail()
-    })
-    return () => controller.abort()
-  }, [kind, wsId, poolId, fileId, folderId, fail])
-
-  if (errorMsg) {
-    return (
-      <p role="alert" className="mx-auto max-w-sm p-6 text-center text-sm">
-        {errorMsg}
-      </p>
-    )
-  }
-  const loadedMetadata = () => setLoaded(true)
-  // Authenticated page fetch for the wave only; playback keeps the SW path.
-  const loadWave = async (signal: AbortSignal) =>
-    collectLimited(
-      (await poolServices.mediaStream(wsId, poolId, fileId, folderId, null, signal)).data,
-      signal
-    )
+  const { id, name, size_bytes } = file
+  const sign = useCallback((signal: AbortSignal) => source.mediaURL(id, signal), [source, id])
+  const loadWave = useCallback(
+    async (signal: AbortSignal) =>
+      collectLimited((await source.mediaStream(id, signal)).data, signal),
+    [source, id]
+  )
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4">
-      {!loaded && (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <IconLoader2 aria-hidden className="size-4 motion-safe:animate-spin" />
-          Loading media…
-        </p>
-      )}
-      {src &&
-        (kind === 'video' ? (
-          <Suspense fallback={null}>
-            <PreviewVideo src={src} label={name} loaded={loadedMetadata} fail={fail} />
-          </Suspense>
-        ) : (
-          <PreviewAudio
-            src={src}
-            label={name}
-            loaded={loadedMetadata}
-            fail={fail}
-            loadWave={loadWave}
-            fileSize={fileSize}
-          />
-        ))}
-    </div>
+    <SignedMedia kind={kind} label={name} fileSize={size_bytes} sign={sign} loadWave={loadWave} />
   )
 }
 
-function PoolPreviewViewer({
-  wsId,
-  poolId,
-  folderId,
-  file,
-}: {
-  wsId: string
-  poolId: string
-  folderId: string
-  file: PoolFile
-}) {
+function PreviewViewer({ source, file }: { source: PreviewSource; file: PreviewFile }) {
   const options = poolPreviewFormat(file)
   const [failed, setFailed] = useState(false)
   const fail = useCallback(() => setFailed(true), [])
   const needsBlob = !['video', 'audio', 'fallback'].includes(options.kind)
   const query = useQuery({
-    ...poolQueries.preview(wsId, poolId, file.id, folderId, options.limit),
+    ...source.preview(file.id, options.limit),
     enabled: needsBlob,
   })
 
@@ -233,17 +96,19 @@ function PoolPreviewViewer({
         {query.error?.message ??
           (options.kind === 'fallback'
             ? 'No in-app preview is available for this file format.'
-            : 'Could not display this file. Download it or open it in Google Drive.')}
+            : `Could not display this file. Download it${source.externalURL ? ' or open it in Google Drive' : ''}.`)}
       </p>
-      <a
-        href={poolDriveUrl(file.id)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
-      >
-        <IconExternalLink className="size-4" />
-        Open in Google Drive
-      </a>
+      {source.externalURL && (
+        <a
+          href={source.externalURL(file.id)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+        >
+          <IconExternalLink className="size-4" />
+          Open in Google Drive
+        </a>
+      )}
     </section>
   )
 
@@ -255,16 +120,7 @@ function PoolPreviewViewer({
     <PreviewBoundary fallback={fallback}>
       <Suspense fallback={loading}>
         {options.kind === 'video' || options.kind === 'audio' ? (
-          <PoolMedia
-            kind={options.kind}
-            wsId={wsId}
-            poolId={poolId}
-            fileId={file.id}
-            folderId={folderId}
-            name={file.name}
-            fileSize={file.size_bytes}
-            fail={fail}
-          />
+          <PreviewMedia kind={options.kind} source={source} file={file} />
         ) : options.kind === 'image' ? (
           <Picture blob={data} name={file.name} fail={fail} />
         ) : options.kind === 'pdf' && (!data || data.type === 'application/pdf') ? (
@@ -294,16 +150,34 @@ type Props = {
   close: () => void
 }
 
-export function PoolPreview({
-  wsId,
-  poolId,
-  folderId,
+export function PoolPreview({ wsId, poolId, folderId, ...dialog }: Props) {
+  const source = useMemo<PreviewSource>(
+    () => ({
+      preview: (id, limit) => poolQueries.preview(wsId, poolId, id, folderId, limit),
+      mediaURL: (id, signal) => poolServices.mediaURL(wsId, poolId, id, folderId, signal),
+      mediaStream: (id, signal) => poolServices.mediaStream(wsId, poolId, id, folderId, signal),
+      externalURL: poolDriveUrl,
+    }),
+    [wsId, poolId, folderId]
+  )
+  return <PreviewDialog {...dialog} source={source} />
+}
+
+export function PreviewDialog<T extends PreviewFile>({
+  source,
   entry,
   entries,
   downloadingId,
   onDownload,
   close,
-}: Props) {
+}: {
+  source: PreviewSource
+  entry: T
+  entries: T[]
+  downloadingId: string | null
+  onDownload: (file: T) => void
+  close: () => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [list] = useState(() => (entries.includes(entry) ? entries : [entry]))
   const [index, setIndex] = useState(() => Math.max(0, list.indexOf(entry)))
@@ -390,25 +264,24 @@ export function PoolPreview({
               onClick={() => onDownload(file)}
             />
           )}
-          <a
-            href={poolDriveUrl(file.id)}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open in Google Drive"
-            aria-label="Open in Google Drive"
-            className="inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <IconExternalLink aria-hidden size={20} stroke={1.75} />
-          </a>
+          {source.externalURL && (
+            <a
+              href={source.externalURL(file.id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open in Google Drive"
+              aria-label="Open in Google Drive"
+              className="inline-flex size-[40px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <IconExternalLink aria-hidden size={20} stroke={1.75} />
+            </a>
+          )}
           <span className="mx-1 h-5 border-l md:mx-2" />
           <Tool icon={IconX} label="Close preview" autoFocus onClick={close} />
         </div>
       </header>
-      <div
-        key={`${wsId}:${poolId}:${folderId}:${file.id}`}
-        className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-muted/50"
-      >
-        <PoolPreviewViewer wsId={wsId} poolId={poolId} folderId={folderId} file={file} />
+      <div key={file.id} className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-muted/50">
+        <PreviewViewer source={source} file={file} />
       </div>
     </dialog>,
     document.body

@@ -8,10 +8,9 @@ import {
   SheetTitle,
 } from '@cloudrive/shared/ui'
 import {
-  IconAdjustmentsHorizontal,
   IconAlertTriangle,
   IconBan,
-  IconBrush,
+  IconBuilding,
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
@@ -31,6 +30,8 @@ import LimitsDialog from './limits-dialog'
 import { accountLabel, ProviderLogo } from './manager-account'
 import {
   capacityStatus,
+  driveFiles,
+  type driveActions,
   failures,
   forecastText,
   levels,
@@ -52,7 +53,9 @@ export function Status({ label }: { label: string }) {
           ? IconBan
           : danger || label === 'Filling up'
             ? IconAlertTriangle
-            : IconHelpCircle
+            : label === 'Org storage'
+              ? IconBuilding
+              : IconHelpCircle
   const tone = danger
     ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
     : label === 'Healthy'
@@ -80,6 +83,8 @@ export default function AccountCapacity({
   previous,
   next,
   cleanup,
+  actions,
+  move,
 }: {
   wsId: string
   account: CapacityAccount
@@ -88,24 +93,30 @@ export default function AccountCapacity({
   previous?: () => void
   next?: () => void
   cleanup: () => void
+  actions: ReturnType<typeof driveActions>
+  move: () => void
 }) {
   const [editing, setEditing] = useState(false)
   const [days, setDays] = useState(30)
   const query = useQuery(capacityQueries.history(wsId, a.account_id, days))
   const name = accountLabel(a)
+  const email = a.email && a.email !== name ? a.email : undefined
   const block = uploadBlock(a)
   const notes = [reserveNote(a), quotaNote(a, all), failures[a.failure]].filter(Boolean)
   const parts: [string, number | null, string][] = [
     [
       a.drive_bytes === null ? 'Used space' : 'Files in Drive',
-      a.drive_bytes === null ? a.used_bytes : Math.max(0, a.drive_bytes - (a.trash_bytes ?? 0)),
+      driveFiles(a) ?? a.used_bytes,
       'bg-[#107ed5]',
     ],
     ['Trash', a.drive_bytes === null ? null : a.trash_bytes, 'bg-amber-500'],
     ['Gmail and Photos', a.other_bytes, 'bg-violet-500'],
     ['Free space', a.free_bytes, 'bg-[#d6e2ef] dark:bg-slate-600'],
   ]
-  const forecast = query.data?.forecast
+  const organization = a.quota_kind === 'organization'
+  const primary = 'h-11 rounded-full bg-[#0078d4] px-3 text-white hover:bg-[#0069bf]'
+  const outline = 'h-11 rounded-xl border-border px-3 shadow-none'
+  const forecast = organization || a.total_bytes === null ? undefined : query.data?.forecast
   return (
     <Sheet
       open
@@ -150,10 +161,12 @@ export default function AccountCapacity({
             <span className="grid size-12 place-items-center rounded-xl border">
               <ProviderLogo slug={a.provider} />
             </span>
-            <div className="min-w-[110px] flex-1 wrap-anywhere">
-              <h3 className="text-xl font-extrabold">{name}</h3>
-              <SheetDescription>
-                {a.email && a.email !== name ? a.email : when(a.measured_at)}
+            <div className="min-w-[110px] flex-1">
+              <h3 className="truncate text-xl font-extrabold" title={name}>
+                {name}
+              </h3>
+              <SheetDescription className="truncate" title={email}>
+                {email ?? when(a.measured_at)}
               </SheetDescription>
             </div>
             <Status label={block ? levels[a.level].label : capacityStatus(a)} />
@@ -242,6 +255,11 @@ export default function AccountCapacity({
                 ))}
               </div>
             </div>
+            {organization && (
+              <p className="text-muted-foreground">
+                This chart shows pooled storage use across the organization.
+              </p>
+            )}
             {query.isPending ? (
               <LoadingRows label="Loading history…" count={3} />
             ) : query.isError ? (
@@ -250,7 +268,7 @@ export default function AccountCapacity({
               <TrendChart key={days} account={a} samples={query.data.samples} name={name} />
             )}
           </section>
-          {forecast && (
+          {forecast && forecast.state !== 'no_limit' && (
             <section className="space-y-2 rounded-xl bg-[#f1f7fe] p-4 dark:bg-blue-950">
               <strong className="flex items-center gap-2">
                 <IconTrendingUp size={18} className="text-primary" />
@@ -276,22 +294,37 @@ export default function AccountCapacity({
             </section>
           )}
         </div>
-        <footer className="flex justify-between border-t p-4 sm:px-7">
+        <footer className="grid grid-cols-[1fr_auto_auto] items-center gap-2 border-t p-4 sm:px-7">
           <Button
             variant="outline"
-            className="h-10 rounded-xl border-border shadow-none"
+            className={outline + ' justify-self-start'}
             onClick={() => setEditing(true)}
           >
-            <IconAdjustmentsHorizontal />
             Edit limits
           </Button>
           <Button
-            className="h-10 rounded-full bg-[#0078d4] px-5 text-white hover:bg-[#0069bf]"
+            variant={actions.primary ? 'outline' : 'primary'}
+            className={actions.primary ? outline : primary}
+            disabled={actions.empty}
+            aria-describedby={actions.empty ? 'move-reason' : undefined}
             onClick={cleanup}
           >
-            <IconBrush />
             Clean up
           </Button>
+          <Button
+            variant={actions.primary ? 'primary' : 'outline'}
+            className={actions.primary ? primary : outline}
+            disabled={!!actions.reason}
+            aria-describedby={actions.reason ? 'move-reason' : undefined}
+            onClick={move}
+          >
+            Move files
+          </Button>
+          {actions.reason && (
+            <p id="move-reason" className="col-span-3 text-right text-xs text-muted-foreground">
+              {actions.reason}
+            </p>
+          )}
         </footer>
         {editing && (
           <LimitsDialog

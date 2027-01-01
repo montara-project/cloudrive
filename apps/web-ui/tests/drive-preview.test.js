@@ -1,19 +1,24 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { expect, mock, test } from 'bun:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
-let response, request
+let response, request, requestURL
 mock.module('../src/config/env', () => ({ env: { API_URL: 'https://example.invalid' } }))
 mock.module('../src/lib/api/client-fetch', () => ({
   ClientFetchApi: class {
     default = {
-      get: (_url, config) => {
+      get: (url, config) => {
+        requestURL = url
         request = config
         return response
       },
+      getUri: ({ url }) => 'https://example.invalid' + url,
     }
   },
 }))
-const { previewFile, bindPreviewURL } = await import('../src/lib/api/services/drive-preview')
+const { previewFile, bindPreviewURL, mediaURL } =
+  await import('../src/lib/api/services/drive-preview')
 const { previewQuery } = await import('../src/lib/api/queries/drive-preview')
 
 test('closing the viewer cancels the authenticated request', () => {
@@ -48,29 +53,14 @@ test('releases the temporary PDF URL on close', async () => {
   await expect(fetch(src)).rejects.toThrow()
 })
 
-test('hard reload can request control from an already active media worker', async () => {
-  const listeners = {}
-  let claims = 0
-  const previous = globalThis.self
-  try {
-    globalThis.self = {
-      addEventListener: (type, cb) => (listeners[type] = cb),
-      clients: {
-        claim: async () => {
-          claims++
-        },
-      },
-    }
-    await import('../public/drive-media.js')
-    listeners.message({
-      source: { type: 'window' },
-      data: 'claim-drive-media',
-      waitUntil: () => {},
-    })
-    expect(claims).toBe(1)
-  } finally {
-    globalThis.self = previous
-  }
+test('signed media URLs keep the scope and point at the API origin', async () => {
+  response = { data: { data: { url: '/v1/media?key=a%20b&media_token=t', expires_in: 900 } } }
+  const { signal } = new AbortController()
+  expect(await mediaURL('ws', 'a', 'a b.mp4', 'item', signal, 'root/shortcut')).toEqual({
+    url: 'https://example.invalid/v1/media?key=a%20b&media_token=t',
+    expires_in: 900,
+  })
+  expect(request.params).toEqual({ key: 'a b.mp4', id: 'item', read_path: 'root/shortcut' })
 })
 
 test('notebook preview preserves the scoped read path and stable item ID', async () => {
@@ -92,4 +82,33 @@ test('notebook preview preserves the scoped read path and stable item ID', async
     preview: true,
     thumbnail: false,
   })
+})
+
+test('Virtual Drives files preview through the pool routes', async () => {
+  const { virtualPreviewServices } = await import('../src/lib/api/services/virtual-preview')
+  const { signal } = new AbortController()
+  response = { data: new Blob(['hi'], { type: 'text/plain;charset=utf-8' }) }
+  expect(
+    (await virtualPreviewServices.previewFile('ws', 'p', 'docs/a b.txt', 2, signal)).size
+  ).toBe(2)
+  expect(requestURL).toBe('/v1/workspaces/ws/virtual-pools/p/download')
+  expect(request.params).toEqual({ key: 'docs/a b.txt', preview: true })
+  await virtualPreviewServices.mediaStream('ws', 'p', 'a.mp3', signal)
+  expect(request.params).toEqual({ key: 'a.mp3', preview: true, stream: true })
+  response = { data: { data: { url: '/v1/media?media_token=t', expires_in: 900 } } }
+  const signed = await virtualPreviewServices.mediaURL('ws', 'p', 'a.mp4', signal)
+  expect(requestURL).toBe('/v1/workspaces/ws/virtual-pools/p/media-url')
+  expect(signed.url).toBe('https://example.invalid/v1/media?media_token=t')
+})
+
+test('a Virtual Drives file row opens the preview and a folder row opens the folder', async () => {
+  const { Row } = await import('../src/components/block/virtual-pools/files')
+  const row = (type) =>
+    renderToStaticMarkup(
+      createElement(Row, {
+        entry: { type, key: 'a.mp4', name: 'a.mp4', size: 1, content_type: '' },
+      })
+    )
+  expect(row('file')).toContain('aria-label="Preview a.mp4"')
+  expect(row('folder')).toContain('aria-label="Open folder a.mp4"')
 })

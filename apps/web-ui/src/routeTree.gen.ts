@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as dashboardRouteRouteImport } from './routes/(dashboard)/route'
+import { Route as DropRouteImport } from './routes/drop'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ShareRouteImport } from './routes/share'
@@ -20,6 +21,7 @@ import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as PreviewIndexRouteImport } from './routes/preview/index'
 import { Route as SignInIndexRouteImport } from './routes/sign-in/index'
 import { Route as dashboardCategoriesIndexRouteImport } from './routes/(dashboard)/categories/index'
+import { Route as dashboardCollectionsIndexRouteImport } from './routes/(dashboard)/collections/index'
 import { Route as dashboardDashboardIndexRouteImport } from './routes/(dashboard)/dashboard/index'
 import { Route as dashboardDriveIndexRouteImport } from './routes/(dashboard)/drive/index'
 import { Route as dashboardOrganizationsIndexRouteImport } from './routes/(dashboard)/organizations/index'
@@ -59,6 +61,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const dashboardRouteRoute = dashboardRouteRouteImport.update({
   id: '/(dashboard)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DropRoute = DropRouteImport.update({
+  id: '/drop',
+  path: '/drop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteRoute = InviteRouteImport.update({
@@ -105,6 +112,12 @@ const dashboardCategoriesIndexRoute =
   dashboardCategoriesIndexRouteImport.update({
     id: '/categories/',
     path: '/categories/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
+const dashboardCollectionsIndexRoute =
+  dashboardCollectionsIndexRouteImport.update({
+    id: '/collections/',
+    path: '/collections/',
     getParentRoute: () => dashboardRouteRoute,
   } as any)
 const dashboardDashboardIndexRoute = dashboardDashboardIndexRouteImport.update({
@@ -281,6 +294,7 @@ const dashboardSettingsAccountSecurityRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/drop': typeof DropRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
@@ -302,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/categories/': typeof dashboardCategoriesIndexRoute
+  '/collections/': typeof dashboardCollectionsIndexRoute
   '/dashboard/': typeof dashboardDashboardIndexRoute
   '/drive/': typeof dashboardDriveIndexRoute
   '/organizations/': typeof dashboardOrganizationsIndexRoute
@@ -324,6 +339,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/drop': typeof DropRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
@@ -344,6 +360,7 @@ export interface FileRoutesByTo {
   '/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/categories': typeof dashboardCategoriesIndexRoute
+  '/collections': typeof dashboardCollectionsIndexRoute
   '/dashboard': typeof dashboardDashboardIndexRoute
   '/drive': typeof dashboardDriveIndexRoute
   '/organizations': typeof dashboardOrganizationsIndexRoute
@@ -368,6 +385,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/(dashboard)': typeof dashboardRouteRouteWithChildren
+  '/drop': typeof DropRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
   '/share': typeof ShareRoute
@@ -389,6 +407,7 @@ export interface FileRoutesById {
   '/(dashboard)/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/(dashboard)/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/(dashboard)/categories/': typeof dashboardCategoriesIndexRoute
+  '/(dashboard)/collections/': typeof dashboardCollectionsIndexRoute
   '/(dashboard)/dashboard/': typeof dashboardDashboardIndexRoute
   '/(dashboard)/drive/': typeof dashboardDriveIndexRoute
   '/(dashboard)/organizations/': typeof dashboardOrganizationsIndexRoute
@@ -413,6 +432,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/drop'
     | '/invite'
     | '/reset-password'
     | '/share'
@@ -434,6 +454,7 @@ export interface FileRouteTypes {
     | '/settings/workspaces'
     | '/workspaces/$wsId'
     | '/categories/'
+    | '/collections/'
     | '/dashboard/'
     | '/drive/'
     | '/organizations/'
@@ -456,6 +477,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/drop'
     | '/invite'
     | '/reset-password'
     | '/share'
@@ -476,6 +498,7 @@ export interface FileRouteTypes {
     | '/settings/workspaces'
     | '/workspaces/$wsId'
     | '/categories'
+    | '/collections'
     | '/dashboard'
     | '/drive'
     | '/organizations'
@@ -499,6 +522,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/(dashboard)'
+    | '/drop'
     | '/invite'
     | '/reset-password'
     | '/share'
@@ -520,6 +544,7 @@ export interface FileRouteTypes {
     | '/(dashboard)/settings/workspaces'
     | '/(dashboard)/workspaces/$wsId'
     | '/(dashboard)/categories/'
+    | '/(dashboard)/collections/'
     | '/(dashboard)/dashboard/'
     | '/(dashboard)/drive/'
     | '/(dashboard)/organizations/'
@@ -544,6 +569,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   dashboardRouteRoute: typeof dashboardRouteRouteWithChildren
+  DropRoute: typeof DropRoute
   InviteRoute: typeof InviteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ShareRoute: typeof ShareRoute
@@ -567,6 +593,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: ''
       preLoaderRoute: typeof dashboardRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/drop': {
+      id: '/drop'
+      path: '/drop'
+      fullPath: '/drop'
+      preLoaderRoute: typeof DropRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invite': {
@@ -630,6 +663,13 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/categories/'
       preLoaderRoute: typeof dashboardCategoriesIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
+    '/(dashboard)/collections/': {
+      id: '/(dashboard)/collections/'
+      path: '/collections'
+      fullPath: '/collections/'
+      preLoaderRoute: typeof dashboardCollectionsIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
     '/(dashboard)/dashboard/': {
@@ -901,6 +941,7 @@ interface dashboardRouteRouteChildren {
   dashboardOrganizationsOrgIdRoute: typeof dashboardOrganizationsOrgIdRoute
   dashboardWorkspacesWsIdRoute: typeof dashboardWorkspacesWsIdRoute
   dashboardCategoriesIndexRoute: typeof dashboardCategoriesIndexRoute
+  dashboardCollectionsIndexRoute: typeof dashboardCollectionsIndexRoute
   dashboardDashboardIndexRoute: typeof dashboardDashboardIndexRoute
   dashboardDriveIndexRoute: typeof dashboardDriveIndexRoute
   dashboardOrganizationsIndexRoute: typeof dashboardOrganizationsIndexRoute
@@ -922,6 +963,7 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardOrganizationsOrgIdRoute: dashboardOrganizationsOrgIdRoute,
   dashboardWorkspacesWsIdRoute: dashboardWorkspacesWsIdRoute,
   dashboardCategoriesIndexRoute: dashboardCategoriesIndexRoute,
+  dashboardCollectionsIndexRoute: dashboardCollectionsIndexRoute,
   dashboardDashboardIndexRoute: dashboardDashboardIndexRoute,
   dashboardDriveIndexRoute: dashboardDriveIndexRoute,
   dashboardOrganizationsIndexRoute: dashboardOrganizationsIndexRoute,
@@ -945,6 +987,7 @@ const dashboardRouteRouteWithChildren = dashboardRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   dashboardRouteRoute: dashboardRouteRouteWithChildren,
+  DropRoute: DropRoute,
   InviteRoute: InviteRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ShareRoute: ShareRoute,

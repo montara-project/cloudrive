@@ -20,6 +20,17 @@ import { useState, type ReactNode } from 'react'
 
 import googleDrive from '@/assets/googleDrive.svg'
 
+export function EmptyBadge() {
+  return (
+    <span
+      title="No files in the last completed scan"
+      className="shrink-0 rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground"
+    >
+      Empty
+    </span>
+  )
+}
+
 export function GoogleAccount({ name }: { name?: string }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2 wrap-anywhere">
@@ -203,24 +214,26 @@ export function Pager({
         </span>
       )}
       <Button
-        size="icon"
+        size="xs"
+        mode="icon"
         variant="outline"
-        className="size-8 max-md:size-11 border-border shadow-none"
+        className="max-sm:size-8 border-border shadow-none"
         disabled={!p.page}
         aria-label={'Previous ' + label}
         onClick={() => p.set(p.page - 1)}
       >
-        <IconChevronLeft />
+        <IconChevronLeft className="size-3.5" />
       </Button>
       <Button
-        size="icon"
+        size="xs"
+        mode="icon"
         variant="outline"
-        className="size-8 max-md:size-11 border-border shadow-none"
+        className="max-sm:size-8 border-border shadow-none"
         disabled={p.page + 1 >= p.pages}
         aria-label={'Next ' + label}
         onClick={() => p.set(p.page + 1)}
       >
-        <IconChevronRight />
+        <IconChevronRight className="size-3.5" />
       </Button>
     </footer>
   )

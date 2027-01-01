@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 
 import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import { queries } from '@/lib/api/queries'
 import { STORAGE_QUOTA_QUERY_KEY } from '@/lib/api/queries/storage_account'
@@ -22,7 +23,7 @@ export default function StorageSettingsPanel() {
     return isLoading ? (
       <Skeleton className="h-48" />
     ) : (
-      <p>Pick a workspace in the sidebar to manage its storage accounts.</p>
+      <PageEmpty message="Pick a workspace in the sidebar to manage its storage accounts." />
     )
   return <WorkspaceStorage key={wsId} wsId={wsId} name={workspace?.name || 'this workspace'} />
 }

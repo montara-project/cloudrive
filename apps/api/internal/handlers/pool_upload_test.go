@@ -76,7 +76,7 @@ func TestReadPoolChunkStreams(t *testing.T) {
 		}
 		return c.SendString(strconv.Itoa(len(chunk)))
 	})
-	for size, want := range map[int]string{0: "0", 9: "9", mib: strconv.Itoa(mib), mib + 1: ""} {
+	for size, want := range map[int]string{0: "0", 9: "9", poolChunkMax: strconv.Itoa(poolChunkMax), poolChunkMax + 1: ""} {
 		res, err := api.Test(httptest.NewRequest("PUT", "/", bytes.NewReader(randomBytes(size))))
 		if err != nil {
 			t.Fatal(err)

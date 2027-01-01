@@ -56,6 +56,7 @@ type CleanupPage struct {
 // CleanupChange names one reviewed file. Authorize runs after all provider
 // checks, directly before the write.
 type CleanupChange struct {
+	FolderOnly          bool
 	Action, ID, Version string
 	Authorize           func(context.Context) error
 }
@@ -66,6 +67,7 @@ type CleanupSource interface {
 	// CleanupBroken returns why a shortcut no longer opens, or "".
 	CleanupBroken(ctx context.Context, id string) (string, error)
 	CleanupEmpty(ctx context.Context, id string) (bool, error)
+	CleanupContents(ctx context.Context, id string, probe bool) (FolderContents, error)
 	CleanupChange(ctx context.Context, op CleanupChange) (CleanupFile, error)
 }
 
@@ -123,6 +125,17 @@ func (c *gdriveConnector) cleanup(ctx context.Context) (*cleanupSession, error) 
 }
 
 func (s *cleanupSession) get(id string) (cleanupFile, error) {
+	f, err := s.read(id)
+	if err != nil {
+		return f, err
+	}
+	if !f.usable() {
+		return f, ErrDenied
+	}
+	return f, s.scope(f)
+}
+
+func (s *cleanupSession) read(id string) (cleanupFile, error) {
 	var f cleanupFile
 	if !googleReadID.MatchString(id) || id == "root" || id == s.root {
 		return f, ErrInvalidPath
@@ -134,10 +147,7 @@ func (s *cleanupSession) get(id string) (cleanupFile, error) {
 	if f.ID != id || f.Trashed == nil {
 		return f, ErrMissing
 	}
-	if !f.usable() {
-		return f, ErrDenied
-	}
-	return f, s.scope(f)
+	return f, nil
 }
 
 // scope proves that a file is below a configured root folder. A full-drive
@@ -265,26 +275,18 @@ func (c *gdriveConnector) CleanupEmpty(ctx context.Context, id string) (bool, er
 		return false, err
 	}
 	f, err := s.get(id)
-	if err != nil || !f.item().Folder() {
+	if err != nil {
 		return false, err
+	}
+	if f.MimeType != folderMime || *f.Trashed {
+		return false, ErrCleanupChanged
 	}
 	return s.empty(f)
 }
 
-// empty counts children in the trash too: they would lose their folder. A
-// folder that cannot be listed is unknown, never empty.
 func (s *cleanupSession) empty(f cleanupFile) (bool, error) {
-	if !f.Capabilities.CanListChildren {
-		return false, ErrDenied
-	}
-	var result struct {
-		Files            []struct{ ID string }
-		NextPageToken    string
-		IncompleteSearch bool
-	}
-	err := s.categoryRead(s.ctx, s.client, "/files", url.Values{"q": {driveQuote(f.ID) + " in parents"}, "pageSize": {"1"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"},
-		"fields": {"nextPageToken,incompleteSearch,files(id)"}}, &result)
-	return err == nil && len(result.Files) == 0 && result.NextPageToken == "" && !result.IncompleteSearch, err
+	totals, err := s.children(f, true)
+	return err == nil && totals.Files+totals.Folders == 0, err
 }
 
 // CleanupChange never touches a file that differs from the reviewed one. Drive
@@ -310,6 +312,9 @@ func (c *gdriveConnector) CleanupChange(ctx context.Context, op CleanupChange) (
 		if r.parent == "" || r.parent == f.ID || r.ids[f.ID] {
 			return f, ErrCollision
 		}
+	}
+	if op.FolderOnly && (!f.Folder() || !live.Capabilities.CanTrash) {
+		return f, ErrDenied
 	}
 	if f.Version != op.Version {
 		return f, ErrCleanupChanged

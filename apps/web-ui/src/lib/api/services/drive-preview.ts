@@ -20,24 +20,51 @@ export class PreviewConflictError extends Error {
   }
 }
 
-export async function mediaStream(
+export type SignedMediaURL = { url: string; expires_in: number }
+
+// The API returns its own path; getUri puts the configured API origin in front.
+export const apiURL = (url: string) => api.getUri({ url })
+
+export async function fetchMediaURL(
+  url: string,
+  params: object,
+  signal: AbortSignal
+): Promise<SignedMediaURL> {
+  const { data } = await api.get<{ data: SignedMediaURL }>(url, { params, signal })
+  return { ...data.data, url: apiURL(data.data.url) }
+}
+
+export const mediaURL = (
   ws: string,
   account: string,
   key: string,
   id: string,
-  range: string | null,
   signal: AbortSignal,
   readPath?: string
-) {
+) =>
+  fetchMediaURL(
+    `/v1/workspaces/${ws}/drive/${account}/media-url`,
+    { key, id, read_path: readPath },
+    signal
+  )
+
+export const mediaStream = (
+  ws: string,
+  account: string,
+  key: string,
+  id: string,
+  signal: AbortSignal,
+  readPath?: string
+) => fetchMediaStream(endpoint(ws, account), { key, id, read_path: readPath }, signal)
+
+export async function fetchMediaStream(url: string, params: object, signal: AbortSignal) {
   try {
-    return await api.get<ReadableStream<Uint8Array>>(endpoint(ws, account), {
+    return await api.get<ReadableStream<Uint8Array>>(url, {
       adapter: 'fetch',
       responseType: 'stream',
       signal,
       timeout: 0,
-      headers: range ? { Range: range } : {},
-      params: { key, id, read_path: readPath, preview: true, stream: true },
-      validateStatus: (status) => [200, 206, 416].includes(status),
+      params: { ...params, preview: true, stream: true },
     })
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 409) {
@@ -48,7 +75,7 @@ export async function mediaStream(
   }
 }
 
-export async function previewFile(
+export const previewFile = (
   ws: string,
   account: string,
   key: string,
@@ -57,11 +84,18 @@ export async function previewFile(
   limit: number,
   thumbnail: boolean,
   readPath?: string
+) => fetchPreview(endpoint(ws, account), { key, id, read_path: readPath, thumbnail }, signal, limit)
+
+export async function fetchPreview(
+  url: string,
+  params: object,
+  signal: AbortSignal,
+  limit: number
 ) {
   const message = `Preview limit is ${limit} MiB. Download the file instead.`
   try {
-    const { data } = await api.get<Blob>(endpoint(ws, account), {
-      params: { key, id, read_path: readPath, preview: true, thumbnail },
+    const { data } = await api.get<Blob>(url, {
+      params: { ...params, preview: true },
       signal,
       responseType: 'blob',
     })

@@ -153,10 +153,15 @@ type balancePolicy struct {
 	MaxItems     int         `json:"max_items"`
 	Destinations []uuid.UUID `json:"destination_account_ids"`
 	Shared       string      `json:"shared_files"`
-	NextAt       *time.Time  `json:"next_run_at"`
-	LastAt       *time.Time  `json:"last_run_at"`
-	LastResult   string      `json:"last_result"`
-	UpdatedAt    *time.Time  `json:"updated_at"`
+	// Archive makes this an archive rule: it moves every matching file there
+	// and ignores the levels, Destinations and Shared.
+	Archive     *uuid.UUID `json:"archive_target_account_id"`
+	ArchiveName *string    `json:"archive_target_name"`
+	Types       []string   `json:"archive_types"`
+	NextAt      *time.Time `json:"next_run_at"`
+	LastAt      *time.Time `json:"last_run_at"`
+	LastResult  string     `json:"last_result"`
+	UpdatedAt   *time.Time `json:"updated_at"`
 }
 
 func (p balancePolicy) valid() bool {
@@ -171,9 +176,11 @@ func loadPolicies(ctx context.Context, q poolExec, ws uuid.UUID) ([]balancePolic
 	rows, err := q.QueryContext(ctx, `SELECT a.id,a.display_name,a.account_email,COALESCE(b.enabled,false),COALESCE(b.interval_hours,24),
  COALESCE(b.trigger_percent,80),COALESCE(b.target_percent,70),COALESCE(b.min_size_bytes,104857600),COALESCE(b.min_age_days,180),
  COALESCE(b.max_items,50),to_json(COALESCE(b.destinations,'{}')),COALESCE(b.shared_files,'ownership'),
+ b.archive_target_account_id,COALESCE(NULLIF(t.account_email,''),t.display_name),to_json(COALESCE(b.archive_types,'{}')),
  CASE WHEN b.enabled THEN b.next_at END,b.last_at,COALESCE(b.last_result,''),b.updated_at
  FROM (SELECT a.* `+poolAccountSources+` AND a.workspace_id=$1) a
- LEFT JOIN balance_policies b ON b.account_id=a.id AND b.workspace_id=$1 ORDER BY lower(a.display_name),a.id`, ws)
+ LEFT JOIN balance_policies b ON b.account_id=a.id AND b.workspace_id=$1
+ LEFT JOIN storage_accounts t ON t.id=b.archive_target_account_id ORDER BY lower(a.display_name),a.id`, ws)
 	if err != nil {
 		return nil, err
 	}
@@ -181,12 +188,12 @@ func loadPolicies(ctx context.Context, q poolExec, ws uuid.UUID) ([]balancePolic
 	out := []balancePolicy{}
 	for rows.Next() {
 		var p balancePolicy
-		var ids []byte
+		var ids, types []byte
 		if err := rows.Scan(&p.Account, &p.Name, &p.Email, &p.Enabled, &p.Hours, &p.Trigger, &p.Target, &p.MinSize, &p.MinAge,
-			&p.MaxItems, &ids, &p.Shared, &p.NextAt, &p.LastAt, &p.LastResult, &p.UpdatedAt); err != nil {
+			&p.MaxItems, &ids, &p.Shared, &p.Archive, &p.ArchiveName, &types, &p.NextAt, &p.LastAt, &p.LastResult, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(ids, &p.Destinations); err != nil {
+		if err := errors.Join(json.Unmarshal(ids, &p.Destinations), json.Unmarshal(types, &p.Types)); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -219,7 +226,11 @@ func (b *balanceHandler) SavePolicy(c fiber.Ctx) error {
 	if err := balanceBody(c, &p); err != nil {
 		return err
 	}
-	if !p.valid() || slices.Contains(p.Destinations, account) {
+	types, ok := cleanFileTypes(p.Types)
+	if p.Archive == nil {
+		types = []string{}
+	}
+	if !ok || !p.valid() || slices.Contains(p.Destinations, account) || p.Archive != nil && *p.Archive == account {
 		return apperr.New(apperr.KindBadRequest, "Invalid rebalance policy")
 	}
 	var saved balancePolicy
@@ -233,14 +244,27 @@ func (b *balanceHandler) SavePolicy(c fiber.Ctx) error {
 				return apperr.New(apperr.KindNotFound, "Google account not found in this workspace")
 			}
 		}
+		if p.Archive != nil {
+			var found bool
+			if err := tx.QueryRowContext(c.Context(), "SELECT EXISTS(SELECT 1"+balanceAccountSources+" AND a.workspace_id=$1 AND a.id=$2)", ws, *p.Archive).Scan(&found); err != nil {
+				return err
+			}
+			if !found {
+				return apperr.New(apperr.KindNotFound, "Archive account not found in this workspace")
+			}
+		}
+		rawTypes, err := json.Marshal(types)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(c.Context(), `INSERT INTO balance_policies(account_id,workspace_id,enabled,interval_hours,trigger_percent,
- target_percent,min_size_bytes,min_age_days,max_items,destinations,shared_files,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ARRAY(SELECT jsonb_array_elements_text($10::jsonb)::uuid),$11,$12)
+ target_percent,min_size_bytes,min_age_days,max_items,destinations,shared_files,updated_by,archive_target_account_id,archive_types)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,ARRAY(SELECT jsonb_array_elements_text($10::jsonb)::uuid),$11,$12,$13,ARRAY(SELECT jsonb_array_elements_text($14::jsonb)))
  ON CONFLICT(account_id) DO UPDATE SET workspace_id=excluded.workspace_id,enabled=excluded.enabled,interval_hours=excluded.interval_hours,
  trigger_percent=excluded.trigger_percent,target_percent=excluded.target_percent,min_size_bytes=excluded.min_size_bytes,
  min_age_days=excluded.min_age_days,max_items=excluded.max_items,destinations=excluded.destinations,shared_files=excluded.shared_files,
- updated_by=excluded.updated_by,updated_at=now(),next_at=now()`,
-			account, ws, p.Enabled, p.Hours, p.Trigger, p.Target, p.MinSize, p.MinAge, p.MaxItems, uuidJSON(p.Destinations), p.Shared, user); err != nil {
+ archive_target_account_id=excluded.archive_target_account_id,archive_types=excluded.archive_types,updated_by=excluded.updated_by,updated_at=now(),next_at=now()`,
+			account, ws, p.Enabled, p.Hours, p.Trigger, p.Target, p.MinSize, p.MinAge, p.MaxItems, uuidJSON(p.Destinations), p.Shared, user, p.Archive, string(rawTypes)); err != nil {
 			return err
 		}
 		if list, err = loadPolicies(c.Context(), tx, ws); err != nil {

@@ -6,6 +6,7 @@ import type { DriveEntry } from '@/lib/api/services/types/s3'
 import { externalSource } from '@/lib/category-sources'
 
 import { fileCategory } from '../dashboard/file-category'
+import { format as previewFormat } from './preview-format'
 
 export type SortField = 'name' | 'size' | 'modified'
 export type SortOrder = { field: SortField; direction: 'asc' | 'desc' }
@@ -39,6 +40,17 @@ export function sortEntries<T extends DriveEntry>(entries: T[], { field, directi
 }
 
 const outside = (entry: DriveEntry) => entry.read_only || entry.unlinked || externalSource(entry)
+
+// The API reads shared files by Google ID. It refuses unlinked files, and
+// Google refuses files whose owner turned off downloads.
+export const externalReadable = (entry: DriveEntry) =>
+  (entry.source === 'shared_with_me' || entry.source === 'shared_drive') &&
+  entry.provider_slug === 'google_drive' &&
+  !!entry.id &&
+  entry.type === 'file' &&
+  !entry.shortcut &&
+  !entry.no_download &&
+  !!previewFormat(entry).download
 
 // Several accounts can list the same Google file. Keep one row per Google ID,
 // from an account that holds it in My Drive when there is one.

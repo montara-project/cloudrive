@@ -1,7 +1,6 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import {
   Badge,
-  BusyLabel,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +13,7 @@ import { useState } from 'react'
 
 import type { VirtualPool } from '@/lib/api/models/virtual-pools'
 
+import { PageLoading } from '@/components/block/common/page-status'
 import { AccountIcon } from '@/components/layout/account-identity'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
@@ -53,9 +53,9 @@ export function VirtualPoolList({ wsId, open }: { wsId: string; open: (id: strin
         {allowed && !!list.data?.length && create}
       </div>
       {list.isPending ? (
-        <BusyLabel>Loading virtual pools…</BusyLabel>
+        <PageLoading label="Loading virtual pools…" size="section" />
       ) : list.isError ? (
-        <Problem error={list.error} retry={() => void list.refetch()} />
+        <Problem error={list.error} retry={() => void list.refetch()} size="section" />
       ) : list.data.length ? (
         <div className="rounded-[15px] border">
           <div

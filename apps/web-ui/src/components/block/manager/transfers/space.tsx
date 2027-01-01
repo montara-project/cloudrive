@@ -7,7 +7,7 @@ import { capacityQueries } from '@/lib/api/queries/manager-capacity'
 
 import { when } from '../parts'
 import { Problem } from './parts'
-import { destinationSpace, freedNote, remaining, unknownSpace } from './totals'
+import { destinationSpace, freedNote, projectedUsage, remaining, unknownSpace } from './totals'
 
 /** Space at both ends of a transfer, shown before anything is approved. */
 export function Space({
@@ -34,6 +34,7 @@ export function Space({
   const find = (id: string) => query.data?.accounts.find((a) => a.account_id === id)
   const [from, to] = [find(source), find(destination)]
   const space = destinationSpace(to, scan)
+  const projection = exact && projectedUsage(from, to, bytes, move)
   const short = !!space && bytes > space.bytes
   const unknown = query.isPending ? (
     <BusyLabel>Loading…</BusyLabel>
@@ -75,9 +76,17 @@ export function Space({
           </div>
         ))}
       </dl>
+      {projection && (
+        <p className="text-xs">
+          Estimated usage
+          {move && (google ? ' after emptying source Trash' : ' after old versions expire')} ·
+          Source {projection.source.map((n) => formatBytes(n)).join(' → ')} · Destination{' '}
+          {projection.destination.map((n) => formatBytes(n)).join(' → ')}
+        </p>
+      )}
       {short && (
         <p role="alert" className="text-destructive">
-          Files that do not fit are not copied, and their originals stay.
+          This exceeds the available space after reserves. Files that do not fit stay at the source.
         </p>
       )}
       {!!from && !!to && from.quota_group === to.quota_group && (

@@ -38,6 +38,7 @@ export type GlobalSearchState = {
   fileEntries: DriveEntry[]
   fileRows: SearchRow[]
   filesQuery: { isFetching: boolean; isError: boolean }
+  indexedAt: string | undefined
   go: (url: string) => void
   google: { id: string; name: string }[]
   input: string
@@ -130,6 +131,9 @@ export function useGlobalSearch({
     if (!canQueryFiles) return []
     return (filesQuery.data?.pages ?? []).flatMap((page) => page.data).slice(0, 6)
   }, [canQueryFiles, filesQuery.data])
+
+  const indexed = canQueryFiles && filesQuery.data?.pages[0]?.metadata.index_updated_at
+  const indexedAt = typeof indexed === 'string' ? indexed : undefined
 
   const matchingAccounts = useMemo(() => {
     if (!wsId) return []
@@ -337,6 +341,7 @@ export function useGlobalSearch({
     filesQuery,
     go,
     google,
+    indexedAt,
     input,
     isPinned,
     matchingAccounts,

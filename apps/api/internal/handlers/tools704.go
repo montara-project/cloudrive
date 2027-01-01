@@ -57,7 +57,7 @@ func (h *s3GatewayHandler) Tools704(op string) fiber.Handler {
 		if !ok {
 			return driveError(connectors.ErrNotSupported)
 		}
-		q := connectors.Tools704Request{ID: c.Query("id"), Token: c.Query("token"), Format: c.Query("format"), Name: c.Query("name"), Text: c.Query("text"), Owner: c.Query("owner"), Kind: c.Query("kind"), After: c.Query("after"), Before: c.Query("before"), Starred: c.Query("starred")}
+		q := connectors.Tools704Request{ID: c.Query("id"), Trashed: c.Query("trashed") == "true", Token: c.Query("token"), Format: c.Query("format"), Name: c.Query("name"), Text: c.Query("text"), Owner: c.Query("owner"), Kind: c.Query("kind"), After: c.Query("after"), Before: c.Query("before"), Starred: c.Query("starred")}
 		data, err := provider.Tools704(ctx, account.Settings, op, q)
 		if err != nil {
 			switch {

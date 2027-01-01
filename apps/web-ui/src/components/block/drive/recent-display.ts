@@ -4,7 +4,12 @@ import type { CategoryEntry, S3RecentFile } from '@/lib/api/services/types/s3'
 
 import { fileCategory } from '../dashboard/file-category'
 
-export type RecentEntry = CategoryEntry & { bucket: string; sourceKey: string }
+export type RecentEntry = CategoryEntry & {
+  bucket: string
+  sourceKey: string
+  uploader_account_id?: string
+  uploader_name?: string
+}
 
 export function recentEntry(file: S3RecentFile): RecentEntry {
   const split = file.key.lastIndexOf('/') + 1
@@ -18,7 +23,9 @@ export function recentEntry(file: S3RecentFile): RecentEntry {
     category: fileCategory(name, file.content_type),
     account_id: file.storage_account_id,
     account_name: file.bucket || file.account_name || file.storage_account_id,
-    sourceKey: file.bucket ? 'bucket:' + file.bucket : 'account:' + file.storage_account_id,
+    sourceKey: file.bucket
+      ? 'bucket:' + file.bucket
+      : 'account:' + (file.uploader_account_id ?? file.storage_account_id),
   }
 }
 
@@ -45,7 +52,9 @@ export function recentMatches(files: RecentEntry[], filters: RecentFilters, now:
     if (cutoff && !(new Date(file.last_modified) >= cutoff)) return false
     if (
       term &&
-      ![file.name, file.prefix, file.account_name].some((s) => s.toLowerCase().includes(term))
+      ![file.name, file.prefix, file.account_name, file.uploader_name ?? ''].some((s) =>
+        s.toLowerCase().includes(term)
+      )
     )
       return false
     if (!type) return true

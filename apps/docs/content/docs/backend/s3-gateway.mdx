@@ -101,6 +101,34 @@ rclone sync --update --use-server-modtime ./folder cloudrive:my-bucket/folder
   same name in one parent return an error until one is renamed.
 - Changes made directly at the provider can take up to a minute to appear.
 
+## WebDAV
+
+The gateway port also serves WebDAV at `/v1/webdav/`, for example
+`https://s3.example.org/v1/webdav/`. The address is shown in **Settings → S3 Gateway**.
+
+- Sign in with Basic authentication: the access key ID is the user name and its secret key is the
+  password. Use HTTPS outside a trusted network, because Basic authentication does not encrypt them.
+- Each bucket of the key's workspace is a top-level folder. An account or pool that has no bucket is
+  not reachable, and a bucket's `root_prefix` stays the boundary. Buckets of other workspaces answer `404`.
+
+| Method                      | Supported | Notes                                                                                  |
+| --------------------------- | --------- | -------------------------------------------------------------------------------------- |
+| OPTIONS, PROPFIND           | Yes       | `Depth: 0` or `1`. `infinity` answers `403`, and more than 20,000 entries answer `507` |
+| GET, HEAD                   | Yes       | One byte range per request                                                             |
+| PUT                         | Yes       | Needs `Content-Length`. Replaces a file, never a folder. The parent folder must exist  |
+| MKCOL                       | Yes       | Not on Dropbox and OneDrive accounts (`501`)                                           |
+| DELETE                      | Files     | Folders answer `403`. On a Google Drive account the file skips the trash               |
+| COPY, MOVE, PROPPATCH, LOCK | No        | Answers `405` or `501`. macOS Finder needs LOCK to write, so it connects as read-only  |
+
+Every path segment is decoded once. `.`, `..`, empty names, encoded slashes, backslashes and control
+characters are refused before a provider is called. Failed sign-ins count for IP blocking.
+
+```sh
+rclone config create cloudrive-dav webdav url=https://s3.example.org/v1/webdav/ vendor=other \
+  user=<ACCESS_KEY_ID> pass=$(rclone obscure <SECRET>)
+rclone ls cloudrive-dav:my-bucket
+```
+
 ## Security
 
 - SigV4 verification is implemented in `internal/lib/sigv4` (verify only, stateless) and

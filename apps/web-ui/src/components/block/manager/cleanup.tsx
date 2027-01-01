@@ -68,6 +68,7 @@ export default function Cleanup({
   if (summary.isError || all.isError)
     return (
       <Failure
+        size="page"
         error={summary.error ?? all.error}
         retry={() => {
           void summary.refetch()

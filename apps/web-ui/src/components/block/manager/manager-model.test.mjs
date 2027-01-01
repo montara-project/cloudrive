@@ -3,9 +3,16 @@ import { expect, test } from 'bun:test'
 import { policyBody, policyForm, PolicyFormSchema } from '@/lib/api/dtos/manager-balance'
 import { GIB, limitsBody, limitsForm, LimitsFormSchema } from '@/lib/api/dtos/manager-capacity'
 
-import { counter, duplicateTargets, runBatches, transferPrefill } from './cleanup-model'
+import {
+  counter,
+  duplicateTargets,
+  reclaimable,
+  runBatches,
+  transferPrefill,
+} from './cleanup-model'
 import {
   byUrgency,
+  capacityStatus,
   filterCapacity,
   forecastText,
   needsAttention,
@@ -69,6 +76,18 @@ test('duplicate targets never include the kept copy or files that cannot be tras
   expect(chosen.every(({ keep }) => keep.file_id === '1' && keep.account_id === 'a')).toBe(true)
 })
 
+test('reclaimable bytes follow the kept copy and ignore copies without Trash', () => {
+  const archive = file('k', { account_id: 's3', actions: [], size: 10 })
+  const group = {
+    reclaimable_bytes: 22,
+    suggested_keep: { account_id: 's3', file_id: 'k' },
+    items: [archive, file('1'), file('2', { account_id: 'b', size: 12 })],
+  }
+  expect(reclaimable(group, group.suggested_keep)).toBe(22)
+  expect(reclaimable(group, { account_id: 'b', file_id: '2' })).toBe(10)
+  expect(reclaimable(group, { account_id: 'a', file_id: '1' })).toBe(12)
+})
+
 test('a transfer needs one account, known paths and at most 200 items', () => {
   expect(transferPrefill([file('1')])).toEqual({
     account_id: 'a',
@@ -103,6 +122,14 @@ test('trend keeps the width of missing days and survives one or flat samples', (
     [sample('2026-12-01', 7), sample('2026-12-02', 7)],
   ])
     for (const { x, y } of trend(list).points) expect([x, y].every(Number.isFinite)).toBe(true)
+})
+
+test('pooled storage has its own status without masking connection failures', () => {
+  const account = { status: 'active', measured_at: '2026-12-01', level: 'unknown' }
+  const org = { ...account, quota_kind: 'organization' }
+  expect(capacityStatus(org)).toBe('Org storage')
+  expect(capacityStatus({ ...org, failure: 'denied' })).toBe('Reconnect')
+  expect(capacityStatus({ ...account, quota_kind: 'personal' })).toBe('No limit known')
 })
 
 test('unknown capacity sorts last and forecasts never invent a date', () => {
@@ -179,12 +206,43 @@ test('policy forms round-trip and reject a target above the start level', () => 
     max_items: 50,
     destination_account_ids: [],
     shared_files: 'ownership',
+    archive_target_account_id: null,
+    archive_types: [],
   }
   const form = policyForm(policy)
   expect(policyBody(form)).toEqual(policy)
   expect(PolicyFormSchema.safeParse(form).success).toBe(true)
   for (const change of [{ target_percent: '80' }, { interval_hours: '5' }, { max_items: '1.5' }])
     expect(PolicyFormSchema.safeParse({ ...form, ...change }).success).toBe(false)
+})
+
+test('an archive rule needs a target and drops its types when it balances again', () => {
+  const form = policyForm({
+    interval_hours: 24,
+    trigger_percent: 80,
+    target_percent: 70,
+    min_size_bytes: 1048576,
+    min_age_days: 180,
+    max_items: 50,
+    enabled: true,
+    destination_account_ids: [],
+    shared_files: 'skip',
+    archive_target_account_id: 'cold',
+    archive_types: ['mp4', 'image/*'],
+  })
+  expect(form).toMatchObject({ archive: true, archive_types: 'mp4, image/*' })
+  expect(policyBody({ ...form, archive_types: ' .MP4;zip mp4,' }).archive_types).toEqual([
+    'mp4',
+    'zip',
+  ])
+  expect(policyBody({ ...form, archive: false })).toMatchObject({
+    archive_target_account_id: null,
+    archive_types: [],
+  })
+  const valid = (change) => PolicyFormSchema.safeParse({ ...form, ...change }).success
+  expect(valid({})).toBe(true)
+  expect(valid({ archive_target_account_id: '' })).toBe(false)
+  expect(valid({ archive_types: 'a_b' })).toBe(false)
 })
 
 test('only open proposals offer files, grouped by destination in requests of 25', () => {
@@ -278,4 +336,23 @@ test('reserve preview uses the default, linked reserves and pending writes', () 
     remaining: -6 * GIB,
   })
   expect(reservePreview({ ...account, available_bytes: null }, [], form)).toBeUndefined()
+})
+
+test('expanded subfolders keep their result and are not sent again on later pages', async () => {
+  const targets = Array.from({ length: 26 }, (_, i) => file(String(i)))
+  let calls = 0
+  const results = await runBatches(
+    targets,
+    async (batch) => {
+      calls++
+      return [
+        { ...targets[25], ok: false, error: 'Not empty' },
+        ...batch.map((item) => ({ ...item, ok: true })),
+      ]
+    },
+    String
+  )
+  expect(calls).toBe(1)
+  expect(results).toHaveLength(26)
+  expect(results[0].error).toBe('Not empty')
 })

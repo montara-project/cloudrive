@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -68,6 +69,7 @@ type poolView struct {
 		Known   int `json:"known_accounts"`
 		Unknown int `json:"unknown_accounts"`
 	} `json:"capacity"`
+	Routing   poolRouting  `json:"upload_routing"`
 	Members   []poolMember `json:"members"`
 	CreatedAt time.Time    `json:"created_at"`
 	UpdatedAt time.Time    `json:"updated_at"`
@@ -146,11 +148,15 @@ func lockPool(ctx context.Context, tx *sql.Tx, ws, pool uuid.UUID) error {
 // lockAccounts proves that no account was disconnected, reconfigured or moved
 // since it was read for the Google call.
 func lockAccounts(ctx context.Context, tx *sql.Tx, ws uuid.UUID, accounts []poolAccount) error {
+	return lockAccountsFrom(ctx, tx, ws, accounts, poolAccountSources)
+}
+
+func lockAccountsFrom(ctx context.Context, tx *sql.Tx, ws uuid.UUID, accounts []poolAccount, sources string) error {
 	accounts = slices.Clone(accounts)
 	slices.SortFunc(accounts, func(a, b poolAccount) int { return slices.Compare(a.ID[:], b.ID[:]) })
 	for _, a := range accounts {
 		var id uuid.UUID
-		err := tx.QueryRowContext(ctx, "SELECT a.id"+poolAccountSources+" AND a.workspace_id=$1 AND a.id=$2 AND a.category_epoch=$3 FOR SHARE OF a", ws, a.ID, a.Epoch).Scan(&id)
+		err := tx.QueryRowContext(ctx, "SELECT a.id"+sources+" AND a.workspace_id=$1 AND a.id=$2 AND a.category_epoch=$3 FOR SHARE OF a", ws, a.ID, a.Epoch).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errPoolChanged
 		}
@@ -162,8 +168,12 @@ func lockAccounts(ctx context.Context, tx *sql.Tx, ws uuid.UUID, accounts []pool
 }
 
 func (h *poolHandler) accounts(ctx context.Context, ws uuid.UUID) ([]poolAccount, error) {
+	return h.accountsFrom(ctx, ws, poolAccountSources)
+}
+
+func (h *poolHandler) accountsFrom(ctx context.Context, ws uuid.UUID, sources string) ([]poolAccount, error) {
 	rows, err := h.app.DB.QueryContext(ctx, `SELECT a.id,a.display_name,a.account_email,COALESCE(a.settings,'{}'),p.slug,p.protocol,a.category_epoch`+
-		poolAccountSources+" AND a.workspace_id=$1 ORDER BY a.id", ws)
+		sources+" AND a.workspace_id=$1 ORDER BY a.id", ws)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +193,7 @@ func (h *poolHandler) accounts(ctx context.Context, ws uuid.UUID) ([]poolAccount
 
 // loadPools reads stored state. A nil pool returns every pool of the workspace.
 func loadPools(ctx context.Context, q poolExec, ws uuid.UUID, pool *uuid.UUID) ([]poolView, error) {
-	rows, err := q.QueryContext(ctx, `SELECT sp.id,sp.name,sp.folder_id,sp.folder_name,sp.folder_owner_name,sp.folder_owner_email,sp.created_at,sp.updated_at,
+	rows, err := q.QueryContext(ctx, `SELECT sp.id,sp.name,sp.folder_id,sp.folder_name,sp.folder_owner_name,sp.folder_owner_email,sp.created_at,sp.updated_at,sp.upload_routing,
  m.account_id,m.role,m.permission_id,m.total_bytes,m.used_bytes,m.free_bytes,m.checked_at,a.display_name,a.account_email,
  CASE WHEN a.workspace_id=sp.workspace_id AND `+activeCategoryAccount+poolRoot+` THEN m.status ELSE 'disconnected' END
  FROM storage_pools sp JOIN storage_pool_members m ON m.pool_id=sp.id
@@ -199,7 +209,8 @@ func loadPools(ctx context.Context, q poolExec, ws uuid.UUID, pool *uuid.UUID) (
 		var p poolView
 		var m poolMember
 		var owner poolPerson
-		if err := rows.Scan(&p.ID, &p.Name, &p.FolderID, &p.FolderName, &owner.Name, &owner.Email, &p.CreatedAt, &p.UpdatedAt,
+		var routing []byte
+		if err := rows.Scan(&p.ID, &p.Name, &p.FolderID, &p.FolderName, &owner.Name, &owner.Email, &p.CreatedAt, &p.UpdatedAt, &routing,
 			&m.AccountID, &m.Role, &m.permissionID, &m.Total, &m.Used, &m.Free, &m.CheckedAt, &m.DisplayName, &m.Email, &m.Status); err != nil {
 			return nil, err
 		}
@@ -210,6 +221,9 @@ func loadPools(ctx context.Context, q poolExec, ws uuid.UUID, pool *uuid.UUID) (
 		if len(out) == 0 || out[len(out)-1].ID != p.ID {
 			if owner != (poolPerson{}) {
 				p.FolderOwner = &owner
+			}
+			if err := json.Unmarshal(routing, &p.Routing); err != nil {
+				return nil, err
 			}
 			out = append(out, p)
 		}

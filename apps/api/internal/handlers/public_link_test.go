@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,8 +24,15 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
 	"github.com/google/uuid"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
+
+func init() {
+	// SQLite lacks this PostgreSQL function. Stored times compare as text.
+	sqlite.MustRegisterScalarFunction("clock_timestamp", 0, func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) {
+		return time.Now().UTC().Format(time.DateTime), nil
+	})
+}
 
 type linkFile struct {
 	currentID  string
@@ -61,7 +69,7 @@ func TestPublicLinkLifecycle(t *testing.T) {
  CREATE TABLE workspaces(id TEXT,organization_id TEXT,name TEXT,slug TEXT,description TEXT,created_by TEXT,deleted_at TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
  CREATE TABLE providers(id TEXT,slug TEXT,protocol TEXT,is_active BOOLEAN,deleted_at TIMESTAMP);
  CREATE TABLE storage_accounts(id TEXT,organization_id TEXT,workspace_id TEXT,provider_id TEXT,status TEXT,deleted_at TIMESTAMP,settings TEXT);
- CREATE TABLE public_links(id TEXT,workspace_id TEXT,account_id TEXT,file_id TEXT,file_name TEXT,token_hash BLOB,created_at TIMESTAMP,expires_at TIMESTAMP,revoked_at TIMESTAMP);`)
+ CREATE TABLE public_links(id TEXT,workspace_id TEXT,account_id TEXT,file_id TEXT,file_name TEXT,token_hash BLOB,created_at TIMESTAMP,expires_at TIMESTAMP,revoked_at TIMESTAMP,password_hash TEXT,max_downloads INTEGER,download_count INTEGER DEFAULT 0);`)
 	uid, org, ws, account := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	exec("INSERT INTO organizations VALUES(?,NULL)", org)
 	exec("INSERT INTO organization_members(id,organization_id,user_id,role) VALUES(?,?,?,'owner')", uuid.New(), org, uid)

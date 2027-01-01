@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -22,11 +23,11 @@ import (
 )
 
 type cleanupDriveFile struct {
-	owner, name, mime, parent, md5, target, driveID string
-	size                                            int64
-	trashed, explicit, shared, denied               bool
-	hidden                                          bool // absent from listings
-	modified                                        time.Time
+	owner, name, mime, parent, md5, sha, target, driveID string
+	size                                                 int64
+	trashed, explicit, shared, denied                    bool
+	hidden                                               bool // absent from listings
+	modified                                             time.Time
 }
 
 // cleanupDrive is a stateful fake of the Drive v3 endpoints cleanup uses.
@@ -70,7 +71,7 @@ func (d *cleanupDrive) RoundTrip(r *http.Request) (*http.Response, error) {
 			out["parents"] = []string{f.parent}
 		}
 		if f.md5 != "" {
-			out["md5Checksum"], out["sha256Checksum"], out["size"] = f.md5, "sha-"+f.md5, jsonInt(f.size)
+			out["md5Checksum"], out["sha256Checksum"], out["size"] = f.md5, cmp.Or(f.sha, "sha-"+f.md5), jsonInt(f.size)
 		}
 		return out
 	}
@@ -79,7 +80,7 @@ func (d *cleanupDrive) RoundTrip(r *http.Request) (*http.Response, error) {
 		var match []string
 		for _, k := range slices.Sorted(maps.Keys(d.files)) {
 			f := d.files[k]
-			if f.hidden {
+			if f.hidden || strings.Contains(q, "trashed = false") && d.inTrash(k) {
 				continue
 			}
 			if m := cleanupParent.FindStringSubmatch(q); m != nil {

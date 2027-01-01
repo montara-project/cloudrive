@@ -1,11 +1,12 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { IconAlertTriangle, IconInfoCircle, IconKey } from '@tabler/icons-react'
+import { IconAlertTriangle, IconInfoCircle, IconKey, IconSearch } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import type { Pool } from '@/lib/api/models/pools'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { poolQueries } from '@/lib/api/queries/pools'
 
 import { plural } from '../dashboard/dashboard-model'
@@ -22,6 +23,8 @@ import {
   poolHeading,
   poolOutline,
 } from './pool-parts'
+import { PoolRoutingSection } from './pool-routing'
+import { PoolShare } from './pool-share'
 
 const columns =
   '@min-[52rem]:grid-cols-[minmax(0,1.5fr)_0.75fr_minmax(120px,0.85fr)_1.2fr_0.7fr_0.9fr] gap-x-2.5 @min-[62rem]:gap-x-4'
@@ -133,14 +136,16 @@ export function PoolOverview({ wsId, pool }: { wsId: string; pool: Pool }) {
         </section>
         <PoolDistributionCard wsId={wsId} pool={pool} filesReady={filesReady} colors={colors} />
       </div>
+      <PoolRoutingSection wsId={wsId} pool={pool} />
       <section className="space-y-3.5">
         <div className="flex flex-wrap gap-2 justify-between items-center">
           <h2 className={poolHeading}>Accounts</h2>
+          <PoolShare key={pool.id} wsId={wsId} pool={pool} />
           <Search
             label="Search by name or email"
             value={query}
             change={setQuery}
-            className="w-[295px] max-w-full"
+            className="ml-auto w-[295px] max-w-full"
           />
         </div>
         <div className="rounded-[15px] border">
@@ -199,7 +204,7 @@ export function PoolOverview({ wsId, pool }: { wsId: string; pool: Pool }) {
             ))}
           </ul>
           {!sorted.length && (
-            <p className="text-center p-6 text-muted-foreground">No accounts match your search.</p>
+            <PageEmpty icon={IconSearch} message="No accounts match your search." size="section" />
           )}
         </div>
       </section>

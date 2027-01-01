@@ -5,9 +5,17 @@ import { useState } from 'react'
 
 import type { DuplicateGroup } from '@/lib/api/dtos/manager-cleanup'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
-import { duplicateTargets, isKept, itemKey, type Choice } from './cleanup-model'
+import {
+  type Choice,
+  duplicateTargets,
+  isKept,
+  itemKey,
+  keepReasons,
+  reclaimable,
+} from './cleanup-model'
 import CleanupReview from './cleanup-review'
 import { CleanupRow } from './cleanup-row'
 import { count, Failure, More } from './parts'
@@ -20,7 +28,7 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
   const targets = duplicateTargets(groups, choices)
   if (query.isPending) return <LoadingRows label="Loading duplicates…" count={5} />
   if (query.isError && !groups.length)
-    return <Failure error={query.error} retry={() => void query.refetch()} />
+    return <Failure error={query.error} retry={() => void query.refetch()} size="section" />
   const choose = (group: DuplicateGroup, choice: Choice) =>
     setChoices(new Map(choices).set(group.md5 + group.size, choice))
   return (
@@ -28,7 +36,7 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
       {query.data?.pages.some((page) => page.metadata.partial) && (
         <p role="alert">These results are incomplete. Scan again to see everything.</p>
       )}
-      {!groups.length && <p className="text-muted-foreground">No duplicates found.</p>}
+      {!groups.length && <PageEmpty message="No duplicates found." size="section" />}
       {targets.length > 0 && (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 bg-background py-2">
           <span role="status" className="tabular-nums">
@@ -54,9 +62,11 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
             <li key={id} className="rounded-xl border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
                 <p>
-                  <span className="font-medium">{count(group.count, 'copy', 'copies')}</span> of{' '}
-                  {formatBytes(group.size)}. Extra copies use {formatBytes(group.reclaimable_bytes)}
-                  .{group.count > group.items.length && ` First ${group.items.length} shown.`}
+                  <span className="font-medium">{count(group.count, 'copy', 'copies')}</span>
+                  {group.accounts > 1 && ` in ${group.accounts} accounts`},{' '}
+                  {formatBytes(group.size)} each. You can free{' '}
+                  {formatBytes(reclaimable(group, keep))}.
+                  {group.count > group.items.length && ` First ${group.items.length} shown.`}
                 </p>
                 {others.length > 0 && (
                   <Button
@@ -106,6 +116,11 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
                         />
                         Keep this copy
                       </label>
+                      {isKept(item, group.suggested_keep) && (
+                        <p className="text-xs text-muted-foreground">
+                          {keepReasons[group.keep_reason]}
+                        </p>
+                      )}
                     </CleanupRow>
                   )
                 })}

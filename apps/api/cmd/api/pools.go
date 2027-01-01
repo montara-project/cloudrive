@@ -21,5 +21,6 @@ func registerPools(v1 fiber.Router, app *app.Application) {
 	v1.Patch(path+"/:poolId", m.Authorization, h.Update)
 	v1.Delete(path+"/:poolId", m.Authorization, h.Delete)
 	v1.Post(path+"/:poolId/refresh", m.Authorization, h.Refresh)
+	v1.Post(path+"/:poolId/members/share", m.Authorization, h.ShareMember)
 	v1.Get(path+"/:poolId/files", m.Authorization, h.Files)
 }

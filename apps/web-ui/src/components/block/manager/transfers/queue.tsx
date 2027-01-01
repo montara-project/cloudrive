@@ -5,6 +5,7 @@ import { useEffect, useRef } from 'react'
 
 import type { TransferJob } from '@/lib/api/dtos/transfer-center'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { isRestoring, transferQueries, useRefreshFolders } from '@/lib/api/queries/transfer-center'
 
 import { listHeader, primaryButton, SharedEmpty } from '../../drive/shared-controls'
@@ -164,7 +165,7 @@ export function Queue({
           ) : (
             list.data &&
             (pages.page > 1 ? (
-              <p className="p-6 text-center text-muted-foreground">No transfers on this page.</p>
+              <PageEmpty icon={IconTransfer} message="No transfers on this page." size="section" />
             ) : query || view !== 'all' ? (
               <SharedEmpty
                 icon={IconSearch}

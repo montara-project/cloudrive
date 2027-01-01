@@ -17,6 +17,7 @@ import {
   IconUser,
   IconUserCog,
   IconUsers,
+  IconSearch,
 } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { format } from 'date-fns'
@@ -25,6 +26,7 @@ import { toast } from 'sonner'
 
 import type { WorkspaceMember } from '@/lib/api/models/member'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 
 import { plural } from '../dashboard/dashboard-model'
@@ -278,7 +280,7 @@ export function SharedMembers({
         {rows.length ? (
           <Pager page={page} total={rows.length} label="members" />
         ) : (
-          <p className="p-8 text-center">No members match these filters.</p>
+          <PageEmpty icon={IconSearch} message="No members match these filters." size="section" />
         )}
       </div>
     </>

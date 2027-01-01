@@ -57,6 +57,10 @@ func (g *googleDownloadTransport) RoundTrip(r *http.Request) (*http.Response, er
 	case "nested":
 		extra = `,"parents":["folder"]`
 	case "external":
+	case "teamFile":
+		extra = `,"driveId":"team","parents":["teamFolder"]`
+	case "teamRestricted":
+		extra = `,"driveId":"team","parents":["teamFolder"],"capabilities":{"canDownload":false}`
 	case "multiple":
 		extra = `,"parents":["custom","other"]`
 	case "sharedMultiple":
@@ -131,12 +135,17 @@ func testGoogleDownload(t *testing.T, api *fiber.App, client *http.Client, ws, a
 	check(account, "link_external", "external", 403)
 	check(account, "link_sharedChild", "sharedChild", 403)
 	check(account, "link_multiple", "multiple", 403)
+	// A configured folder still excludes every shared drive.
+	check(account, "teamFile", "teamFile", 403)
 
 	exec(`UPDATE storage_accounts SET settings='{}' WHERE id=?`, account)
 	defer exec(`UPDATE storage_accounts SET settings='{"root_folder_id":"custom"}' WHERE id=?`, account)
 	check(account, "incoming.sharedChild", "sharedChild", 200)
 	check(account, "link_sharedChild", "sharedChild", 200)
 	check(account, "link_incoming.sharedChild", "sharedChild", 200)
+	check(account, "teamFile", "teamFile", 200)
+	check(account, "teamRestricted", "teamRestricted", 403)
+	check(foreign, "teamFile", "teamFile", 404)
 	check(account, "external", "external", 403)
 	check(account, "link_external", "external", 403)
 	check(account, "link_multiple", "multiple", 403)

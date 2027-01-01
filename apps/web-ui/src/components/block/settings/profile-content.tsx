@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query'
 
 import type { User } from '@/lib/api/models/user'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
 
@@ -35,7 +36,7 @@ export default function ProfileContent() {
         ) : isLoading ? (
           <LoadingRows label="Loading settings…" count={3} />
         ) : (
-          <p role="alert">Could not load your profile.</p>
+          <PageError message="Could not load your profile." />
         )}
       </div>
     </div>

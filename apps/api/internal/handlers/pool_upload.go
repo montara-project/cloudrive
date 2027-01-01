@@ -24,8 +24,11 @@ import (
 
 const (
 	poolUploadTimeout = 90 * time.Second
-	// Google needs multiples of 256 KiB, the API buffers at most 2 MiB.
-	poolChunkSize     = 1 << 20
+	// Google needs multiples of 256 KiB for every chunk but the last one.
+	poolChunkUnit = 256 << 10
+	// Clients may send less or more than the default, up to the maximum.
+	poolChunkSize     = 4 << 20
+	poolChunkMax      = 8 << 20
 	maxPoolUploadSize = 5 << 40
 )
 
@@ -41,6 +44,7 @@ type poolUploadGate interface {
 type poolUploadTargets struct {
 	Folder   string
 	Accounts []poolUploadAccount
+	Routing  poolRouting
 	// Partial means some members could not be checked now, so an empty or
 	// full list is not a final answer.
 	Partial bool
@@ -50,6 +54,8 @@ type poolUploads struct {
 	db   *sql.DB
 	box  *secretbox.SecretBox
 	gate poolUploadGate
+	// links is set for uploads that visitors send through an upload link.
+	links *uploadLinks
 }
 
 func (h *poolUploads) seal(b []byte) (string, error)   { return h.box.Encrypt(b) }
@@ -65,7 +71,7 @@ func (u *poolUpload) publicFile() string {
 
 func (u *poolUpload) view() fiber.Map {
 	v := fiber.Map{"id": u.ID, "pool_id": u.Pool, "folder_id": u.Folder, "name": u.Name, "size": u.Size, "mime_type": u.Mime,
-		"state": u.State, "offset": u.Sent, "chunk_size": poolChunkSize, "account_id": u.Account, "account_name": u.AccountName, "account_email": u.Email,
+		"state": u.State, "offset": u.Sent, "chunk_size": poolChunkSize, "max_chunk_size": poolChunkMax, "account_id": u.Account, "account_name": u.AccountName, "account_email": u.Email,
 		"failovers": u.Failovers, "file_id": nil, "reason": "", "created_at": u.CreatedAt, "updated_at": u.UpdatedAt, "finished_at": nil}
 	if id := u.publicFile(); id != "" {
 		v["file_id"] = id
@@ -88,6 +94,7 @@ func poolUploadFail(c fiber.Ctx, status int, code, message string, u *poolUpload
 	case "busy":
 		c.Set(fiber.HeaderRetryAfter, "1")
 	case "provider_busy":
+		poolUploadStats.add(&poolUploadStats.google)
 		c.Set(fiber.HeaderRetryAfter, "10")
 	}
 	return c.Status(status).JSON(body)
@@ -150,6 +157,11 @@ func (h *poolUploads) Create(c fiber.Ctx) error {
 	if len(c.Body()) > 8192 || json.Unmarshal(c.Body(), &in) != nil || !in.valid() {
 		return poolUploadFail(c, 400, "invalid_request", "Invalid file name, size or folder", nil)
 	}
+	return h.start(c, ws, user, pool, in)
+}
+
+// start runs a checked request. Upload links call it with their own scope.
+func (h *poolUploads) start(c fiber.Ctx, ws, user, pool uuid.UUID, in poolUploadInput) error {
 	raw, _ := json.Marshal([]any{in.Name, *in.Size, in.Mime, in.Folder})
 	sum := sha256.Sum256(raw)
 	ctx, cancel := context.WithTimeout(c.Context(), poolUploadTimeout)
@@ -293,7 +305,10 @@ func (h *poolUploads) Chunk(c fiber.Ctx) error {
 	chunk, err := readPoolChunk(c)
 	if err != nil {
 		c.RequestCtx().SetConnectionClose()
-		return poolUploadFail(c, 400, "invalid_chunk", "The chunk is incomplete or too large", u)
+		if errors.Is(err, errPoolChunkSize) {
+			return poolUploadFail(c, 413, "invalid_chunk", "The chunk is too large or has no length", u)
+		}
+		return poolUploadFail(c, 408, "chunk_incomplete", "The chunk did not arrive completely. Try again.", u)
 	}
 	offset, err := strconv.ParseInt(c.Query("offset"), 10, 64)
 	if err != nil {
@@ -314,15 +329,23 @@ func (h *poolUploads) Chunk(c fiber.Ctx) error {
 		return poolUploadFail(c, 409, "finished", "This upload has already finished", u)
 	case offset != u.Sent:
 		return poolUploadFail(c, 409, "offset_mismatch", "Continue from the returned offset", u)
-	case int64(len(chunk)) != min(poolChunkSize, u.Size-u.Sent):
+	case !validPoolChunk(int64(len(chunk)), u.Size-u.Sent):
 		return poolUploadFail(c, 400, "invalid_chunk", "Unexpected chunk length", u)
 	}
 	return h.respond(c, u, 200, h.advance(ctx, u, chunk))
 }
 
+// validPoolChunk accepts the rest of the file or a whole number of units.
+func validPoolChunk(n, left int64) bool {
+	return n == left || n > 0 && n < left && n%poolChunkUnit == 0
+}
+
+var errPoolChunkSize = errors.New("chunk length is missing or too large")
+
 func readPoolChunk(c fiber.Ctx) ([]byte, error) {
-	if n := c.Request().Header.ContentLength(); n < 0 || n > poolChunkSize {
-		return nil, io.ErrShortBuffer
+	n := c.Request().Header.ContentLength()
+	if n < 0 || n > poolChunkMax {
+		return nil, errPoolChunkSize
 	}
 	body := c.Request().BodyStream()
 	if body == nil {
@@ -332,10 +355,8 @@ func readPoolChunk(c fiber.Ctx) ([]byte, error) {
 	if err := c.RequestCtx().Conn().SetReadDeadline(time.Now().Add(poolUploadTimeout)); err != nil {
 		return nil, err
 	}
-	chunk, err := io.ReadAll(io.LimitReader(body, poolChunkSize+1))
-	if err == nil && len(chunk) != c.Request().Header.ContentLength() {
-		err = io.ErrUnexpectedEOF
-	}
+	chunk := make([]byte, n)
+	_, err := io.ReadFull(body, chunk)
 	return chunk, err
 }
 

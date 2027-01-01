@@ -79,6 +79,18 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 
 	// Application routes that require a bearer token.
 	v1 := r.Group("/v1")
+	// Before the limiter on /public-links: one file needs many chunk requests.
+	// The token stays in the Authorization header, see MaskPublicLink.
+	drops := handlers.NewUploadLinks(app)
+	v1.Get("/public-links/drop", drops.Open, drops.Info)
+	v1.Post("/public-links/drop/uploads", drops.Open, drops.Start)
+	v1.Get("/public-links/drop/uploads/:uploadId", drops.Open, drops.Status)
+	v1.Put("/public-links/drop/uploads/:uploadId/chunk", drops.Open, drops.Chunk)
+	v1.Post("/public-links/drop/uploads/:uploadId/cancel", drops.Open, drops.Cancel)
+	v1.Post("/workspaces/:wsId/pools/:poolId/upload-links", m.Authorization, drops.Create)
+	v1.Get("/workspaces/:wsId/pools/:poolId/upload-links", m.Authorization, drops.List)
+	v1.Delete("/workspaces/:wsId/pools/:poolId/upload-links/:linkId", m.Authorization, drops.Revoke)
+
 	links := handlers.NewPublicLinks(app)
 	v1.Use("/public-links", limiter.New(limiter.Config{Max: 30, Expiration: time.Minute}))
 	v1.Get("/public-links/metadata", links.Public(false))
@@ -182,6 +194,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	registerPoolStats(v1, app)
 	registerPools(v1, app)
 	registerPoolUploads(v1, app)
+	h.Collection.Register(v1, m.Authorization)
 	h.S3Gateway.RegisterCapacity(v1, m.Authorization)
 	h.S3Gateway.RegisterCleanup(v1, m.Authorization)
 	h.S3Gateway.RegisterTransfer(v1, m.Authorization)
@@ -200,7 +213,11 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Patch("/workspaces/:wsId/drive/:accountId/restore", m.Authorization, h.S3Gateway.DriveAction("restore"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/star", m.Authorization, h.S3Gateway.DriveStar)
 	v1.Get("/workspaces/:wsId/drive/:accountId/download", m.Authorization, h.S3Gateway.DriveAction("download"))
+	// <video> cannot send a bearer token; the signed URL carries the identity.
+	v1.Get("/workspaces/:wsId/drive/:accountId/media-url", m.Authorization, h.S3Gateway.DriveMediaURL)
+	v1.Get("/workspaces/:wsId/drive/:accountId/media", handlers.MediaAuthorization(app.Config.App.Secret), h.S3Gateway.DriveAction("download"))
 	v1.Put("/workspaces/:wsId/drive/:accountId/upload", m.Authorization, h.S3Gateway.DriveAction("upload"))
+	h.S3Gateway.RegisterDriveUploads(r, v1, m.Authorization)
 	v1.Post("/workspaces/:wsId/drive/:accountId/folder", m.Authorization, h.S3Gateway.DriveAction("folder"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/rename", m.Authorization, h.S3Gateway.DriveAction("rename"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/move", m.Authorization, h.S3Gateway.DriveAction("move"))

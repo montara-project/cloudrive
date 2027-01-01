@@ -8,10 +8,9 @@ import {
   IconFolderOpen,
   IconRefresh,
   IconTrash,
-  IconUpload,
 } from '@tabler/icons-react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { VirtualEntry, VirtualPool } from '@/lib/api/models/virtual-pools'
@@ -21,9 +20,11 @@ import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
 
 import FileIcon from '../dashboard/file-icon'
 import { primaryButton, SharedEmpty } from '../drive/shared-controls'
+import { UploadMenu, useUploadDrop } from '../drive/upload-menu'
 import { usePoolUploads } from '../pools/pool-upload-context'
 import { MAX_UPLOAD_NOTE } from './model'
 import { NewFolderButton, PrefixPath } from './prefix-path'
+import { VirtualPreview } from './preview'
 import { Problem } from './problem'
 
 const columns =
@@ -41,8 +42,8 @@ export function VirtualFiles({
   prefix: string
   open: (prefix: string) => void
 }) {
-  const input = useRef<HTMLInputElement>(null)
   const [deleting, setDeleting] = useState<VirtualEntry>()
+  const [previewing, setPreviewing] = useState<VirtualEntry>()
   const { virtual } = usePoolUploads()
   const { removeFile } = useVirtualPoolMutations(wsId)
   const listing = useInfiniteQuery(virtualPoolQueries.files(wsId, pool.id, prefix))
@@ -63,29 +64,8 @@ export function VirtualFiles({
     ).values(),
   ]
   const upload = virtual?.upload
-  useEffect(() => {
-    if (!upload) return
-    const drag = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes('Files')) return
-      // Outside the page content the browser would open the file and leave the app.
-      e.preventDefault()
-      if (
-        e.target instanceof Element &&
-        (!e.target.closest('#app-main') || e.target.closest('[role=dialog], [role=alertdialog]'))
-      ) {
-        e.dataTransfer.dropEffect = 'none'
-        return
-      }
-      const files = e.type === 'drop' ? [...e.dataTransfer.files] : []
-      if (files.length) upload(pool, files, prefix)
-    }
-    window.addEventListener('dragover', drag)
-    window.addEventListener('drop', drag)
-    return () => {
-      window.removeEventListener('dragover', drag)
-      window.removeEventListener('drop', drag)
-    }
-  })
+  const choose = (files: File[]) => upload?.(pool, files, prefix)
+  useUploadDrop(upload ? choose : undefined)
   return (
     <section aria-label="Pool files" className="space-y-3.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -108,24 +88,10 @@ export function VirtualFiles({
               open={open}
               className="h-10 rounded-full border-border px-4 font-extrabold shadow-none max-md:h-11"
             />
-            <Button
+            <UploadMenu
               className={primaryButton}
               title={`Drop files or upload · ${MAX_UPLOAD_NOTE}`}
-              onClick={() => input.current?.click()}
-            >
-              <IconUpload /> Upload files
-            </Button>
-            <input
-              ref={input}
-              type="file"
-              multiple
-              hidden
-              aria-label="Files to upload"
-              onChange={(e) => {
-                const chosen = [...(e.target.files ?? [])]
-                e.target.value = ''
-                if (chosen.length) virtual.upload(pool, chosen, prefix)
-              }}
+              choose={choose}
             />
           </>
         )}
@@ -152,7 +118,7 @@ export function VirtualFiles({
                   <Row
                     key={entry.key}
                     entry={entry}
-                    open={() => open(entry.key)}
+                    open={() => (entry.type === 'folder' ? open(entry.key) : setPreviewing(entry))}
                     downloading={download.isPending && download.variables.key === entry.key}
                     download={() => download.mutate(entry)}
                     busy={download.isPending}
@@ -178,6 +144,7 @@ export function VirtualFiles({
           )}
           {listing.isError ? (
             <Problem
+              size={entries.length ? undefined : 'section'}
               error={listing.error}
               retry={() =>
                 void (listing.isFetchNextPageError ? listing.fetchNextPage() : listing.refetch())
@@ -211,6 +178,17 @@ export function VirtualFiles({
           )}
         </>
       )}
+      {previewing && (
+        <VirtualPreview
+          wsId={wsId}
+          poolId={pool.id}
+          entry={previewing}
+          entries={entries}
+          downloadingKey={download.isPending ? download.variables.key : null}
+          download={(entry) => !download.isPending && download.mutate(entry)}
+          close={() => setPreviewing(undefined)}
+        />
+      )}
       <SimpleAlertDialog
         open={!!deleting}
         onOpenChange={(isOpen) => !isOpen && setDeleting(undefined)}
@@ -231,7 +209,7 @@ export function VirtualFiles({
 
 const rowAction = 'size-8 max-md:size-11 pointer-coarse:size-11'
 
-function Row({
+export function Row({
   entry,
   open,
   download,
@@ -274,21 +252,26 @@ function Row({
           </span>
         </button>
       ) : (
-        <div className="flex min-w-0 items-center gap-2.5">
+        <button
+          type="button"
+          aria-label={`Preview ${entry.name}`}
+          onClick={open}
+          className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 text-left hover:text-primary focus-visible:ring-2 pointer-coarse:min-h-11"
+        >
           <FileIcon
             fileName={entry.name}
             contentType={entry.content_type}
             className="size-[30px]"
           />
-          <div className="min-w-0">
-            <p className="truncate font-bold" title={entry.name}>
+          <span className="min-w-0">
+            <span className="block truncate font-bold" title={entry.name}>
               {entry.name}
-            </p>
-            <p className="text-[13px] text-muted-foreground tabular-nums @2xl:hidden">
+            </span>
+            <span className="block text-[13px] text-muted-foreground tabular-nums @2xl:hidden">
               {size} · {modified}
-            </p>
-          </div>
-        </div>
+            </span>
+          </span>
+        </button>
       )}
       <span className="hidden text-muted-foreground tabular-nums @2xl:block">
         {folder ? '' : modified}

@@ -3,13 +3,28 @@ import type { ReactNode } from 'react'
 import { axiosErrorMessage } from '@cloudrive/shared/lib'
 import { BusyLabel, Button } from '@cloudrive/shared/ui'
 
+import { PageError, type StatusSize } from '@/components/block/common/page-status'
 import { isDenied } from '@/components/block/pools/pool-parts'
 
-export function Failure({ error, retry }: { error: unknown; retry: () => void }) {
-  if (isDenied(error)) return <p role="alert">You no longer have access to Storage Manager.</p>
+export function Failure({
+  error,
+  retry,
+  size,
+}: {
+  error: unknown
+  retry: () => void
+  /** Set it to center the message in an otherwise empty page or section. */
+  size?: StatusSize
+}) {
+  const denied = isDenied(error)
+  const message = denied
+    ? 'You no longer have access to Storage Manager.'
+    : axiosErrorMessage(error)
+  if (size) return <PageError message={message} retry={denied ? undefined : retry} size={size} />
+  if (denied) return <p role="alert">{message}</p>
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2">
-      <span className="wrap-anywhere">{axiosErrorMessage(error)}</span>
+      <span className="wrap-anywhere">{message}</span>
       <Button type="button" variant="outline" onClick={retry}>
         Try again
       </Button>

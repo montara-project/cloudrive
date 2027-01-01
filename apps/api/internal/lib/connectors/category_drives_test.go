@@ -139,14 +139,14 @@ func TestCategoryDrivesSources(t *testing.T) {
 			case "/drive/v3/files/root":
 				return driveReply(200, `{"id":"actual","mimeType":"application/vnd.google-apps.folder"}`)
 			case "/drive/v3/files":
-				if q.Get("corpora") != "user" || q.Get("includeItemsFromAllDrives") != "true" || !strings.Contains(q.Get("fields"), "driveId") || !strings.Contains(q.Get("fields"), "owners(displayName)") {
+				if q.Get("corpora") != "user" || q.Get("includeItemsFromAllDrives") != "true" || !strings.Contains(q.Get("fields"), "driveId") || !strings.Contains(q.Get("fields"), "owners(displayName)") || !strings.Contains(q.Get("fields"), "canDownload") {
 					t.Fatal(q)
 				}
 				return driveReply(200, `{"files":[
  {"id":"x","name":"X","mimeType":"text/plain","driveId":"a","parents":["private"]},
  {"id":"y","name":"Y","mimeType":"text/plain","driveId":"b","parents":["private"]},
  {"id":"u","name":"U","mimeType":"text/plain","ownedByMe":true,"owners":[{"displayName":"Bob"}]},
- {"id":"s","name":"S","mimeType":"text/plain","ownedByMe":false,"owners":[{"displayName":"Alice"}]},
+ {"id":"s","name":"S","mimeType":"text/plain","ownedByMe":false,"owners":[{"displayName":"Alice"}],"capabilities":{"canDownload":false}},
  {"id":"z","name":"Z","mimeType":"text/plain","ownedByMe":true,"parents":["shared"]},
  {"id":"mine","name":"M","mimeType":"text/plain","parents":["actual"]}
  ]}`)
@@ -167,7 +167,7 @@ func TestCategoryDrivesSources(t *testing.T) {
 			if (item.ID == "s" && item.Owner != "Alice") || (item.ID == "u" && item.Owner != "") {
 				t.Fatal(item)
 			}
-			if item.Source != want[item.ID] || item.Unlinked != (item.Source != "my_drive") || item.Prefix != "" || (item.ID == "y" && item.DriveID != "b") {
+			if item.NoDownload != (item.ID == "s") || item.Source != want[item.ID] || item.Unlinked != (item.Source != "my_drive") || item.Prefix != "" || (item.ID == "y" && item.DriveID != "b") {
 				t.Fatal(item)
 			}
 			delete(want, item.ID)

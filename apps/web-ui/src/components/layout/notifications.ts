@@ -1,10 +1,13 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 
+import type { CapacityAlert } from '@/lib/api/dtos/manager-capacity'
 import type { TransferJob } from '@/lib/api/dtos/transfer-center'
 import type { Models } from '@/lib/api/models'
 import type { SyncAccount } from '@/lib/api/services/types/s3'
 
 import { nearCapacity, plural, signInStatuses } from '@/components/block/dashboard/dashboard-model'
+import { failures } from '@/components/block/manager/overview-model'
+import { reasonLabel } from '@/components/block/pools/pool-model'
 
 type Account = Models.StorageAccount & { label: string; providerName?: string }
 type Notice = {
@@ -17,35 +20,106 @@ type Notice = {
   search: Record<string, string>
 }
 
+const capacityDetail = {
+  full: 'Free up space or move files to another account.',
+  reserve: 'Smart uploads skip this account until you free up space.',
+  critical: 'Free up space or move files to another account.',
+  warning: 'Free up space before uploads are blocked.',
+  reserve_soon: 'At the current growth, uploads are blocked within 7 days.',
+}
+
+function alertNotice(alert: CapacityAlert, account?: Account): Notice {
+  const { id, at, count } = alert
+  const label = account?.label ?? 'Smart uploads'
+  const manager = { id, at, to: '/storage-manager' } as const
+  switch (alert.kind) {
+    case 'capacity': {
+      const title = {
+        full: 'is full',
+        reserve: 'reached its reserve',
+        reserve_soon: 'is close to its reserve',
+        critical: 'is almost full',
+        warning: 'is filling up',
+      }[alert.state]
+      return {
+        ...manager,
+        kind: 'capacity',
+        title: `${label} ${title}`,
+        detail: `${Math.floor(alert.used_percent ?? 0)}% used. ${capacityDetail[alert.state]}`,
+        search: { tab: 'overview' },
+      }
+    }
+    case 'upload':
+      return {
+        ...manager,
+        kind: 'error',
+        title: account ? `${label}: ${count} uploads failed` : `${count} smart uploads failed`,
+        detail: reasonLabel(alert.reason),
+        search: { tab: 'overview' },
+      }
+    case 'sync':
+      return {
+        id,
+        at,
+        kind: 'sync',
+        title: `${label} sync had ${count} problems`,
+        detail:
+          failures[alert.reason as keyof typeof failures] || 'Some files could not be verified.',
+        to: '/settings/sync',
+        search: { account: alert.account_id ?? '' },
+      }
+    case 'account':
+      return {
+        id,
+        at,
+        ...connection(alert.state, label, account?.providerName),
+        to: '/storage',
+        search: { status: alert.state },
+      }
+  }
+}
+
+function connection(status: string, label: string, provider?: string) {
+  return signInStatuses.includes(status)
+    ? ({
+        kind: 'login',
+        title: `${label} needs sign-in`,
+        detail: `Reconnect ${provider || 'this account'} to resume syncing.`,
+      } as const)
+    : ({
+        kind: 'error',
+        title: `${label} needs attention`,
+        detail: 'Check the storage connection.',
+      } as const)
+}
+
+/** With server `alerts`, only single sync problems and transfers are worked out here. */
 export function workspaceNotices(
   accounts: Account[],
   sync: SyncAccount[],
   jobs: TransferJob[],
-  storageAlerts: boolean
+  storageAlerts: boolean,
+  alerts?: CapacityAlert[]
 ) {
   const items: Notice[] = []
+  const repeated = new Set<string | null>()
+  const byId = new Map(accounts.map((account) => [account.id, account]))
+  for (const alert of alerts ?? []) {
+    const account = byId.get(alert.account_id ?? '')
+    if (alert.account_id && !account) continue
+    if (alert.kind === 'sync') repeated.add(alert.account_id)
+    if (alert.kind !== 'capacity' || storageAlerts) items.push(alertNotice(alert, account))
+  }
   const statuses = new Map(sync.map((item) => [item.account_id, item]))
   for (const account of accounts) {
     const { id, status, label, usage, updated_at: at } = account
     const storage = { to: '/storage', search: { status }, at } as const
-    if (signInStatuses.includes(status)) {
-      items.push({
-        ...storage,
-        id: `login:${id}:${at}`,
-        kind: 'login',
-        title: `${label} needs sign-in`,
-        detail: `Reconnect ${account.providerName || 'this account'} to resume syncing.`,
-      })
-    } else if (status === 'error') {
-      items.push({
-        ...storage,
-        id: `error:${id}:${at}`,
-        kind: 'error',
-        title: `${label} needs attention`,
-        detail: 'Check the storage connection.',
-      })
+    if (signInStatuses.includes(status) || status === 'error') {
+      if (alerts) continue
+      const notice = connection(status, label, account.providerName)
+      items.push({ ...storage, ...notice, id: `${notice.kind}:${id}:${at}` })
     } else if (status === 'active') {
-      if (storageAlerts && usage?.total_bytes && nearCapacity(account)) {
+      if (!alerts && storageAlerts && usage?.total_bytes && nearCapacity(account)) {
         items.push({
           ...storage,
           at: usage.checked_at,
@@ -56,7 +130,7 @@ export function workspaceNotices(
         })
       }
       const state = statuses.get(id)
-      if (state && (state.status === 'failed' || state.status === 'warning')) {
+      if (state && !repeated.has(id) && (state.status === 'failed' || state.status === 'warning')) {
         items.push({
           id: `sync:${id}:${state.status}:${state.updated_at ?? at}`,
           kind: 'sync',
@@ -85,6 +159,12 @@ export function workspaceNotices(
     })
   }
   return items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+}
+
+/** Forgets a quota problem once it is over, so that it is reported if it returns. */
+export function liveNoticeIds(ids: string[], alerts: CapacityAlert[]) {
+  const live = new Set(alerts.map((alert) => alert.id))
+  return ids.filter((id) => !id.startsWith('alert:capacity:') || live.has(id))
 }
 
 export function readNoticeIds(key: string): string[] {

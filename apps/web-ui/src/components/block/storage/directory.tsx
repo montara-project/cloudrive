@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 
 import type { View, Preferences } from '@/lib/api/models/account-directory'
 
+import { PageEmpty, PageError } from '@/components/block/common/page-status'
 import { useAccountPins } from '@/components/layout/sidebar/use-account-pins'
 import { queries } from '@/lib/api/queries'
 import { useDirectoryPreferences } from '@/lib/api/queries/account-directory'
@@ -142,9 +143,7 @@ export function Directory({ ws, org, user, connect }: Props) {
         </Button>
       </header>
       {accounts.isError ? (
-        <p role="alert">
-          Could not load accounts. <button onClick={reload}>Retry</button>
-        </p>
+        <PageError message="Could not load accounts." retry={reload} />
       ) : accounts.isPending || providers.isPending ? (
         <LoadingRows count={5} label="Loading accounts…" />
       ) : !entries.length ? (
@@ -362,11 +361,12 @@ export function Directory({ ws, org, user, connect }: Props) {
               />
             </>
           ) : (
-            <div className="rounded-xl border p-8 text-center">
-              No matching accounts.{' '}
-              <button className="text-primary cursor-pointer" onClick={() => change(defaults)}>
-                Reset filters
-              </button>
+            <div className="rounded-xl border">
+              <PageEmpty icon={IconSearch} message="No matching accounts." size="section">
+                <button className="text-primary cursor-pointer" onClick={() => change(defaults)}>
+                  Reset filters
+                </button>
+              </PageEmpty>
             </div>
           )}
           {focused >= 0 && (

@@ -26,6 +26,7 @@ import { accountBrand } from '@/components/block/storage/storage-source'
 import { accountLabels } from '@/components/layout/account-labels'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { driveItem } from '@/lib/api/models/collection'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
@@ -39,8 +40,8 @@ import { Tools704 } from './tools704'
 const Access703 = lazy(() =>
   import('./access703').then(({ Access703 }) => ({ default: Access703 }))
 )
-const DrivePreview = lazy(() =>
-  import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
+const AddToCollection = lazy(() =>
+  import('../collections/add-to-collection').then((m) => ({ default: m.AddToCollection }))
 )
 const ShareDialog = lazy(() =>
   import('./public-links').then(({ ShareDialog }) => ({ default: ShareDialog }))
@@ -52,11 +53,15 @@ const opening = (
   </span>
 )
 
-function validName(name: string) {
+export function validName(name: string) {
   return name.trim() && !name.includes('/') && !name.includes('\\') && name !== '.' && name !== '..'
 }
 
 export function useDriveActions(wsId: string, prefix = '', clipboard701 = false) {
+  type Preview = { entry: DriveEntry; entries: DriveEntry[] }
+  const [preview, setPreview] = useState<Preview & { wsId: string; prefix: string }>()
+  if (preview && (preview.wsId !== wsId || preview.prefix !== prefix)) setPreview(undefined)
+  const openPreview = (next?: Preview) => setPreview(next && { ...next, wsId, prefix })
   const files = useFiles701(wsId, prefix)
   const { orgId } = useWorkspaceContext()
   const { data: session } = useSession()
@@ -119,6 +124,8 @@ export function useDriveActions(wsId: string, prefix = '', clipboard701 = false)
   }
   return {
     role,
+    preview,
+    openPreview,
     files,
     clipboard701,
     googleProviderId: providers.data?.data.find((p) => p.slug === 'google_drive')?.id,
@@ -300,12 +307,13 @@ export function DriveMenu({
 }) {
   const [access703, setAccess703] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [collecting, setCollecting] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const { targets, run, busy } = actions
   const prefix = entry.prefix ?? actions.prefix
   const editable = targets.some((t) => t.id === entry.account_id)
   const target = actions.byAccount.get(entry.account_id)
-  const [preview, setPreview] = useState(false)
+  const preview = () => actions.openPreview({ entry, entries })
   const [dialog, setDialog] = useState<'rename' | 'move' | 'delete'>()
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
@@ -323,7 +331,7 @@ export function DriveMenu({
   const [open, setOpen] = useState(false)
   const [point, setPoint] = useState<{ x: number; y: number }>()
   useImperativeHandle(ref, () => ({
-    preview: () => setPreview(true),
+    preview,
     show: (position) => {
       if (!busy) {
         setPoint(position)
@@ -430,9 +438,7 @@ export function DriveMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align={point ? 'start' : 'end'}>
           {openFolder && <DropdownMenuItem onSelect={openFolder}>Open folder</DropdownMenuItem>}
-          {previewable && (
-            <DropdownMenuItem onSelect={() => setPreview(true)}>Preview</DropdownMenuItem>
-          )}
+          {previewable && <DropdownMenuItem onSelect={preview}>Preview</DropdownMenuItem>}
           {previewable && (!native || pdf) && (
             <DropdownMenuItem onSelect={download}>
               {pdf ? 'Download PDF' : 'Download'}
@@ -444,6 +450,11 @@ export function DriveMenu({
           {hasTools && (
             <DropdownMenuItem onSelect={() => setToolsOpen(true)}>
               Google Drive tools
+            </DropdownMenuItem>
+          )}
+          {editable && (
+            <DropdownMenuItem onSelect={() => setCollecting(true)}>
+              Add to collection
             </DropdownMenuItem>
           )}
           {editable && (canOrganize || previewable) && (
@@ -540,24 +551,12 @@ export function DriveMenu({
           onOpenChange={setToolsOpen}
         />
       )}
-      {preview && previewable && (
+      {collecting && (
         <Suspense fallback={opening}>
-          <DrivePreview
-            byAccount={actions.byAccount}
-            pendingAction={actions.pendingAction}
-            entry={entry}
-            entries={entries.filter(
-              (e) =>
-                !e.read_only &&
-                !e.unlinked &&
-                e.type === 'file' &&
-                validName(e.name) &&
-                actions.readable.some((t) => t.id === e.account_id)
-            )}
+          <AddToCollection
             wsId={actions.wsId}
-            prefix={actions.prefix}
-            close={() => setPreview(false)}
-            run={run}
+            item={driveItem(entry, prefix)}
+            close={() => setCollecting(false)}
           />
         </Suspense>
       )}

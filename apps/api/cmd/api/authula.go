@@ -137,7 +137,7 @@ func newAuthula(application *app.Application, authulaDB *bun.DB) *authula.Auth {
 				AllowedOrigins:   splitOrigins(cfg.App.CORSAllowedOrigins),
 				AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 				AllowedHeaders:   []string{"Origin", "Content-Type", "Accept", "Authorization", "Cookie", "Set-Cookie", middlewares.HeaderTurnstileResponse},
-				MaxAge:           time.Hour,
+				MaxAge:           24 * time.Hour,
 			},
 		}),
 		authulaconfig.WithRouteMappings(routeMappings()),

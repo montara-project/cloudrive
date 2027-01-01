@@ -1,12 +1,11 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@cloudrive/shared/ui'
-import { IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useState, useRef } from 'react'
 
 import type { DriveEntry, FailedAccount } from '@/lib/api/services/types/s3'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { listingLabels } from '@/components/layout/account-labels'
 import { accountName as cleanName } from '@/components/layout/account-name'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
@@ -33,6 +32,7 @@ import { DrivePagination } from './drive-pagination'
 import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 import { Files701Toolbar, uniqueEntries701 } from './files701'
+import { PreviewHost } from './preview-host'
 import { Transfer702 } from './transfer702'
 import { useVirtualDrives, VirtualDrivesSection } from './virtual-drives'
 
@@ -50,7 +50,14 @@ export default function DriveContent() {
   const term = q.trim()
   const searching = !!term
   const showDrives =
-    !account && !searching && !accounts && !providers && type === 'all' && time === 'all'
+    !account &&
+    !raw &&
+    !rawId &&
+    !searching &&
+    !accounts &&
+    !providers &&
+    type === 'all' &&
+    time === 'all'
   const drives = useVirtualDrives(showDrives)
   const [originalsWorkspace, setOriginalsWorkspace] = useState<string>()
   const revealed = !!wsId && originalsWorkspace === wsId
@@ -210,7 +217,7 @@ export default function DriveContent() {
   const virtualDrives = showDrives && (
     <VirtualDrivesSection
       drives={drives}
-      shortcuts={split.shortcuts}
+      key={wsId}
       originals={split.hidden}
       revealed={revealed}
       toggleOriginals={() => {
@@ -288,17 +295,10 @@ export default function DriveContent() {
   if (!wsId) {
     return (
       <div className="flex flex-col gap-4">
-        <Empty className="rounded-2xl border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconFolder />
-            </EmptyMedia>
-            <EmptyTitle>No workspace selected</EmptyTitle>
-            <EmptyDescription>
-              Pick a workspace in the sidebar to browse its provider drives.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <PageEmpty
+          message="No workspace selected"
+          description="Pick a workspace in the sidebar to browse its provider drives."
+        />
       </div>
     )
   }
@@ -316,6 +316,13 @@ export default function DriveContent() {
     !pages.some((p) => p.metadata.partial)
   return (
     <div className="relative min-h-0 min-w-0 flex-1 font-nunito text-[#14243C] dark:text-foreground lg:mx-6 lg:mt-1 lg:-mb-1">
+      <PreviewHost
+        actions={actions}
+        selection={{
+          has: (id) => checked.has(id),
+          toggle: (id) => setSelection({ context, ids: selectRange([id], '', id, checked) }),
+        }}
+      />
       <div className="@container/toolbar absolute inset-0 flex flex-col gap-3 overflow-y-auto text-sm [--muted-foreground:#465f7c] [--primary:#0078d4] dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff]">
         {first ? (
           <FirstConnection key={wsId} wsId={wsId} />
@@ -421,6 +428,7 @@ export default function DriveContent() {
               />
               <DriveViewToggle view={view} setView={setView} />
             </div>
+            {virtualDrives}
             <div className="flex min-h-[min(32dvh,180px)] flex-1 flex-col overflow-hidden rounded-[15px] border">
               <div key={context} className="@container flex min-h-0 flex-1 flex-col">
                 <DriveEntries
@@ -443,22 +451,24 @@ export default function DriveContent() {
                   sort={sort}
                   changeSort={changeSort}
                 >
-                  {virtualDrives}
                   {notes}
                   {invalid ? (
                     <p className="p-5">Enter 2 to 200 characters to search.</p>
                   ) : query.isLoading || (searching && term !== debounced) ? (
                     <DriveRowsSkeleton grid={view === 'grid'} />
                   ) : !filtered.length ? (
-                    <p className="py-12 text-center text-sm text-muted-foreground max-md:[@media(max-height:24rem)]:py-0">
-                      {query.isError || failures.size
-                        ? 'No entries available.'
-                        : entries.length || searching
-                          ? 'No matching entries on loaded pages.'
-                          : split.hidden
-                            ? 'All loaded items are in the virtual drives above.'
-                            : 'No files yet.'}
-                    </p>
+                    <PageEmpty
+                      message={
+                        query.isError || failures.size
+                          ? 'No entries available.'
+                          : entries.length || searching
+                            ? 'No matching entries on loaded pages.'
+                            : split.hidden
+                              ? 'All loaded items are in the virtual drives above.'
+                              : 'No files yet.'
+                      }
+                      size="section"
+                    />
                   ) : null}
                 </DriveEntries>
               </div>

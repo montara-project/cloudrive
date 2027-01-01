@@ -4,12 +4,7 @@ import { lexer } from 'marked'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { archiveXml, readArchive } from '../src/components/block/drive/preview-archive'
-import {
-  format,
-  formatClock,
-  mediaAllowed,
-  step,
-} from '../src/components/block/drive/preview-format'
+import { format, formatClock, step } from '../src/components/block/drive/preview-format'
 import { markdown, source, tableRows } from '../src/components/block/drive/preview-text'
 
 for (const [kind, extensions] of Object.entries({
@@ -67,17 +62,6 @@ test('clock floors, pads and guards non-finite durations', () => {
   expect(formatClock(3725)).toBe('1:02:05')
   for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -5])
     expect(formatClock(bad)).toBe('0:00')
-})
-test('media grants reject another user, another file, logout and expiration', () => {
-  const grant = { user: 'u', url: 'a', until: 123 }
-  expect(mediaAllowed(grant, 'a', 'u', 122)).toBe(true)
-  for (const [url, user, now] of [
-    ['a', 'v', 120],
-    ['a', undefined, 120],
-    ['b', 'u', 120],
-    ['a', 'u', 123],
-  ])
-    expect(mediaAllowed(grant, url, user, now)).toBe(false)
 })
 test('zip lists entries without running content and Office requires expected parts', async () => {
   const zip = new ZipWriter(new BlobWriter(), { useWebWorkers: false })

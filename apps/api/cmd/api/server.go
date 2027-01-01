@@ -39,7 +39,10 @@ func clientIPHeader() string {
 	return "X-Forwarded-For"
 }
 
-var poolChunkPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads/[^/]+/chunk/?$`)
+var poolChunkPath = regexp.MustCompile(`(?i)^/v1/(workspaces/[^/]+/(pools|virtual-pools|drive)/[^/]+|public-links/drop)/uploads/[^/]+/chunk/?$`)
+
+// Create, status and cancel. A batch needs at least one of them per file.
+var poolSessionPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads(/[^/]+(/cancel)?)?/?$`)
 
 func serve(app *app.Application) error {
 	trustedProxies := app.Config.App.TrustedProxies
@@ -105,6 +108,7 @@ func serve(app *app.Application) error {
 	// Middleware
 	server.Use(recover.New())
 	server.Use("/v1/public-links", handlers.MaskPublicLink)
+	server.Use(handlers.MaskMediaToken)
 	// Sentry reports panics, and only when a DSN is configured.
 	if dsn := app.Config.Sentry.DSN; dsn != "" {
 		if err := sentry.Init(sentry.ClientOptions{
@@ -136,17 +140,7 @@ func serve(app *app.Application) error {
 	// routes under authBasePath such as /v1/auth/providers).
 	allowOrigins := splitOrigins(app.Config.App.CORSAllowedOrigins)
 
-	server.Use(cors.New(cors.Config{
-		Next: func(c fiber.Ctx) bool {
-			return strings.HasPrefix(c.Path(), authBasePath) && !isAppAuthRoute(c.Path())
-		},
-		AllowOrigins:     allowOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
-		AllowHeaders:     []string{"Range", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
-		AllowCredentials: true,
-		MaxAge:           3600,
-	}))
+	server.Use(apiCORS(allowOrigins))
 
 	// Rate Limit. The limit is keyed on the client IP; loopback is exempted
 	// only in development so local tooling is not throttled. In production the
@@ -181,7 +175,8 @@ func serve(app *app.Application) error {
 	var gateway *fiber.App
 	if app.Config.S3.APIPort != 0 {
 		gateway = fiber.New(fiber.Config{
-			BodyLimit: 5 * 1024 * 1024 * 1024, // 5GB: object PUT streams through
+			BodyLimit:      5 * 1024 * 1024 * 1024, // 5GB: object PUT streams through
+			RequestMethods: s3gateway.Methods,
 			// Body must be a stream, not a buffered copy: object PUTs are
 			// proxied to the backing store as they arrive.
 			StreamRequestBody: true,
@@ -204,11 +199,9 @@ func serve(app *app.Application) error {
 		})
 
 		// The gateway answers every auth failure (unknown access key, bad
-		// signature, foreign bucket) with 403.
+		// signature, foreign bucket) with 403, or with 401 on WebDAV.
 		gatewayIPBlockConfig := ipBlockConfig
-		gatewayIPBlockConfig.IsFailure = func(c fiber.Ctx) bool {
-			return c.Response().StatusCode() == fiber.StatusForbidden
-		}
+		gatewayIPBlockConfig.IsFailure = s3gateway.AuthFailed
 		gatewayIPBlockConfig.Denied = func(c fiber.Ctx) error {
 			return c.Status(fiber.StatusForbidden).SendString("AccessDenied")
 		}
@@ -268,11 +261,26 @@ func serve(app *app.Application) error {
 	return err
 }
 
-// skipRateLimit reports which requests bypass the rate limiter: explicit
-// RATE_LIMIT_EXEMPT_IPS entries, plus loopback in development so local tooling
-// is not throttled.
+func apiCORS(allowOrigins []string) fiber.Handler {
+	return cors.New(cors.Config{
+		Next: func(c fiber.Ctx) bool {
+			return strings.HasPrefix(c.Path(), authBasePath) && !isAppAuthRoute(c.Path())
+		},
+		AllowOrigins:     allowOrigins,
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
+		AllowHeaders:     []string{"Range", "Upload-Offset", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
+		AllowCredentials: true,
+		MaxAge:           86400,
+	})
+}
+
+// Skip preflights, explicit exemptions and development loopback traffic.
 func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 	return func(c fiber.Ctx) bool {
+		if c.Method() == fiber.MethodOptions {
+			return true
+		}
 		ip := c.IP()
 		return slices.Contains(exemptIPs, ip) || (isDev && (ip == "127.0.0.1" || ip == "::1"))
 	}
@@ -281,7 +289,7 @@ func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 // Avoid buffering event streams in the response compressor.
 func skipCompression(c fiber.Ctx) bool {
 	path := strings.ToLower(strings.TrimRight(c.Path(), "/"))
-	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/drive/categories/status")
+	return strings.HasSuffix(path, "/download") || strings.HasSuffix(path, "/media") || strings.HasSuffix(path, "/drive/categories/status")
 }
 
 // Many watch channels can notify us through one Google IP. Keep this
@@ -289,23 +297,47 @@ func skipCompression(c fiber.Ctx) bool {
 func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	watch := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute})
 	// A single large file can consume the entire interactive budget.
-	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute})
-	regular := limiter.New(limiter.Config{
-		Max:        100,
-		Expiration: 1 * time.Minute,
-		Next:       skipRateLimit(isDev, exemptIPs),
-		LimitReached: func(c fiber.Ctx) error {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"error": "Too many requests",
-			})
-		},
-	})
+	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute, LimitReached: poolLimitReached})
+	// Users behind one address share this. poolSessionLimit then bounds each user.
+	sessions := limiter.New(limiter.Config{Max: 2400, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs), LimitReached: poolLimitReached})
+	// One screen of tiles would otherwise use up the interactive budget.
+	thumbnails := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs)})
+	// Account polling and shell reads must not exhaust the browsing budget.
+	polling := regexp.MustCompile(`^/v1/(workspaces/[^/]+/drive/[^/]+/tools/changes|storage/accounts/[^/]+/quota)$`)
+	newLimit := func() fiber.Handler {
+		return limiter.New(limiter.Config{
+			Max:        100,
+			Expiration: 1 * time.Minute,
+			Next:       skipRateLimit(isDev, exemptIPs),
+			LimitReached: func(c fiber.Ctx) error {
+				return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+					"error": "Too many requests",
+				})
+			},
+		})
+	}
+	regular, shell, polls := newLimit(), newLimit(), newLimit()
 	return func(c fiber.Ctx) error {
+		if c.Method() == fiber.MethodGet {
+			switch c.Path() {
+			case "/v1/me", "/v1/organizations", "/v1/providers":
+				return shell(c)
+			}
+			if polling.MatchString(c.Path()) {
+				return polls(c)
+			}
+		}
 		if c.Method() == fiber.MethodPost && c.Path() == handlers.GoogleWatchPath {
 			return watch(c)
 		}
 		if c.Method() == fiber.MethodPut && poolChunkPath.MatchString(c.Path()) {
 			return chunks(c)
+		}
+		if (c.Method() == fiber.MethodPost || c.Method() == fiber.MethodGet) && poolSessionPath.MatchString(c.Path()) {
+			return sessions(c)
+		}
+		if c.Method() == fiber.MethodGet && strings.HasSuffix(c.Path(), "/media") && c.Query("thumbnail") == "true" {
+			return thumbnails(c)
 		}
 		return regular(c)
 	}

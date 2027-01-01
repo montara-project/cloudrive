@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 
 import { readArchive } from '../src/components/block/drive/preview-archive'
-import { mediaAllowed, step } from '../src/components/block/drive/preview-format'
+import { step } from '../src/components/block/drive/preview-format'
 import PDF from '../src/components/block/drive/preview-pdf'
 
 const root = createRoot(document.querySelector('#root'))
@@ -29,11 +29,7 @@ async function check(file) {
     const el = document.createElement(ext === 'mp4' ? 'video' : 'audio')
     const url = URL.createObjectURL(file)
     try {
-      if (
-        !mediaAllowed({ url, user: 'test', until: Date.now() + 10000 }, url, 'test', Date.now()) ||
-        step('ArrowRight', el.tagName) !== 0
-      )
-        return false
+      if (step('ArrowRight', el.tagName) !== 0) return false
       return await new Promise((resolve) => {
         el.onloadedmetadata = () => (el.currentTime = 1)
         el.onseeked = () => resolve(el.currentTime === 1)

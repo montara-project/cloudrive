@@ -1,19 +1,14 @@
-import {
-  Badge,
-  Button,
-  BusyLabel,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@cloudrive/shared/ui'
+import { Badge, Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@cloudrive/shared/ui'
 import { IconFolders, IconListCheck, IconPlus } from '@tabler/icons-react'
 import { useState, useEffect } from 'react'
 
 import type { TransferPrefill } from '@/lib/api/dtos/transfer-center'
 
+import { PageLoading } from '@/components/block/common/page-status'
 import { usePoolAccess } from '@/hooks/use-pool-access'
 import { parsePoolRef } from '@/lib/api/pool-ref'
+
+import type { TransferStart } from '../overview-model'
 
 import { primaryButton, SharedEmpty } from '../../drive/shared-controls'
 import { ConnectionDialog } from '../../storage/connection-dialog'
@@ -26,7 +21,11 @@ import { ReviewDialog } from './review-dialog'
 import { SetupDialog } from './setup-dialog'
 import { useTransferAccounts } from './use-transfer-accounts'
 
-type Props = { prefill?: TransferPrefill; onPrefillUsed?: () => void }
+type Props = {
+  initial?: TransferStart
+  prefill?: TransferPrefill
+  onPrefillUsed?: () => void
+}
 
 export default function Transfers(props: Props) {
   const { wsId, allowed } = usePoolAccess()
@@ -39,7 +38,7 @@ export default function Transfers(props: Props) {
   return <TransferCenter key={wsId} wsId={wsId} {...props} />
 }
 
-function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string }) {
+function TransferCenter({ wsId, initial, prefill, onPrefillUsed }: Props & { wsId: string }) {
   const { accounts, loading, error, retry } = useTransferAccounts(wsId)
   const [view, setView] = useState('browse')
   const [draft, setDraft] = useState<Draft & { clearSubmitted: () => void }>()
@@ -88,9 +87,9 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
           className="mt-4 min-w-0 data-[state=inactive]:hidden"
         >
           {loading ? (
-            <BusyLabel>Loading accounts…</BusyLabel>
+            <PageLoading label="Loading accounts…" />
           ) : error && !accounts.length ? (
-            <Problem error={error} retry={retry} />
+            <Problem error={error} retry={retry} size="page" />
           ) : accounts.length === 0 ? (
             <FirstConnection wsId={wsId} tab="transfers" />
           ) : accounts.length < 2 || !accounts.some((a) => !parsePoolRef(a.id)) ? (
@@ -108,6 +107,7 @@ function TransferCenter({ wsId, prefill, onPrefillUsed }: Props & { wsId: string
             </SharedEmpty>
           ) : (
             <DualPane
+              initial={initial}
               compareSlot={compareSlot}
               key={handover ?? 'browse'}
               wsId={wsId}

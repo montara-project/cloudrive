@@ -10,6 +10,7 @@ import {
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useState, type ComponentProps } from 'react'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { balanceQueries, useBalanceMutations } from '@/lib/api/queries/manager-balance'
 
 import { AccountPicker } from './account-picker'
@@ -39,6 +40,8 @@ export default function Rebalance({
     accounts.data?.find((item) => item.account_id === source)?.account_id ??
     accounts.data?.[0]?.account_id ??
     ''
+  const archive = !!accounts.data?.find((item) => item.account_id === selected)
+    ?.archive_target_account_id
   const active = open ?? rows.find((row) => row.state === 'open')?.id
   const ownership = useInfiniteQuery(balanceQueries.ownership(wsId))
   const showSetup =
@@ -90,7 +93,7 @@ export default function Rebalance({
                 ) : (
                   <>
                     <IconPlus />
-                    Create proposal
+                    {archive ? 'Preview archive' : 'Create proposal'}
                   </>
                 )}
               </Button>
@@ -100,7 +103,7 @@ export default function Rebalance({
         {proposals.isPending ? (
           <LoadingRows label="Loading proposals…" count={3} />
         ) : proposals.isError && !rows.length ? (
-          <Failure error={proposals.error} retry={() => void proposals.refetch()} />
+          <Failure error={proposals.error} retry={() => void proposals.refetch()} size="section" />
         ) : !rows.length ? (
           showSetup ? (
             <FirstProposalSetup
@@ -109,9 +112,10 @@ export default function Rebalance({
               onChange={setSource}
               disabled={propose.isPending}
               onCreate={create}
+              archive={archive}
             />
           ) : (
-            <p className="text-muted-foreground">No proposals yet.</p>
+            <PageEmpty icon={IconScale} message="No proposals yet." size="section" />
           )
         ) : (
           <ul className="space-y-3">
@@ -122,6 +126,7 @@ export default function Rebalance({
                     <strong className="mr-auto wrap-anywhere">
                       {proposal.source_name} · {formatBytes(proposal.estimated_bytes)}
                     </strong>
+                    {proposal.kind === 'archive' && <Badge appearance="light">Archive</Badge>}
                     <Badge appearance="light">{proposalStates[proposal.state]}</Badge>
                     <span className="text-muted-foreground">{when(proposal.created_at)}</span>
                     <Button variant="outline" onClick={() => setOpen(proposal.id)}>
@@ -180,12 +185,14 @@ function FirstProposalSetup({
   onChange,
   disabled,
   onCreate,
+  archive,
 }: {
   accounts: ComponentProps<typeof AccountPicker>['accounts']
   value: string
   onChange: (id: string) => void
   disabled: boolean
   onCreate: () => void
+  archive: boolean
 }) {
   return (
     <div className="flex flex-col gap-4 rounded-[15px] border border-[#dfe7f0] bg-card p-4 @4xl:flex-row dark:border-border">
@@ -221,7 +228,7 @@ function FirstProposalSetup({
             ) : (
               <>
                 <IconPlus />
-                Create proposal
+                {archive ? 'Preview archive' : 'Create proposal'}
               </>
             )}
           </Button>

@@ -12,7 +12,10 @@ function status(job: Job, keepBoth: boolean) {
     case 'accepted':
       return 'Accepted by provider'
     case 'oversize':
-      return job.reason ?? 'Too large · 64 MiB maximum'
+      return (
+        job.reason ??
+        (job.target.maxUpload ? 'Too large · 10,000 MiB maximum' : 'Too large · 64 MiB maximum')
+      )
     case 'skipped':
       return 'Skipped'
     case 'conflict':
@@ -28,7 +31,7 @@ function status(job: Job, keepBoth: boolean) {
     case 'sending':
       return job.sent === job.file.size
         ? 'Sent · awaiting provider'
-        : `${Math.floor((100 * job.sent) / job.file.size)}% sent`
+        : `${Math.floor((100 * job.sent) / job.file.size)}% sent${job.pace ? ' · ' + job.pace : ''}`
   }
 }
 

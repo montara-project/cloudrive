@@ -1,6 +1,7 @@
 import { formatBytes } from '@cloudrive/shared/lib'
 import {
   Button,
+  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -19,6 +20,7 @@ import {
   IconFolder,
   IconFolderShare,
   IconPencil,
+  IconTags,
   IconTrash,
   IconUsers,
 } from '@tabler/icons-react'
@@ -26,7 +28,7 @@ import {
 import type { PoolFile } from '@/lib/api/models/pools'
 
 import FileIcon from '../dashboard/file-icon'
-import { GoogleAccount } from '../drive/shared-controls'
+import { EmptyBadge, GoogleAccount } from '../drive/shared-controls'
 import { poolDriveUrl, poolPreviewFormat } from './pool-model'
 import { poolTime } from './pool-time'
 
@@ -35,29 +37,40 @@ export const fileColumns =
 
 type RowProps = {
   file: PoolFile
+  /** Show the Cloudrive upload time in place of the modified time. */
+  showUploaded: boolean
   names: Map<string, string>
   emails: Map<string, string | null>
   downloading: boolean
   canWrite: boolean
+  selected: boolean
+  /** `range` extends the selection from the last clicked row. */
+  onSelect: (range: boolean) => void
   open: () => void
   onPreview: () => void
   onDownload: () => void
   onRename: () => void
   onMove: () => void
+  /** Missing when no connected account can open the file. */
+  onCollect?: () => void
   onTrash: () => void
 }
 
 export function FileRow({
   file,
+  showUploaded,
   names,
   emails,
   downloading,
   canWrite,
+  selected,
+  onSelect,
   open,
   onPreview,
   onDownload,
   onRename,
   onMove,
+  onCollect,
   onTrash,
 }: RowProps) {
   const owner = file.owner
@@ -73,37 +86,50 @@ export function FileRow({
       data-pool-file={file.id}
       className={
         fileColumns +
+        (selected ? ' bg-primary/10' : '') +
         ' group grid grid-cols-[minmax(0,1fr)_auto_2.75rem] gap-y-0.5 py-2 transition-colors hover:bg-primary/5 focus-within:bg-primary/5 @min-[37rem]:min-h-[46px] @min-[37rem]:py-0'
       }
     >
-      <button
-        type="button"
-        aria-label={(file.is_folder ? 'Open folder ' : 'Preview ') + file.name}
-        onClick={file.is_folder ? open : onPreview}
-        className="col-span-2 flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-left @min-[37rem]:col-span-1 font-bold hover:text-primary focus-visible:ring-2"
-      >
-        {file.is_folder ? (
-          <span className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-primary/10">
-            <IconFolder className="size-4.5 text-primary" />
-          </span>
-        ) : (
-          <FileIcon
-            className={
-              'size-[30px] ' +
-              (file.mime_type.startsWith('image/')
-                ? 'bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-200'
-                : file.mime_type.startsWith('video/')
-                  ? 'bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-300'
-                  : '')
-            }
-            fileName={file.name}
-            contentType={file.mime_type}
+      <div className="col-span-2 flex min-w-0 items-center gap-2.5 @min-[37rem]:col-span-1">
+        {canWrite && (
+          <Checkbox
+            size="sm"
+            className="relative after:absolute after:-inset-3 @min-[37rem]:after:-inset-1.5"
+            aria-label={`Select ${file.name}`}
+            checked={selected}
+            onClick={(event) => onSelect(event.shiftKey)}
           />
         )}
-        <span className="truncate" title={file.name}>
-          {file.name}
-        </span>
-      </button>
+        <button
+          type="button"
+          aria-label={(file.is_folder ? 'Open folder ' : 'Preview ') + file.name}
+          onClick={file.is_folder ? open : onPreview}
+          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left font-bold hover:text-primary focus-visible:ring-2"
+        >
+          {file.is_folder ? (
+            <span className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-primary/10">
+              <IconFolder className="size-4.5 text-primary" />
+            </span>
+          ) : (
+            <FileIcon
+              className={
+                'size-[30px] ' +
+                (file.mime_type.startsWith('image/')
+                  ? 'bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-200'
+                  : file.mime_type.startsWith('video/')
+                    ? 'bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-300'
+                    : '')
+              }
+              fileName={file.name}
+              contentType={file.mime_type}
+            />
+          )}
+          <span className="truncate" title={file.name}>
+            {file.name}
+          </span>
+          {file.is_folder && file.empty_subtree && <EmptyBadge />}
+        </button>
+      </div>
       <div className="flex min-w-0 items-center gap-2 font-bold" title={owner}>
         <GoogleAccount />
         <span className="truncate">
@@ -151,8 +177,10 @@ export function FileRow({
       </div>
       <div className="flex flex-wrap gap-2 text-muted-foreground tabular-nums @min-[37rem]:contents">
         <span>
-          <span className="sr-only">Modified </span>
-          {poolTime(file.modified_at, 'files')}
+          <span className={showUploaded ? '@min-[37rem]:sr-only' : 'sr-only'}>
+            {showUploaded ? 'Uploaded ' : 'Modified '}
+          </span>
+          {poolTime(showUploaded ? file.uploaded_at : file.modified_at, 'files')}
         </span>
         <span className="text-right">
           {file.is_folder ? (
@@ -210,6 +238,12 @@ export function FileRow({
                 Open in Google Drive
               </a>
             </DropdownMenuItem>
+            {onCollect && (
+              <DropdownMenuItem onSelect={onCollect}>
+                <IconTags className="size-4" />
+                Add to collection
+              </DropdownMenuItem>
+            )}
             {canWrite && (
               <>
                 <DropdownMenuSeparator />

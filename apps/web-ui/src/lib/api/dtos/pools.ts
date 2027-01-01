@@ -1,6 +1,8 @@
 import { requiredString } from '@cloudrive/shared/lib'
 import z from 'zod'
 
+import type { PoolRouting } from '../models/pools'
+
 export const CreatePoolSchema = z.object({
   folder: requiredString('folder'),
   name: requiredString('name'),
@@ -29,7 +31,9 @@ export const PoolItemNameSchema = z.object({
 })
 
 export type CreatePoolDto = z.infer<typeof CreatePoolSchema>
-export type UpdatePoolDto = Partial<z.infer<typeof UpdatePoolSchema>>
+export type UpdatePoolDto = Partial<
+  z.infer<typeof UpdatePoolSchema> & { upload_routing: PoolRouting }
+>
 export type PoolItemNameFormDto = z.infer<typeof PoolItemNameSchema>
 
 export type CreatePoolFolderDto = {

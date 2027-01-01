@@ -72,3 +72,32 @@ export function freedNote(move: boolean, google: boolean) {
     ? 'Originals go to Trash, which still uses storage until it is emptied.'
     : 'Originals stay as older versions, which use storage until the bucket removes them.'
 }
+
+/** Project usage after a successful transfer and, for moves, removal of retained originals. */
+export function projectedUsage(
+  from: CapacityAccount | undefined,
+  to: CapacityAccount | undefined,
+  bytes: number,
+  move: boolean
+) {
+  if (
+    !from ||
+    !to ||
+    from.quota_group === to.quota_group ||
+    [from, to].some(
+      (a) =>
+        a.failure ||
+        a.partial ||
+        a.total_bytes === null ||
+        a.quota_kind === 'organization' ||
+        a.quota_kind === 'unverified'
+    ) ||
+    from.used_bytes === null ||
+    to.used_bytes === null
+  )
+    return
+  return {
+    source: [from.used_bytes, move ? Math.max(0, from.used_bytes - bytes) : from.used_bytes],
+    destination: [to.used_bytes, to.used_bytes + bytes],
+  }
+}

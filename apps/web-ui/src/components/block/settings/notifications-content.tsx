@@ -13,6 +13,7 @@ import {
 
 import type { User } from '@/lib/api/models/user'
 
+import { PageError } from '@/components/block/common/page-status'
 import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
 
@@ -51,7 +52,7 @@ export default function NotificationsContent() {
         ) : isLoading ? (
           <LoadingRows count={3} label="Loading settings…" />
         ) : (
-          <p role="alert">Could not load your notification preferences.</p>
+          <PageError message="Could not load your notification preferences." />
         )}
       </div>
     </div>

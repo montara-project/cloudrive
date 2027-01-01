@@ -1,7 +1,12 @@
+import { toastAxiosError } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
 import { IconFolderShare, IconRotate } from '@tabler/icons-react'
 
 import type { PoolDisabled } from '@/lib/api/models/pools'
+
+import { PageEmpty } from '@/components/block/common/page-status'
+import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { useUnhideFolder } from '@/lib/api/queries/manager-cleanup'
 
 type Props = {
   items: PoolDisabled[]
@@ -9,13 +14,14 @@ type Props = {
 }
 
 export function PoolDisabledList({ items, onRestore }: Props) {
-  if (!items.length)
-    return <p className="py-8 text-center text-muted-foreground">No disabled pools.</p>
+  const { wsId } = useWorkspaceContext()
+  const unhide = useUnhideFolder(wsId)
+  if (!items.length) return <PageEmpty message="No disabled pools." size="section" />
   return (
     <section data-pool-disabled-list>
       <p className="mt-1 text-xs text-muted-foreground">
-        These shared folders were removed from Cloudrive and will not be re-added automatically.
-        Restore any folder to verify live access and add it back.
+        Allow auto-detection to show a folder again, or restore it as a pool. Restore trashed
+        folders in Google Drive first.
       </p>
       <ul className="mt-3 divide-y rounded-xl border bg-background">
         {items.map((item) => (
@@ -40,6 +46,15 @@ export function PoolDisabledList({ items, onRestore }: Props) {
                 </a>
               </div>
             </div>
+            <Button
+              size="sm"
+              className="ml-auto"
+              variant="ghost"
+              disabled={unhide.isPending}
+              onClick={() => unhide.mutate(item.folder_id, { onError: toastAxiosError })}
+            >
+              Allow auto-detection
+            </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => onRestore(item)}>
               <IconRotate />
               Restore

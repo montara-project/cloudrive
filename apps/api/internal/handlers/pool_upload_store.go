@@ -146,10 +146,10 @@ func lockPoolUploads(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// reserve assigns the account with the most unreserved space. checked is the
+// reserve assigns the account that the pool's routing picks. checked is the
 // database time before the quotas were read: files finished since then are
 // not yet part of the reported usage. It returns nil when nothing fits.
-func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, list []poolUploadAccount, checked time.Time) (*poolUploadAccount, error) {
+func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, targets poolUploadTargets, checked time.Time) (*poolUploadAccount, error) {
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -162,7 +162,7 @@ func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, list []poolUpl
 	if err != nil {
 		return nil, err
 	}
-	best := pickPoolAccount(list, u.Tried, reserved, u.Size)
+	best := targets.Routing.pick(targets.Accounts, u, reserved)
 	if best == nil {
 		return nil, nil
 	}
@@ -194,6 +194,12 @@ func (h *poolUploads) recheck(ctx context.Context, u *poolUpload, a *poolUploadA
 		}
 		if !capacityFits(*a.Free-a.Reserve-held[a.Identity], u.Size) {
 			return connectors.ErrPoolStorageFull
+		}
+	}
+	// Google took time to answer, so this is the last word before the send.
+	if h.links != nil {
+		if err = h.links.permit(ctx, tx, u.Key); err != nil {
+			return err
 		}
 	}
 	if commit != nil {
@@ -248,9 +254,10 @@ func (h *poolUploads) insert(ctx context.Context, u *poolUpload, checked time.Ti
 	if err = lockPoolUploads(ctx, tx); err != nil {
 		return false, err
 	}
+	// Visitors of an upload link never end a recent upload of someone else.
 	rows, err := tx.QueryContext(ctx, `UPDATE storage_pool_uploads SET state='failed',reason=CASE WHEN final_md5='' THEN 'expired' ELSE 'unconfirmed' END,
  session='',hash_state=NULL,lease=NULL,finished_at=now() WHERE state='uploading' AND lease_until<now() AND idempotency_key<>$4
- AND (updated_at<now()-interval '24 hours' OR pool_id=$1 AND folder_id=$2 AND name=$3 AND final_md5='' AND updated_at<now()-interval '2 minutes') RETURNING `+poolUploadColumns, u.Pool, u.Folder, u.Name, u.Key)
+ AND (updated_at<now()-interval '24 hours' OR $5 AND pool_id=$1 AND folder_id=$2 AND name=$3 AND final_md5='' AND updated_at<now()-interval '2 minutes') RETURNING `+poolUploadColumns, u.Pool, u.Folder, u.Name, u.Key, h.links == nil)
 	if err != nil {
 		return false, err
 	}

@@ -14,6 +14,7 @@ import {
   SelectValue,
   Skeleton,
 } from '@cloudrive/shared/ui'
+import { IconUsers } from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import {
   Ban,
@@ -37,6 +38,7 @@ import { toast } from 'sonner'
 
 import type { Models } from '@/lib/api/models'
 
+import { PageEmpty } from '@/components/block/common/page-status'
 import { queries } from '@/lib/api/queries'
 
 import { filterInvitations, filterMembers, invitationStatus, organizationDate } from './directory'
@@ -223,20 +225,23 @@ export default function OrganizationDirectory(props: Props) {
             ))}
           </div>
           {!total && (
-            <p className="px-4 py-10 text-center text-muted-foreground">
-              {q || filter !== 'all' ? (
-                <>
-                  No matches.{' '}
-                  <button className="font-bold text-primary" onClick={reset}>
-                    Reset filters
-                  </button>
-                </>
-              ) : invites ? (
-                'No invitations yet.'
-              ) : (
-                'No members yet.'
+            <PageEmpty
+              icon={IconUsers}
+              message={
+                q || filter !== 'all'
+                  ? 'No matches.'
+                  : invites
+                    ? 'No invitations yet.'
+                    : 'No members yet.'
+              }
+              size="section"
+            >
+              {(q || filter !== 'all') && (
+                <button className="font-bold text-primary" onClick={reset}>
+                  Reset filters
+                </button>
               )}
-            </p>
+            </PageEmpty>
           )}
           {rows.map((item, index) => {
             if ('email' in item) {
@@ -403,20 +408,24 @@ export default function OrganizationDirectory(props: Props) {
               <Button
                 aria-label="Previous page"
                 variant="ghost"
-                size="icon"
+                size="xs"
+                mode="icon"
+                className="max-sm:size-8"
                 disabled={!current}
                 onClick={() => setPage(current - 1)}
               >
-                <ChevronLeft />
+                <ChevronLeft className="size-3.5" />
               </Button>
               <Button
                 aria-label="Next page"
                 variant="ghost"
-                size="icon"
+                size="xs"
+                mode="icon"
+                className="max-sm:size-8"
                 disabled={current + 1 >= pages}
                 onClick={() => setPage(current + 1)}
               >
-                <ChevronRight />
+                <ChevronRight className="size-3.5" />
               </Button>
             </div>
           )}

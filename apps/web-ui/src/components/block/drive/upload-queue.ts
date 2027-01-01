@@ -3,6 +3,8 @@ import { isAxiosError } from 'axios'
 
 import type { DriveAction } from '@/lib/api/services/types/s3'
 
+import { SpeedMeter, paceLabel } from '../pools/pool-rate'
+
 export type Destination = {
   id: string
   name: string
@@ -11,6 +13,7 @@ export type Destination = {
   provider?: string
   /** Set for queues that outlive a workspace switch, so each one shows only its own files. */
   workspace?: string
+  maxUpload?: number
 }
 export type Send = (request: Extract<DriveAction, { action: 'upload' }>) => Promise<void>
 
@@ -22,6 +25,7 @@ export type Job = {
   key: string
   controller: AbortController
   sent: number
+  pace?: string
   state:
     | 'queued'
     | 'sending'
@@ -46,7 +50,9 @@ export class UploadQueue {
   private tail = Promise.resolve()
   private notify: (jobs: Job[]) => void
   private describe: (error: unknown) => string
-  constructor(notify: (jobs: Job[]) => void, describe = uploadFailure) {
+  private resumable: boolean
+  constructor(notify: (jobs: Job[]) => void, describe = uploadFailure, resumable = false) {
+    this.resumable = resumable
     this.notify = notify
     this.describe = describe
   }
@@ -80,7 +86,10 @@ export class UploadQueue {
         key: prefix + file.name,
         controller: new AbortController(),
         sent: 0,
-        state: file.size > 64 * 1024 * 1024 ? 'oversize' : 'queued',
+        state:
+          file.size > (target.maxUpload ?? (this.resumable ? Infinity : 64 * 1024 * 1024))
+            ? 'oversize'
+            : 'queued',
       }
       this.jobs.push(job)
       if (pending(job)) this.enqueue(job, send)
@@ -106,6 +115,9 @@ export class UploadQueue {
     if (choice === 'retry' ? !['failed', 'canceled'].includes(job.state) : job.state !== 'conflict')
       return
     if (choice === 'replace' && !job.canReplace) return
+    if (job.state === 'canceled' && (this.resumable || job.target.maxUpload))
+      job.id = crypto.randomUUID()
+    job.pace = undefined
     job.canReplace = false
     job.controller = new AbortController()
     job.state = 'queued'
@@ -131,6 +143,8 @@ export class UploadQueue {
       controller: { signal },
     } = job
     if (signal.aborted || job.state !== 'queued') return
+    const meter = this.resumable || target.maxUpload ? new SpeedMeter() : undefined
+    let last: number | undefined
     job.state = 'sending'
     this.update()
     try {
@@ -147,7 +161,14 @@ export class UploadQueue {
           job.key = saved
         },
         onProgress: (loaded) => {
-          if (job.state !== 'sending') return
+          if (signal.aborted || job.state !== 'sending') return
+          if (meter) {
+            const now = Date.now()
+            if (last === undefined || loaded < job.sent) meter.reset(now)
+            else if (loaded > job.sent) meter.add(loaded - job.sent, now - last, now)
+            last = now
+            job.pace = paceLabel(meter.rate(now), file.size - loaded)
+          }
           job.sent = loaded
           this.update()
         },
