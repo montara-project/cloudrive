@@ -236,19 +236,19 @@ function Accounts({
             </span>
             <button
               aria-label="Previous page"
-              className="grid size-9 place-items-center rounded hover:bg-muted disabled:opacity-40"
+              className="grid size-7 max-sm:size-8 place-items-center rounded hover:bg-muted disabled:opacity-40"
               disabled={page === 0 || pending}
               onClick={() => changePage(page - 1)}
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft className="size-3.5" />
             </button>
             <button
               aria-label="Next page"
-              className="grid size-9 place-items-center rounded hover:bg-muted disabled:opacity-40"
+              className="grid size-7 max-sm:size-8 place-items-center rounded hover:bg-muted disabled:opacity-40"
               disabled={page + 1 >= pages || pending}
               onClick={() => changePage(page + 1)}
             >
-              <ChevronRight size={16} />
+              <ChevronRight className="size-3.5" />
             </button>
           </div>
         </div>

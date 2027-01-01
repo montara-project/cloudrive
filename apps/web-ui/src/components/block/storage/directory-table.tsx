@@ -231,24 +231,26 @@ export function DirectoryTable({
           Page {page + 1} of {pages}
         </span>
         <Button
-          size="icon"
+          size="xs"
+          mode="icon"
           variant="outline"
-          className="size-[30px] max-sm:size-9 shadow-none"
+          className="max-sm:size-8 shadow-none"
           aria-label="Previous page"
           disabled={!page}
           onClick={() => go(page - 1)}
         >
-          <IconChevronLeft />
+          <IconChevronLeft className="size-3.5" />
         </Button>
         <Button
-          size="icon"
+          size="xs"
+          mode="icon"
           variant="outline"
-          className="size-[30px] max-sm:size-9 shadow-none"
+          className="max-sm:size-8 shadow-none"
           aria-label="Next page"
           disabled={page + 1 >= pages}
           onClick={() => go(page + 1)}
         >
-          <IconChevronRight />
+          <IconChevronRight className="size-3.5" />
         </Button>
       </footer>
     </section>

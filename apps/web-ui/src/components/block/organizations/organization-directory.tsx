@@ -408,20 +408,24 @@ export default function OrganizationDirectory(props: Props) {
               <Button
                 aria-label="Previous page"
                 variant="ghost"
-                size="icon"
+                size="xs"
+                mode="icon"
+                className="max-sm:size-8"
                 disabled={!current}
                 onClick={() => setPage(current - 1)}
               >
-                <ChevronLeft />
+                <ChevronLeft className="size-3.5" />
               </Button>
               <Button
                 aria-label="Next page"
                 variant="ghost"
-                size="icon"
+                size="xs"
+                mode="icon"
+                className="max-sm:size-8"
                 disabled={current + 1 >= pages}
                 onClick={() => setPage(current + 1)}
               >
-                <ChevronRight />
+                <ChevronRight className="size-3.5" />
               </Button>
             </div>
           )}

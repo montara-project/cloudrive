@@ -108,24 +108,26 @@ export function Pager({
     >
       <span role="status">Page {pages.page.toLocaleString()}</span>
       <Button
-        size="icon"
+        size="xs"
+        mode="icon"
         variant="outline"
-        className="size-[30px] border-border max-md:size-11"
+        className="max-sm:size-8 border-border"
         aria-label="Previous page"
         disabled={pages.page === 1}
         onClick={() => show(pages.previous)}
       >
-        <IconChevronLeft />
+        <IconChevronLeft className="size-3.5" />
       </Button>
       <Button
-        size="icon"
+        size="xs"
+        mode="icon"
         variant="outline"
-        className="size-[30px] border-border max-md:size-11"
+        className="max-sm:size-8 border-border"
         aria-label="Next page"
         disabled={!next}
         onClick={() => next && !loading && show(() => pages.next(next))}
       >
-        <IconChevronRight />
+        <IconChevronRight className="size-3.5" />
       </Button>
     </nav>
   )
