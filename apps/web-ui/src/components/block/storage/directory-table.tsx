@@ -23,14 +23,15 @@ const badges = {
   healthy: ['Healthy', IconCircleCheck, 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'],
 } as const
 const grid =
-  'grid items-center gap-x-3 px-4 grid-cols-[1rem_minmax(0,1fr)_auto] @min-[62rem]:grid-cols-[1.5rem_minmax(0,2fr)_minmax(0,1fr)_9rem_minmax(0,1.15fr)_minmax(0,.75fr)_6.75rem_4rem]'
+  'grid items-center gap-x-3 px-4 @3xl:gap-x-2 @5xl:gap-x-4 grid-cols-[1rem_minmax(0,1fr)_auto] @3xl:grid-cols-[1rem_minmax(0,2fr)_minmax(6.75rem,1fr)_minmax(7rem,1.2fr)_minmax(0,.85fr)_7.5rem_6rem_calc(2*var(--action-size)+4px)]'
 const headers = [
   ['display_name', 'Account'],
   ['provider', 'Provider'],
-  ['status', 'Status'],
-  ['used_bytes', 'Storage used'],
+  ['used_bytes', 'Usage'],
   ['', 'Pool'],
+  ['status', 'Status'],
   ['sync', 'Last sync'],
+  ['', 'Actions'],
 ]
 export function DirectoryTable({
   page,
@@ -80,10 +81,10 @@ export function DirectoryTable({
           onCheckedChange={(v) => toggle(rows, !!v)}
         />
         {headers.map(([sort, label]) => (
-          <div className={sort === 'display_name' ? '' : 'hidden @min-[62rem]:block'} key={label}>
+          <div className={sort === 'display_name' ? '' : 'hidden @3xl:block'} key={label}>
             {sort ? (
               <button
-                className="flex items-center min-h-9 cursor-pointer gap-2 hover:text-primary"
+                className="flex items-center min-h-9 cursor-pointer gap-1 hover:text-primary"
                 onClick={() =>
                   change({ sort, dir: view.sort === sort && view.dir === 'asc' ? 'desc' : 'asc' })
                 }
@@ -109,6 +110,10 @@ export function DirectoryTable({
           const picked = selected.has(a.id)
           const group = groupName(r, view.group)
           const pools = r.pools.map((p) => p.name).join(', ') || '—'
+          const email = a.account_email?.trim().toLowerCase()
+          const duplicate =
+            email &&
+            (email === name.toLowerCase() || email === a.display_name?.trim().toLowerCase())
           const tags = labels[a.id]?.join(', ')
           return (
             <Fragment key={a.id}>
@@ -119,13 +124,12 @@ export function DirectoryTable({
                 data-account-row={a.id}
                 className={
                   grid +
-                  ' border-b gap-y-1 py-2 @min-[62rem]:py-1 hover:bg-primary/5 ' +
+                  ' border-b gap-y-1 py-2 @3xl:py-1 @3xl:min-h-[54px] hover:bg-primary/5 ' +
                   (current === a.id
                     ? 'bg-primary/10 shadow-[inset_2px_0_var(--primary)]'
                     : picked
                       ? 'bg-primary/[.06] '
-                      : '') +
-                  (picked ? ' @min-[62rem]:min-h-12' : ' @min-[62rem]:min-h-[54px]')
+                      : '')
                 }
               >
                 <Checkbox
@@ -137,52 +141,58 @@ export function DirectoryTable({
                 <button
                   onClick={() => open(a.id)}
                   aria-label={'Details for ' + name}
-                  className="min-w-0 text-left cursor-pointer hover:text-primary"
+                  className="min-w-0 max-md:min-h-11 text-left cursor-pointer hover:text-primary"
                 >
                   <span className="block truncate text-[15px] font-extrabold" title={name}>
                     {name}
                   </span>
-                  <span className="block text-xs text-muted-foreground truncate" title={identity}>
-                    {identity}
+                  <span className="flex gap-1 text-xs min-w-0">
+                    {!duplicate && (
+                      <span className="text-muted-foreground truncate" title={identity}>
+                        {identity}
+                      </span>
+                    )}
+                    {tags && (
+                      <span className="truncate text-primary" title={tags}>
+                        {tags}
+                      </span>
+                    )}
                   </span>
-                  {tags && (
-                    <span className="block truncate text-xs text-primary" title={tags}>
-                      {tags}
-                    </span>
-                  )}
                 </button>
-                <span className="flex gap-2 items-center min-w-0 col-start-2 @min-[62rem]:col-start-auto">
+                <span className="flex gap-1.5 text-[13px] [&>*:first-child]:shrink-0 items-center min-w-0 col-start-2 @3xl:col-start-auto">
                   <Logo row={r} />
-                  <span className="truncate">{r.providerName}</span>
+                  <span className="truncate" title={r.providerName}>
+                    {r.providerName}
+                  </span>
+                </span>
+                <div className="min-w-0 col-start-2 col-span-2 @min-[22rem]:col-span-1 @min-[22rem]:col-start-2 @3xl:col-start-auto tabular-nums text-[13px]">
+                  <Usage row={r} />
+                </div>
+                <span
+                  className="truncate col-start-2 col-span-2 @min-[22rem]:col-span-1 @min-[22rem]:col-start-3 @min-[22rem]:max-w-32 @3xl:max-w-none @3xl:col-start-auto"
+                  title={pools}
+                >
+                  <span className="@3xl:hidden">Pool · </span>
+                  {pools}
                 </span>
                 <button
                   onClick={() => open(a.id)}
                   className={
-                    'flex items-center justify-self-start max-w-full gap-1.5 rounded-lg px-2 py-1 font-extrabold text-xs cursor-pointer col-span-2 col-start-2 @min-[22rem]:col-start-3 @min-[22rem]:col-span-1 @min-[22rem]:justify-self-end @min-[62rem]:justify-self-start @min-[62rem]:col-start-auto ' +
+                    'flex items-center max-w-full gap-1.5 rounded-lg px-2 py-1 font-extrabold text-xs cursor-pointer relative after:absolute after:-inset-y-2 @3xl:after:hidden after:inset-x-0 col-start-3 row-start-2 justify-self-end @3xl:justify-self-start @3xl:col-start-auto @3xl:row-start-auto ' +
                     color
                   }
                 >
                   <Icon className="size-3.5" />
                   {text}
                 </button>
-                <div className="min-w-0 col-start-2 @min-[62rem]:col-start-auto tabular-nums text-[13px]">
-                  <Usage row={r} />
-                </div>
                 <span
-                  className="truncate col-start-2 @min-[22rem]:col-start-3 @min-[22rem]:max-w-28 @min-[62rem]:col-start-auto"
-                  title={pools}
-                >
-                  <span className="@min-[62rem]:hidden">Pool · </span>
-                  {pools}
-                </span>
-                <span
-                  className="text-muted-foreground text-[13px] col-start-2 col-span-2 @min-[62rem]:col-span-1 @min-[62rem]:col-start-auto"
+                  className="truncate text-muted-foreground text-[13px] col-start-2 col-span-2 @3xl:col-span-1 @3xl:col-start-auto"
                   title={a.last_synced_at ?? undefined}
                 >
-                  <span className="@min-[62rem]:hidden">Last sync · </span>
+                  <span className="@3xl:hidden">Last sync · </span>
                   {since(a.last_synced_at)}
                 </span>
-                <div className="flex justify-end gap-1 col-start-3 row-start-1 @min-[62rem]:col-start-auto @min-[62rem]:row-start-auto">
+                <div className="flex justify-end gap-1 col-start-3 row-start-1 @3xl:col-start-auto @3xl:row-start-auto">
                   <Pin row={r} pinned={pinned(a.id)} toggle={pin} />
                   {menu(r)}
                 </div>

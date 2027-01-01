@@ -7,7 +7,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@cloudrive/shared/ui'
-import { IconDots, IconChartPie, IconPencil, IconPlugOff, IconRefresh } from '@tabler/icons-react'
+import {
+  IconDotsVertical,
+  IconChartPie,
+  IconPencil,
+  IconPlugOff,
+  IconRefresh,
+} from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -43,7 +49,7 @@ export function useRowActions(wsId: string, refresh: (id: string) => void) {
             onKeyDown={(e) => setOpener(e.currentTarget)}
             className="core-action flex shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-primary/10 aria-expanded:text-primary"
           >
-            <IconDots className="size-4" />
+            <IconDotsVertical className="size-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
