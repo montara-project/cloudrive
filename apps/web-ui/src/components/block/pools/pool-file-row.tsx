@@ -20,6 +20,7 @@ import {
   IconFolder,
   IconFolderShare,
   IconPencil,
+  IconTags,
   IconTrash,
   IconUsers,
 } from '@tabler/icons-react'
@@ -50,6 +51,8 @@ type RowProps = {
   onDownload: () => void
   onRename: () => void
   onMove: () => void
+  /** Missing when no connected account can open the file. */
+  onCollect?: () => void
   onTrash: () => void
 }
 
@@ -67,6 +70,7 @@ export function FileRow({
   onDownload,
   onRename,
   onMove,
+  onCollect,
   onTrash,
 }: RowProps) {
   const owner = file.owner
@@ -233,6 +237,12 @@ export function FileRow({
                 Open in Google Drive
               </a>
             </DropdownMenuItem>
+            {onCollect && (
+              <DropdownMenuItem onSelect={onCollect}>
+                <IconTags className="size-4" />
+                Add to collection
+              </DropdownMenuItem>
+            )}
             {canWrite && (
               <>
                 <DropdownMenuSeparator />

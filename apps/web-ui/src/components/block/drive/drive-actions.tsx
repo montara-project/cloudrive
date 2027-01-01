@@ -26,6 +26,7 @@ import { accountBrand } from '@/components/block/storage/storage-source'
 import { accountLabels } from '@/components/layout/account-labels'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
+import { driveItem } from '@/lib/api/models/collection'
 import { queries } from '@/lib/api/queries'
 import { entryKey } from '@/lib/api/services/types/s3'
 
@@ -41,6 +42,9 @@ const Access703 = lazy(() =>
 )
 const DrivePreview = lazy(() =>
   import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
+)
+const AddToCollection = lazy(() =>
+  import('../collections/add-to-collection').then((m) => ({ default: m.AddToCollection }))
 )
 const ShareDialog = lazy(() =>
   import('./public-links').then(({ ShareDialog }) => ({ default: ShareDialog }))
@@ -300,6 +304,7 @@ export function DriveMenu({
 }) {
   const [access703, setAccess703] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [collecting, setCollecting] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const { targets, run, busy } = actions
   const prefix = entry.prefix ?? actions.prefix
@@ -446,6 +451,11 @@ export function DriveMenu({
               Google Drive tools
             </DropdownMenuItem>
           )}
+          {editable && (
+            <DropdownMenuItem onSelect={() => setCollecting(true)}>
+              Add to collection
+            </DropdownMenuItem>
+          )}
           {editable && (canOrganize || previewable) && (
             <>
               {' '}
@@ -539,6 +549,15 @@ export function DriveMenu({
           open={toolsOpen}
           onOpenChange={setToolsOpen}
         />
+      )}
+      {collecting && (
+        <Suspense fallback={opening}>
+          <AddToCollection
+            wsId={actions.wsId}
+            item={driveItem(entry, prefix)}
+            close={() => setCollecting(false)}
+          />
+        </Suspense>
       )}
       {preview && previewable && (
         <Suspense fallback={opening}>

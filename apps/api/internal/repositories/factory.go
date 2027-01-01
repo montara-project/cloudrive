@@ -19,6 +19,7 @@ type Repositories struct {
 	S3Credential           S3CredentialRepository
 	S3Bucket               S3BucketRepository
 	OnboardingSurvey       OnboardingSurveyRepository
+	Collection             CollectionRepository
 }
 
 func New(cfg config.ConfigApp, db *sql.DB, box *secretbox.SecretBox) Repositories {
@@ -36,5 +37,6 @@ func New(cfg config.ConfigApp, db *sql.DB, box *secretbox.SecretBox) Repositorie
 		S3Credential:           S3CredentialRepository{BaseRepository: base, Box: box},
 		S3Bucket:               S3BucketRepository{BaseRepository: base},
 		OnboardingSurvey:       OnboardingSurveyRepository{BaseRepository: base},
+		Collection:             CollectionRepository{BaseRepository: base},
 	}
 }

@@ -66,6 +66,10 @@ A global catalog seeded by `seeders/provider.go`:
 - `s3_buckets`: a globally unique bucket name (S3 naming rules, enforced by a `CHECK`)
   mapped to exactly one storage account, virtual pool or shared pool with a
   `root_prefix` (empty, or ending in `/`).
+- `collections` and `collection_items`: named groups of files across the accounts of a workspace.
+  An item stores the account, the file ID or path, and a snapshot of the name, type and size.
+  Nothing moves at the provider. Items of a disconnected account are hidden until it is connected again.
+  Members read collections; owners and admins change them.
 
 ## Planned
 

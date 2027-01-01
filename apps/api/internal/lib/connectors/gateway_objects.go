@@ -162,6 +162,31 @@ func (g blobGuard) DeleteFile(ctx context.Context, key string) error {
 	return g.Connector.DeleteObject(ctx, key)
 }
 
+// FolderType marks the empty "name/" object that S3 clients use for a folder.
+const FolderType = "application/x-directory"
+
+// MakeFolder creates one empty folder.
+func (g blobGuard) MakeFolder(ctx context.Context, key string) error {
+	if err := refuseBlob(key); err != nil {
+		return err
+	}
+	t, ok := g.Connector.(gatewayTree)
+	if !ok {
+		_, err := g.Connector.PutObject(ctx, key+"/", strings.NewReader(""), 0, FolderType)
+		return err
+	}
+	if !treeName(key) {
+		return ErrInvalidPath
+	}
+	editor, ok := t.Connector.(DriveEditor)
+	if !ok {
+		return ErrNotSupported
+	}
+	t.expirePaths()
+	_, _, err := editor.Drive(ctx, DriveOperation{Action: "folder", Key: key})
+	return err
+}
+
 type treeUpload struct {
 	Account string  `json:"account"`
 	Key     string  `json:"key"`

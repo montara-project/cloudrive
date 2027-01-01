@@ -185,7 +185,8 @@ func serve(app *app.Application) error {
 	var gateway *fiber.App
 	if app.Config.S3.APIPort != 0 {
 		gateway = fiber.New(fiber.Config{
-			BodyLimit: 5 * 1024 * 1024 * 1024, // 5GB: object PUT streams through
+			BodyLimit:      5 * 1024 * 1024 * 1024, // 5GB: object PUT streams through
+			RequestMethods: s3gateway.Methods,
 			// Body must be a stream, not a buffered copy: object PUTs are
 			// proxied to the backing store as they arrive.
 			StreamRequestBody: true,
@@ -208,11 +209,9 @@ func serve(app *app.Application) error {
 		})
 
 		// The gateway answers every auth failure (unknown access key, bad
-		// signature, foreign bucket) with 403.
+		// signature, foreign bucket) with 403, or with 401 on WebDAV.
 		gatewayIPBlockConfig := ipBlockConfig
-		gatewayIPBlockConfig.IsFailure = func(c fiber.Ctx) bool {
-			return c.Response().StatusCode() == fiber.StatusForbidden
-		}
+		gatewayIPBlockConfig.IsFailure = s3gateway.AuthFailed
 		gatewayIPBlockConfig.Denied = func(c fiber.Ctx) error {
 			return c.Status(fiber.StatusForbidden).SendString("AccessDenied")
 		}
