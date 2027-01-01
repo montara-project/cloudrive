@@ -23,13 +23,15 @@ export class PreviewConflictError extends Error {
 export type SignedMediaURL = { url: string; expires_in: number }
 
 // The API returns its own path; getUri puts the configured API origin in front.
+export const apiURL = (url: string) => api.getUri({ url })
+
 export async function fetchMediaURL(
   url: string,
   params: object,
   signal: AbortSignal
 ): Promise<SignedMediaURL> {
   const { data } = await api.get<{ data: SignedMediaURL }>(url, { params, signal })
-  return { ...data.data, url: api.getUri({ url: data.data.url }) }
+  return { ...data.data, url: apiURL(data.data.url) }
 }
 
 export const mediaURL = (

@@ -46,7 +46,7 @@ import { useDriveActions } from './drive-actions'
 import { sortEntries } from './drive-display'
 import { AccountFilter, DriveSort, SourceFilters, useDriveFilters } from './drive-filters'
 import { FirstConnection } from './drive-header'
-import { DriveViewToggle, useDriveSort } from './drive-view-toggle'
+import { DriveViewToggle, useCategoryView, useDriveSort } from './drive-view-toggle'
 import { uniqueEntries701 } from './files701'
 import { PoolFilter, useVirtualDrives } from './virtual-drives'
 
@@ -150,9 +150,8 @@ export default function CategoriesContent() {
   )
   const names = listingLabels(actions.names, entries)
   const { sort, changeSort } = useDriveSort()
-  const [views, setViews] = useState<Record<string, string>>({})
   const currentTab = section ?? 'all'
-  const view = views[currentTab] ?? (photos ? 'grid' : 'list')
+  const { view, setView } = useCategoryView(currentTab, photos ? 'grid' : 'list')
   const files = sortEntries(
     entries.map((e) => ({ ...e, account_name: names.get(e.account_id)! })),
     sort
@@ -182,10 +181,7 @@ export default function CategoriesContent() {
   const displayControls = (
     <div className="col-span-full ml-auto flex items-center gap-1 font-bold max-md:[&_button]:size-11 @max-[23rem]:gap-0 @max-[23rem]:[&>div]:ml-0">
       <DriveSort sort={sort} changeSort={changeSort} />
-      <DriveViewToggle
-        view={view}
-        setView={(value) => setViews({ ...views, [currentTab]: value })}
-      />
+      <DriveViewToggle view={view} setView={setView} tiles={photos} />
     </div>
   )
   function clearFilters() {
@@ -431,6 +427,7 @@ export default function CategoriesContent() {
                   actions={actions}
                   showPools={virtualDrives.visible}
                   grid={view === 'grid'}
+                  tiles={photos && view === 'tiles'}
                   timeline={!!photos && sort.field === 'modified'}
                   sort={sort}
                   changeSort={changeSort}

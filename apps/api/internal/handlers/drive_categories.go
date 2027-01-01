@@ -18,9 +18,11 @@ import (
 
 type categoryEntry struct {
 	DriveEntry
-	Prefix   string         `json:"prefix"`
-	Category string         `json:"category"`
-	Pools    []categoryPool `json:"pools,omitempty"`
+	Prefix   string `json:"prefix"`
+	Category string `json:"category"`
+	// Signed per user when the page is sent, never stored.
+	ThumbnailURL string         `json:"thumbnail_url,omitempty"`
+	Pools        []categoryPool `json:"pools,omitempty"`
 }
 
 type categoryPage struct {
@@ -252,6 +254,7 @@ func (h *s3GatewayHandler) DriveCategories(c fiber.Ctx) error {
 	if pos.account < len(accounts) {
 		next = h.categories.save(owner, scope, pos)
 	}
+	signThumbnails(h.app.Config.App.Secret, owner, data, time.Now())
 	c.Set("Cache-Control", "private, no-store")
 	return dtos.List(c, data, dtos.Metadata{"next_cursor": next, "partial": partial, "retryable": retryable, "failed_accounts": failed})
 }

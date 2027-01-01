@@ -1,6 +1,6 @@
 import { cn } from '@cloudrive/shared/lib'
 import { Button } from '@cloudrive/shared/ui'
-import { IconLayoutGrid, IconList } from '@tabler/icons-react'
+import { IconGridDots, IconLayoutGrid, IconList } from '@tabler/icons-react'
 import { useState } from 'react'
 
 import type { SortField, SortOrder } from './drive-display'
@@ -16,6 +16,18 @@ export function useDriveDisplay() {
     localStorage.setItem('drive:view', value)
   }
   return { view, setView, ...useDriveSort() }
+}
+
+// Each category tab remembers its own view.
+export function useCategoryView(tab: string, initial: string) {
+  const key = 'categories:view:' + tab
+  const [views, setViews] = useState<Record<string, string>>({})
+  const saved = typeof window !== 'undefined' ? window.localStorage.getItem(key) : null
+  function setView(value: string) {
+    setViews({ ...views, [key]: value })
+    localStorage.setItem(key, value)
+  }
+  return { view: views[key] ?? saved ?? initial, setView }
 }
 
 export function useDriveSort() {
@@ -39,13 +51,15 @@ export function useDriveSort() {
 export function DriveViewToggle({
   view,
   setView,
-}: Pick<ReturnType<typeof useDriveDisplay>, 'view' | 'setView'>) {
+  tiles,
+}: Pick<ReturnType<typeof useDriveDisplay>, 'setView'> & { view: string; tiles?: boolean }) {
   return (
     <div className="ml-[4px] flex rounded-lg bg-muted p-[2px]">
       {(
         [
           ['list', IconList, 'List view'],
           ['grid', IconLayoutGrid, 'Grid view'],
+          ...(tiles ? [['tiles', IconGridDots, 'Tiles view'] as const] : []),
         ] as const
       ).map(([value, Icon, label]) => (
         <Button

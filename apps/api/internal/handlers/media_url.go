@@ -45,7 +45,11 @@ func mediaURLMAC(secret, user, expires, path string, query url.Values) string {
 }
 
 func signMediaURL(secret string, user uuid.UUID, path string, query url.Values, now time.Time) string {
-	expires := strconv.FormatInt(now.Add(mediaURLTTL).Unix(), 10)
+	return signMediaURLUntil(secret, user, path, query, now.Add(mediaURLTTL))
+}
+
+func signMediaURLUntil(secret string, user uuid.UUID, path string, query url.Values, until time.Time) string {
+	expires := strconv.FormatInt(until.Unix(), 10)
 	token := user.String() + "." + expires + "." + mediaURLMAC(secret, user.String(), expires, path, query)
 	return path + "?" + query.Encode() + "&" + mediaURLParam + "=" + token
 }

@@ -72,6 +72,7 @@ func (f *poolCategoryFixture) consistent() {
 
 func TestCategoryDedupeIsolation(t *testing.T) {
 	f := setupPoolCategories(t)
+	f.app.Config.App.Secret = "secret"
 	common, stale := dedupeFile("same", "plan.pdf", "root1"), dedupeFile("same", "secret-draft.pdf")
 	stale.Owner, stale.Starred = "hidden@example.invalid", true
 	f.mustPublish(f.owner, categoryBatch{Complete: true, Files: []DriveEntry{common, dedupeFile("mine", "mine.pdf")}})
@@ -99,7 +100,7 @@ func TestCategoryDedupeIsolation(t *testing.T) {
 		i := slices.IndexFunc(got.Data, func(e categoryEntry) bool { return e.ID == "same" })
 		return got.Data[i]
 	}
-	if e := only(f.owner); e.Name != "plan.pdf" || e.Source != "shared_with_me" || e.Prefix != "" || e.ParentID != "p" || !e.ReadOnly {
+	if e := only(f.owner); e.Name != "plan.pdf" || e.Source != "shared_with_me" || e.Prefix != "" || e.ParentID != "p" || !e.ReadOnly || !strings.Contains(e.ThumbnailURL, f.owner.String()+"/media?id=same&key=same&") {
 		t.Fatal(e)
 	}
 	if e := only(f.editor); e.Name != "plan.pdf" || e.Source != "my_drive" || e.Prefix != "Folder/" || e.ParentID != "other" || e.ReadOnly {

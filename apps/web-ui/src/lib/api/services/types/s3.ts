@@ -125,6 +125,8 @@ export type CategoryEntry = DriveEntry & {
   prefix: string
   pools?: { id: string; name: string }[]
   category: FileCategory
+  /** Signed API path for an <img>. It is stable for a day so the browser can cache it. */
+  thumbnail_url?: string
   drive_id?: string
   drive_name?: string
 }

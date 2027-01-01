@@ -80,14 +80,16 @@ func TestSignedMediaURLVerification(t *testing.T) {
 	}
 }
 
-func TestSignedMediaRoute(t *testing.T) {
+func signedMediaApp(t *testing.T) (h s3GatewayHandler, uid, ws uuid.UUID) {
+	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	db.SetMaxOpenConns(1)
-	uid, org, ws, account := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	uid, ws = uuid.New(), uuid.New()
+	org := uuid.New()
 	for _, q := range []struct {
 		sql  string
 		args []any
@@ -104,8 +106,12 @@ func TestSignedMediaRoute(t *testing.T) {
 	application := &app.Application{DB: db}
 	application.Config.App.Secret = "secret"
 	application.Repositories = repositories.New(application.Config.App, db, nil)
-	h := s3GatewayHandler{app: application}
+	return s3GatewayHandler{app: application}, uid, ws
+}
 
+func TestSignedMediaRoute(t *testing.T) {
+	h, uid, ws := signedMediaApp(t)
+	account := uuid.New()
 	var logs bytes.Buffer
 	api := fiber.New(fiber.Config{ErrorHandler: statusHandler})
 	api.Use(MaskMediaToken)
@@ -184,7 +190,7 @@ func TestSignedMediaRoute(t *testing.T) {
 	if strings.Contains(logs.String(), token) || logs.Len() == 0 {
 		t.Error("token logged, or nothing logged")
 	}
-	if _, err = db.Exec("DELETE FROM organization_members"); err != nil {
+	if _, err := h.app.DB.Exec("DELETE FROM organization_members"); err != nil {
 		t.Fatal(err)
 	}
 	if res, _ := getMedia(t, api, signed, "bytes=5-"); res.StatusCode != 403 {

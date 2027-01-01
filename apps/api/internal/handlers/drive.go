@@ -234,8 +234,11 @@ func executeDrive(c fiber.Ctx, editor connectors.DriveEditor, action string) err
 	c.Set("Content-Type", "application/octet-stream")
 	c.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(obj.Key)}))
 	stream.Reader, stream.body = body, body
+	if op.Thumbnail {
+		return sendThumbnail(c, stream, obj)
+	}
 	if c.Query("preview") == "true" {
-		return sendPreview(c, stream, obj, op.Thumbnail)
+		return sendPreview(c, stream, obj, false)
 	}
 	// A random-access body can serve attachment ranges from the same
 	// open file, including types that do not support media previews.

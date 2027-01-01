@@ -35,6 +35,7 @@ import FileIcon from '../dashboard/file-icon'
 import { formatRelTime } from '../settings/s3-parts'
 import { initialsFor } from '../settings/workspaces-parts'
 import { CategoryThumbnail } from './category-thumbnail'
+import { CategoryTiles } from './category-tiles'
 import { FileInfo } from './drive-access'
 import { DriveMenu } from './drive-actions'
 import { categoryDay, externalReadable } from './drive-display'
@@ -48,6 +49,7 @@ type Props = {
   actions: ReturnType<typeof useDriveActions>
   showPools: boolean
   grid: boolean
+  tiles?: boolean
   timeline: boolean
   sort: SortOrder
   changeSort: (field: SortField) => void
@@ -374,6 +376,7 @@ export function CategoryResults({
   actions,
   showPools,
   grid,
+  tiles,
   timeline,
   sort,
   changeSort,
@@ -398,7 +401,9 @@ export function CategoryResults({
           !!file.name.trim() &&
           !/[/\\]|^\.{1,2}$/.test(file.name)
       )
-  const enabled = new Set(available)
+  const editable = new Set(available)
+  const enabled = (file: CategoryEntry) =>
+    editable.has(file) || (actions.byAccount.has(file.account_id) && externalReadable(file))
   const item = (file: CategoryEntry) => (
     <CategoryItem
       key={entryKey(file)}
@@ -406,15 +411,21 @@ export function CategoryResults({
       source={source}
       email={emails.get(file.account_id)}
       files={available}
-      enabled={
-        enabled.has(file) || (actions.byAccount.has(file.account_id) && externalReadable(file))
-      }
+      enabled={enabled(file)}
       grid={grid}
       actions={actions}
       showPools={showPools}
       hidden={hidden}
     />
   )
+  if (tiles)
+    return (
+      <>
+        <CategoryTiles files={files} available={available} enabled={enabled} actions={actions} />
+        {children}
+        <Files701Panel files={actions.files} />
+      </>
+    )
   const groups = new Map<string, CategoryEntry[]>()
   if (grid)
     for (const file of files) {

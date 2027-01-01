@@ -385,6 +385,7 @@ func (h *s3GatewayHandler) indexedCategories(c fiber.Ctx, owner categoryOwner, k
 		return err
 	}
 
+	signThumbnails(h.app.Config.App.Secret, owner, data, time.Now())
 	c.Set("Cache-Control", "private, no-store")
 	snapshot.metadata["next_cursor"] = next
 	return dtos.List(c, data, snapshot.metadata)

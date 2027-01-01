@@ -295,6 +295,8 @@ func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	chunks := limiter.New(limiter.Config{Max: 1200, Expiration: time.Minute, LimitReached: poolLimitReached})
 	// Users behind one address share this. poolSessionLimit then bounds each user.
 	sessions := limiter.New(limiter.Config{Max: 2400, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs), LimitReached: poolLimitReached})
+	// One screen of tiles would otherwise use up the interactive budget.
+	thumbnails := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs)})
 	regular := limiter.New(limiter.Config{
 		Max:        100,
 		Expiration: 1 * time.Minute,
@@ -314,6 +316,9 @@ func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 		}
 		if (c.Method() == fiber.MethodPost || c.Method() == fiber.MethodGet) && poolSessionPath.MatchString(c.Path()) {
 			return sessions(c)
+		}
+		if c.Method() == fiber.MethodGet && strings.HasSuffix(c.Path(), "/media") && c.Query("thumbnail") == "true" {
+			return thumbnails(c)
 		}
 		return regular(c)
 	}
