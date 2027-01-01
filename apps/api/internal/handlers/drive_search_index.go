@@ -31,7 +31,6 @@ type searchIndex struct {
 
 // searchIndexed matches names in the category index. One statement checks the
 // membership, the accounts and their access mappings against the same snapshot.
-// shortcut: scans every indexed name of an account, add a trigram index when slow.
 func (h *s3GatewayHandler) searchIndexed(ctx context.Context, owner categoryOwner, accounts []accountWithProvider, term string) (map[string]*searchIndex, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -41,10 +40,12 @@ func (h *s3GatewayHandler) searchIndexed(ctx context.Context, owner categoryOwne
 		byID[a.ID.String()] = a
 		ids = append(ids, a.ID.String())
 	}
-	// A full Google root is complete only with its Shared Drive discovery and every drive.
-	rows, err := h.app.DB.QueryContext(ctx, `SELECT a.id,LEAST(s.updated_at,drives.oldest),
+	// Rank Google matches across the requested accounts once. Join eligible accounts
+	// before returning results and load paths only for the newest matches.
+	rows, err := h.app.DB.QueryContext(ctx, `WITH eligible AS (
+ SELECT a.id,p.slug,LEAST(s.updated_at,drives.oldest) AS updated,
  s.indexed AND NOT s.partial AND s.failure='' AND LEAST(s.updated_at,drives.oldest)>now()-make_interval(secs=>$6)
- AND (p.slug<>'google_drive' OR COALESCE(a.settings->>'root_folder_id','') NOT IN ('','root') OR COALESCE(drives.ready,false)),f.entry,COALESCE(f.drive_name,'')
+ AND (p.slug<>'google_drive' OR COALESCE(a.settings->>'root_folder_id','') NOT IN ('','root') OR COALESCE(drives.ready,false)) AS fresh
  FROM workspaces w
  JOIN organization_members m ON m.organization_id=w.organization_id AND m.user_id=$2
  JOIN storage_accounts a ON a.workspace_id=w.id
@@ -54,22 +55,30 @@ func (h *s3GatewayHandler) searchIndexed(ctx context.Context, owner categoryOwne
  SELECT min(updated_at) AS oldest,bool_or(drive_id='') AND bool_and(indexed AND failure='') AS ready
  FROM category_drive_scans WHERE account_id=a.id
  ) drives ON true
- LEFT JOIN LATERAL (
- SELECT entry,drive_name FROM (
- SELECT l.entry,'' AS drive_name FROM category_local_files l
- WHERE p.slug<>'google_drive' AND l.account_id=a.id AND strpos(l.search_name,$4)>0
- AND`+notVirtualBlob("concat(l.entry->>'prefix',l.entry->>'name')")+`
- UNION ALL
- SELECT o.entry||h.entry,d.drive_name FROM category_access x
- JOIN category_objects o ON o.id=x.object_id AND o.workspace_id=w.id
- JOIN category_paths h ON h.id=x.path_id
- LEFT JOIN category_drive_scans d ON d.account_id=x.account_id AND d.drive_id=x.scan_drive AND x.scan_drive<>''
- WHERE p.slug='google_drive' AND x.account_id=a.id AND strpos(o.search_name,$4)>0
- AND (x.scan_drive='' OR d.drive_id IS NOT NULL) AND`+notVirtualBlob("o.search_name")+`
- ) matches ORDER BY (entry->>'last_modified')::timestamptz DESC NULLS LAST LIMIT $5
- ) f ON true
  WHERE w.id=$1 AND w.deleted_at IS NULL AND a.id=ANY($3::uuid[]) AND `+activeCategoryAccount+`
- AND NOT a.category_paused AND s.failure<>'denied' AND LEAST(s.updated_at,drives.oldest)>now()-make_interval(secs=>$7)`,
+ AND NOT a.category_paused AND s.failure<>'denied' AND LEAST(s.updated_at,drives.oldest)>now()-make_interval(secs=>$7)
+ ), ranked AS (
+ SELECT x.account_id,o.id AS object_id,x.path_id,d.drive_name,
+ row_number() OVER (PARTITION BY x.account_id ORDER BY (o.entry->>'last_modified')::timestamptz DESC NULLS LAST) AS pos
+ FROM category_access x
+ JOIN category_objects o ON o.id=x.object_id AND o.workspace_id=$1
+ LEFT JOIN category_drive_scans d ON d.account_id=x.account_id AND d.drive_id=x.scan_drive AND x.scan_drive<>''
+ WHERE EXISTS(SELECT FROM eligible WHERE slug='google_drive') AND x.account_id=ANY($3::uuid[]) AND strpos(o.search_name,$4)>0
+ AND (x.scan_drive='' OR d.drive_id IS NOT NULL) AND`+notVirtualBlob("o.search_name")+`
+ )
+ (SELECT a.id,a.updated,a.fresh,o.entry||h.entry,COALESCE(r.drive_name,'')
+ FROM eligible a LEFT JOIN ranked r ON r.account_id=a.id AND r.pos<=$5
+ LEFT JOIN category_objects o ON o.id=r.object_id
+ LEFT JOIN category_paths h ON h.id=r.path_id
+ WHERE a.slug='google_drive' ORDER BY a.id,r.pos)
+ UNION ALL
+ SELECT a.id,a.updated,a.fresh,f.entry,'' FROM eligible a
+ LEFT JOIN LATERAL (
+ SELECT l.entry FROM category_local_files l
+ WHERE l.account_id=a.id AND strpos(l.search_name,$4)>0
+ AND`+notVirtualBlob("concat(l.entry->>'prefix',l.entry->>'name')")+`
+ ORDER BY (l.entry->>'last_modified')::timestamptz DESC NULLS LAST LIMIT $5
+ ) f ON true WHERE a.slug<>'google_drive'`,
 		categoryPlan, owner.workspace, owner.user, ids, term, driveListCap+1, searchIndexFresh.Seconds(), searchIndexKeep.Seconds())
 	if err != nil {
 		return nil, err

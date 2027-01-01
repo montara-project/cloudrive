@@ -140,17 +140,7 @@ func serve(app *app.Application) error {
 	// routes under authBasePath such as /v1/auth/providers).
 	allowOrigins := splitOrigins(app.Config.App.CORSAllowedOrigins)
 
-	server.Use(cors.New(cors.Config{
-		Next: func(c fiber.Ctx) bool {
-			return strings.HasPrefix(c.Path(), authBasePath) && !isAppAuthRoute(c.Path())
-		},
-		AllowOrigins:     allowOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
-		AllowHeaders:     []string{"Range", "Upload-Offset", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
-		AllowCredentials: true,
-		MaxAge:           3600,
-	}))
+	server.Use(apiCORS(allowOrigins))
 
 	// Rate Limit. The limit is keyed on the client IP; loopback is exempted
 	// only in development so local tooling is not throttled. In production the
@@ -271,11 +261,26 @@ func serve(app *app.Application) error {
 	return err
 }
 
-// skipRateLimit reports which requests bypass the rate limiter: explicit
-// RATE_LIMIT_EXEMPT_IPS entries, plus loopback in development so local tooling
-// is not throttled.
+func apiCORS(allowOrigins []string) fiber.Handler {
+	return cors.New(cors.Config{
+		Next: func(c fiber.Ctx) bool {
+			return strings.HasPrefix(c.Path(), authBasePath) && !isAppAuthRoute(c.Path())
+		},
+		AllowOrigins:     allowOrigins,
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
+		AllowHeaders:     []string{"Range", "Upload-Offset", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
+		AllowCredentials: true,
+		MaxAge:           86400,
+	})
+}
+
+// Skip preflights, explicit exemptions and development loopback traffic.
 func skipRateLimit(isDev bool, exemptIPs []string) func(fiber.Ctx) bool {
 	return func(c fiber.Ctx) bool {
+		if c.Method() == fiber.MethodOptions {
+			return true
+		}
 		ip := c.IP()
 		return slices.Contains(exemptIPs, ip) || (isDev && (ip == "127.0.0.1" || ip == "::1"))
 	}
@@ -297,17 +302,31 @@ func apiLimit(isDev bool, exemptIPs []string) fiber.Handler {
 	sessions := limiter.New(limiter.Config{Max: 2400, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs), LimitReached: poolLimitReached})
 	// One screen of tiles would otherwise use up the interactive budget.
 	thumbnails := limiter.New(limiter.Config{Max: 600, Expiration: time.Minute, Next: skipRateLimit(isDev, exemptIPs)})
-	regular := limiter.New(limiter.Config{
-		Max:        100,
-		Expiration: 1 * time.Minute,
-		Next:       skipRateLimit(isDev, exemptIPs),
-		LimitReached: func(c fiber.Ctx) error {
-			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
-				"error": "Too many requests",
-			})
-		},
-	})
+	// Account polling and shell reads must not exhaust the browsing budget.
+	polling := regexp.MustCompile(`^/v1/(workspaces/[^/]+/drive/[^/]+/tools/changes|storage/accounts/[^/]+/quota)$`)
+	newLimit := func() fiber.Handler {
+		return limiter.New(limiter.Config{
+			Max:        100,
+			Expiration: 1 * time.Minute,
+			Next:       skipRateLimit(isDev, exemptIPs),
+			LimitReached: func(c fiber.Ctx) error {
+				return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+					"error": "Too many requests",
+				})
+			},
+		})
+	}
+	regular, shell, polls := newLimit(), newLimit(), newLimit()
 	return func(c fiber.Ctx) error {
+		if c.Method() == fiber.MethodGet {
+			switch c.Path() {
+			case "/v1/me", "/v1/organizations", "/v1/providers":
+				return shell(c)
+			}
+			if polling.MatchString(c.Path()) {
+				return polls(c)
+			}
+		}
 		if c.Method() == fiber.MethodPost && c.Path() == handlers.GoogleWatchPath {
 			return watch(c)
 		}

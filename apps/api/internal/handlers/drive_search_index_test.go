@@ -300,12 +300,21 @@ func TestUnifiedSearchIndexPostgres(t *testing.T) {
 		many = append(many, DriveEntry{ID: uuid.NewString(), Name: "bulk.txt", Prefix: strings.Repeat("d/", i+1), Type: "file", LastModified: time.Unix(int64(i), 0)})
 	}
 	index(local, many...)
-	bulk, err := h.searchIndexed(t.Context(), categoryOwner{user, ws}, []accountWithProvider{accounts[slices.IndexFunc(accounts, func(a categoryAccount) bool { return a.ID == local })].accountWithProvider}, "bulk")
-	must(err)
-	if idx := bulk[local.String()]; !idx.fresh || !idx.more || len(idx.entries) != driveListCap || !idx.entries[0].LastModified.Equal(time.Unix(driveListCap+4, 0)) {
-		t.Fatal(idx.fresh, idx.more, len(idx.entries))
-	}
 	index(google, many...)
+	var selected []accountWithProvider
+	for _, a := range accounts {
+		if a.ID == local || a.ID == google {
+			selected = append(selected, a.accountWithProvider)
+		}
+	}
+	bulk, err := h.searchIndexed(t.Context(), categoryOwner{user, ws}, selected, "bulk")
+	must(err)
+	for _, id := range []uuid.UUID{local, google} {
+		idx := bulk[id.String()]
+		if idx == nil || idx.fresh != (id == local) || !idx.more || len(idx.entries) != driveListCap || !idx.entries[0].LastModified.Equal(time.Unix(driveListCap+4, 0)) {
+			t.Fatalf("wrong freshness, cap or ordering for %s", id)
+		}
+	}
 	if m := search("bulk&account="+google.String(), 200, "Report live").Metadata; m.Live != 1 {
 		t.Fatal(m)
 	}

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -50,48 +51,56 @@ const watchQuota = `NOT EXISTS(SELECT FROM category_scans b WHERE b.account_id=s
  AND NOT EXISTS(SELECT FROM category_drive_scans b WHERE b.account_id=s.account_id AND b.failure='quota')`
 
 func GoogleWatchCallback(a *app.Application) fiber.Handler {
-	return watchCallback(a.DB, watchAddress(a.Config.Auth.BaseURL))
+	return watchCallback(a.DB, watchAddress(a.Config.Auth.BaseURL), a.Logger)
 }
 
-func watchCallback(db *sql.DB, address string) fiber.Handler {
+func watchCallback(db *sql.DB, address string, logger *slog.Logger) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		id := c.Get("X-Goog-Channel-ID")
 		parsed, err := uuid.Parse(id)
 		token, resource := c.Get("X-Goog-Channel-Token"), c.Get("X-Goog-Resource-ID")
 		state := c.Get("X-Goog-Resource-State")
 		number, e := strconv.ParseInt(c.Get("X-Goog-Message-Number"), 10, 64)
-		if address == "" || err != nil || id != parsed.String() || len(token) != 43 || len(resource) == 0 || len(resource) > 1024 || e != nil || number < 1 || (state != "sync" && state != "changed" && state != "change") {
+		reject := func(reason string) error {
+			logger.Warn("Google Drive notification rejected", "reason", reason)
 			return c.SendStatus(fiber.StatusForbidden)
 		}
-		// Google can send sync before changes.watch returns the resource ID.
-		// It is a no-op, even for a forged request.
+		switch {
+		case address == "":
+			return reject("callback_disabled")
+		case err != nil || id != parsed.String():
+			return reject("invalid_channel_id")
+		case len(token) != 43:
+			return reject("missing_or_invalid_token")
+		case len(resource) == 0 || len(resource) > 1024 || e != nil || number < 1 || (state != "sync" && state != "changed" && state != "change"):
+			return reject("invalid_notification_headers")
+		}
 		digest := sha256.Sum256([]byte(token))
 		ctx, cancel := context.WithTimeout(c.Context(), 2*time.Second)
 		defer cancel()
-		var valid bool
-		if state == "sync" {
-			err = db.QueryRowContext(ctx, `SELECT EXISTS(
-     SELECT FROM google_watch_schedule WHERE pending_id=$1 AND pending_hash=$2 AND due>now()
-     UNION ALL SELECT FROM google_watch_channels c JOIN (`+watchSources+`) s USING(account_id,drive_id,epoch)
-     WHERE c.id=$1 AND c.token_hash=$2 AND c.resource_id=$3 AND c.address=$4 AND NOT retired AND expires_at>now()
-    )`, parsed, digest[:], resource, address).Scan(&valid)
-		} else {
-			err = db.QueryRowContext(ctx, `WITH live AS (
+		// A pending registration may receive sync before Google returns its resource ID.
+		var reason string
+		err = db.QueryRowContext(ctx, `WITH live AS (
     SELECT c.id FROM google_watch_channels c JOIN (`+watchSources+`) s USING(account_id,drive_id,epoch)
     WHERE c.id=$1 AND c.token_hash=$2 AND c.resource_id=$3 AND c.address=$4
       AND NOT c.retired AND c.expires_at>now()
   ), advanced AS (
-    UPDATE google_watch_channels SET last_message=$5 WHERE id IN (SELECT id FROM live)
+    UPDATE google_watch_channels SET last_message=$5 WHERE NOT $6 AND id IN (SELECT id FROM live)
       AND NOT retired AND last_message<$5 RETURNING account_id,drive_id
   ), wake AS (
     INSERT INTO category_watch_wakes(account_id,drive_id) SELECT * FROM advanced ON CONFLICT DO NOTHING
-  ) SELECT EXISTS(SELECT FROM live)`, parsed, digest[:], resource, address, number).Scan(&valid)
-		}
+  ) SELECT CASE
+    WHEN EXISTS(SELECT FROM live) THEN ''
+    WHEN $6 AND EXISTS(SELECT FROM google_watch_schedule WHERE pending_id=$1 AND pending_hash=$2 AND due>now()) THEN ''
+    WHEN EXISTS(SELECT FROM google_watch_channels WHERE id=$1 AND (retired OR expires_at<=now())) THEN 'retired_or_expired'
+    WHEN EXISTS(SELECT FROM google_watch_channels WHERE id=$1 AND token_hash=$2 AND resource_id=$3 AND address=$4) THEN 'inactive_source'
+    WHEN EXISTS(SELECT FROM google_watch_channels WHERE id=$1) THEN 'channel_mismatch'
+    ELSE 'unknown_channel' END`, parsed, digest[:], resource, address, number, state == "sync").Scan(&reason)
 		if err != nil {
 			return c.SendStatus(fiber.StatusServiceUnavailable)
 		}
-		if !valid {
-			return c.SendStatus(fiber.StatusForbidden)
+		if reason != "" {
+			return reject(reason)
 		}
 		return c.SendStatus(fiber.StatusNoContent)
 	}
