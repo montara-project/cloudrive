@@ -80,7 +80,7 @@ func (d *cleanupDrive) RoundTrip(r *http.Request) (*http.Response, error) {
 		var match []string
 		for _, k := range slices.Sorted(maps.Keys(d.files)) {
 			f := d.files[k]
-			if f.hidden {
+			if f.hidden || strings.Contains(q, "trashed = false") && d.inTrash(k) {
 				continue
 			}
 			if m := cleanupParent.FindStringSubmatch(q); m != nil {

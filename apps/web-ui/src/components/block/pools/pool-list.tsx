@@ -13,6 +13,8 @@ import type { Pool, PoolDisabled } from '@/lib/api/models/pools'
 
 import { PageEmpty } from '@/components/block/common/page-status'
 
+import type { usePoolContents } from './pool-contents'
+
 import { Choice, listHeader, Search } from '../drive/shared-controls'
 import { PoolDisabledList } from './pool-disabled'
 import { accountLabel, filterPools, poolLabels } from './pool-model'
@@ -32,6 +34,7 @@ const actions = [
 ] as const
 
 type Props = {
+  contents: ReturnType<typeof usePoolContents>
   pools: Pool[]
   disabled: PoolDisabled[]
   scan: ReactNode
@@ -39,7 +42,7 @@ type Props = {
   restore: (item: PoolDisabled) => void
 }
 
-export function PoolList({ pools, disabled, scan, show, restore }: Props) {
+export function PoolList({ contents, pools, disabled, scan, show, restore }: Props) {
   const [tab, setTab] = useState(pools.length ? 'active' : 'disabled')
   const [search, setSearch] = useState('')
   const [account, setAccount] = useState('')
@@ -55,7 +58,13 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
     ['', 'All accounts'],
     ...pools.flatMap((p) => p.members.map((m) => [m.account_id, accountLabel(m)] as const)),
   ])
-  const rows = filterPools(pools, tab, search, accounts.has(account) ? account : '', sort)
+  const rows = filterPools(
+    pools.filter(contents.matches),
+    tab,
+    search,
+    accounts.has(account) ? account : '',
+    sort
+  )
   const names = poolLabels(pools)
   return (
     <Tabs value={tab} onValueChange={setTab}>
@@ -89,6 +98,7 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
               change={setSearch}
               className="flex-[1_1_270px] max-w-[370px] @max-[49rem]:basis-full @max-[49rem]:max-w-none"
             />
+            {contents.controls}
             <Choice
               label="Accounts"
               icon={IconCloud}
@@ -135,6 +145,7 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
                       <span className="block text-[13px] text-muted-foreground">
                         {item.folder_name}
                       </span>
+                      {contents.label(item)}
                     </span>
                   </button>
                   <HealthBadge health={item.health} />
@@ -149,6 +160,7 @@ export function PoolList({ pools, disabled, scan, show, restore }: Props) {
                     <span className="@min-[52rem]:sr-only"> free</span>
                   </span>
                   <div className="flex flex-wrap justify-end gap-1 @min-[52rem]:w-[176px] @min-[65rem]:w-[258px] @min-[52rem]:@max-[65rem]:[&_svg]:hidden @max-[28rem]:justify-between @max-[28rem]:border-t">
+                    {contents.menu(item)}
                     {actions.map(([view, label, Icon]) => (
                       <Button
                         key={view}

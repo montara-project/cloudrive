@@ -1,5 +1,5 @@
 import { toastAxiosError } from '@cloudrive/shared/lib'
-import { BusyLabel, Button } from '@cloudrive/shared/ui'
+import { Badge, BusyLabel, Button, Checkbox } from '@cloudrive/shared/ui'
 import { IconCircleCheck, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { parseAsString, useQueryStates } from 'nuqs'
@@ -12,7 +12,7 @@ import { PageEmpty, PageError, PageLoading } from '@/components/block/common/pag
 import PageHeader from '@/components/layout/page-header'
 import { useSession } from '@/hooks/use-session'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
-import { poolDisabledKey, poolQueries } from '@/lib/api/queries/pools'
+import { poolContentsKey, poolDisabledKey, poolQueries } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
 
 import { useGoogleAccounts } from '../drive/google-accounts'
@@ -21,6 +21,7 @@ import { formatRelTime } from '../settings/s3-parts'
 import { VirtualPoolDetail } from '../virtual-pools/detail'
 import { VirtualPoolList } from '../virtual-pools/list'
 import { safePrefix } from '../virtual-pools/model'
+import { usePoolContents } from './pool-contents'
 import { PoolCreate } from './pool-create'
 import { PoolDetail } from './pool-detail'
 import { PoolHistory } from './pool-history'
@@ -76,11 +77,13 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
   )
   const [creating, setCreating] = useState<{ candidate?: PoolDisabled }>()
   const [autoNotice, setAutoNotice] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
   const autoSyncedKey = useRef<string>('')
   const { jobs, queue } = usePoolUploads()
   const show = (id: string | null, view: 'overview' | 'files' | 'history' | null = null) =>
     void navigate({ pool: id, view: id ? view : null, folder: null })
   const list = useQuery({ ...poolQueries.list(wsId), enabled: !pool })
+  const contents = usePoolContents(wsId, pool ? [] : (list.data ?? []))
   const disabled = useQuery({ ...poolQueries.disabled(wsId), enabled: !pool && list.isSuccess })
   const google = useGoogleAccounts(wsId)
   const [scanned, setScanned] = useState('')
@@ -90,13 +93,15 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
 
   const autoSync = useMutation({
     retry: false,
-    mutationFn: () => poolServices.auto(wsId),
+    mutationFn: (ids: string[] | undefined) => poolServices.auto(wsId, ids),
     onSuccess: (result) => {
+      setSelected([])
       setScanned(new Date().toISOString())
       const notice = formatPoolAutoNotice(result)
       setAutoNotice(notice)
       if (result.created > 0) {
         void client.invalidateQueries({ queryKey: poolQueries.list(wsId).queryKey })
+        void client.invalidateQueries({ queryKey: poolContentsKey(wsId) })
         void client.invalidateQueries({ queryKey: poolDisabledKey(wsId) })
         toast.success(notice ?? 'Virtual drives updated')
       }
@@ -125,7 +130,8 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
     setAutoNotice(null)
     runAutoSync(undefined, {
       onSuccess: (result) => {
-        if (result.created === 0 && !result.partial) toast.success('Storage pools are up to date')
+        if (result.created === 0 && !result.empty?.length && !result.partial)
+          toast.success('Storage pools are up to date')
       },
       onError: (error) => {
         if (isDenied(error)) {
@@ -146,6 +152,7 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
   const create = () => setCreating({})
   return (
     <>
+      {contents.dialog}
       {!pool && (
         <>
           <h1 className="text-[28px] font-black leading-10 tracking-tight max-sm:text-2xl">
@@ -191,6 +198,43 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
           {autoSync.isPending ? <BusyLabel>Checking shared folders…</BusyLabel> : autoNotice}
         </div>
       )}
+      {!pool && list.isSuccess && !!autoSync.data?.empty?.length && (
+        <section className="space-y-2 rounded-xl border p-3">
+          <h3 className="font-bold">Auto-detected empty folders</h3>
+          <p className="text-sm text-muted-foreground">Select folders to add as storage pools.</p>
+          <ul className="max-h-60 divide-y overflow-y-auto">
+            {autoSync.data.empty.map((item) => (
+              <li key={item.folder_id}>
+                <label className="flex items-center gap-3 py-2">
+                  <Checkbox
+                    checked={selected.includes(item.folder_id)}
+                    onCheckedChange={(checked) =>
+                      setSelected((prev) =>
+                        checked
+                          ? [...prev, item.folder_id]
+                          : prev.filter((id) => id !== item.folder_id)
+                      )
+                    }
+                  />
+                  <span className="wrap-anywhere">
+                    {item.name}{' '}
+                    <span className="text-xs text-muted-foreground">{item.folder_id}</span>
+                  </span>
+                  <Badge variant="secondary" appearance="light">
+                    Empty
+                  </Badge>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <Button
+            disabled={!selected.length || autoSync.isPending}
+            onClick={() => runAutoSync(selected, { onError: toastAxiosError })}
+          >
+            Add selected pools ({selected.length})
+          </Button>
+        </section>
+      )}
       {pool ? (
         <PoolDetail
           key={pool}
@@ -224,6 +268,7 @@ function Pools({ wsId, openVirtual }: { wsId: string; openVirtual: (id: string) 
             )
           ) : (
             <PoolList
+              contents={contents}
               pools={list.data}
               disabled={disabled.isError ? [] : (disabled.data ?? [])}
               show={show}

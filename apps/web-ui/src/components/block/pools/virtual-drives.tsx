@@ -20,7 +20,8 @@ import { poolQueries } from '@/lib/api/queries/pools'
 
 import { useGoogleAccounts } from '../drive/google-accounts'
 import { GoogleAccount, Search } from '../drive/shared-controls'
-import { OriginalLocations, DriveIcon, driveTheme, shortcutLabel } from './original-locations'
+import { OriginalLocations, DriveIcon, driveTheme } from './original-locations'
+import { usePoolContents } from './pool-contents'
 import { PoolCreate } from './pool-create'
 import { PoolFiles } from './pool-files'
 import { driveLocations, poolHealth, poolLabels, sortPoolsByName } from './pool-model'
@@ -55,16 +56,19 @@ function DriveBrowser({ wsId, orgId }: { wsId: string; orgId: string }) {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(false)
   const drives = sortPoolsByName(list.isError ? [] : (list.data ?? []))
+  const contents = usePoolContents(wsId, drives)
   const current = pool ? drives.find((p) => p.id === pool) : drives[0]
   const locations = useQuery({ ...poolQueries.locations(wsId), enabled: !!drives.length })
   const rows = locations.isError ? undefined : locations.data?.locations
   const grouped = rows && driveLocations(drives, rows)
   const labels = poolLabels(drives)
-  const matches = drives.filter((d) =>
-    [labels.get(d.id), d.folder_name].some((n) =>
-      n?.toLowerCase().includes(query.trim().toLowerCase())
+  const matches = drives
+    .filter(contents.matches)
+    .filter((d) =>
+      [labels.get(d.id), d.folder_name].some((n) =>
+        n?.toLowerCase().includes(query.trim().toLowerCase())
+      )
     )
-  )
   const choose = (id: string) => {
     setExpanded(false)
     void select({ pool: id, folder: null })
@@ -72,6 +76,7 @@ function DriveBrowser({ wsId, orgId }: { wsId: string; orgId: string }) {
   const manage = hrefToLocation('/pools?' + new URLSearchParams({ org: orgId, ws: wsId }))
   return (
     <>
+      {contents.dialog}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex-[1_1_380px]">
           <h1 className="text-[28px] font-black leading-10 tracking-tight max-sm:text-2xl">
@@ -146,13 +151,14 @@ function DriveBrowser({ wsId, orgId }: { wsId: string; orgId: string }) {
                 change={setQuery}
                 className="px-px [&_input]:h-10"
               />
+              {contents.controls}
               <ul className="space-y-1 max-h-[max(340px,calc(100dvh-530px))] overflow-y-auto @max-[51rem]:max-h-none">
                 {matches.map((d) => (
-                  <li key={d.id}>
+                  <li key={d.id} className="flex items-center">
                     <button
                       type="button"
                       aria-current={current?.id === d.id ? 'page' : undefined}
-                      className="group flex w-full items-center gap-3 @max-[65rem]:gap-1.5 @max-[65rem]:px-1.5 rounded-xl text-left px-3 py-2 min-h-[78px] hover:bg-primary/5 aria-[current=page]:bg-primary/10 focus-visible:ring-2 focus-visible:ring-inset cursor-pointer"
+                      className="group flex min-w-0 flex-1 items-center gap-3 @max-[65rem]:gap-1.5 @max-[65rem]:px-1.5 rounded-xl text-left px-3 py-2 min-h-[78px] hover:bg-primary/5 aria-[current=page]:bg-primary/10 focus-visible:ring-2 focus-visible:ring-inset cursor-pointer"
                       onClick={() => choose(d.id)}
                     >
                       <DriveIcon />
@@ -172,18 +178,11 @@ function DriveBrowser({ wsId, orgId }: { wsId: string; orgId: string }) {
                             <span className="size-1.5 rounded-full bg-current" />
                             {poolHealth[d.health]}
                           </span>
-                          {rows && (
-                            <>
-                              ·{' '}
-                              {shortcutLabel(
-                                grouped?.get(d.folder_id)?.filter((r) => r.shortcut).length ?? 0,
-                                locations.data?.partial
-                              )}
-                            </>
-                          )}
+                          {contents.label(d)}
                         </span>
                       </span>
                     </button>
+                    {contents.menu(d)}
                   </li>
                 ))}
               </ul>

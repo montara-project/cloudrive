@@ -100,6 +100,7 @@ export type PoolSuggestions = {
 }
 
 export type PoolAutoResult = {
+  empty?: PoolDisabled[]
   created: number
   partial: boolean
   skipped: number
