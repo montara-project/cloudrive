@@ -33,7 +33,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 		return dtos.OK(c, fiber.Map{
 			"email_password": app.Config.PasswordLogin(),
 			"password_reset": app.Config.PasswordLogin() && app.Config.Resend.Enabled(),
-			"magic_link":     app.Config.Resend.Enabled(),
+			"magic_link":     app.Config.MagicLink(),
 			"google":         enabled("google"),
 			"github":         enabled("github"),
 			"microsoft":      enabled("microsoft"),
@@ -49,6 +49,11 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	// plugin, which the super-user seeder still needs.
 	if !app.Config.PasswordLogin() {
 		r.Use(authBasePath+"/email-password", func(fiber.Ctx) error { return fiber.ErrNotFound })
+	}
+	// Stops links mailed before the switch: Authula's hooks run even without the
+	// plugin, and openEmailedLink would delete the user's accounts.
+	if !app.Config.MagicLink() {
+		r.Use(authBasePath+"/magic-link", func(fiber.Ctx) error { return fiber.ErrNotFound })
 	}
 
 	isDev := app.Config.App.Env == config.EnvDevelopment
@@ -184,6 +189,17 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Get("/workspaces/:wsId/s3/buckets", m.Authorization, h.S3Gateway.ListBuckets)
 	v1.Delete("/workspaces/:wsId/s3/buckets/:bucketId", m.Authorization, m.Idempotency, h.S3Gateway.DeleteBucket)
 	v1.Get("/workspaces/:wsId/s3/recent-files", m.Authorization, h.S3Gateway.RecentFiles)
+
+	// Connect flow: another app gets its own bucket. Codes and secrets are
+	// shown once, so these routes skip the idempotency cache.
+	v1.Get("/connect/app", m.Authorization, h.S3Gateway.ConnectApp)
+	v1.Post("/connect/authorize", m.Authorization, h.S3Gateway.ConnectAuthorize)
+	v1.Post("/connect/token", limiter.New(limiter.Config{
+		Max:        30,
+		Expiration: time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
+	}), h.S3Gateway.ConnectToken)
+
 	registerDrive701(v1, app)
 	registerDrive702(v1, app)
 	registerDrive703(v1, app)

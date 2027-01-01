@@ -36,6 +36,7 @@ run:
 		--db-max-idle-time=$(DB_MAX_IDLE_TIME) \
 		--resend-from-email=$(RESEND_FROM_EMAIL) \
 		--resend-debug-to-email=$(RESEND_DEBUG_TO_EMAIL) \
+		--disable-magic-link=$(or $(DISABLE_MAGIC_LINK),false) \
 		--google-client-id=$(GOOGLE_CLIENT_ID) \
 		--s3-api-port=$(S3_API_PORT) \
 		--s3-staging-dir=$(S3_STAGING_DIR) \

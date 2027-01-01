@@ -16,7 +16,7 @@ Authentication is handled by [Authula](https://authula.dev), wired in
 | `session`        | HttpOnly session cookie (`__Host-authula.session_token` outside dev) used to exchange OAuth2/OIDC redirects for JWTs at `POST /v1/auth/token`. |
 | `email`          | Resend, from `RESEND_FROM_EMAIL`.                                                                                                              |
 | `email-password` | Passwords 8–128 chars, email verification required, auto sign-in, verification and reset emails from `templates/emails`.                       |
-| `magic-link`     | Links valid 15 minutes.                                                                                                                        |
+| `magic-link`     | Links valid 15 minutes. Needs Resend; off when `DISABLE_MAGIC_LINK=true`.                                                                      |
 | `oauth2`         | Google, GitHub, Microsoft (`<PROVIDER>_CLIENT_ID`/`SECRET`) and generic OIDC (`OIDC_ISSUER`/`CLIENT_ID`/`CLIENT_SECRET` via discovery).        |
 
 A response hook adds `expires_in` / `expires_at` to every token-issuing response so

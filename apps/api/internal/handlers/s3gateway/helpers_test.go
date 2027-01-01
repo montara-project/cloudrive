@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"cloudrive/api/internal/lib/apperr"
 	"cloudrive/api/internal/lib/connectors"
 	"cloudrive/api/internal/models"
 
@@ -31,7 +33,11 @@ type fakeRepos struct {
 	providers   map[uuid.UUID]*models.Provider
 	credsJSON   map[uuid.UUID]string
 	touched     map[uuid.UUID]bool
+	// down names the lookup that fails as in a database outage.
+	down string
 }
+
+var errDown = errors.New("connection refused")
 
 func newFakeRepos() *fakeRepos {
 	return &fakeRepos{
@@ -48,9 +54,12 @@ func newFakeRepos() *fakeRepos {
 func (f *fakeRepos) S3CredentialByAccessKey(_ context.Context, accessKeyID string) (*models.S3Credential, []byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.down == "key" {
+		return nil, nil, errDown
+	}
 	c, ok := f.credentials[accessKeyID]
 	if !ok {
-		return nil, nil, fmt.Errorf("not found")
+		return nil, nil, apperr.ErrNotFound
 	}
 	return c, f.secrets[c.ID], nil
 }
@@ -64,9 +73,12 @@ func (f *fakeRepos) S3CredentialTouch(_ context.Context, id uuid.UUID) {
 func (f *fakeRepos) BucketByName(_ context.Context, name string) (*models.S3Bucket, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.down == "bucket" {
+		return nil, errDown
+	}
 	b, ok := f.buckets[name]
 	if !ok {
-		return nil, fmt.Errorf("not found")
+		return nil, apperr.ErrNotFound
 	}
 	return b, nil
 }
@@ -86,9 +98,12 @@ func (f *fakeRepos) BucketsByWorkspace(_ context.Context, wsID uuid.UUID) ([]*mo
 func (f *fakeRepos) StorageAccountWithProvider(_ context.Context, id uuid.UUID) (*models.StorageAccount, *models.Provider, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.down == "account" {
+		return nil, nil, errDown
+	}
 	a, ok := f.accounts[id]
 	if !ok {
-		return nil, nil, fmt.Errorf("not found")
+		return nil, nil, apperr.ErrNotFound
 	}
 	return a, f.providers[a.ProviderID], nil
 }
@@ -114,6 +129,7 @@ func startGateway(t *testing.T, repos *fakeRepos) string {
 	app := fiber.New(fiber.Config{
 		BodyLimit:         5 * 1024 * 1024 * 1024, // mirror the production gateway
 		StreamRequestBody: true,
+		RequestMethods:    Methods,
 	})
 	Register(app, &Service{
 		Repos: repos,

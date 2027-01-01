@@ -21,7 +21,7 @@ export function filterMembers(rows: Models.OrganizationMember[], search: string,
   return rows.filter(
     (m) =>
       (role === 'all' || role === m.role) &&
-      (!q || m.display_name?.toLowerCase().includes(q) || m.user_id.toLowerCase().includes(q))
+      (!q || m.display_name?.toLowerCase().includes(q) || m.email?.toLowerCase().includes(q))
   )
 }
 

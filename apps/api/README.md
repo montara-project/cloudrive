@@ -30,6 +30,10 @@ For an older database, use the previous release (commit `5e83162`) to run
 returns `40, false` before switching binaries. Forcing version 40 skips required
 schema and data changes. The new intermediate versions have different meanings.
 
+Dev databases from before January 2027 may have run the connect flow migrations as versions
+42 and 43. They are 48 and 49 now. The migrator sees this and sets such a database back to 41, so
+the next `up` adds what is missing and keeps the connected keys.
+
 ## Running
 
 ```sh

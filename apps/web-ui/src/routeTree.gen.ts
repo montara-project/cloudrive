@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as dashboardRouteRouteImport } from './routes/(dashboard)/route'
+import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as DropRouteImport } from './routes/drop'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -61,6 +62,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const dashboardRouteRoute = dashboardRouteRouteImport.update({
   id: '/(dashboard)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DropRoute = DropRouteImport.update({
@@ -294,6 +300,7 @@ const dashboardSettingsAccountSecurityRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/connect': typeof ConnectRoute
   '/drop': typeof DropRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -339,6 +346,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/connect': typeof ConnectRoute
   '/drop': typeof DropRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -385,6 +393,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/(dashboard)': typeof dashboardRouteRouteWithChildren
+  '/connect': typeof ConnectRoute
   '/drop': typeof DropRoute
   '/invite': typeof InviteRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -432,6 +441,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/connect'
     | '/drop'
     | '/invite'
     | '/reset-password'
@@ -477,6 +487,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/connect'
     | '/drop'
     | '/invite'
     | '/reset-password'
@@ -522,6 +533,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/(dashboard)'
+    | '/connect'
     | '/drop'
     | '/invite'
     | '/reset-password'
@@ -569,6 +581,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   dashboardRouteRoute: typeof dashboardRouteRouteWithChildren
+  ConnectRoute: typeof ConnectRoute
   DropRoute: typeof DropRoute
   InviteRoute: typeof InviteRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -593,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: ''
       preLoaderRoute: typeof dashboardRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/drop': {
@@ -987,6 +1007,7 @@ const dashboardRouteRouteWithChildren = dashboardRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   dashboardRouteRoute: dashboardRouteRouteWithChildren,
+  ConnectRoute: ConnectRoute,
   DropRoute: DropRoute,
   InviteRoute: InviteRoute,
   ResetPasswordRoute: ResetPasswordRoute,

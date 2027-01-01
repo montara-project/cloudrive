@@ -25,10 +25,11 @@ func startMinIO(t *testing.T) (string, *minio.Client) {
 	ctx := t.Context()
 	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        "quay.io/minio/minio:latest",
+			// The MinIO images can no longer be pulled without an account.
+			Image:        "rustfs/rustfs:1.0.0-beta.12",
 			ExposedPorts: []string{"9000/tcp"},
-			Cmd:          []string{"server", "/data"},
-			WaitingFor:   wait.ForHTTP("/minio/health/ready").WithPort("9000/tcp"),
+			Env:          map[string]string{"RUSTFS_ACCESS_KEY": "minioadmin", "RUSTFS_SECRET_KEY": "minioadmin"},
+			WaitingFor:   wait.ForHTTP("/health").WithPort("9000/tcp"),
 		},
 		Started: true,
 	})

@@ -136,7 +136,7 @@ func (h *handler) authenticate(c fiber.Ctx) (*models.S3Credential, error) {
 
 	credential, secret, err := h.service.Repos.S3CredentialByAccessKey(c.Context(), res.AccessKeyID)
 	if err != nil {
-		return nil, errInvalidAccessKey
+		return nil, whenMissing(err, errInvalidAccessKey)
 	}
 
 	if _, err := sigv4.Verify(rebuildRequest(c), secret); err != nil {
@@ -206,16 +206,25 @@ func payload(c fiber.Ctx) (io.Reader, int64, error) {
 	return body, size, nil
 }
 
+// opens reports whether the key may use the bucket: one of its workspace, and
+// only its own bucket when the key is limited to one.
+func opens(credential *models.S3Credential, bucket *models.S3Bucket) bool {
+	if bucket.WorkspaceID != credential.WorkspaceID {
+		return false
+	}
+	return !credential.BucketID.Valid || credential.BucketID.UUID == bucket.ID
+}
+
 // connectorFor resolves bucket → storage account → provider → connector with
 // freshly decrypted credentials, enforcing that the signed credential's
 // workspace owns the bucket and the backing account is active.
 func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credential, bucketName string) (connectors.Connector, *models.S3Bucket, error) {
 	bucket, err := h.service.Repos.BucketByName(ctx, bucketName)
 	if err != nil {
-		return nil, nil, errNoSuchBucket
+		return nil, nil, whenMissing(err, errNoSuchBucket)
 	}
 
-	if bucket.WorkspaceID != credential.WorkspaceID {
+	if !opens(credential, bucket) {
 		return nil, nil, errAccessDenied
 	}
 
@@ -232,7 +241,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 
 	account, provider, err := h.service.Repos.StorageAccountWithProvider(ctx, bucket.StorageAccountID.UUID)
 	if err != nil {
-		return nil, nil, errAccessDenied
+		return nil, nil, whenMissing(err, errAccessDenied)
 	}
 
 	if account.Status != "active" {
@@ -245,7 +254,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		provider.Protocol, provider.Slug,
 	)
 	if err != nil {
-		return nil, nil, errAccessDenied
+		return nil, nil, whenMissing(err, errAccessDenied)
 	}
 
 	return conn, bucket, nil
@@ -269,7 +278,9 @@ func (h *handler) listBuckets(c fiber.Ctx) error {
 		Owner: owner{ID: credential.WorkspaceID.String(), DisplayName: credential.AccessKeyID},
 	}
 	for _, b := range all {
-		result.Buckets = append(result.Buckets, bucketX{Name: b.Name, CreationDate: b.CreatedAt})
+		if opens(credential, b) {
+			result.Buckets = append(result.Buckets, bucketX{Name: b.Name, CreationDate: b.CreatedAt})
+		}
 	}
 
 	return h.sendXML(c, 200, result)
@@ -292,8 +303,12 @@ func (h *handler) bucketOps(c fiber.Ctx, credential *models.S3Credential, bucket
 		if len(c.Request().URI().QueryString()) > 0 {
 			return h.sendError(c, errNotImplemented)
 		}
-		if _, _, err := h.connectorFor(c.Context(), credential, bucket); err != nil {
-			return h.sendError(c, errAccessDenied)
+		_, _, err := h.connectorFor(c.Context(), credential, bucket)
+		if errors.Is(err, errNoSuchBucket) {
+			err = errAccessDenied
+		}
+		if err != nil {
+			return h.sendError(c, err)
 		}
 		return h.sendError(c, errBucketOwned)
 	case http.MethodHead:

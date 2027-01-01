@@ -28,13 +28,13 @@ func (r *S3CredentialRepository) box() (*secretbox.SecretBox, error) {
 }
 
 const s3CredentialColumns = `
-	id, organization_id, workspace_id, user_id, access_key_id,
+	id, organization_id, workspace_id, user_id, bucket_id, access_key_id,
 	secret_key_encrypted, key_id, label, status, last_used_at,
 	created_at, updated_at`
 
 func scanS3Credential(row rowScanner) (models.S3Credential, error) {
 	var c models.S3Credential
-	err := row.Scan(&c.ID, &c.OrganizationID, &c.WorkspaceID, &c.UserID, &c.AccessKeyID,
+	err := row.Scan(&c.ID, &c.OrganizationID, &c.WorkspaceID, &c.UserID, &c.BucketID, &c.AccessKeyID,
 		&c.SecretKeyEncrypted, &c.KeyID, &c.Label, &c.Status, &c.LastUsedAt, &c.CreatedAt, &c.UpdatedAt)
 	return c, translateNotFound("s3_credentials", err)
 }
@@ -66,8 +66,8 @@ func (r *S3CredentialRepository) Create(ctx context.Context, credential models.S
 	err = r.queryRowContext(ctx, `
 		INSERT INTO s3_credentials
 			(id, organization_id, workspace_id, user_id, access_key_id,
-			 secret_key_encrypted, key_id, label, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			 secret_key_encrypted, key_id, label, status, bucket_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING created_at, updated_at`,
 		credential.ID,
 		credential.OrganizationID,
@@ -78,6 +78,7 @@ func (r *S3CredentialRepository) Create(ctx context.Context, credential models.S
 		box.ActiveKeyID(),
 		credential.Label,
 		credential.Status,
+		credential.BucketID,
 	).Scan(&out.CreatedAt, &out.UpdatedAt)
 	if err != nil {
 		return models.S3Credential{}, translateDuplicate(err, "this access key already exists")
@@ -92,9 +93,17 @@ func (r *S3CredentialRepository) Get(ctx context.Context, id uuid.UUID) (models.
 }
 
 // GetActiveByAccessKeyID resolves the active credential a gateway request was
-// signed with. Revoked keys must stop authenticating immediately.
+// signed with. Revoked keys must stop authenticating immediately, and so must
+// a connected app's key once its user is no longer an owner or admin.
 func (r *S3CredentialRepository) GetActiveByAccessKeyID(ctx context.Context, accessKeyID string) (models.S3Credential, error) {
-	query := fmt.Sprintf(`SELECT %s FROM s3_credentials WHERE access_key_id = $1 AND status = 'active'`, s3CredentialColumns)
+	query := fmt.Sprintf(`
+		SELECT %s FROM s3_credentials
+		WHERE access_key_id = $1 AND status = 'active'
+			AND (bucket_id IS NULL OR EXISTS (
+				SELECT 1 FROM organization_members m
+				WHERE m.organization_id = s3_credentials.organization_id
+					AND m.user_id = s3_credentials.user_id
+					AND m.role IN ('owner', 'admin')))`, s3CredentialColumns)
 	return scanS3Credential(r.queryRowContext(ctx, query, accessKeyID))
 }
 
@@ -133,6 +142,18 @@ func (r *S3CredentialRepository) TouchLastUsed(ctx context.Context, id uuid.UUID
 		SET last_used_at = now()
 		WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`,
 		id,
+	)
+	return err
+}
+
+// DeleteUnused drops the keys that earlier connections to this bucket made and
+// never used. Five minutes leave a connection in progress alone.
+func (r *S3CredentialRepository) DeleteUnused(ctx context.Context, bucketID, userID uuid.UUID) error {
+	_, err := r.execContext(ctx, `
+		DELETE FROM s3_credentials
+		WHERE bucket_id = $1 AND user_id = $2
+			AND last_used_at IS NULL AND created_at < now() - interval '5 minutes'`,
+		bucketID, userID,
 	)
 	return err
 }

@@ -1,0 +1,52 @@
+# Runs the Go tests with PostgreSQL, so none of the database tests skip.
+# A pull request also fails here when two branches use one migration number.
+name: Go Tests
+
+on:
+  push:
+    branches: ['main', 'dev', 'dydev']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-test:
+    runs-on: avrea-ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Packages run in parallel, so only the handlers use cloudrive_test.
+      TEST_DB_DSN: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+      TEST_EDIT_DSN: postgres://postgres:postgres@127.0.0.1:5432/cloudrive_test?sslmode=disable
+      TEST_CATEGORY_DSN: postgres://postgres:postgres@127.0.0.1:5432/cloudrive_test?sslmode=disable
+      TEST_WATCH_DSN: postgres://postgres:postgres@127.0.0.1:5432/cloudrive_test?sslmode=disable
+    services:
+      postgres:
+        image: postgres:18-alpine # migrations need uuidv7()
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cloudrive_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-retries 30
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/api/go.mod
+          # Avrea runners cache Go modules and builds themselves.
+          cache: false
+
+      - run: go vet ./...
+
+      - name: Migrate the handlers' test database
+        run: go run ./cmd/migrate --db-dsn="$TEST_EDIT_DSN" up
+
+      - run: go test ./...

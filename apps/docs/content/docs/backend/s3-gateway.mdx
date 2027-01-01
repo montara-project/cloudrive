@@ -24,7 +24,8 @@ S3 client ──SigV4──▶ gateway (:9000, path-style, XML)
 - **Separate listener** on `S3_API_PORT` (default 9000; `0` disables it). It does not run
   the REST middleware (CORS, rate limit, compression), and allows request bodies up to
   5 GB with a 10-minute read/write timeout.
-- **Access keys** are issued per workspace. The secret is shown **once** at creation and
+- **Access keys** are issued per workspace and open all its buckets. A key made by the
+  [connect flow](#connecting-another-app) opens one bucket only. The secret is shown **once** at creation and
   stored encrypted with the credential vault.
 - **Buckets are mappings.** A bucket name (global namespace) points at one storage account
   and a prefix inside it. Creating or deleting a mapping never touches the stored data.
@@ -59,14 +60,32 @@ S3 client ──SigV4──▶ gateway (:9000, path-style, XML)
 
 In the app, **Settings → S3 Gateway** (`/settings/s3`) does steps 2 and 3 with forms. Under
 **Buckets → Connected accounts**, **Enable S3** maps a whole account to a bucket. No account is
-reachable through S3 before that. Every access key of the workspace can then read, overwrite and
+reachable through S3 before that. Every workspace access key can then read, overwrite and
 delete the files in it.
+
+## Connecting another app
+
+An app registered in `CONNECT_APPS` can send a user to `/connect` to ask for storage. The user signs
+in, picks an account and allows the connection. The app then receives a bucket limited to a folder
+with its name, and an access key that opens only this bucket.
+
+```dotenv
+CONNECT_APPS=tera-router|Tera Router|https://app.example.com/settings/storage
+```
+
+The address must match exactly what the app sends. Add the IP of the app's server to
+`RATE_LIMIT_EXEMPT_IPS`, because it calls for all its users from one address. The app needs PKCE (S256) and
+exchanges its one-time code at [`POST /v1/connect/token`](/api-reference). To end a connection,
+revoke the key with the app's name in **Settings → S3 Gateway**.
+
+If a firewall or proxy only lets listed paths through, add `/connect` on the web app and
+`/v1/connect/*` on the API.
 
 ## Supported operations
 
 | Operation                                          | Supported | Notes                                                                                                    |
 | -------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| ListBuckets                                        | Yes       | Only the credential's workspace buckets                                                                  |
+| ListBuckets                                        | Yes       | Only the buckets that the key opens                                                                      |
 | ListObjects, ListObjectsV2                         | Yes       | In key order; `prefix`, `delimiter`, `start-after`, `marker`, `encoding-type=url`, `max-keys` up to 1000 |
 | PutObject, GetObject, HeadObject, DeleteObject     | Yes       | Delete is idempotent                                                                                     |
 | DeleteObjects                                      | Yes       | Up to 1000 keys; removes files, never folders                                                            |
@@ -137,6 +156,8 @@ rclone ls cloudrive-dav:my-bucket
   in memory per request, without caching.
 - Buckets are served only while their account is `active`; a `revoked` key stops working
   immediately.
+- Removing a member from the organization revokes their access keys. Keys of connected apps work
+  only while the user who connected is an owner or admin.
 
 ## Tests
 

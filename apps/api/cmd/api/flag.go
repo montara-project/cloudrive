@@ -81,6 +81,7 @@ func parseFlag(cfg *config.Config) {
 	var blockedIPs string
 	var superUser string
 	var turnstileHostnames string
+	var connectApps string
 
 	// App
 	flag.UintVar(&machineID, "machine-id", envUint("MACHINE_ID", 0), "Machine ID")
@@ -92,15 +93,16 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.App.CORSAllowedOrigins, "cors-allowed-origins", envString("CORS_ALLOWED_ORIGINS", "*"), "CORS Allowed Origins")
 	flag.StringVar(&cfg.App.WebURL, "web-url", envString("WEB_URL", ""), "Public URL of the web UI (used for post-OAuth redirects)")
 	flag.StringVar(&cfg.Auth.BaseURL, "auth-base-url", envString("AUTH_BASE_URL", ""), "Public URL of this API, used in auth email links and OAuth callbacks (default http://localhost:<port>)")
+	flag.BoolVar(&cfg.Auth.DisableMagicLink, "disable-magic-link", envBool("DISABLE_MAGIC_LINK", false), "Turn off magic-link sign-in even when Resend is configured")
 	// comma-separated CIDRs/IPs of reverse proxies whose X-Forwarded-For may be
 	// trusted. Leave empty when the app is exposed directly.
 	flag.StringVar(&trustedProxies, "trusted-proxies", envString("TRUSTED_PROXIES", ""), "Trusted proxy IPs/CIDRs (comma-separated)")
 	flag.StringVar(&rateLimitExemptIPs, "rate-limit-exempt-ips", envString("RATE_LIMIT_EXEMPT_IPS", ""), "Comma-separated client IPs exempt from the rate limiter")
 
 	// IP blocking: a static deny list, plus auto-blocking of IPs that keep
-	// failing authentication (brute force).
+	// failing password sign-in (brute force).
 	flag.StringVar(&blockedIPs, "blocked-ips", envString("BLOCKED_IPS", ""), "Blocked client IPs/CIDRs (comma-separated)")
-	flag.IntVar(&cfg.App.IPBlockMaxFailures, "ip-block-max-failures", envInt("IP_BLOCK_MAX_FAILURES", 10), "Failed auth attempts within ip-block-duration that block an IP; 0 disables auto-blocking")
+	flag.IntVar(&cfg.App.IPBlockMaxFailures, "ip-block-max-failures", envInt("IP_BLOCK_MAX_FAILURES", 10), "Failed password sign-ins within ip-block-duration that block an IP; 0 disables auto-blocking")
 	flag.DurationVar(&cfg.App.IPBlockDuration, "ip-block-duration", envDuration("IP_BLOCK_DURATION", 15*time.Minute), "Failure counting window and auto-block length")
 
 	// Idempotent boot seeders (provider catalog + SUPER_USER).
@@ -156,6 +158,8 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.S3.Endpoint, "s3-endpoint", envString("S3_ENDPOINT", ""), "S3 endpoint")
 	flag.StringVar(&cfg.S3.Token, "s3-token", envString("S3_TOKEN", ""), "S3 token")
 
+	flag.StringVar(&connectApps, "connect-apps", envString("CONNECT_APPS", ""), "Apps that may ask users for a bucket, as comma-separated client_id|name|redirect_uri")
+
 	// S3-compatible gateway: separate listener speaking the S3 REST dialect
 	// (SigV4, path-style, XML). 0 disables the gateway listener.
 	flag.StringVar(&cfg.S3.PublicEndpoint, "s3-public-endpoint", s3ClientEndpoint(), "Public origin of the path-style S3 gateway")
@@ -195,6 +199,15 @@ func parseFlag(cfg *config.Config) {
 	cfg.App.RateLimitExemptIPs = splitList(rateLimitExemptIPs)
 	cfg.App.BlockedIPs = splitList(blockedIPs)
 	cfg.Turnstile.Hostnames = splitList(turnstileHostnames)
+
+	apps, err := config.ParseConnectApps(splitList(connectApps))
+	if err != nil {
+		log.Fatalf("flag connect-apps: %v", err)
+	}
+	cfg.ConnectApps = apps
+	if len(apps) > 0 && !publicS3Mode() {
+		log.Println("CONNECT_APPS is set but S3_GATEWAY_MODE is not public: apps get S3_INTERNAL_ENDPOINT and may not reach it")
+	}
 
 	// strings.Cut splits on the first colon only, so the password itself may
 	// contain colons; the email may not. Validated in validateFlag when
@@ -321,10 +334,13 @@ func splitList(value string) []string {
 // Standalone deployments can still configure just S3_PUBLIC_ENDPOINT.
 // Managed deployments use the same mode for the edge and client settings.
 func s3ClientEndpoint() string {
-	switch os.Getenv("S3_GATEWAY_MODE") {
-	case "", "public":
+	if publicS3Mode() {
 		return os.Getenv("S3_PUBLIC_ENDPOINT")
-	default:
-		return os.Getenv("S3_INTERNAL_ENDPOINT")
 	}
+	return os.Getenv("S3_INTERNAL_ENDPOINT")
+}
+
+func publicS3Mode() bool {
+	mode := os.Getenv("S3_GATEWAY_MODE")
+	return mode == "" || mode == "public"
 }

@@ -104,3 +104,11 @@ Invite new members by email. They join when they accept the invitation through `
 | GET    | `/v1/workspaces/:wsId/drive`                        | member | `prefix`, `account`, `limit` (default 200, max 500)                                      |
 
 The S3 protocol itself (port 9000) is described in [S3 gateway](/backend/s3-gateway).
+
+## Connecting another app
+
+| Method | Path                                       | Role   | Notes                                                                                                                        |
+| ------ | ------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/v1/connect/app?client_id=&redirect_uri=` | —      | `{ name, folder }`, or `400` for an app that is not registered                                                               |
+| POST   | `/v1/connect/authorize`                    | admin  | `client_id`, `redirect_uri`, `code_challenge`, `workspace_id`, `storage_account_id` → `{ code }`                             |
+| POST   | `/v1/connect/token`                        | public | `client_id`, `redirect_uri`, `code`, `code_verifier` → `{ endpoint, region, bucket, access_key_id, secret_access_key }` once |

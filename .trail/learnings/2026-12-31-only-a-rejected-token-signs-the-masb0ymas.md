@@ -3,7 +3,7 @@ title: "Only a rejected token signs the user out, never a busy or unreachable se
 author: Masb0ymas
 date: 2026-12-31
 branch: dev
-cost: { minutes: 26, tokens: 386563 }
+cost: { minutes: 27, tokens: 388856 }
 id: l-367caea0
 scope: repo
 status: active
@@ -12,6 +12,11 @@ touches:
   - apps/web-ui/src/lib/auth/refresh.ts
   - apps/web-ui/src/components/block/drive/drive-destination-picker.tsx
   - apps/web-ui/src/components/block/drive/drive-destination.tsx
+  - docker-compose.yml
+  - apps/web-ui/public/drive-media.js
+  - apps/web-ui/src/components/block/drive/preview-media.tsx
+  - apps/api/cmd/api/routes.go
+  - apps/web-ui/deploy/nginx.conf
 ---
 
 ## Decided
@@ -28,12 +33,18 @@ In the code: the drive destination picker takes `naming`; the S3 target folder p
 - Creating a folder from the dashboard does not become the destination of the next upload, because the dashboard does not show which destination it remembers.
 
 In the code: `upload-toast.tsx` wraps the drive, pool and virtual pool lists; `drive-entry-dialogs.tsx` holds rename and move; the destination picker takes `task` in place of `naming`.
+Fix this in Cloudflare, not in the app or the compose file. A Skip rule placed first lets through the media service worker, the S3 settings request and the whole S3 gateway host. S3 clients cannot solve a browser challenge.
+
+In the code: `apps/web-ui/public/drive-media.js` (registered by `apps/web-ui/src/components/block/drive/preview-media.tsx`), `/v1/s3/config` in `apps/api/cmd/api/routes.go`, and every path on the S3 host.
 
 ## Tried and ruled out
 - Showing the remembered user as placeholder data. The query library drops placeholder data when the first check fails, so the gate still saw nobody signed in. It has to be initial data with an old date.
 - Removing the cached session on sign-out. Mounted pages do not notice a removed query and the dashboard stayed open without any token.
 Making the whole confirm step wait for form validation: uploads confirm in the same dialog, and browsers open a file chooser only during the click. Only the naming case goes through the form's async submit.
 - Setting the position on the upload toast itself. The toast library stacks toasts per position value, so a toast without one was drawn on top of the upload list. The position is set once on the toaster.
+- A missing `media-src` in `apps/web-ui/deploy/nginx.conf`: media plays from a same-origin service worker URL, so `default-src 'self'` already allows it.
+- Publishing port 9000 from `docker-compose.yml`: Traefik reaches it over the Docker network.
+- The released v0.9.0 images: with a separate API origin, video and audio played in Chrome and the S3 settings loaded.
 
 ## Watch out
 - Browsers offer Web Locks on https and localhost only. On plain http, two tabs can still sign the user out.
@@ -44,3 +55,6 @@ Rename and move still use `window.prompt`, and delete uses `window.confirm`, in 
 The S3 picker sits inside the bucket form. React passes submit events through portals, so the inner form must stop propagation or the bucket form submits too.
 - Leaving the page still cancels plain drive uploads, as before. Only pool uploads continue on other pages.
 - The Google access panels still use `window.confirm`, in `access703-panel.tsx` and `access703-drives.tsx`.
+- "Preview unavailable" for video and audio only, while images and PDF work, points at the service worker file. Blocking just that file reproduces it.
+- "Could not load S3 settings" means the request failed. A missing endpoint shows a different message.
+- Playwright's bundled Chromium has no H.264, so test MP4 previews with real Chrome.

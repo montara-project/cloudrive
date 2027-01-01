@@ -1,31 +1,28 @@
-# Cloudrive on Dokploy (Compose service, provider: Git, compose path ./docker-compose.yml).
+# Cloudrive on Dokploy, from the released GHCR images (linux/amd64 only).
 #
 # Environment tab (Dokploy writes it to .env next to this file):
-#   POSTGRES_USER=cloudrive
-#   POSTGRES_PASSWORD=<openssl rand -hex 24>    # URL-safe: it goes into DB_DSN
-#   POSTGRES_DB=cloudrive
-#   APP_SECRET=<openssl rand -base64 48>
-#   STORAGE_CREDENTIALS_KEYS=v1:<openssl rand -base64 32>
-#   WEB_URL=https://app.example.com            # public web-ui origin
-#   AUTH_BASE_URL=https://api.example.com      # public API origin
-#   CORS_ALLOWED_ORIGINS=https://app.example.com
-#   API_URL=https://api.example.com            # read by the web container at start
-#   MAIN_URL=https://example.com
-#   SUPER_USER=admin@example.com:changeme123
-#   TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16   # Traefik on dokploy-network
-#   ...plus any other key from apps/api/.env.example (RESEND_*, GOOGLE_*, OIDC_*, TURNSTILE_*, ...)
-#   VITE_TURNSTILE_SITE_KEY=                   # build arg, baked into the SPA bundle
+#   CLOUDRIVE_TAG=v0.9.0                       # release to run; "latest" when unset
+#   POSTGRES_PASSWORD=<openssl rand -hex 24>   # URL-safe: it goes into DB_DSN
+#   APP_SECRET=<openssl rand -hex 32>
+#   STORAGE_CREDENTIALS_KEYS=v1:<openssl rand -base64 32>   # losing it locks every storage account
+#   SUPER_USER=admin@example.com:<password>    # 8+ characters, no "$"; reapplied on every start
+#   WEB_URL=https://app.example.com            # public origin of web, no trailing slash
+#   API_URL=https://api.example.com            # public origin of api, no trailing slash
+#   MAIN_URL=https://example.com               # optional: terms and privacy links
+#   S3_PUBLIC_ENDPOINT=https://s3.example.com  # optional: S3 gateway
+#   ...plus any other ${KEY} used below; apps/api/.env.example explains them
 #
-# Domains tab: web -> port 3000, api -> port 8080, api -> port 9000 (S3 gateway, optional).
+# Domains tab: web -> 3000, api -> 8080, api -> 9000 (optional S3 gateway).
+# Dokploy adds the Traefik labels and dokploy-network to those services itself.
 
 services:
   db:
     image: postgres:18-alpine # migrations need uuidv7()
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_USER: ${POSTGRES_USER:-cloudrive}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_DB: ${POSTGRES_DB:-cloudrive}
     volumes:
       - db-data:/var/lib/postgresql
     healthcheck:
@@ -33,52 +30,130 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      default:
+        # api also joins dokploy-network, where another app may own the name "db".
+        aliases: [cloudrive-db]
 
   api:
-    build:
-      context: apps/api
-      dockerfile: deploy/Dockerfile
+    image: ghcr.io/montara-project/cloudrive/api:${CLOUDRIVE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
-    env_file: .env
     environment:
+      # App
       ENV: production
-      DEBUG: "false"
       PORT: "8080"
-      DB_DSN: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+      DEBUG: ${DEBUG:-false}
+      MACHINE_ID: ${MACHINE_ID:-1}
+      APP_NAME: ${APP_NAME:-cloudrive}
+      APP_SECRET: ${APP_SECRET:?}
+      SUPER_USER: ${SUPER_USER:?}
+      WEB_URL: ${WEB_URL:?}
+      AUTH_BASE_URL: ${API_URL:?}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${WEB_URL}}
       MIGRATE_ON_BOOT: ${MIGRATE_ON_BOOT:-true}
       SEED_ON_BOOT: ${SEED_ON_BOOT:-true}
+
+      # Proxy and abuse limits. The default trusts Traefik's private ranges;
+      # behind Cloudflare, add its ranges too.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      # Only when the origin is reachable through a Cloudflare tunnel alone.
+      CLOUDRIVE_CLOUDFLARE_PROXY: ${CLOUDRIVE_CLOUDFLARE_PROXY:-false}
+      RATE_LIMIT_EXEMPT_IPS: ${RATE_LIMIT_EXEMPT_IPS:-}
+      BLOCKED_IPS: ${BLOCKED_IPS:-}
+      IP_BLOCK_MAX_FAILURES: ${IP_BLOCK_MAX_FAILURES:-10}
+      IP_BLOCK_DURATION: ${IP_BLOCK_DURATION:-15m}
+
+      # Database
+      DB_DSN: postgres://${POSTGRES_USER:-cloudrive}:${POSTGRES_PASSWORD}@cloudrive-db:5432/${POSTGRES_DB:-cloudrive}?sslmode=disable
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-25}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-25}
+      DB_MAX_IDLE_TIME: ${DB_MAX_IDLE_TIME:-15m}
+
+      # Email (Resend)
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      RESEND_DEBUG_TO_EMAIL: ${RESEND_DEBUG_TO_EMAIL:-}
+      # true turns off magic-link sign-in
+      DISABLE_MAGIC_LINK: ${DISABLE_MAGIC_LINK:-false}
+
+      # Google sign-in and Google Drive
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
+      # GitHub and Microsoft sign-in
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-common}
+
+      # OIDC sign-in
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-Pocket ID}
+      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
+      OIDC_REQUIRE_EMAIL_VERIFIED: ${OIDC_REQUIRE_EMAIL_VERIFIED:-true}
+      OIDC_DISABLE_PASSWORD_LOGIN: ${OIDC_DISABLE_PASSWORD_LOGIN:-false}
+      OIDC_LINK_EXISTING_ACCOUNTS: ${OIDC_LINK_EXISTING_ACCOUNTS:-true}
+      OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-true}
+
+      # Storage providers
+      ONEDRIVE_CLIENT_ID: ${ONEDRIVE_CLIENT_ID:-}
+      ONEDRIVE_CLIENT_SECRET: ${ONEDRIVE_CLIENT_SECRET:-}
+      ONEDRIVE_TENANT_ID: ${ONEDRIVE_TENANT_ID:-common}
+      DROPBOX_CLIENT_ID: ${DROPBOX_CLIENT_ID:-}
+      DROPBOX_CLIENT_SECRET: ${DROPBOX_CLIENT_SECRET:-}
+      STORAGE_CREDENTIALS_KEYS: ${STORAGE_CREDENTIALS_KEYS:?}
+      STORAGE_ALLOW_PRIVATE_ENDPOINTS: ${STORAGE_ALLOW_PRIVATE_ENDPOINTS:-false}
+      # Local storage also needs a volume mounted at this path, writable by uid 65532.
+      LOCAL_STORAGE_ROOT: ${LOCAL_STORAGE_ROOT:-}
+
+      # S3 client
+      S3_CLIENT_ID: ${S3_CLIENT_ID:-}
+      S3_CLIENT_SECRET: ${S3_CLIENT_SECRET:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_TOKEN: ${S3_TOKEN:-}
+
+      # S3 gateway; port 0 disables it
+      S3_API_PORT: ${S3_API_PORT:-9000}
+      S3_GATEWAY_MODE: ${S3_GATEWAY_MODE:-public}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_INTERNAL_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
       S3_STAGING_DIR: /app/tmp/s3-staging
+      # Apps that may ask users for a bucket: client_id|name|redirect_uri
+      CONNECT_APPS: ${CONNECT_APPS:-}
+
+      # Turnstile: the secret must match the site key built into the web image
+      TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-true}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
+
+      # Monitoring
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:-}
+      TYPESAFE_API_URL: ${TYPESAFE_API_URL:-}
+    volumes:
+      - s3-staging:/app/tmp # unfinished multipart uploads survive a redeploy
     expose:
       - "8080"
       - "9000"
     depends_on:
       db:
         condition: service_healthy
-    networks:
-      - default
-      - dokploy-network
 
   web:
-    build:
-      context: .
-      dockerfile: apps/web-ui/deploy/Dockerfile
-      args:
-        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+    image: ghcr.io/montara-project/cloudrive/web:${CLOUDRIVE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     environment:
       API_URL: ${API_URL:?}
       MAIN_URL: ${MAIN_URL:-}
     expose:
       - "3000"
-    depends_on:
-      - api
-    networks:
-      - default
-      - dokploy-network
 
 volumes:
   db-data:
-
-networks:
-  dokploy-network:
-    external: true
+  s3-staging:

@@ -40,9 +40,11 @@ type Config struct {
 	Dropbox   ConfigDropbox
 	S3        ConfigS3
 	Storage   ConfigStorage
-	Turnstile ConfigTurnstile
-	Sentry    ConfigSentry
-	Diag      ConfigDiag
+	// ConnectApps may ask users for a bucket; empty turns the flow off.
+	ConnectApps []ConnectApp
+	Turnstile   ConfigTurnstile
+	Sentry      ConfigSentry
+	Diag        ConfigDiag
 }
 
 // ConfigTurnstile wires Cloudflare Turnstile verification on the bot-prone
@@ -76,7 +78,7 @@ type ConfigApp struct {
 	CORSAllowedOrigins string
 	TrustedProxies     []string
 	RateLimitExemptIPs []string
-	// BlockedIPs are refused outright. An IP failing authentication
+	// BlockedIPs are refused outright. An IP failing password sign-in
 	// IPBlockMaxFailures times within IPBlockDuration is blocked for
 	// IPBlockDuration; 0 failures disables auto-blocking.
 	BlockedIPs         []string
@@ -126,13 +128,20 @@ func (c Config) PasswordLogin() bool {
 	return !(c.Auth.OIDC.DisablePasswordLogin && c.Auth.OIDC.Configured())
 }
 
+// MagicLink reports whether magic-link sign-in is offered: it needs Resend
+// to mail the link, and DISABLE_MAGIC_LINK turns it off.
+func (c Config) MagicLink() bool {
+	return c.Resend.Enabled() && !c.Auth.DisableMagicLink
+}
+
 // ConfigAuth configures Authula and public API callback URLs.
 type ConfigAuth struct {
 	// BaseURL is the public origin of this API (AUTH_BASE_URL), used by
 	// Authula for auth email links and OAuth2 callbacks, and for storage
 	// provider OAuth redirect URIs.
-	BaseURL string
-	OIDC    ConfigOIDC
+	BaseURL          string
+	DisableMagicLink bool
+	OIDC             ConfigOIDC
 }
 
 type ConfigDB struct {

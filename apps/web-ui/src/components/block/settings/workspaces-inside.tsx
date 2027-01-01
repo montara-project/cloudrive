@@ -71,10 +71,13 @@ export function WorkspaceDetails({
   const accounts = storage.data?.data ?? []
   const labels = accountLabels(accounts, providers)
   const search = { org: workspace.organization_id, ws: workspace.id }
+  const emailFor = (m: Models.WorkspaceMember) =>
+    m.email || (m.user_id === user?.id ? user.email : '')
   const nameFor = (m: Models.WorkspaceMember) =>
     m.display_name ||
     (m.user_id === user?.id ? [user.first_name, user.last_name].filter(Boolean).join(' ') : '') ||
-    m.user_id
+    emailFor(m) ||
+    'Workspace member'
   const view = (
     <Link
       to="/storage"
@@ -139,6 +142,7 @@ export function WorkspaceDetails({
             <>
               {people.map((m, i) => {
                 const name = nameFor(m)
+                const email = emailFor(m)
                 const me = m.user_id === user?.id
                 return (
                   <div
@@ -153,8 +157,18 @@ export function WorkspaceDetails({
                     >
                       {initialsFor(name)}
                     </span>
-                    <span className="min-w-0 max-w-[48%] truncate font-bold" title={name}>
-                      {name}
+                    <span className="min-w-0 max-w-[48%]">
+                      <span className="block truncate font-bold" title={name}>
+                        {name}
+                      </span>
+                      {email && email !== name && (
+                        <span
+                          className="block truncate text-[13px] text-muted-foreground"
+                          title={email}
+                        >
+                          {email}
+                        </span>
+                      )}
                     </span>
                     {me && (
                       <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-extrabold text-sky-800 dark:bg-sky-950 dark:text-sky-200">

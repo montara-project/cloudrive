@@ -43,11 +43,11 @@ export default function MembersTab({ orgId }: { orgId: string }) {
   const columns = useMemo<ColumnType[]>(() => {
     return [
       {
-        accessorKey: 'user_id',
-        header: 'User',
-        cell: (info) => {
-          const value = info.getValue() as string
-          return <span className="font-mono text-xs">{value}</span>
+        accessorKey: 'email',
+        header: 'Email',
+        cell: ({ row }) => {
+          const m = row.original
+          return <span>{m.email || m.display_name || '—'}</span>
         },
       },
       {
@@ -165,7 +165,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}
         title="Remove member"
-        description="Remove this member from the organization? They lose access to all workspaces."
+        description="Remove this member from the organization? They lose access to all workspaces, and the S3 access keys they made stop working."
         confirmText="Remove"
         onConfirm={async () => {
           if (!removing) return

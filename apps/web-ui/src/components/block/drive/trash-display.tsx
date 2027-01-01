@@ -6,6 +6,7 @@ import {
   SelectValue,
   SelectContent,
   SelectItem,
+  Skeleton,
 } from '@cloudrive/shared/ui'
 import { IconFile, IconFolder, IconSearch, IconSortDescending } from '@tabler/icons-react'
 
@@ -69,6 +70,77 @@ export function Search({
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
+  )
+}
+
+export const trashRow =
+  'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 px-3 @2xl:grid-cols-[1.4rem_minmax(0,1.5fr)_minmax(0,1fr)_5rem_7rem_10rem] @2xl:gap-3 @2xl:px-4'
+
+export function TrashRowsSkeleton({
+  label = 'Loading items…',
+  count = 6,
+}: {
+  label?: string
+  count?: number
+}) {
+  return (
+    <div>
+      <span role="status" className="sr-only">
+        {label}
+      </span>
+      <div aria-hidden className="flex flex-wrap items-center gap-2 px-4 pb-4">
+        <Skeleton className="h-10 w-full rounded-[10px] @xl:w-[36%]" />
+        <Skeleton className="h-10 w-28 rounded-[10px]" />
+        <Skeleton className="ml-auto h-10 w-32 rounded-[10px]" />
+      </div>
+      <div aria-hidden className={trashRow + ' min-h-10 bg-muted/50'}>
+        <Skeleton className="size-4 rounded-[4px]" />
+        <Skeleton className="h-3.5 w-12" />
+        <Skeleton className="h-3.5 w-28 @max-2xl:hidden" />
+        <Skeleton className="h-3.5 w-10 justify-self-end @max-2xl:hidden" />
+        <Skeleton className="h-3.5 w-16 @max-2xl:hidden" />
+        <Skeleton className="h-3.5 w-14 justify-self-end" />
+      </div>
+      <ul aria-hidden>
+        {Array.from({ length: count }, (_, i) => (
+          <li key={i} className={trashRow + ' min-h-[50px] border-t py-2'}>
+            <Skeleton className="size-4 rounded-[4px]" />
+            <div className="flex min-w-0 items-center gap-2">
+              <Skeleton className="size-[30px] shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className={i % 2 ? 'h-3.5 w-2/3' : 'h-3.5 w-4/5'} />
+                <Skeleton className="h-3 w-1/2 @2xl:hidden" />
+              </div>
+            </div>
+            <Skeleton
+              className={i % 2 ? 'h-3.5 w-2/3 @max-2xl:hidden' : 'h-3.5 w-1/2 @max-2xl:hidden'}
+            />
+            <Skeleton className="h-3.5 w-12 justify-self-end @max-2xl:hidden" />
+            <Skeleton className="h-3.5 w-20 @max-2xl:hidden" />
+            <div className="flex justify-end gap-1.5">
+              <Skeleton className="h-8 w-8 rounded-lg @md:w-20" />
+              <Skeleton className="size-8 rounded-lg" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function TrashPageSkeleton({ label = 'Loading accounts…' }: { label?: string }) {
+  return (
+    <>
+      <Skeleton aria-hidden className="h-11 w-full rounded-xl" />
+      <section className="@container min-w-0 flex-1 rounded-2xl border">
+        <div aria-hidden className="flex flex-wrap items-center gap-3 p-4">
+          <Skeleton className="size-5 shrink-0 rounded-md" />
+          <Skeleton className="h-5 w-44 rounded-md" />
+          <Skeleton className="h-4 w-28 rounded-md" />
+        </div>
+        <TrashRowsSkeleton label={label} />
+      </section>
+    </>
   )
 }
 

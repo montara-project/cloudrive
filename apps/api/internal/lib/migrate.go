@@ -30,6 +30,13 @@ func NewMigrator(db *sql.DB) (*migrate.Migrate, error) {
 		) THEN
 			RAISE EXCEPTION 'upgrade to schema version 40 with the previous release first';
 		END IF;
+		-- Early dev databases ran 48 and 49 as 42 and 43. Go back to 41 so the real ones run.
+		UPDATE schema_migrations SET version = 41
+		WHERE version IN (42, 43) AND NOT dirty
+			AND EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('s3_credentials')
+				AND attname = 'bucket_id' AND NOT attisdropped)
+			AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('public_links')
+				AND attname = 'password_hash' AND NOT attisdropped);
 	END $$`)
 	if err != nil {
 		return nil, fmt.Errorf("check migration history: %w", err)

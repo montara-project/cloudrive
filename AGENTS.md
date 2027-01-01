@@ -29,9 +29,12 @@ Multi-context: `CONTEXT-MAP.md` at the root points to per-app `CONTEXT.md` files
   - `apps/web-ui/docs/<block>.md`, where `<block>` matches the folder in `src/components/block/`
   - Other workspaces: `apps/<app>/docs/<feature>.md`
 
-## Frontend conventions (`apps/web-ui`, `apps/admin-ui`)
+## Frontend conventions
 
-- **Cloudrive web UI**: Follow [Design Core](DESIGN.md) for file manager layout, interactions, responsive behavior and review checks.
+- **Design system & product truth (all frontend workspaces)**: Before designing, building, or editing any UI across `packages/shared`, `apps/web-ui`, `apps/main-web`, `apps/docs`, or `apps/admin-ui`, read [DESIGN.md](DESIGN.md) (tokens, typography, layout, density, elevation, shapes, component contracts, surface dials, and shipping review checks) and [PRODUCT.md](PRODUCT.md) (product positioning, zero-copy honesty, and no fabricated proof).
+- **UI consistency**: Follow `"The Harbor Control Room"` system and named rules in [DESIGN.md](DESIGN.md): reuse controls from `packages/shared/src/components/ui`, separate `Deep Maritime Blue` (`#003f78` / `#9addff`) and `Cloudrive Azure` (`#0078d4`) by role, keep `.core-workspace` flat with 1 px borders, reserve pill geometry for focal CTAs, pair every status color with text, and enforce 44 px touch targets on narrow/coarse screens. Keep `.impeccable/design.json` in sync when `DESIGN.md` tokens change.
+
+### App architecture (`apps/web-ui`, `apps/admin-ui`)
 
 - **Forms**: Always use `useAppForm` from TanStack Form for any form.
 - **API call flow**: Follow `src/lib/api/services` -> `src/lib/api/queries` -> `src/components`:

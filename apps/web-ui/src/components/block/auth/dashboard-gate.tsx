@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import SessionLoading, { SESSION_UNREACHABLE } from '@/components/block/auth/session-loading'
 import SidebarLayout from '@/components/layout/sidebar/layout'
 import { useSession } from '@/hooks/use-session'
 import { queries } from '@/lib/api/queries'
+import { pendingConnectUrl } from '@/lib/connect-request'
 
 /**
  * Guard for every (dashboard) route: needs a session, and at least one
@@ -14,6 +15,15 @@ import { queries } from '@/lib/api/queries'
 export default function DashboardGate({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const { data: session, isError } = useSession()
+
+  // Every sign-in and provider callback ends here, so this one check returns
+  // the user to the app they were connecting. See docs/connect.md.
+  const [connectUrl] = useState(pendingConnectUrl)
+  const isConnecting = !!session && !!connectUrl
+
+  useEffect(() => {
+    if (isConnecting) window.location.replace(connectUrl)
+  }, [isConnecting, connectUrl])
 
   useEffect(() => {
     if (session === null) {
@@ -35,10 +45,14 @@ export default function DashboardGate({ children }: { children: React.ReactNode 
     !!session && organizations.isSuccess && (organizations.data?.data?.length ?? 0) === 0
 
   useEffect(() => {
-    if (hasNoOrganization) {
+    if (hasNoOrganization && !isConnecting) {
       void navigate({ to: '/onboarding', replace: true })
     }
-  }, [hasNoOrganization, navigate])
+  }, [hasNoOrganization, isConnecting, navigate])
+
+  if (isConnecting) {
+    return <SessionLoading message="Returning to your connection…" />
+  }
 
   // The optimistic session (initialData) paints the dashboard at once; the
   // real probe still runs in the background and bounces to /sign-in if the

@@ -8,9 +8,10 @@ import {
 } from '../src/components/block/organizations/directory'
 import { loadAccounts } from '../src/lib/api/queries/load-accounts'
 
-test('directory can find names and IDs outside the first page and combine with role filters', async () => {
+test('directory can find names and emails outside the first page and combine with role filters', async () => {
   const members = Array.from({ length: 500 }, (_, i) => ({
     user_id: 'id-' + i,
+    email: 'user' + i + '@example.invalid',
     role: i === 499 ? 'admin' : 'member',
   }))
   members[499].display_name = 'Dina Putri'
@@ -21,9 +22,9 @@ test('directory can find names and IDs outside the first page and combine with r
     },
   }))
   expect(filterMembers(data, '  DINA ', 'admin')).toEqual([members[499]])
-  expect(filterMembers(data, 'ID-499', 'all')).toEqual([members[499]])
+  expect(filterMembers(data, 'USER499@EXAMPLE', 'all')).toEqual([members[499]])
   expect(filterMembers(data, 'Dina', 'member')).toEqual([])
-  expect(filterMembers(data, 'id-100', 'all')).toEqual([members[100]])
+  expect(filterMembers(data, 'user100@', 'all')).toEqual([members[100]])
 })
 test('an expired link is no longer pending but accepted invitations retain their status', () => {
   const old = { status: 'pending', expires_at: '2000-01-01', email: 'sam@example.invalid' }

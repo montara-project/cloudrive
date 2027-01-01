@@ -53,7 +53,12 @@ func (r *OrganizationMemberRepository) ListByOrganization(ctx context.Context, o
             WHERE users.id = organization_members.user_id
               AND (privacy_prefs->>'show_profile') IS DISTINCT FROM 'false'
               AND (privacy_prefs->>'appear_in_search') IS DISTINCT FROM 'false'
-        ), '') AS display_name
+        ), '') AS display_name, COALESCE((
+            SELECT email FROM users
+            WHERE users.id = organization_members.user_id
+              AND (privacy_prefs->>'show_profile') IS DISTINCT FROM 'false'
+              AND (privacy_prefs->>'appear_in_search') IS DISTINCT FROM 'false'
+        ), '') AS email
         FROM organization_members
         WHERE organization_id = $1
         ORDER BY %s, id
@@ -67,7 +72,7 @@ func (r *OrganizationMemberRepository) ListByOrganization(ctx context.Context, o
 	}
 	return collectRows(rows, func(row rowScanner) (models.OrganizationMember, error) {
 		var m models.OrganizationMember
-		err := row.Scan(&m.ID, &m.OrganizationID, &m.UserID, &m.Role, &m.CreatedAt, &m.UpdatedAt, &m.DisplayName)
+		err := row.Scan(&m.ID, &m.OrganizationID, &m.UserID, &m.Role, &m.CreatedAt, &m.UpdatedAt, &m.DisplayName, &m.Email)
 		return m, err
 	})
 }
@@ -133,9 +138,16 @@ func (r *OrganizationMemberRepository) UpdateRole(ctx context.Context, organizat
 	return requireAffected(res, "organization member")
 }
 
-// Delete removes the membership row.
+// Delete removes the membership and revokes the workspace keys of the user.
+// Keys of connected apps check the role themselves (GetActiveByAccessKeyID).
 func (r *OrganizationMemberRepository) Delete(ctx context.Context, organizationID uuid.UUID, userID uuid.UUID) error {
 	res, err := r.execContext(ctx, `
+		WITH revoked AS (
+			UPDATE s3_credentials
+			SET status = 'revoked', updated_at = now()
+			WHERE organization_id = $1 AND user_id = $2
+				AND status = 'active' AND bucket_id IS NULL
+		)
 		DELETE FROM organization_members
 		WHERE organization_id = $1 AND user_id = $2`,
 		organizationID, userID,

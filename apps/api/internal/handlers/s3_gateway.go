@@ -75,24 +75,7 @@ func (h *s3GatewayHandler) CreateCredential(c fiber.Ctx) error {
 		return err
 	}
 
-	accessKeyID := "CR" + strings.ToUpper(randomToken(12))
-	secretKey := randomToken(32)
-
-	credential := models.S3Credential{
-		OrganizationID: workspace.OrganizationID,
-		WorkspaceID:    workspace.ID,
-		UserID:         userID,
-		AccessKeyID:    accessKeyID,
-		Status:         "active",
-	}
-	if req.Label != "" {
-		credential.Label = &req.Label
-	}
-	if credential.ID, err = uuid.NewV7(); err != nil {
-		return err
-	}
-
-	credential, err = h.app.Repositories.S3Credential.Create(c.Context(), credential, []byte(secretKey))
+	credential, secretKey, err := h.issueCredential(c.Context(), workspace, userID, req.Label, uuid.NullUUID{})
 	if err != nil {
 		return err
 	}
@@ -106,6 +89,29 @@ func (h *s3GatewayHandler) CreateCredential(c fiber.Ctx) error {
 		Status:      credential.Status,
 		CreatedAt:   credential.CreatedAt,
 	}, "Credential created")
+}
+
+// issueCredential stores a new access key and returns its secret. A valid
+// bucket limits the key to that bucket.
+func (h *s3GatewayHandler) issueCredential(ctx context.Context, workspace models.Workspace, userID uuid.UUID, label string, bucket uuid.NullUUID) (models.S3Credential, string, error) {
+	secretKey := randomToken(32)
+	credential := models.S3Credential{
+		OrganizationID: workspace.OrganizationID,
+		WorkspaceID:    workspace.ID,
+		UserID:         userID,
+		BucketID:       bucket,
+		AccessKeyID:    "CR" + strings.ToUpper(randomToken(12)),
+		Status:         "active",
+	}
+	if label != "" {
+		credential.Label = &label
+	}
+	var err error
+	if credential.ID, err = uuid.NewV7(); err != nil {
+		return models.S3Credential{}, "", err
+	}
+	credential, err = h.app.Repositories.S3Credential.Create(ctx, credential, []byte(secretKey))
+	return credential, secretKey, err
 }
 
 // ListCredentials returns the workspace's access keys (never their secrets).

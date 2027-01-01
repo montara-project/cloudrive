@@ -125,8 +125,8 @@ func (h *handler) webdav(c fiber.Ctx) error {
 		return h.sendError(c, err)
 	}
 	if t.bucket != "" {
-		// Another workspace's bucket looks the same as a missing one.
-		if b, err := h.service.Repos.BucketByName(c.Context(), t.bucket); err != nil || b.WorkspaceID != credential.WorkspaceID {
+		// A bucket that the key may not open looks the same as a missing one.
+		if b, err := h.service.Repos.BucketByName(c.Context(), t.bucket); err != nil || !opens(credential, b) {
 			return h.sendError(c, errNoSuchBucket)
 		}
 	}
@@ -316,7 +316,9 @@ func (h *handler) davEntries(c fiber.Ctx, credential *models.S3Credential, t dav
 		}
 		buckets, err := h.service.Repos.BucketsByWorkspace(c.Context(), credential.WorkspaceID)
 		for _, b := range buckets {
-			entries = append(entries, davEntry{name: b.Name, href: DavPath + davHref(b.Name) + "/", folder: true})
+			if opens(credential, b) {
+				entries = append(entries, davEntry{name: b.Name, href: DavPath + davHref(b.Name) + "/", folder: true})
+			}
 		}
 		return entries, err
 	}

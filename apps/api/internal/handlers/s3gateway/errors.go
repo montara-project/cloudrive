@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 
 	"cloudrive/api/internal/lib/apperr"
@@ -94,6 +95,15 @@ func mapError(err error) apiError {
 		return errNotImplemented
 	}
 	return providerError(err)
+}
+
+// whenMissing gives the answer for a row that does not exist. Any other error
+// stays: an outage that reads as a bad key sends users to replace good keys.
+func whenMissing(err error, answer apiError) error {
+	if status, _ := apperr.From(err); status == http.StatusNotFound {
+		return answer
+	}
+	return err
 }
 
 // missing is true only when the provider said that the key does not exist. An
