@@ -62,6 +62,17 @@ func (r *S3BucketRepository) Get(ctx context.Context, id uuid.UUID) (models.S3Bu
 	return scanS3Bucket(r.queryRowContext(ctx, query, id))
 }
 
+// FindConnected returns the bucket that connecting the same app to the same
+// account made before, so links to files saved through it keep working.
+func (r *S3BucketRepository) FindConnected(ctx context.Context, b models.S3Bucket) (models.S3Bucket, error) {
+	query := fmt.Sprintf(`
+		SELECT %s FROM s3_buckets
+		WHERE workspace_id = $1 AND storage_account_id = $2 AND created_by = $3 AND root_prefix = $4
+		ORDER BY created_at, id
+		LIMIT 1`, s3BucketColumns)
+	return scanS3Bucket(r.queryRowContext(ctx, query, b.WorkspaceID, b.StorageAccountID, b.CreatedBy, b.RootPrefix))
+}
+
 // GetByName resolves a bucket name for the gateway. Bucket names are a global
 // namespace, so no workspace scoping applies here — authorization is derived
 // from the bucket's workspace afterwards.

@@ -121,6 +121,8 @@ services:
       S3_INTERNAL_ENDPOINT: ${S3_INTERNAL_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_STAGING_DIR: /app/tmp/s3-staging
+      # Apps that may ask users for a bucket: client_id|name|redirect_uri
+      CONNECT_APPS: ${CONNECT_APPS:-}
 
       # Turnstile: the secret must match the site key built into the web image
       TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-true}

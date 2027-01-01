@@ -32,6 +32,7 @@ users ──< onboarding_surveys (one per user)
 | `000034`–`000035` | S3 credentials and buckets                                                                  |
 | `000036`–`000039` | Transfer jobs, transfer items and balancing                                                 |
 | `000040`          | Account directory preferences                                                               |
+| `000042`–`000043` | Access keys limited to one bucket, one-time codes of the connect flow                       |
 
 ## Providers
 
@@ -63,9 +64,11 @@ A global catalog seeded by `seeders/provider.go`:
 
 - `s3_credentials`: access keys issued per workspace. The secret is encrypted with the same
   vault, `status` is `active` or `revoked`, and `last_used_at` is updated on each request.
+  A key with a `bucket_id` opens only that bucket and is deleted with it.
 - `s3_buckets`: a globally unique bucket name (S3 naming rules, enforced by a `CHECK`)
   mapped to exactly one storage account, virtual pool or shared pool with a
   `root_prefix` (empty, or ending in `/`).
+- `connect_grants`: one-time codes of the connect flow, stored as a hash for five minutes.
 
 ## Planned
 

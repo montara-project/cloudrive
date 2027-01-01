@@ -1,3 +1,4 @@
+import { connectQueries } from './connect'
 import { driveQueries } from './drive'
 import { onboardingQueries } from './onboarding'
 import { organizationQueries } from './organization'
@@ -28,6 +29,7 @@ export const queries = {
     buckets: s3BucketQueries,
   },
   drive: driveQueries,
+  connect: connectQueries,
   onboarding: onboardingQueries,
   user: userQueries,
 }

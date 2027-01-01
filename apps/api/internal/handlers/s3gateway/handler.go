@@ -204,6 +204,15 @@ func payload(c fiber.Ctx) (io.Reader, int64, error) {
 	return body, size, nil
 }
 
+// opens reports whether the key may use the bucket: one of its workspace, and
+// only its own bucket when the key is limited to one.
+func opens(credential *models.S3Credential, bucket *models.S3Bucket) bool {
+	if bucket.WorkspaceID != credential.WorkspaceID {
+		return false
+	}
+	return !credential.BucketID.Valid || credential.BucketID.UUID == bucket.ID
+}
+
 // connectorFor resolves bucket → storage account → provider → connector with
 // freshly decrypted credentials, enforcing that the signed credential's
 // workspace owns the bucket and the backing account is active.
@@ -213,7 +222,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		return nil, nil, errNoSuchBucket
 	}
 
-	if bucket.WorkspaceID != credential.WorkspaceID {
+	if !opens(credential, bucket) {
 		return nil, nil, errAccessDenied
 	}
 
@@ -267,7 +276,9 @@ func (h *handler) listBuckets(c fiber.Ctx) error {
 		Owner: owner{ID: credential.WorkspaceID.String(), DisplayName: credential.AccessKeyID},
 	}
 	for _, b := range all {
-		result.Buckets = append(result.Buckets, bucketX{Name: b.Name, CreationDate: b.CreatedAt})
+		if opens(credential, b) {
+			result.Buckets = append(result.Buckets, bucketX{Name: b.Name, CreationDate: b.CreatedAt})
+		}
 	}
 
 	return h.sendXML(c, 200, result)

@@ -81,6 +81,7 @@ func parseFlag(cfg *config.Config) {
 	var blockedIPs string
 	var superUser string
 	var turnstileHostnames string
+	var connectApps string
 
 	// App
 	flag.UintVar(&machineID, "machine-id", envUint("MACHINE_ID", 0), "Machine ID")
@@ -156,6 +157,8 @@ func parseFlag(cfg *config.Config) {
 	flag.StringVar(&cfg.S3.Endpoint, "s3-endpoint", envString("S3_ENDPOINT", ""), "S3 endpoint")
 	flag.StringVar(&cfg.S3.Token, "s3-token", envString("S3_TOKEN", ""), "S3 token")
 
+	flag.StringVar(&connectApps, "connect-apps", envString("CONNECT_APPS", ""), "Apps that may ask users for a bucket, as comma-separated client_id|name|redirect_uri")
+
 	// S3-compatible gateway: separate listener speaking the S3 REST dialect
 	// (SigV4, path-style, XML). 0 disables the gateway listener.
 	flag.StringVar(&cfg.S3.PublicEndpoint, "s3-public-endpoint", s3ClientEndpoint(), "Public origin of the path-style S3 gateway")
@@ -195,6 +198,12 @@ func parseFlag(cfg *config.Config) {
 	cfg.App.RateLimitExemptIPs = splitList(rateLimitExemptIPs)
 	cfg.App.BlockedIPs = splitList(blockedIPs)
 	cfg.Turnstile.Hostnames = splitList(turnstileHostnames)
+
+	apps, err := config.ParseConnectApps(splitList(connectApps))
+	if err != nil {
+		log.Fatalf("flag connect-apps: %v", err)
+	}
+	cfg.ConnectApps = apps
 
 	// strings.Cut splits on the first colon only, so the password itself may
 	// contain colons; the email may not. Validated in validateFlag when

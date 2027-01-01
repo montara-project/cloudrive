@@ -28,13 +28,13 @@ func (r *S3CredentialRepository) box() (*secretbox.SecretBox, error) {
 }
 
 const s3CredentialColumns = `
-	id, organization_id, workspace_id, user_id, access_key_id,
+	id, organization_id, workspace_id, user_id, bucket_id, access_key_id,
 	secret_key_encrypted, key_id, label, status, last_used_at,
 	created_at, updated_at`
 
 func scanS3Credential(row rowScanner) (models.S3Credential, error) {
 	var c models.S3Credential
-	err := row.Scan(&c.ID, &c.OrganizationID, &c.WorkspaceID, &c.UserID, &c.AccessKeyID,
+	err := row.Scan(&c.ID, &c.OrganizationID, &c.WorkspaceID, &c.UserID, &c.BucketID, &c.AccessKeyID,
 		&c.SecretKeyEncrypted, &c.KeyID, &c.Label, &c.Status, &c.LastUsedAt, &c.CreatedAt, &c.UpdatedAt)
 	return c, translateNotFound("s3_credentials", err)
 }
@@ -66,8 +66,8 @@ func (r *S3CredentialRepository) Create(ctx context.Context, credential models.S
 	err = r.queryRowContext(ctx, `
 		INSERT INTO s3_credentials
 			(id, organization_id, workspace_id, user_id, access_key_id,
-			 secret_key_encrypted, key_id, label, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			 secret_key_encrypted, key_id, label, status, bucket_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING created_at, updated_at`,
 		credential.ID,
 		credential.OrganizationID,
@@ -78,6 +78,7 @@ func (r *S3CredentialRepository) Create(ctx context.Context, credential models.S
 		box.ActiveKeyID(),
 		credential.Label,
 		credential.Status,
+		credential.BucketID,
 	).Scan(&out.CreatedAt, &out.UpdatedAt)
 	if err != nil {
 		return models.S3Credential{}, translateDuplicate(err, "this access key already exists")

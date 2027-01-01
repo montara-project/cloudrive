@@ -206,6 +206,9 @@ func serve(app *app.Application) error {
 		// The gateway answers every auth failure (unknown access key, bad
 		// signature, foreign bucket) with 403.
 		gatewayIPBlockConfig := ipBlockConfig
+		// One connected app signs for all its users from one address, so a few
+		// revoked keys must not block it. Sign-in keeps the strict rule.
+		gatewayIPBlockConfig.Exempt = slices.Concat(trustedProxies, exemptIPs)
 		gatewayIPBlockConfig.IsFailure = func(c fiber.Ctx) bool {
 			return c.Response().StatusCode() == fiber.StatusForbidden
 		}

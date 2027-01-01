@@ -40,9 +40,11 @@ type Config struct {
 	Dropbox   ConfigDropbox
 	S3        ConfigS3
 	Storage   ConfigStorage
-	Turnstile ConfigTurnstile
-	Sentry    ConfigSentry
-	Diag      ConfigDiag
+	// ConnectApps may ask users for a bucket; empty turns the flow off.
+	ConnectApps []ConnectApp
+	Turnstile   ConfigTurnstile
+	Sentry      ConfigSentry
+	Diag        ConfigDiag
 }
 
 // ConfigTurnstile wires Cloudflare Turnstile verification on the bot-prone

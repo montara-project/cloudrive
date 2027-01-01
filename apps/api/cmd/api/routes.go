@@ -172,6 +172,17 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Get("/workspaces/:wsId/s3/buckets", m.Authorization, h.S3Gateway.ListBuckets)
 	v1.Delete("/workspaces/:wsId/s3/buckets/:bucketId", m.Authorization, m.Idempotency, h.S3Gateway.DeleteBucket)
 	v1.Get("/workspaces/:wsId/s3/recent-files", m.Authorization, h.S3Gateway.RecentFiles)
+
+	// Connect flow: another app gets its own bucket. Codes and secrets are
+	// shown once, so these routes skip the idempotency cache.
+	v1.Get("/connect/app", m.Authorization, h.S3Gateway.ConnectApp)
+	v1.Post("/connect/authorize", m.Authorization, h.S3Gateway.ConnectAuthorize)
+	v1.Post("/connect/token", limiter.New(limiter.Config{
+		Max:        30,
+		Expiration: time.Minute,
+		Next:       skipRateLimit(isDev, exemptIPs),
+	}), h.S3Gateway.ConnectToken)
+
 	registerDrive701(v1, app)
 	registerDrive702(v1, app)
 	registerDrive703(v1, app)

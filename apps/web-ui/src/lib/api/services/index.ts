@@ -1,3 +1,4 @@
+import { connectServices } from './connect'
 import { onboardingServices } from './onboarding'
 import { organizationServices } from './organization'
 import { providerServices } from './provider'
@@ -12,6 +13,7 @@ export const services = {
   provider: providerServices,
   storageAccount: storageAccountServices,
   s3: s3Services,
+  connect: connectServices,
   onboarding: onboardingServices,
   user: userServices,
 } as const
