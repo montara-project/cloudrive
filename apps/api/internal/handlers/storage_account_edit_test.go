@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"io"
@@ -195,6 +196,13 @@ func TestOAuthConfirmation(t *testing.T) {
 	data, _ := io.ReadAll(res.Body)
 	if res.StatusCode != 200 || bytes.Contains(data, []byte("private-token")) || !bytes.Contains(data, []byte("&lt;b&gt;Test")) {
 		t.Fatal("unsafe confirmation")
+	}
+	// The browser drops the page's styles unless the served bytes match the CSP hash.
+	_, css, _ := strings.Cut(string(data), "<style>")
+	css, _, _ = strings.Cut(css, "</style>")
+	sum := sha256.Sum256([]byte(css))
+	if csp := res.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"';") {
+		t.Fatal("stylesheet does not match CSP", csp)
 	}
 	h.pending.Lock()
 	var ticket string
