@@ -1,11 +1,12 @@
 import { Button, LoadingRows } from '@cloudrive/shared/ui'
-import { IconChevronRight, IconFolder, IconUpload } from '@tabler/icons-react'
+import { IconChevronRight, IconFolder } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { virtualPoolQueries } from '@/lib/api/queries/virtual-pools'
 
+import { UploadMenu } from '../drive/upload-menu'
 import { Notice } from '../pools/pool-parts'
 import { MAX_UPLOAD_NOTE } from './model'
 import { NewFolderButton, PrefixPath } from './prefix-path'
@@ -28,7 +29,6 @@ export function VirtualFolderStep({
   upload: (files: File[], prefix: string) => void
   close: () => void
 }) {
-  const input = useRef<HTMLInputElement>(null)
   const [prefix, open] = useState('')
   const listing = useInfiniteQuery(virtualPoolQueries.files(wsId, poolId, prefix))
   const folders = (listing.data?.pages ?? [])
@@ -89,26 +89,15 @@ export function VirtualFolderStep({
       <p className="text-xs text-muted-foreground">
         The pool picks the account for each file. {MAX_UPLOAD_NOTE}.
       </p>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        aria-label="Files for virtual pool"
-        onChange={(e) => send([...(e.target.files ?? [])])}
-      />
       {footer &&
         createPortal(
-          <Button
-            type="button"
+          <UploadMenu
             variant="primary"
             className="h-11 rounded-full bg-[#0078D4] px-5 font-extrabold text-white shadow-none hover:bg-[#0069BF] sm:h-[42px]"
             disabled={!listing.isSuccess}
-            onClick={() => (files.length ? send(files) : input.current?.click())}
-          >
-            <IconUpload />
-            {files.length ? 'Upload here' : 'Choose files'}
-          </Button>,
+            chosenFiles={files}
+            choose={send}
+          />,
           footer
         )}
     </>

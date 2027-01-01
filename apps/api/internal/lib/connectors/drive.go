@@ -268,7 +268,7 @@ func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadClos
 	var obj Object
 	var body io.ReadCloser
 	switch op.Action {
-	case "upload":
+	case "upload", "folder":
 		if op.Replace {
 			return nil, Object{}, ErrCollision
 		}
@@ -283,6 +283,21 @@ func (c *s3Connector) Drive(ctx context.Context, op DriveOperation) (io.ReadClos
 			if len(page.Objects) == 0 && len(page.CommonPrefixes) == 0 {
 				return nil, Object{}, ErrMissing
 			}
+		}
+		if op.Action == "folder" {
+			// Both upload routes require a visible parent prefix, even for the first file.
+			if err := c.driveNameAvailable(ctx, op.Key); err != nil {
+				return nil, Object{}, err
+			}
+			op.Key += "/"
+			page, err := c.ListObjects(ctx, op.Key, "", "", 1)
+			if err != nil {
+				return nil, Object{}, err
+			}
+			if len(page.Objects) > 0 || len(page.CommonPrefixes) > 0 {
+				return nil, Object{}, nil
+			}
+			op.Body, op.Size, op.ContentType = strings.NewReader(""), 0, FolderType
 		}
 		if c.b2Drive != nil {
 			return nil, Object{}, c.uploadB2(ctx, op)

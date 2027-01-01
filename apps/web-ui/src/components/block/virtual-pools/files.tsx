@@ -8,10 +8,9 @@ import {
   IconFolderOpen,
   IconRefresh,
   IconTrash,
-  IconUpload,
 } from '@tabler/icons-react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 
 import type { VirtualEntry, VirtualPool } from '@/lib/api/models/virtual-pools'
@@ -21,6 +20,7 @@ import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
 
 import FileIcon from '../dashboard/file-icon'
 import { primaryButton, SharedEmpty } from '../drive/shared-controls'
+import { UploadMenu, useUploadDrop } from '../drive/upload-menu'
 import { usePoolUploads } from '../pools/pool-upload-context'
 import { MAX_UPLOAD_NOTE } from './model'
 import { NewFolderButton, PrefixPath } from './prefix-path'
@@ -42,7 +42,6 @@ export function VirtualFiles({
   prefix: string
   open: (prefix: string) => void
 }) {
-  const input = useRef<HTMLInputElement>(null)
   const [deleting, setDeleting] = useState<VirtualEntry>()
   const [previewing, setPreviewing] = useState<VirtualEntry>()
   const { virtual } = usePoolUploads()
@@ -65,29 +64,8 @@ export function VirtualFiles({
     ).values(),
   ]
   const upload = virtual?.upload
-  useEffect(() => {
-    if (!upload) return
-    const drag = (e: DragEvent) => {
-      if (!e.dataTransfer?.types.includes('Files')) return
-      // Outside the page content the browser would open the file and leave the app.
-      e.preventDefault()
-      if (
-        e.target instanceof Element &&
-        (!e.target.closest('#app-main') || e.target.closest('[role=dialog], [role=alertdialog]'))
-      ) {
-        e.dataTransfer.dropEffect = 'none'
-        return
-      }
-      const files = e.type === 'drop' ? [...e.dataTransfer.files] : []
-      if (files.length) upload(pool, files, prefix)
-    }
-    window.addEventListener('dragover', drag)
-    window.addEventListener('drop', drag)
-    return () => {
-      window.removeEventListener('dragover', drag)
-      window.removeEventListener('drop', drag)
-    }
-  })
+  const choose = (files: File[]) => upload?.(pool, files, prefix)
+  useUploadDrop(upload ? choose : undefined)
   return (
     <section aria-label="Pool files" className="space-y-3.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -110,24 +88,10 @@ export function VirtualFiles({
               open={open}
               className="h-10 rounded-full border-border px-4 font-extrabold shadow-none max-md:h-11"
             />
-            <Button
+            <UploadMenu
               className={primaryButton}
               title={`Drop files or upload · ${MAX_UPLOAD_NOTE}`}
-              onClick={() => input.current?.click()}
-            >
-              <IconUpload /> Upload files
-            </Button>
-            <input
-              ref={input}
-              type="file"
-              multiple
-              hidden
-              aria-label="Files to upload"
-              onChange={(e) => {
-                const chosen = [...(e.target.files ?? [])]
-                e.target.value = ''
-                if (chosen.length) virtual.upload(pool, chosen, prefix)
-              }}
+              choose={choose}
             />
           </>
         )}

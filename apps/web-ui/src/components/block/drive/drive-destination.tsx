@@ -1,6 +1,6 @@
 import { Button, Spinner } from '@cloudrive/shared/ui'
-import { IconFolderPlus, IconUpload } from '@tabler/icons-react'
-import { useEffect, useRef, useState } from 'react'
+import { IconFolderPlus } from '@tabler/icons-react'
+import { useState } from 'react'
 
 import { AccountIdentity } from '@/components/layout/account-identity'
 
@@ -8,6 +8,7 @@ import type { Location, Target } from './drive-destination-picker'
 
 import { usePoolUploads } from '../pools/pool-upload-context'
 import { DriveDestinationPicker, DriveQuota, newFolderTask } from './drive-destination-picker'
+import { UploadMenu, useUploadDrop } from './upload-menu'
 
 export { DriveDestinationPicker, DriveQuota, newFolderTask }
 export type DestinationProps = Location & {
@@ -36,10 +37,10 @@ export function DriveDestination({
   variant = 'default',
 }: Props) {
   const hero = variant === 'hero'
-  const input = useRef<HTMLInputElement>(null)
   const { openUpload } = usePoolUploads()
-  const [pending, setPending] = useState<'folder' | 'upload' | 'choose' | File[]>()
-  const chosen = useRef<Location | null>(null)
+  const [pending, setPending] = useState<
+    'folder' | { open: (send: (files: File[]) => void) => void } | 'choose' | File[]
+  >()
   // The dashboard retains a visible destination. Virtual Drive views require
   // explicit confirmation for every action, even after a previous upload.
   const [dashboard, setDashboard] = useState<Location>()
@@ -52,48 +53,10 @@ export function DriveDestination({
     if (target) send(files, target, path)
     else if (!account) setPending(files)
   }
-  useEffect(() => {
-    if (!context) return
-    function drag(e: DragEvent) {
-      if (!e.dataTransfer?.types.includes('Files')) return
-      e.preventDefault()
-      // A drop on an alias or a sidebar link must never write to the open folder.
-      if (
-        e.target instanceof Element &&
-        (!e.target.closest('#app-main') ||
-          e.target.closest('[data-read-only], [role=dialog], dialog'))
-      ) {
-        e.dataTransfer.dropEffect = 'none'
-        return
-      }
-      if (e.type === 'drop') add(Array.from(e.dataTransfer.files))
-    }
-    window.addEventListener('dragover', drag)
-    window.addEventListener('drop', drag)
-    return () => {
-      window.removeEventListener('dragover', drag)
-      window.removeEventListener('drop', drag)
-    }
-  })
+  useUploadDrop(context ? add : undefined)
   if (account && !target) return null
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        multiple
-        onChange={(e) => {
-          const files = Array.from(e.target.files ?? [])
-          const location = chosen.current
-          chosen.current = null
-          if (location) {
-            const destination = targets.find((t) => t.id === location.account)
-            if (destination && files.length) send(files, destination, location.prefix)
-          } else add(files)
-          e.target.value = ''
-        }}
-      />
       {!context && !hero && (
         <>
           <Button
@@ -150,11 +113,13 @@ export function DriveDestination({
           )}
         </Button>
       )}
-      <Button
+      <UploadMenu
+        compact={!!context}
         size={hero ? 'lg' : 'sm'}
         disabled={!context && !target && !hero}
         title="Drop files or upload"
-        aria-label="Upload files"
+        beforeFiles={target ? undefined : (open) => setPending({ open })}
+        choose={add}
         className={
           hero
             ? (context ? '' : 'order-1 ') +
@@ -163,17 +128,7 @@ export function DriveDestination({
               ? '@max-[17rem]/toolbar:size-[36px] @max-[17rem]/toolbar:p-0'
               : undefined
         }
-        onClick={() => (target ? input.current?.click() : setPending('upload'))}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.stopPropagation()
-          e.preventDefault()
-          add(Array.from(e.dataTransfer.files))
-        }}
-      >
-        <IconUpload className="size-4" />{' '}
-        <span className={context ? 'max-sm:hidden' : ''}>{hero ? 'Upload files' : 'Upload'}</span>
-      </Button>
+      />
       {!context && !hero && (
         <span className="text-xs text-muted-foreground">Drop files on Upload</span>
       )}
@@ -183,7 +138,7 @@ export function DriveDestination({
           initial={target ? location : dashboard}
           task={pending === 'folder' ? newFolderTask : undefined}
           targets={pending === 'folder' ? folderTargets : targets}
-          files={typeof pending === 'string' ? [] : pending}
+          files={Array.isArray(pending) ? pending : []}
           close={() => setPending(undefined)}
           toPool={
             openUpload && pending !== 'folder'
@@ -199,10 +154,8 @@ export function DriveDestination({
               return
             }
             if (!context) setDashboard({ account: t.id, prefix: path })
-            if (pending === 'upload') {
-              chosen.current = { account: t.id, prefix: path }
-              input.current?.click()
-            } else if (Array.isArray(pending)) send(pending, t, path)
+            if (Array.isArray(pending)) send(pending, t, path)
+            else if (pending !== 'choose') pending.open((files) => send(files, t, path))
             setPending(undefined)
           }}
         />

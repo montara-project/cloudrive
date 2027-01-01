@@ -8,6 +8,7 @@ import type { PendingUpload } from './pool-queue-storage'
 import type { UploadSettings } from './pool-upload-settings'
 
 type PoolUploads = {
+  lifetime?: () => AbortSignal | undefined
   /** Only the active workspace's jobs. Empty without access. */
   jobs: PoolJob[]
   queue?: PoolQueue

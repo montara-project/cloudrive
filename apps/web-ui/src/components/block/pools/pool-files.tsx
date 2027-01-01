@@ -13,10 +13,9 @@ import {
   IconRefresh,
   IconSortAscending,
   IconSortDescending,
-  IconUpload,
 } from '@tabler/icons-react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 
@@ -33,16 +32,18 @@ import type { PoolTarget } from './pool-queue'
 
 import { AddToCollection } from '../collections/add-to-collection'
 import { Choice, primaryButton } from '../drive/shared-controls'
+import { UploadMenu, useUploadDrop } from '../drive/upload-menu'
 import { ConnectionDialog } from '../storage/connection-dialog'
 import { usePoolSelection } from './pool-batch'
 import { PoolBatchBar } from './pool-batch-bar'
 import { PoolBatchDialog } from './pool-batch-dialog'
 import { PoolMoveDialog, PoolNewFolderDialog, PoolRenameDialog } from './pool-file-dialogs'
 import { FileRow, fileColumns } from './pool-file-row'
-import { poolPreviewFormat, poolUploadTarget } from './pool-model'
+import { poolPreviewFormat } from './pool-model'
 import { isDenied, Notice, poolHeading } from './pool-parts'
 import { PoolPreview } from './pool-preview'
 import { UploadLinksDialog } from './upload-links-dialog'
+import { usePoolSelectionUpload } from './use-pool-selection-upload'
 
 type Props = {
   wsId: string
@@ -81,7 +82,6 @@ export function PoolFiles({
   open,
   upload,
 }: Props) {
-  const input = useRef<HTMLInputElement>(null)
   const [dialog, setDialog] = useState<FileDialogState>()
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [sort, setSort] = useState<PoolFileSort>('name')
@@ -131,6 +131,8 @@ export function PoolFiles({
     }
   }
 
+  const choose = usePoolSelectionUpload(wsId, pool, currentFolderId, crumbs, upload)
+  useUploadDrop(uploadable ? choose : undefined)
   const buttons = (
     <>
       <Button
@@ -153,15 +155,12 @@ export function PoolFiles({
         <IconFolderPlus />
         <span className="sr-only @min-[30rem]:not-sr-only">New folder</span>
       </Button>
-      <Button
+      <UploadMenu
         variant="primary"
         className={primaryButton + ' px-3'}
         disabled={!uploadable}
-        onClick={() => input.current?.click()}
-      >
-        <IconUpload />
-        Upload files
-      </Button>
+        choose={choose}
+      />
     </>
   )
   return (
@@ -225,19 +224,6 @@ export function PoolFiles({
         {actions === undefined && (
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{buttons}</div>
         )}
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          aria-label="Files to upload"
-          onChange={(e) => {
-            const selected = [...(e.target.files ?? [])]
-            e.target.value = ''
-            if (selected.length)
-              upload(selected, poolUploadTarget(wsId, pool, currentFolderId, crumbs))
-          }}
-        />
         {(!refreshDrive || (!uploadable && latest)) && (
           <p className="flex items-center gap-2.5 text-muted-foreground @min-[37rem]:ml-auto">
             <IconCloudUpload className="size-4 shrink-0" />

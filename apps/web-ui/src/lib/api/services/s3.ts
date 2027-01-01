@@ -163,7 +163,7 @@ const driveResources = (): DriveResources => {
           await api.patch(url, null, { params })
           break
         case 'folder':
-          await api.post(url, null, { params })
+          await api.post(url, null, { params, signal: request.signal })
           break
         case 'move':
         case 'rename':
@@ -173,8 +173,9 @@ const driveResources = (): DriveResources => {
           await api.delete(url, { params })
       }
     },
-    list: (wsId, params) => {
+    list: (wsId, params, signal) => {
       return api.get(`/v1/workspaces/${wsId}/drive`, {
+        signal,
         params: {
           prefix: params?.prefix || undefined,
           account: params?.account || undefined,

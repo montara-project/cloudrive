@@ -124,8 +124,8 @@ export const poolServices = {
         signal,
       })
     ).data.data,
-  createFolder: async (wsId: string, id: string, body: CreatePoolFolderDto) =>
-    (await api.post(base(wsId, `/${id}/folders`), body)).data,
+  createFolder: async (wsId: string, id: string, body: CreatePoolFolderDto, signal?: AbortSignal) =>
+    (await api.post<Data<{ id: string }>>(base(wsId, `/${id}/folders`), body, { signal })).data,
   renameFile: async (wsId: string, id: string, fileId: string, body: RenamePoolFileDto) =>
     (await api.patch(base(wsId, `/${id}/files/${encodeURIComponent(fileId)}`), body)).data,
   moveFile: async (wsId: string, id: string, fileId: string, body: MovePoolFileDto) =>

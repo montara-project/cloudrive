@@ -199,7 +199,8 @@ export type DriveResources = {
   execute: (wsId: string, request: DriveAction) => Promise<void>
   list: (
     wsId: string,
-    params?: Scope & { prefix?: string; offset?: number; limit?: number }
+    params?: Scope & { prefix?: string; offset?: number; limit?: number },
+    signal?: AbortSignal
   ) => Promise<AxiosListResponse<DriveEntry>>
   search: (
     wsId: string,
@@ -227,5 +228,6 @@ export type DriveAction = {
   | { action: 'move' | 'rename'; destination: string }
   | { action: 'download'; filename: string; readPath?: string }
   | { action: 'restore'; id: string }
-  | { action: 'folder' | 'trash' | 'delete' }
+  | { action: 'folder'; signal?: AbortSignal }
+  | { action: 'trash' | 'delete' }
 )

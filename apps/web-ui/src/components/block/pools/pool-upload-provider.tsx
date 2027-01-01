@@ -8,6 +8,7 @@ import { poolUploadApi } from '@/lib/api/services/pools'
 import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
 
 import { type Job, pending, type Send, UploadQueue } from '../drive/upload-queue'
+import { uploadSelection, useUploadLifetime } from '../drive/upload-selection'
 import { virtualTarget, virtualUploadFailure } from '../virtual-pools/model'
 import { isPending, type PoolJob, PoolQueue, visibleJobs } from './pool-queue'
 import { matchFiles, type PendingUpload, PendingUploads } from './pool-queue-storage'
@@ -18,6 +19,7 @@ import { savedMode, uploadModes, useUploadSettings } from './pool-upload-setting
 /** Owns the one pool upload queue, so uploads continue while the user moves between pages. */
 export function PoolUploadProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
+  const lifetime = useUploadLifetime()
   const { userId, wsId, allowed } = usePoolAccess()
   const [jobs, setJobs] = useState<PoolJob[]>([])
   const [request, setRequest] = useState<{ wsId: string; files: File[]; destination?: string }>()
@@ -106,6 +108,7 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
   return (
     <PoolUploadContext
       value={{
+        lifetime,
         jobs: visibleJobs(jobs, wsId, allowed),
         queue,
         settings,
@@ -135,7 +138,12 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
               queue: virtualQueue,
               send: sendVirtual,
               upload: (pool, files, prefix) =>
-                void virtualQueue.add(files, virtualTarget(wsId, pool), prefix, sendVirtual),
+                void uploadSelection(
+                  files,
+                  prefix,
+                  (batch, path) =>
+                    void virtualQueue.add(batch, virtualTarget(wsId, pool), path, sendVirtual)
+                ),
             }
           : undefined,
       }}
