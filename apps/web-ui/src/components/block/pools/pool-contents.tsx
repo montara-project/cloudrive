@@ -3,13 +3,14 @@ import {
   Badge,
   Button,
   DropdownMenu,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@cloudrive/shared/ui'
-import { IconDots } from '@tabler/icons-react'
+import { IconDotsVertical } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import type { FolderContents } from '@/lib/api/dtos/manager-cleanup'
 import type { Pool } from '@/lib/api/models/pools'
@@ -75,36 +76,43 @@ export function usePoolContents(wsId: string, pools: Pool[]) {
       </span>
     )
   }
-  const menu = (pool: Pool) => {
+  const menu = (pool: Pool, navigation?: ReactNode, name = pool.name) => {
     const value = contents(pool)
-    if (!value || !matchesContents(value, 'Empty')) return null
+    const empty = value && matchesContents(value, 'Empty')
+    if (!navigation && !empty) return null
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             size="sm"
             variant="ghost"
-            aria-label={'Manage empty pool ' + pool.name}
+            aria-label={'Actions for ' + name}
             className="shrink-0 px-1.5 max-md:size-11"
           >
-            <IconDots />
+            <IconDotsVertical />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setReview({ action: 'hide', pool, value })}>
-            Hide from Cloudrive
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={!value.can_trash}
-            onSelect={() => setReview({ action: 'trash', pool, value })}
-          >
-            Move folder to Google Drive Trash
-          </DropdownMenuItem>
-          {!value.can_trash && (
-            <p className="px-2 py-1 text-xs text-muted-foreground">
-              Requires an owner with Trash permission.
-            </p>
+          {navigation}
+          {empty && (
+            <>
+              {navigation && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={() => setReview({ action: 'hide', pool, value })}>
+                Hide from Cloudrive
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={!value.can_trash}
+                onSelect={() => setReview({ action: 'trash', pool, value })}
+              >
+                Move folder to Trash
+              </DropdownMenuItem>
+              {!value.can_trash && (
+                <p className="px-2 py-1 text-xs text-muted-foreground">
+                  Requires an owner with Trash permission.
+                </p>
+              )}
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

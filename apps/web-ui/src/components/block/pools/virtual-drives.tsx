@@ -158,12 +158,15 @@ function DriveBrowser({ wsId, orgId }: { wsId: string; orgId: string }) {
                     <button
                       type="button"
                       aria-current={current?.id === d.id ? 'page' : undefined}
-                      className="group flex min-w-0 flex-1 items-center gap-3 @max-[65rem]:gap-1.5 @max-[65rem]:px-1.5 rounded-xl text-left px-3 py-2 min-h-[78px] hover:bg-primary/5 aria-[current=page]:bg-primary/10 focus-visible:ring-2 focus-visible:ring-inset cursor-pointer"
+                      className="group flex min-w-0 flex-1 items-center gap-3 @max-[65rem]:gap-1.5 @max-[65rem]:px-1.5 rounded-xl text-left px-3 py-1.5 min-h-16 hover:bg-primary/5 aria-[current=page]:bg-primary/10 focus-visible:ring-2 focus-visible:ring-inset cursor-pointer"
                       onClick={() => choose(d.id)}
                     >
                       <DriveIcon />
                       <span className="min-w-0">
-                        <strong className="block text-[15px] group-aria-[current=page]:text-primary font-extrabold wrap-anywhere">
+                        <strong
+                          title={labels.get(d.id)}
+                          className="block truncate text-[15px] group-aria-[current=page]:text-primary font-extrabold"
+                        >
                           {labels.get(d.id)}
                         </strong>
                         <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">

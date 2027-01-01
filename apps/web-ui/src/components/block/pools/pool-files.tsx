@@ -102,6 +102,9 @@ export function PoolFiles({
   )
   const emails = new Map(pool.members.map((m) => [m.account_id, m.email]))
   const crumbs = latest?.breadcrumbs ?? []
+  const path = crumbs.length ? crumbs : [{ id: pool.folder_id, name: pool.folder_name }]
+  const showDriveTitle =
+    refreshDrive && pool.name.trim().toLowerCase() !== path[0].name.trim().toLowerCase()
   const currentFolderId = folder ?? pool.folder_id
   const currentFolderName = crumbs.at(-1)?.name ?? pool.folder_name
   const hidden = latest?.accounts.filter((a) => a.status !== 'ok' && a.status !== 'read_only') ?? []
@@ -133,26 +136,26 @@ export function PoolFiles({
       <Button
         variant="outline"
         title="Upload links"
-        className="rounded-full h-10 max-md:h-11 px-4 @max-[22rem]:px-2 font-extrabold border-border shadow-none"
+        className="rounded-full h-10 max-md:h-11 px-3 @max-[25rem]:px-2 font-extrabold border-border shadow-none"
         disabled={!latest}
         onClick={() => setDialog({ kind: 'links' })}
       >
         <IconLink />
-        <span className="sr-only @min-[32rem]:not-sr-only">Upload links</span>
+        <span className="sr-only @min-[37rem]:not-sr-only">Upload links</span>
       </Button>
       <Button
         variant="outline"
         title="New folder"
-        className="rounded-full h-10 max-md:h-11 px-4 @max-[22rem]:px-2 font-extrabold border-border shadow-none"
+        className="rounded-full h-10 max-md:h-11 px-3 @max-[25rem]:px-2 font-extrabold border-border shadow-none"
         disabled={!uploadable}
         onClick={() => setDialog({ kind: 'new-folder' })}
       >
         <IconFolderPlus />
-        <span className="sr-only @min-[19rem]:not-sr-only">New folder</span>
+        <span className="sr-only @min-[30rem]:not-sr-only">New folder</span>
       </Button>
       <Button
         variant="primary"
-        className={primaryButton}
+        className={primaryButton + ' px-3'}
         disabled={!uploadable}
         onClick={() => input.current?.click()}
       >
@@ -165,35 +168,39 @@ export function PoolFiles({
     <section aria-label="Pool files" className="@container space-y-3.5">
       {actions && createPortal(buttons, actions)}
       <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label="Folder path" className="flex min-w-0 flex-wrap items-center mr-auto">
-          {refreshDrive ? (
+        <nav
+          aria-label="Folder path"
+          className={
+            refreshDrive
+              ? 'flex min-w-0 flex-wrap items-center basis-full'
+              : 'flex min-w-0 flex-wrap items-center mr-auto'
+          }
+        >
+          {!refreshDrive && <IconFolderOpen className="size-5 shrink-0 text-primary mr-2.5" />}
+          {showDriveTitle && (
             <strong className="text-[21px] font-black tracking-tight wrap-anywhere">
               {pool.name}
             </strong>
-          ) : (
-            <IconFolderOpen className="size-5 shrink-0 text-primary mr-2.5" />
           )}
-          {(crumbs.length ? crumbs : [{ id: pool.folder_id, name: pool.folder_name }]).map(
-            (crumb, index, all) => (
-              <span key={crumb.id} className="flex min-w-0 items-center">
-                {(refreshDrive || index > 0) && (
-                  <IconChevronRight className="size-4 shrink-0 mx-2.5 text-muted-foreground" />
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={
-                    (refreshDrive ? 'text-[17px] font-extrabold px-0' : poolHeading) +
-                    ' h-auto min-h-8 min-w-0 first:pl-0 pr-1 text-left whitespace-normal wrap-anywhere'
-                  }
-                  aria-current={latest && index === all.length - 1 ? 'page' : undefined}
-                  onClick={() => open(index ? crumb.id : null)}
-                >
-                  {crumb.name}
-                </Button>
-              </span>
-            )
-          )}
+          {path.map((crumb, index, all) => (
+            <span key={crumb.id} className="flex min-w-0 items-center">
+              {(showDriveTitle || index > 0) && (
+                <IconChevronRight className="size-4 shrink-0 mx-2.5 text-muted-foreground" />
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className={
+                  (refreshDrive ? 'text-[17px] font-extrabold px-0' : poolHeading) +
+                  ' h-auto min-h-8 min-w-0 first:pl-0 pr-1 text-left whitespace-normal wrap-anywhere'
+                }
+                aria-current={latest && index === all.length - 1 ? 'page' : undefined}
+                onClick={() => open(index ? crumb.id : null)}
+              >
+                {refreshDrive && !showDriveTitle && index === 0 ? pool.name : crumb.name}
+              </Button>
+            </span>
+          ))}
         </nav>
         <Choice
           label="Sort by"
@@ -215,7 +222,9 @@ export function PoolFiles({
         >
           <IconRefresh />
         </Button>
-        {actions === undefined && buttons}
+        {actions === undefined && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{buttons}</div>
+        )}
         <input
           ref={input}
           type="file"
