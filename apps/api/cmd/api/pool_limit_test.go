@@ -78,3 +78,20 @@ func TestPoolChunkBudget(t *testing.T) {
 	check("POST", uploads+"/a/chunk", 429)
 	check("PUT", "/other/chunk", 429)
 }
+
+func TestVirtualChunkBudget(t *testing.T) {
+	server := fiber.New()
+	server.Use(apiLimit(false, nil))
+	server.Use(func(c fiber.Ctx) error { return c.SendStatus(204) })
+	const chunk = "/v1/workspaces/w/virtual-pools/p/uploads/id/chunk"
+	for range 101 {
+		res, err := server.Test(httptest.NewRequest("PUT", chunk, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 204 {
+			t.Fatalf("chunk used navigation budget: %d", res.StatusCode)
+		}
+	}
+}

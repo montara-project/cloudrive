@@ -44,6 +44,11 @@ func (h *virtualAPI) register(r fiber.Router, auth fiber.Handler) {
 	r.Get(path+"/:poolId/files", auth, h.Files)
 	r.Delete(path+"/:poolId/files", auth, h.DeleteFile)
 	r.Put(path+"/:poolId/upload", auth, h.Upload)
+	const uploads = path + "/:poolId/uploads"
+	r.Post(uploads, auth, h.startSession)
+	r.Get(uploads+"/:id", auth, h.session)
+	r.Put(uploads+"/:id/chunk", auth, h.session)
+	r.Delete(uploads+"/:id", auth, h.session)
 	r.Get(path+"/:poolId/download", auth, h.Download)
 	r.Get(path+"/:poolId/media-url", auth, h.MediaURL)
 	r.Get(path+"/:poolId/media", MediaAuthorization(h.app.Config.App.Secret), h.Download)

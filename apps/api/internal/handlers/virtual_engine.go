@@ -21,6 +21,7 @@ import (
 // to blobs. Each blob is one provider file with a name that is never reused,
 // so no retry or late answer can touch the bytes of another write.
 type virtualEngine struct {
+	session  *virtualSession // set only on a request-local copy for browser uploads
 	app      *app.Application
 	ws, pool uuid.UUID
 	place    func(context.Context, virtualNeed) (virtualTarget, error)

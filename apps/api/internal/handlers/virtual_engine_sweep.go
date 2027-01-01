@@ -74,8 +74,17 @@ func (e *virtualEngine) remove(ctx context.Context, id uuid.UUID) error {
 
 // sweepVirtual finishes what requests and crashes left behind.
 func sweepVirtual(ctx context.Context, a *app.Application) error {
+	// Expire abandoned browser uploads through the same multipart cleanup below.
+	_, err := a.DB.ExecContext(ctx, `WITH stale AS (
+ SELECT id FROM virtual_upload_sessions WHERE updated_at<now()-interval '24 hours'
+ AND (lease_until IS NULL OR lease_until<now()) ORDER BY updated_at LIMIT 100 FOR UPDATE SKIP LOCKED
+ ), removed AS (DELETE FROM virtual_upload_sessions WHERE id IN (SELECT id FROM stale) RETURNING upload_id,state)
+ UPDATE virtual_uploads SET expires_at=now() WHERE id IN (SELECT upload_id FROM removed WHERE state='uploading')`)
+	if err != nil {
+		return err
+	}
 	// A part that arrives meanwhile renews expires_at and is then not matched.
-	_, err := a.DB.ExecContext(ctx, `WITH gone AS (SELECT id FROM virtual_uploads WHERE expires_at<now() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED),
+	_, err = a.DB.ExecContext(ctx, `WITH gone AS (SELECT id FROM virtual_uploads WHERE expires_at<now() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED),
  freed AS (UPDATE virtual_blobs SET state='deleting',upload_id=NULL,retry_at=clock_timestamp() WHERE upload_id IN (SELECT id FROM gone))
  DELETE FROM virtual_uploads WHERE id IN (SELECT id FROM gone)`)
 	if err != nil {

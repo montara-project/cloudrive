@@ -39,7 +39,7 @@ func clientIPHeader() string {
 	return "X-Forwarded-For"
 }
 
-var poolChunkPath = regexp.MustCompile(`(?i)^/v1/(workspaces/[^/]+/pools/[^/]+|public-links/drop)/uploads/[^/]+/chunk/?$`)
+var poolChunkPath = regexp.MustCompile(`(?i)^/v1/(workspaces/[^/]+/(virtual-)?pools/[^/]+|public-links/drop)/uploads/[^/]+/chunk/?$`)
 
 // Create, status and cancel. A batch needs at least one of them per file.
 var poolSessionPath = regexp.MustCompile(`(?i)^/v1/workspaces/[^/]+/pools/[^/]+/uploads(/[^/]+(/cancel)?)?/?$`)
@@ -147,7 +147,7 @@ func serve(app *app.Application) error {
 		AllowOrigins:     allowOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		ExposeHeaders:    []string{"Accept-Ranges", "Content-Range", "Retry-After"},
-		AllowHeaders:     []string{"Range", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
+		AllowHeaders:     []string{"Range", "Upload-Offset", "Origin", "Content-Type", "Accept", "Authorization", middlewares.HeaderTurnstileResponse},
 		AllowCredentials: true,
 		MaxAge:           3600,
 	}))
