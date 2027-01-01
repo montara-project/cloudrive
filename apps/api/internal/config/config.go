@@ -78,7 +78,7 @@ type ConfigApp struct {
 	CORSAllowedOrigins string
 	TrustedProxies     []string
 	RateLimitExemptIPs []string
-	// BlockedIPs are refused outright. An IP failing authentication
+	// BlockedIPs are refused outright. An IP failing password sign-in
 	// IPBlockMaxFailures times within IPBlockDuration is blocked for
 	// IPBlockDuration; 0 failures disables auto-blocking.
 	BlockedIPs         []string

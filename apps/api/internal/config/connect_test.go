@@ -27,4 +27,7 @@ func TestParseConnectApps(t *testing.T) {
 			t.Errorf("%q was accepted", entry)
 		}
 	}
+	if _, err := ParseConnectApps([]string{"tera|Tera|https://a.example/", "other|tera|https://b.example/"}); err == nil {
+		t.Error("two apps share one folder")
+	}
 }

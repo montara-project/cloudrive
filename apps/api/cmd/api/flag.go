@@ -205,6 +205,9 @@ func parseFlag(cfg *config.Config) {
 		log.Fatalf("flag connect-apps: %v", err)
 	}
 	cfg.ConnectApps = apps
+	if len(apps) > 0 && !publicS3Mode() {
+		log.Println("CONNECT_APPS is set but S3_GATEWAY_MODE is not public: apps get S3_INTERNAL_ENDPOINT and may not reach it")
+	}
 
 	// strings.Cut splits on the first colon only, so the password itself may
 	// contain colons; the email may not. Validated in validateFlag when
@@ -331,10 +334,13 @@ func splitList(value string) []string {
 // Standalone deployments can still configure just S3_PUBLIC_ENDPOINT.
 // Managed deployments use the same mode for the edge and client settings.
 func s3ClientEndpoint() string {
-	switch os.Getenv("S3_GATEWAY_MODE") {
-	case "", "public":
+	if publicS3Mode() {
 		return os.Getenv("S3_PUBLIC_ENDPOINT")
-	default:
-		return os.Getenv("S3_INTERNAL_ENDPOINT")
 	}
+	return os.Getenv("S3_INTERNAL_ENDPOINT")
+}
+
+func publicS3Mode() bool {
+	mode := os.Getenv("S3_GATEWAY_MODE")
+	return mode == "" || mode == "public"
 }

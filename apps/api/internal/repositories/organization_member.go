@@ -133,9 +133,16 @@ func (r *OrganizationMemberRepository) UpdateRole(ctx context.Context, organizat
 	return requireAffected(res, "organization member")
 }
 
-// Delete removes the membership row.
+// Delete removes the membership and revokes the workspace keys of the user.
+// Keys of connected apps check the role themselves (GetActiveByAccessKeyID).
 func (r *OrganizationMemberRepository) Delete(ctx context.Context, organizationID uuid.UUID, userID uuid.UUID) error {
 	res, err := r.execContext(ctx, `
+		WITH revoked AS (
+			UPDATE s3_credentials
+			SET status = 'revoked', updated_at = now()
+			WHERE organization_id = $1 AND user_id = $2
+				AND status = 'active' AND bucket_id IS NULL
+		)
 		DELETE FROM organization_members
 		WHERE organization_id = $1 AND user_id = $2`,
 		organizationID, userID,

@@ -136,7 +136,7 @@ func (h *handler) authenticate(c fiber.Ctx) (*models.S3Credential, error) {
 
 	credential, secret, err := h.service.Repos.S3CredentialByAccessKey(c.Context(), res.AccessKeyID)
 	if err != nil {
-		return nil, errInvalidAccessKey
+		return nil, whenMissing(err, errInvalidAccessKey)
 	}
 
 	if _, err := sigv4.Verify(rebuildRequest(c), secret); err != nil {
@@ -221,7 +221,7 @@ func opens(credential *models.S3Credential, bucket *models.S3Bucket) bool {
 func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credential, bucketName string) (connectors.Connector, *models.S3Bucket, error) {
 	bucket, err := h.service.Repos.BucketByName(ctx, bucketName)
 	if err != nil {
-		return nil, nil, errNoSuchBucket
+		return nil, nil, whenMissing(err, errNoSuchBucket)
 	}
 
 	if !opens(credential, bucket) {
@@ -241,7 +241,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 
 	account, provider, err := h.service.Repos.StorageAccountWithProvider(ctx, bucket.StorageAccountID.UUID)
 	if err != nil {
-		return nil, nil, errAccessDenied
+		return nil, nil, whenMissing(err, errAccessDenied)
 	}
 
 	if account.Status != "active" {
@@ -254,7 +254,7 @@ func (h *handler) connectorFor(ctx context.Context, credential *models.S3Credent
 		provider.Protocol, provider.Slug,
 	)
 	if err != nil {
-		return nil, nil, errAccessDenied
+		return nil, nil, whenMissing(err, errAccessDenied)
 	}
 
 	return conn, bucket, nil
@@ -303,8 +303,12 @@ func (h *handler) bucketOps(c fiber.Ctx, credential *models.S3Credential, bucket
 		if len(c.Request().URI().QueryString()) > 0 {
 			return h.sendError(c, errNotImplemented)
 		}
-		if _, _, err := h.connectorFor(c.Context(), credential, bucket); err != nil {
-			return h.sendError(c, errAccessDenied)
+		_, _, err := h.connectorFor(c.Context(), credential, bucket)
+		if errors.Is(err, errNoSuchBucket) {
+			err = errAccessDenied
+		}
+		if err != nil {
+			return h.sendError(c, err)
 		}
 		return h.sendError(c, errBucketOwned)
 	case http.MethodHead:

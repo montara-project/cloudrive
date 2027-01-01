@@ -74,7 +74,7 @@ CONNECT_APPS=tera-router|Tera Router|https://app.example.com/settings/storage
 ```
 
 The address must match exactly what the app sends. Add the IP of the app's server to
-`RATE_LIMIT_EXEMPT_IPS`, because it signs requests for all its users. The app needs PKCE (S256) and
+`RATE_LIMIT_EXEMPT_IPS`, because it calls for all its users from one address. The app needs PKCE (S256) and
 exchanges its one-time code at [`POST /v1/connect/token`](/api-reference). To end a connection,
 revoke the key with the app's name in **Settings → S3 Gateway**.
 
@@ -156,6 +156,8 @@ rclone ls cloudrive-dav:my-bucket
   in memory per request, without caching.
 - Buckets are served only while their account is `active`; a `revoked` key stops working
   immediately.
+- Removing a member from the organization revokes their access keys. Keys of connected apps work
+  only while the user who connected is an owner or admin.
 
 ## Tests
 

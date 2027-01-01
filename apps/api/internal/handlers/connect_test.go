@@ -162,6 +162,18 @@ func TestConnectFlow(t *testing.T) {
 		t.Error("reconnect must reuse the bucket and issue a new key")
 	}
 
+	var third dtos.ConnectTokenResponse
+	exec("UPDATE s3_credentials SET created_at = now() - interval '6 minutes' WHERE bucket_id=$1", bucket.ID)
+	exec("UPDATE s3_credentials SET last_used_at = now() WHERE access_key_id=$1", first.AccessKeyID)
+	if got := request("POST", "/token", authorize(), &third); got != 200 {
+		t.Fatal("third connection:", got)
+	}
+	for key, want := range map[string]bool{first.AccessKeyID: true, second.AccessKeyID: false, third.AccessKeyID: true} {
+		if _, err := a.Repositories.S3Credential.GetActiveByAccessKeyID(t.Context(), key); (err == nil) != want {
+			t.Errorf("key %s active: %v, want %v", key, err == nil, want)
+		}
+	}
+
 	wrong := authorize()
 	good := wrong.CodeVerifier
 	wrong.CodeVerifier = strings.Repeat("w", 43)
@@ -176,7 +188,23 @@ func TestConnectFlow(t *testing.T) {
 	demoted := authorize()
 	exec("UPDATE organization_members SET role='member' WHERE user_id=$1", owner)
 	refuse("user lost the admin role", demoted, 403)
-	exec("UPDATE organization_members SET role='owner' WHERE user_id=$1", owner)
+	if _, err := a.Repositories.S3Credential.GetActiveByAccessKeyID(t.Context(), first.AccessKeyID); err == nil {
+		t.Error("the connected key outlived the admin role")
+	}
+	exec("UPDATE s3_credentials SET bucket_id=NULL WHERE access_key_id=$1", third.AccessKeyID)
+	if _, err := a.Repositories.S3Credential.GetActiveByAccessKeyID(t.Context(), third.AccessKeyID); err != nil {
+		t.Error("a workspace key must not depend on the role:", err)
+	}
+	if err := a.Repositories.OrganizationMember.Delete(t.Context(), org, owner); err != nil {
+		t.Fatal("remove member:", err)
+	}
+	if _, err := a.Repositories.S3Credential.GetActiveByAccessKeyID(t.Context(), third.AccessKeyID); err == nil {
+		t.Error("the workspace key outlived the membership")
+	}
+	exec("INSERT INTO organization_members(organization_id,user_id,role) VALUES ($1,$2,'owner')", org, owner)
+	if _, err := a.Repositories.S3Credential.GetActiveByAccessKeyID(t.Context(), first.AccessKeyID); err != nil {
+		t.Error("the connected key must work again:", err)
+	}
 
 	var left int
 	if err := db.QueryRow("SELECT count(*) FROM connect_grants").Scan(&left); err != nil || left != 0 {

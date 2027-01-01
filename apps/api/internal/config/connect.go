@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -40,6 +41,12 @@ func ParseConnectApps(entries []string) ([]ConnectApp, error) {
 		}
 		if !validRedirect(app.RedirectURI) {
 			return nil, fmt.Errorf("redirect uri %q must be an https URL without a query, fragment or credentials", app.RedirectURI)
+		}
+		// The name is the folder, so sharing it would share the files.
+		if slices.ContainsFunc(apps, func(other ConnectApp) bool {
+			return other.ClientID != app.ClientID && strings.EqualFold(other.Name, app.Name)
+		}) {
+			return nil, fmt.Errorf("name %q is used by two client ids", app.Name)
 		}
 		apps = append(apps, app)
 	}

@@ -14,11 +14,12 @@ CONNECT_APPS=tera-router|Tera Router|https://app.example.com/settings/storage
 - The redirect address must match exactly. To allow two addresses, add two entries with the same
   `client_id`. Plain `http` works for `localhost` and `127.0.0.1` only.
 - The name is shown to the user, becomes the folder in their storage and labels the access key.
-  Renaming an app gives users a new bucket when they connect again.
-- The S3 gateway must be on, with `S3_PUBLIC_ENDPOINT` and `S3_REGION` set.
-- Add the address of the app's server to `RATE_LIMIT_EXEMPT_IPS`. It signs requests for all its
-  users, so a few revoked keys would otherwise block it for everyone. The exemption from the
-  automatic block covers the gateway only, never password sign-in.
+  Renaming an app gives users a new bucket when they connect again. Two client ids cannot use the
+  same name, because they would share the folder.
+- The S3 gateway must be on, with `S3_PUBLIC_ENDPOINT` and `S3_REGION` set. With
+  `S3_GATEWAY_MODE=internal` apps get `S3_INTERNAL_ENDPOINT`, and the API logs a warning at start.
+- Add the address of the app's server to `RATE_LIMIT_EXEMPT_IPS`. It calls for all its users, and
+  without the exemption only 30 of them can connect in a minute.
 
 ## Steps
 
@@ -53,6 +54,13 @@ CONNECT_APPS=tera-router|Tera Router|https://app.example.com/settings/storage
 - Roles are checked again at the exchange, because the user may have lost access in between.
 - Connecting the same account again reuses the bucket, so links to saved files keep working. It adds
   a key and keeps the old ones: two accounts of the app can belong to one Cloudrive user.
+- The key works only while the user who connected is an owner or admin of the organization. It stops
+  when they are removed or demoted, and works again when the role returns.
+- The gateway never blocks an address automatically. Keys are random and cannot be guessed, while a
+  chat with many dead image links, or one dead key of the app, would block innocent users.
+  `BLOCKED_IPS` and the limit of 600 failed requests a minute still apply.
+- The next connection deletes keys of the same user and bucket that were never used and are older
+  than five minutes. An app should therefore test its key right after the exchange.
 - A key is revoked in Settings, S3 Gateway. Deleting the bucket mapping deletes its keys and keeps the files.
 
 ## Return after sign-in

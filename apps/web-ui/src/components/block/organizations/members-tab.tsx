@@ -165,7 +165,7 @@ export default function MembersTab({ orgId }: { orgId: string }) {
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}
         title="Remove member"
-        description="Remove this member from the organization? They lose access to all workspaces."
+        description="Remove this member from the organization? They lose access to all workspaces, and the S3 access keys they made stop working."
         confirmText="Remove"
         onConfirm={async () => {
           if (!removing) return

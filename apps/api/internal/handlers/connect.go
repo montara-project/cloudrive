@@ -117,6 +117,9 @@ func (h *s3GatewayHandler) ConnectToken(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if err := h.app.Repositories.S3Credential.DeleteUnused(c.Context(), bucket.ID, grant.UserID); err != nil {
+		return err
+	}
 	limit := uuid.NullUUID{UUID: bucket.ID, Valid: true}
 	credential, secret, err := h.issueCredential(c.Context(), workspace, grant.UserID, registered.Name, limit)
 	if err != nil {

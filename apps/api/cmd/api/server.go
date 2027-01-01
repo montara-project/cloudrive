@@ -198,13 +198,10 @@ func serve(app *app.Application) error {
 			},
 		})
 
-		// The gateway answers every auth failure (unknown access key, bad
-		// signature, foreign bucket) with 403, or with 401 on WebDAV.
+		// Only BLOCKED_IPS applies here. Nobody guesses a random key, and one
+		// dead key would block an app that signs for all its users.
 		gatewayIPBlockConfig := ipBlockConfig
-		// One connected app signs for all its users from one address, so a few
-		// revoked keys must not block it. Sign-in keeps the strict rule.
-		gatewayIPBlockConfig.Exempt = slices.Concat(trustedProxies, exemptIPs)
-		gatewayIPBlockConfig.IsFailure = s3gateway.AuthFailed
+		gatewayIPBlockConfig.MaxFailures = 0
 		gatewayIPBlockConfig.Denied = func(c fiber.Ctx) error {
 			return c.Status(fiber.StatusForbidden).SendString("AccessDenied")
 		}

@@ -447,7 +447,9 @@ export default function OrganizationDirectory(props: Props) {
           description={
             revoking
               ? 'Revoke the invitation for ' + target.email + '?'
-              : 'Remove ' + (target.display_name || target.user_id) + ' from the organization?'
+              : 'Remove ' +
+                (target.display_name || target.user_id) +
+                ' from the organization? The S3 access keys they made stop working.'
           }
           confirmText={revoking ? 'Revoke' : 'Remove'}
           onConfirm={async () => {
