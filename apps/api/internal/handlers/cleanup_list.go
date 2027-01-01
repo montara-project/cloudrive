@@ -126,13 +126,15 @@ type cleanupRef struct {
 }
 
 type cleanupGroup struct {
-	MD5     string        `json:"md5"`
-	Size    int64         `json:"size"`
-	Count   int64         `json:"count"`
-	Reclaim int64         `json:"reclaimable_bytes"`
-	Keep    cleanupRef    `json:"suggested_keep"`
-	Items   []cleanupItem `json:"items"`
-	sha     string
+	MD5        string        `json:"md5"`
+	Size       int64         `json:"size"`
+	Count      int64         `json:"count"`
+	Accounts   int64         `json:"accounts"`
+	Reclaim    int64         `json:"reclaimable_bytes"`
+	Keep       cleanupRef    `json:"suggested_keep"`
+	KeepReason string        `json:"keep_reason"`
+	Items      []cleanupItem `json:"items"`
+	sha        string
 }
 
 func (h *s3GatewayHandler) cleanupDuplicates(c fiber.Ctx) error {
@@ -155,7 +157,7 @@ func (h *s3GatewayHandler) cleanupDuplicates(c fiber.Ctx) error {
 			return err
 		}
 		partial = !cleanupComplete(scans, f.account)
-		rows, err := tx.QueryContext(ctx, cleanupOwned+cleanupGroups+` SELECT md5,sha256,size_bytes,n,reclaim,keep_id,keep_account FROM groups
+		rows, err := tx.QueryContext(ctx, cleanupOwned+cleanupGroups+` SELECT md5,sha256,size_bytes,n,accounts,reclaim,keep_id,keep_account,keep_reason FROM groups
  WHERE NOT $4::bool OR reclaim<$5::bigint OR reclaim=$5 AND md5||'/'||sha256||'/'||size_bytes>$6::text COLLATE "C"
  ORDER BY reclaim DESC,(md5||'/'||sha256||'/'||size_bytes) COLLATE "C" LIMIT $7`, o.ws, f.account, f.minSize, f.cursor.Set, f.cursor.Rank, f.cursor.Key, f.limit+1)
 		if err != nil {
@@ -164,7 +166,7 @@ func (h *s3GatewayHandler) cleanupDuplicates(c fiber.Ctx) error {
 		defer rows.Close()
 		for rows.Next() {
 			var g cleanupGroup
-			if err := rows.Scan(&g.MD5, &g.sha, &g.Size, &g.Count, &g.Reclaim, &g.Keep.FileID, &g.Keep.AccountID); err != nil {
+			if err := rows.Scan(&g.MD5, &g.sha, &g.Size, &g.Count, &g.Accounts, &g.Reclaim, &g.Keep.FileID, &g.Keep.AccountID, &g.KeepReason); err != nil {
 				return err
 			}
 			groups = append(groups, g)
@@ -190,7 +192,7 @@ func (h *s3GatewayHandler) cleanupDuplicates(c fiber.Ctx) error {
 				return err
 			}
 		}
-		return nil
+		return cleanupCopies(ctx, tx, o.ws, f.account, groups)
 	})
 	if err != nil {
 		return err

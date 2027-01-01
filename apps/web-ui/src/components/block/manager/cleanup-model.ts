@@ -13,7 +13,7 @@ export const categories = {
   old: { label: 'Old files', help: 'Files nobody has changed for a long time.' },
   duplicate: {
     label: 'Duplicates',
-    help: 'Files with identical content, even when the names differ. Choose the copy to keep.',
+    help: 'Files with identical content in any of your accounts, even when the names differ. Choose the copy to keep.',
   },
   orphaned: {
     label: 'Lost files',
@@ -74,6 +74,22 @@ export type Choice = { keep: CleanupKeep; remove: string[] }
 
 export const isKept = (item: CleanupItem, keep: CleanupKeep) =>
   item.account_id === keep.account_id && item.file_id === keep.file_id
+
+export const keepReasons: Record<DuplicateGroup['keep_reason'], string> = {
+  shared: 'Suggested: it is shared, so links keep working',
+  no_quota: 'Suggested: this storage has no quota to fill',
+  free_space: 'Suggested: this account has the most free space',
+  oldest: 'Suggested: the oldest copy',
+}
+
+/** Bytes the other copies free when this one stays. A copy without Trash frees nothing. */
+export function reclaimable(group: DuplicateGroup, keep: CleanupKeep) {
+  const cost = (kept: CleanupKeep) => {
+    const item = group.items.find((item) => isKept(item, kept))
+    return item?.actions.includes('trash') ? (item.size ?? 0) : 0
+  }
+  return group.reclaimable_bytes + cost(group.suggested_keep) - cost(keep)
+}
 
 /** Only copies other than the kept one, each paired with it for the live check. */
 export function duplicateTargets(groups: DuplicateGroup[], choices: Map<string, Choice>) {

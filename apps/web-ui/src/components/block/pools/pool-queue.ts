@@ -190,6 +190,12 @@ export class PoolQueue {
     return rows.filter((_, i) => closed[i])
   }
 
+  /** Changes how many files upload at once. Files already uploading are never interrupted. */
+  setLimit(limit: number) {
+    this.limit = limit
+    return this.start()
+  }
+
   /** Fills the free worker slots. Resolves once every worker has run out of jobs. */
   private start() {
     const started = [this.tail]
@@ -204,6 +210,8 @@ export class PoolQueue {
     await Promise.resolve()
     // `run` marks the job active before it waits, so no other worker can pick it.
     for (;;) {
+      // A lower limit lets the current file finish, then retires the extra workers.
+      if (this.workers > this.limit) break
       const job = this.jobs.find((j) => j.state === 'queued')
       if (!job) break
       await this.run(job)

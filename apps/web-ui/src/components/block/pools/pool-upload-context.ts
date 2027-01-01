@@ -5,11 +5,13 @@ import type { VirtualPool } from '@/lib/api/models/virtual-pools'
 import type { Job, Send, UploadQueue } from '../drive/upload-queue'
 import type { PoolJob, PoolQueue } from './pool-queue'
 import type { PendingUpload } from './pool-queue-storage'
+import type { UploadSettings } from './pool-upload-settings'
 
 type PoolUploads = {
   /** Only the active workspace's jobs. Empty without access. */
   jobs: PoolJob[]
   queue?: PoolQueue
+  settings?: UploadSettings
   /** Uploads of this workspace that a page reload interrupted. Missing when there are none. */
   recovery?: {
     rows: PendingUpload[]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"cloudrive/api/internal/lib/connectors"
@@ -43,17 +44,62 @@ var cleanupCategories = map[string]struct{ where, local, rank string }{
 var cleanupLocal = `(SELECT f.account_id,f.object_key,f.entry,s.label,s.slug,(f.entry->>'size')::bigint AS size,(f.entry->>'last_modified')::timestamptz AS modified_at
  FROM category_local_files f JOIN scope s ON s.id=f.account_id WHERE` + notVirtualBlob("concat(f.entry->>'prefix',f.entry->>'name')") + `) l`
 
-// groups are sets of byte-identical files. The copy that stays is shared
-// before private, then the oldest, so existing links keep working.
-const cleanupGroups = `, copies AS (
- SELECT account_id,file_id,md5,sha256,size_bytes,quota_bytes,
- row_number() OVER (PARTITION BY md5,sha256,size_bytes ORDER BY shared DESC,created_at,file_id) AS place
+// The copy that stays is shared (links keep working), then has the most free space, then is
+// outside Google, then is oldest. S3 has no quota or Trash, so its copies are never reclaimable.
+var cleanupGroups = `, copies AS (
+ SELECT account_id,file_id,md5,sha256,size_bytes,quota_bytes,shared,created_at,true AS google
  FROM owned WHERE NOT trashed AND md5<>'' AND size_bytes>=$3
+), space AS (
+ SELECT s.id,CASE WHEN s.slug<>'google_drive' OR c.kind='unlimited' THEN 9223372036854775807 WHEN u.total_bytes IS NOT NULL THEN greatest(u.total_bytes-u.used_bytes,0) END AS free
+ FROM scope s LEFT JOIN storage_capacity_accounts c ON c.account_id=s.id
+ LEFT JOIN LATERAL (SELECT total_bytes,used_bytes FROM storage_capacity_samples WHERE account_id=s.id ORDER BY day DESC LIMIT 1) u ON true
+), placed AS (
+ SELECT x.*,space.free,row_number() OVER (PARTITION BY md5,sha256,size_bytes ORDER BY shared DESC,free DESC NULLS LAST,google,created_at,file_id,account_id) AS place
+ FROM (SELECT * FROM copies UNION ALL
+  SELECT l.account_id,l.object_key,g.md5,g.sha256,g.size_bytes,0,false,l.modified_at,false
+  FROM (SELECT DISTINCT md5,sha256,size_bytes FROM copies) g JOIN ` + cleanupLocal + ` ON l.entry->>'md5'=g.md5 AND l.size=g.size_bytes) x
+ JOIN space ON space.id=x.account_id
 ), groups AS (
- SELECT md5,sha256,size_bytes,count(*) AS n,sum(quota_bytes) FILTER (WHERE place>1)::bigint AS reclaim,
- min(file_id) FILTER (WHERE place=1) AS keep_id,min(account_id::text) FILTER (WHERE place=1)::uuid AS keep_account
- FROM copies GROUP BY md5,sha256,size_bytes HAVING count(*)>1
+ SELECT md5,sha256,size_bytes,count(*) AS n,count(DISTINCT account_id) AS accounts,count(*) FILTER (WHERE google AND place>1) AS extra,
+ COALESCE(sum(quota_bytes) FILTER (WHERE place>1),0)::bigint AS reclaim,
+ min(file_id) FILTER (WHERE place=1) AS keep_id,min(account_id::text) FILTER (WHERE place=1)::uuid AS keep_account,
+ CASE WHEN bool_or(shared) AND NOT bool_and(shared) THEN 'shared' WHEN bool_or(NOT google AND place=1) THEN 'no_quota'
+  WHEN count(DISTINCT COALESCE(free,-1))>1 THEN 'free_space' ELSE 'oldest' END AS keep_reason
+ FROM placed GROUP BY md5,sha256,size_bytes HAVING count(*)>1
 )`
+
+// cleanupCopies adds the S3 copies of one page of groups in a single read.
+func cleanupCopies(ctx context.Context, tx *sql.Tx, ws uuid.UUID, account uuid.NullUUID, groups []cleanupGroup) error {
+	md5s, sizes := make([]string, len(groups)), make([]int64, len(groups))
+	for i, g := range groups {
+		md5s[i], sizes[i] = g.MD5, g.Size
+	}
+	rows, err := tx.QueryContext(ctx, cleanupOwned+` SELECT account_id,object_key,entry,label,slug,0::bigint FROM (
+ SELECT l.*,row_number() OVER (PARTITION BY l.entry->>'md5',l.size ORDER BY l.modified_at,l.object_key,l.account_id) AS n FROM `+cleanupLocal+`
+ WHERE (l.entry->>'md5',l.size) IN (SELECT * FROM unnest($3::text[],$4::bigint[]))) r WHERE n<=100 ORDER BY n`, ws, account, md5s, sizes)
+	if err != nil {
+		return err
+	}
+	items, err := scanCleanupLocal(rows)
+	if err != nil {
+		return err
+	}
+	for n := range groups {
+		g := &groups[n]
+		for _, i := range items {
+			if i.md5 != g.MD5 || *i.Size != g.Size {
+				continue
+			}
+			// Objects have no ID, so the index key names them.
+			if i.FileID = i.key; g.Keep == (cleanupRef{i.AccountID, i.FileID}) {
+				g.Items = slices.Insert(g.Items, 0, i)
+			} else {
+				g.Items = append(g.Items, i)
+			}
+		}
+	}
+	return nil
+}
 
 type cleanupItem struct {
 	AccountID    uuid.UUID `json:"account_id"`
@@ -78,6 +124,7 @@ type cleanupItem struct {
 
 	rank int64
 	key  string
+	md5  string
 }
 
 // allow lists what the server would accept, before the live recheck.
@@ -154,7 +201,13 @@ func cleanupList(ctx context.Context, tx *sql.Tx, ws uuid.UUID, category string,
 	if err != nil {
 		return nil, err
 	}
+	local, err := scanCleanupLocal(rows)
+	return append(items, local...), err
+}
+
+func scanCleanupLocal(rows *sql.Rows) ([]cleanupItem, error) {
 	defer rows.Close()
+	var items []cleanupItem
 	for rows.Next() {
 		i := cleanupItem{Kind: "file", Actions: []string{}, Reason: "no_trash_support"}
 		var raw []byte
@@ -166,7 +219,7 @@ func cleanupList(ctx context.Context, tx *sql.Tx, ws uuid.UUID, category string,
 			return nil, err
 		}
 		path := e.Prefix + e.Name
-		i.FileID, i.Name, i.MimeType, i.Size, i.ModifiedAt, i.Key = e.ID, e.Name, e.ContentType, &e.Size, e.LastModified, &path
+		i.FileID, i.Name, i.MimeType, i.Size, i.ModifiedAt, i.Key, i.md5 = e.ID, e.Name, e.ContentType, &e.Size, e.LastModified, &path, e.MD5
 		items = append(items, i)
 	}
 	return items, rows.Err()

@@ -181,7 +181,7 @@ func (h *s3GatewayHandler) cleanupKeep(ctx context.Context, o cleanupOwner, src 
 	if target.MD5 == "" || target.Size == nil {
 		return nil, nil, errCleanupKeep
 	}
-	other, err := h.cleanupSource(ctx, o.ws, i.Keep.AccountID)
+	inspect, err := h.cleanupKept(ctx, o.ws, *i.Keep)
 	if err != nil {
 		return nil, nil, errCleanupKeep
 	}
@@ -193,16 +193,38 @@ func (h *s3GatewayHandler) cleanupKeep(ctx context.Context, o cleanupOwner, src 
 		return nil, nil, errCleanupBusy
 	}
 	return unlock, func(ctx context.Context) error {
-		copy, err := other.CleanupInspect(ctx, i.Keep.FileID)
+		copy, err := inspect(ctx)
 		if errors.Is(err, connectors.ErrGoogleQuota) || errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
 		// A pool may delete its own file at any time.
-		if err != nil || connectors.IsVirtualBlob(copy.Name) || copy.ID == target.ID || copy.Trashed || copy.Size == nil || *copy.Size != *target.Size || copy.MD5 != target.MD5 || copy.SHA256 != target.SHA256 {
+		if err != nil || connectors.IsVirtualBlob(copy.Name) || copy.ID == target.ID || copy.Trashed || copy.Size == nil || *copy.Size != *target.Size || copy.MD5 != target.MD5 || copy.SHA256 != target.SHA256 && copy.SHA256 != "" {
 			return errCleanupKeep
 		}
 		return nil
 	}, nil
+}
+
+// cleanupKept returns a live read of the copy to keep. An S3 copy is named by
+// its index key and has no SHA-256.
+func (h *s3GatewayHandler) cleanupKept(ctx context.Context, ws uuid.UUID, ref cleanupRef) (func(context.Context) (connectors.CleanupFile, error), error) {
+	accounts, err := h.app.Repositories.StorageAccount.DriveAccounts(ctx, ws, &ref.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	if len(accounts) != 1 || accounts[0].Provider.Protocol != "s3_compatible" {
+		src, err := h.cleanupSource(ctx, ws, ref.AccountID)
+		return func(ctx context.Context) (connectors.CleanupFile, error) { return src.CleanupInspect(ctx, ref.FileID) }, err
+	}
+	var path string
+	if err := h.app.DB.QueryRowContext(ctx, "SELECT concat(entry->>'prefix',entry->>'name') FROM category_local_files WHERE account_id=$1 AND object_key=$2", ref.AccountID, ref.FileID).Scan(&path); err != nil {
+		return nil, err
+	}
+	conn, err := h.driveConnector(ctx, accounts[0])
+	return func(ctx context.Context) (connectors.CleanupFile, error) {
+		obj, err := conn.StatObject(ctx, path)
+		return connectors.CleanupFile{ID: ref.FileID, Name: path, Size: &obj.Size, MD5: objectMD5("s3_compatible", obj.ETag)}, err
+	}, err
 }
 
 // recordCleanup brings the stored row in line with what Google returned. The

@@ -11,6 +11,7 @@ import { paceLabel } from './pool-rate'
 import { PoolRecovery } from './pool-recovery'
 import { compactJobs, isIssue, summarize } from './pool-summary'
 import { usePoolUploads } from './pool-upload-context'
+import { PoolUploadControls } from './pool-upload-controls'
 
 function progress(job: PoolJob) {
   if (!job.file.size) return job.state === 'completed' ? 100 : 0
@@ -59,7 +60,7 @@ export function PoolUploads() {
 
 function QueueToast() {
   const { wsId } = useWorkspaceContext()
-  const { jobs, queue } = usePoolUploads()
+  const { jobs, queue, settings } = usePoolUploads()
   const [collapsed, setCollapsed] = useState(false)
   const [showAll, setShowAll] = useState(false)
   if (!queue || !jobs.length) return null
@@ -77,15 +78,18 @@ function QueueToast() {
           : undefined
       }
       summary={
-        jobs.length > 1 ? (
-          <Summary jobs={jobs} queue={queue} wsId={wsId} />
-        ) : (
-          sending(jobs) && (
-            <div className="border-t px-4 py-2">
-              <Pace jobs={jobs} queue={queue} wsId={wsId} />
-            </div>
-          )
-        )
+        <>
+          {jobs.length > 1 ? (
+            <Summary jobs={jobs} queue={queue} wsId={wsId} />
+          ) : (
+            sending(jobs) && (
+              <div className="border-t px-4 py-2">
+                <Pace jobs={jobs} queue={queue} wsId={wsId} />
+              </div>
+            )
+          )}
+          {settings && sending(jobs) && <PoolUploadControls settings={settings} />}
+        </>
       }
       finished={jobs.every((job) => job.state === 'completed')}
       collapsed={collapsed}

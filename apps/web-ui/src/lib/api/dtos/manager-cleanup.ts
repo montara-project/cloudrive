@@ -43,8 +43,10 @@ export type DuplicateGroup = {
   md5: string
   size: number
   count: number
+  accounts: number
   reclaimable_bytes: number
   suggested_keep: CleanupKeep
+  keep_reason: 'shared' | 'no_quota' | 'free_space' | 'oldest'
   items: CleanupItem[]
 }
 export type FolderUsage = {

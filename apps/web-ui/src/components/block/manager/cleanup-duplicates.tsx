@@ -8,7 +8,14 @@ import type { DuplicateGroup } from '@/lib/api/dtos/manager-cleanup'
 import { PageEmpty } from '@/components/block/common/page-status'
 import { cleanupQueries } from '@/lib/api/queries/manager-cleanup'
 
-import { duplicateTargets, isKept, itemKey, type Choice } from './cleanup-model'
+import {
+  type Choice,
+  duplicateTargets,
+  isKept,
+  itemKey,
+  keepReasons,
+  reclaimable,
+} from './cleanup-model'
 import CleanupReview from './cleanup-review'
 import { CleanupRow } from './cleanup-row'
 import { count, Failure, More } from './parts'
@@ -55,9 +62,11 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
             <li key={id} className="rounded-xl border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
                 <p>
-                  <span className="font-medium">{count(group.count, 'copy', 'copies')}</span> of{' '}
-                  {formatBytes(group.size)}. Extra copies use {formatBytes(group.reclaimable_bytes)}
-                  .{group.count > group.items.length && ` First ${group.items.length} shown.`}
+                  <span className="font-medium">{count(group.count, 'copy', 'copies')}</span>
+                  {group.accounts > 1 && ` in ${group.accounts} accounts`},{' '}
+                  {formatBytes(group.size)} each. You can free{' '}
+                  {formatBytes(reclaimable(group, keep))}.
+                  {group.count > group.items.length && ` First ${group.items.length} shown.`}
                 </p>
                 {others.length > 0 && (
                   <Button
@@ -107,6 +116,11 @@ export default function CleanupDuplicates({ wsId, account }: { wsId: string; acc
                         />
                         Keep this copy
                       </label>
+                      {isKept(item, group.suggested_keep) && (
+                        <p className="text-xs text-muted-foreground">
+                          {keepReasons[group.keep_reason]}
+                        </p>
+                      )}
                     </CleanupRow>
                   )
                 })}

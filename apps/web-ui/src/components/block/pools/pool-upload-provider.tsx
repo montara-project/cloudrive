@@ -13,6 +13,7 @@ import { isPending, type PoolJob, PoolQueue, visibleJobs } from './pool-queue'
 import { matchFiles, type PendingUpload, PendingUploads } from './pool-queue-storage'
 import { PoolUploadContext } from './pool-upload-context'
 import { PoolUploadDialog } from './pool-upload-dialog'
+import { savedMode, uploadModes, useUploadSettings } from './pool-upload-settings'
 
 /** Owns the one pool upload queue, so uploads continue while the user moves between pages. */
 export function PoolUploadProvider({ children }: { children: ReactNode }) {
@@ -40,9 +41,12 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
             ['s3/recent-files', wsId],
           ])
             void client.invalidateQueries({ queryKey })
-        }
+        },
+        undefined,
+        uploadModes[savedMode()].files
       )
   )
+  const settings = useUploadSettings(queue, jobs.some(isPending))
   useEffect(() => {
     void saved.load().then(async ({ rows, canceling }) => {
       setRows(rows)
@@ -102,6 +106,7 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
       value={{
         jobs: visibleJobs(jobs, wsId, allowed),
         queue,
+        settings,
         recovery: lost.length
           ? {
               rows: lost,

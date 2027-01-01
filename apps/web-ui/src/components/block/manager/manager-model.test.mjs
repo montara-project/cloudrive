@@ -3,7 +3,13 @@ import { expect, test } from 'bun:test'
 import { policyBody, policyForm, PolicyFormSchema } from '@/lib/api/dtos/manager-balance'
 import { GIB, limitsBody, limitsForm, LimitsFormSchema } from '@/lib/api/dtos/manager-capacity'
 
-import { counter, duplicateTargets, runBatches, transferPrefill } from './cleanup-model'
+import {
+  counter,
+  duplicateTargets,
+  reclaimable,
+  runBatches,
+  transferPrefill,
+} from './cleanup-model'
 import {
   byUrgency,
   filterCapacity,
@@ -67,6 +73,18 @@ test('duplicate targets never include the kept copy or files that cannot be tras
   )
   expect(chosen.map(({ item }) => `${item.account_id}/${item.file_id}`)).toEqual(['a/2', 'b/1'])
   expect(chosen.every(({ keep }) => keep.file_id === '1' && keep.account_id === 'a')).toBe(true)
+})
+
+test('reclaimable bytes follow the kept copy and ignore copies without Trash', () => {
+  const archive = file('k', { account_id: 's3', actions: [], size: 10 })
+  const group = {
+    reclaimable_bytes: 22,
+    suggested_keep: { account_id: 's3', file_id: 'k' },
+    items: [archive, file('1'), file('2', { account_id: 'b', size: 12 })],
+  }
+  expect(reclaimable(group, group.suggested_keep)).toBe(22)
+  expect(reclaimable(group, { account_id: 'b', file_id: '2' })).toBe(10)
+  expect(reclaimable(group, { account_id: 'a', file_id: '1' })).toBe(12)
 })
 
 test('a transfer needs one account, known paths and at most 200 items', () => {

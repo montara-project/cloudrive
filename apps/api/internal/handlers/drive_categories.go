@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -66,6 +67,17 @@ func (h *s3GatewayHandler) categoryRead(ctx context.Context, owner categoryOwner
 	}
 }
 
+var md5ETag = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// objectMD5 returns the ETag of a single-part S3 upload. Encrypted objects have
+// another digest of that shape, which matches no file.
+func objectMD5(protocol, etag string) string {
+	if etag = strings.ToLower(etag); protocol == "s3_compatible" && md5ETag.MatchString(etag) {
+		return etag
+	}
+	return ""
+}
+
 func listCategoryPage(ctx context.Context, a accountWithProvider, conn connectors.Connector, dir categoryDir) categoryPage {
 	if a.Provider.Slug == "google_drive" {
 		lister, ok := conn.(connectors.MetadataLister)
@@ -102,7 +114,8 @@ func listCategoryPage(ctx context.Context, a accountWithProvider, conn connector
 			continue
 		}
 		p.files = append(p.files, DriveEntry{
-			ID: obj.ID, Name: name, Prefix: prefix, Type: "file", Size: obj.Size,
+			MD5: objectMD5(a.Provider.Protocol, obj.ETag),
+			ID:  obj.ID, Name: name, Prefix: prefix, Type: "file", Size: obj.Size,
 			ContentType: obj.ContentType, LastModified: obj.LastModified,
 			AccountID: a.ID.String(), AccountName: accountLabel(a.StorageAccount), ProviderSlug: a.Provider.Slug,
 		})

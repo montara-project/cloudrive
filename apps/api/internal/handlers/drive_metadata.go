@@ -139,6 +139,7 @@ type DriveEntry struct {
 	Size             int64     `json:"size"`
 	ContentType      string    `json:"content_type,omitempty"`
 	LastModified     time.Time `json:"last_modified"`
+	MD5              string    `json:"md5,omitempty"` // set by the S3 index only
 	AccountID        string    `json:"account_id"`
 	AccountName      string    `json:"account_name"`
 	ProviderSlug     string    `json:"provider_slug,omitempty"`

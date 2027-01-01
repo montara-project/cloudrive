@@ -215,7 +215,7 @@ func (h *s3GatewayHandler) cleanupSummary(c fiber.Ctx) error {
 			return err
 		}
 		return tx.QueryRowContext(ctx, cleanupOwned+cleanupGroups+`
- SELECT count(*),coalesce(sum(n-1),0),coalesce(sum(reclaim),0) FROM groups`, o.ws, f.account, 1).Scan(&dup.Groups, &dup.Count, &dup.Bytes)
+ SELECT count(*),coalesce(sum(extra),0),coalesce(sum(reclaim),0) FROM groups`, o.ws, f.account, 1).Scan(&dup.Groups, &dup.Count, &dup.Bytes)
 	})
 	if err != nil {
 		return err
