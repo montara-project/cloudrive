@@ -84,6 +84,8 @@ export const poolServices = {
     (await api.get<Data<Pool[]>>(base(wsId), { signal })).data.data,
   get: async (wsId: string, id: string, signal: AbortSignal) =>
     (await api.get<Data<Pool>>(base(wsId, `/${id}`), { signal })).data.data,
+  share: async (wsId: string, id: string, account_id: string) =>
+    (await api.post<Data<Pool>>(base(wsId, `/${id}/members/share`), { account_id })).data.data,
   refresh: async (wsId: string, id: string) =>
     (await api.post<Data<Pool>>(base(wsId, `/${id}/refresh`))).data.data,
   auto: async (wsId: string, include_empty: string[] = []) =>

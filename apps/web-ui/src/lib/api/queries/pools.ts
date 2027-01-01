@@ -150,6 +150,11 @@ export function usePoolMutations(wsId: string, id = '') {
       mutationFn: (body: UpdatePoolDto) => poolServices.update(wsId, id, body),
       onSuccess: saved,
     }),
+    share: useMutation({
+      retry: false,
+      mutationFn: (accountId: string) => poolServices.share(wsId, id, accountId),
+      onSuccess: saved,
+    }),
     refresh: useMutation({
       retry: false,
       mutationFn: () => poolServices.refresh(wsId, id),

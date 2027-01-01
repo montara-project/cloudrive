@@ -152,6 +152,7 @@ func setupPools(t *testing.T) *poolFixture {
 	f.api.Patch(p+"/:poolId", f.h.Update)
 	f.api.Delete(p+"/:poolId", f.h.Delete)
 	f.api.Post(p+"/:poolId/refresh", f.h.Refresh)
+	f.api.Post(p+"/:poolId/members/share", f.h.ShareMember)
 	f.api.Get(p+"/:poolId/files", f.h.Files)
 	return f
 }

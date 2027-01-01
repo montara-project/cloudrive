@@ -25,7 +25,7 @@ const (
 )
 
 // poolHandler presents one Google folder, shared between connected accounts,
-// as one logical folder. It only reads from Google.
+// as one logical folder.
 type poolHandler struct {
 	app *app.Application
 	// source replaces the connector registry in tests.

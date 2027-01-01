@@ -24,6 +24,7 @@ import {
   poolOutline,
 } from './pool-parts'
 import { PoolRoutingSection } from './pool-routing'
+import { PoolShare } from './pool-share'
 
 const columns =
   '@min-[52rem]:grid-cols-[minmax(0,1.5fr)_0.75fr_minmax(120px,0.85fr)_1.2fr_0.7fr_0.9fr] gap-x-2.5 @min-[62rem]:gap-x-4'
@@ -139,11 +140,12 @@ export function PoolOverview({ wsId, pool }: { wsId: string; pool: Pool }) {
       <section className="space-y-3.5">
         <div className="flex flex-wrap gap-2 justify-between items-center">
           <h2 className={poolHeading}>Accounts</h2>
+          <PoolShare key={pool.id} wsId={wsId} pool={pool} />
           <Search
             label="Search by name or email"
             value={query}
             change={setQuery}
-            className="w-[295px] max-w-full"
+            className="ml-auto w-[295px] max-w-full"
           />
         </div>
         <div className="rounded-[15px] border">
