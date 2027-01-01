@@ -50,7 +50,14 @@ export default function DriveContent() {
   const term = q.trim()
   const searching = !!term
   const showDrives =
-    !account && !searching && !accounts && !providers && type === 'all' && time === 'all'
+    !account &&
+    !raw &&
+    !rawId &&
+    !searching &&
+    !accounts &&
+    !providers &&
+    type === 'all' &&
+    time === 'all'
   const drives = useVirtualDrives(showDrives)
   const [originalsWorkspace, setOriginalsWorkspace] = useState<string>()
   const revealed = !!wsId && originalsWorkspace === wsId
@@ -210,7 +217,7 @@ export default function DriveContent() {
   const virtualDrives = showDrives && (
     <VirtualDrivesSection
       drives={drives}
-      shortcuts={split.shortcuts}
+      key={wsId}
       originals={split.hidden}
       revealed={revealed}
       toggleOriginals={() => {
@@ -421,6 +428,7 @@ export default function DriveContent() {
               />
               <DriveViewToggle view={view} setView={setView} />
             </div>
+            {virtualDrives}
             <div className="flex min-h-[min(32dvh,180px)] flex-1 flex-col overflow-hidden rounded-[15px] border">
               <div key={context} className="@container flex min-h-0 flex-1 flex-col">
                 <DriveEntries
@@ -443,7 +451,6 @@ export default function DriveContent() {
                   sort={sort}
                   changeSort={changeSort}
                 >
-                  {virtualDrives}
                   {notes}
                   {invalid ? (
                     <p className="p-5">Enter 2 to 200 characters to search.</p>
