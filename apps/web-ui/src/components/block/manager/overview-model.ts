@@ -29,7 +29,8 @@ export function quotaNote(account: CapacityAccount, all: CapacityAccount[]) {
   const shared = all.filter(
     (other) => other.quota_group === account.quota_group && other.account_id !== account.account_id
   )
-  if (account.quota_kind === 'organization') return 'Used space can cover the whole organization.'
+  if (account.quota_kind === 'organization')
+    return 'Usage covers the whole organization. Google does not report a separate personal limit.'
   if (account.quota_kind === 'unlimited') return 'This account has no storage limit.'
   if (account.quota_kind === 'unverified') return 'The provider did not confirm the storage limit.'
   if (shared.length) return `Shares its storage limit with ${shared.map((a) => a.name).join(', ')}.`
@@ -102,6 +103,7 @@ export function capacityStatus(account: CapacityAccount) {
   if (account.failure) return 'Check failed'
   if (uploadBlock(account)) return 'Uploads blocked'
   if (!account.measured_at) return 'Not measured'
+  if (account.quota_kind === 'organization') return 'Org storage'
   return levels[account.level].label
 }
 

@@ -12,6 +12,7 @@ import {
   IconAlertTriangle,
   IconBan,
   IconBrush,
+  IconBuilding,
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
@@ -52,7 +53,9 @@ export function Status({ label }: { label: string }) {
           ? IconBan
           : danger || label === 'Filling up'
             ? IconAlertTriangle
-            : IconHelpCircle
+            : label === 'Org storage'
+              ? IconBuilding
+              : IconHelpCircle
   const tone = danger
     ? 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'
     : label === 'Healthy'
@@ -93,6 +96,7 @@ export default function AccountCapacity({
   const [days, setDays] = useState(30)
   const query = useQuery(capacityQueries.history(wsId, a.account_id, days))
   const name = accountLabel(a)
+  const email = a.email && a.email !== name ? a.email : undefined
   const block = uploadBlock(a)
   const notes = [reserveNote(a), quotaNote(a, all), failures[a.failure]].filter(Boolean)
   const parts: [string, number | null, string][] = [
@@ -105,7 +109,9 @@ export default function AccountCapacity({
     ['Gmail and Photos', a.other_bytes, 'bg-violet-500'],
     ['Free space', a.free_bytes, 'bg-[#d6e2ef] dark:bg-slate-600'],
   ]
-  const forecast = query.data?.forecast
+  const organization = a.quota_kind === 'organization'
+  const emptyDrive = a.drive_bytes === 0 && (organization || !a.trash_bytes)
+  const forecast = organization || a.total_bytes === null ? undefined : query.data?.forecast
   return (
     <Sheet
       open
@@ -150,10 +156,12 @@ export default function AccountCapacity({
             <span className="grid size-12 place-items-center rounded-xl border">
               <ProviderLogo slug={a.provider} />
             </span>
-            <div className="min-w-[110px] flex-1 wrap-anywhere">
-              <h3 className="text-xl font-extrabold">{name}</h3>
-              <SheetDescription>
-                {a.email && a.email !== name ? a.email : when(a.measured_at)}
+            <div className="min-w-[110px] flex-1">
+              <h3 className="truncate text-xl font-extrabold" title={name}>
+                {name}
+              </h3>
+              <SheetDescription className="truncate" title={email}>
+                {email ?? when(a.measured_at)}
               </SheetDescription>
             </div>
             <Status label={block ? levels[a.level].label : capacityStatus(a)} />
@@ -242,6 +250,11 @@ export default function AccountCapacity({
                 ))}
               </div>
             </div>
+            {organization && (
+              <p className="text-muted-foreground">
+                This chart shows pooled storage use across the organization.
+              </p>
+            )}
             {query.isPending ? (
               <LoadingRows label="Loading history…" count={3} />
             ) : query.isError ? (
@@ -250,7 +263,7 @@ export default function AccountCapacity({
               <TrendChart key={days} account={a} samples={query.data.samples} name={name} />
             )}
           </section>
-          {forecast && (
+          {forecast && forecast.state !== 'no_limit' && (
             <section className="space-y-2 rounded-xl bg-[#f1f7fe] p-4 dark:bg-blue-950">
               <strong className="flex items-center gap-2">
                 <IconTrendingUp size={18} className="text-primary" />
@@ -276,7 +289,7 @@ export default function AccountCapacity({
             </section>
           )}
         </div>
-        <footer className="flex justify-between border-t p-4 sm:px-7">
+        <footer className="flex flex-wrap justify-between gap-y-2 border-t p-4 sm:px-7">
           <Button
             variant="outline"
             className="h-10 rounded-xl border-border shadow-none"
@@ -287,11 +300,18 @@ export default function AccountCapacity({
           </Button>
           <Button
             className="h-10 rounded-full bg-[#0078d4] px-5 text-white hover:bg-[#0069bf]"
+            disabled={emptyDrive}
+            aria-describedby={emptyDrive ? 'empty-drive' : undefined}
             onClick={cleanup}
           >
             <IconBrush />
             Clean up
           </Button>
+          {emptyDrive && (
+            <p id="empty-drive" className="w-full text-right text-xs text-muted-foreground">
+              There’s nothing in Drive to clean up.
+            </p>
+          )}
         </footer>
         {editing && (
           <LimitsDialog

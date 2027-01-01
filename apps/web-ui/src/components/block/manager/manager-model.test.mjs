@@ -12,6 +12,7 @@ import {
 } from './cleanup-model'
 import {
   byUrgency,
+  capacityStatus,
   filterCapacity,
   forecastText,
   needsAttention,
@@ -121,6 +122,14 @@ test('trend keeps the width of missing days and survives one or flat samples', (
     [sample('2026-12-01', 7), sample('2026-12-02', 7)],
   ])
     for (const { x, y } of trend(list).points) expect([x, y].every(Number.isFinite)).toBe(true)
+})
+
+test('pooled storage has its own status without masking connection failures', () => {
+  const account = { status: 'active', measured_at: '2026-12-01', level: 'unknown' }
+  const org = { ...account, quota_kind: 'organization' }
+  expect(capacityStatus(org)).toBe('Org storage')
+  expect(capacityStatus({ ...org, failure: 'denied' })).toBe('Reconnect')
+  expect(capacityStatus({ ...account, quota_kind: 'personal' })).toBe('No limit known')
 })
 
 test('unknown capacity sorts last and forecasts never invent a date', () => {
