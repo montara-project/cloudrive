@@ -1,4 +1,4 @@
-import { Button, LoadingRows } from '@cloudrive/shared/ui'
+import { Button } from '@cloudrive/shared/ui'
 import { IconInfoCircle, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -11,6 +11,7 @@ import { formatRelTime } from '../settings/s3-parts'
 import { ConnectionDialog } from '../storage/connection-dialog'
 import { Multi } from './drive-filters'
 import { useGoogleAccounts } from './google-accounts'
+import { TrashPageSkeleton } from './trash-display'
 import TrashItems, { useTrash } from './trash-items'
 
 const logo = <img alt="" src={googleDrive} width="19" className="shrink-0" />
@@ -77,7 +78,7 @@ export default function TrashContent() {
         )}
       </div>
       {isLoading || google.loading ? (
-        <LoadingRows label="Loading accounts…" count={3} />
+        <TrashPageSkeleton label="Loading accounts…" />
       ) : !wsId ? (
         <PageEmpty message="No workspace selected" />
       ) : google.failed ? (

@@ -1,5 +1,5 @@
 import { formatBytes, hrefToLocation } from '@cloudrive/shared/lib'
-import { Checkbox, LoadingRows, Button } from '@cloudrive/shared/ui'
+import { Button, Checkbox, Skeleton } from '@cloudrive/shared/ui'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -35,6 +35,8 @@ import {
   Search,
   summary,
   TrashIcon,
+  trashRow,
+  TrashRowsSkeleton,
   TrashSelect,
 } from './trash-display'
 import { trashRestore } from './trash-restore'
@@ -115,8 +117,6 @@ export default function TrashItems({
       return { name: countLabel(ids.length, 'Google account'), several: actions.names }
     return { name: nameOf(ids[0]), email: accounts.find((a) => a.id === ids[0])?.account_email }
   }
-  const row =
-    'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 px-3 @2xl:grid-cols-[1.4rem_minmax(0,1.5fr)_minmax(0,1fr)_5rem_7rem_10rem] @2xl:gap-3 @2xl:px-4'
   const danger =
     'border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950'
   return (
@@ -146,11 +146,15 @@ export default function TrashItems({
           <IconChevronRight size={16} className="shrink-0" />
           Trash
         </h2>
-        <span className="text-muted-foreground">
-          {countLabel(visible.length)}
-          {listing.hasNextPage ? ' loaded' : ''}
-          {visible.length > 0 && ' · ' + reclaimable(visible)}
-        </span>
+        {listing.isLoading ? (
+          <Skeleton aria-hidden className="h-4 w-28 rounded-md" />
+        ) : (
+          <span className="text-muted-foreground">
+            {countLabel(visible.length)}
+            {listing.hasNextPage ? ' loaded' : ''}
+            {visible.length > 0 && ' · ' + reclaimable(visible)}
+          </span>
+        )}
         {only && owner && !selected.length && items.length > 0 && (
           <Button
             className={'ml-auto rounded-xl shadow-none ' + danger}
@@ -163,7 +167,7 @@ export default function TrashItems({
           </Button>
         )}
       </div>
-      {listing.isLoading && <LoadingRows label="Loading items…" count={3} />}
+      {listing.isLoading && <TrashRowsSkeleton label="Loading items…" />}
       {listing.isError && (
         <PageError
           message="Could not load Trash."
@@ -254,7 +258,7 @@ export default function TrashItems({
           )}
           <div
             className={
-              row + ' min-h-10 bg-muted/50 text-[13px] font-semibold text-muted-foreground'
+              trashRow + ' min-h-10 bg-muted/50 text-[13px] font-semibold text-muted-foreground'
             }
           >
             <Checkbox
@@ -296,7 +300,7 @@ export default function TrashItems({
                 <li
                   key={entryKey(item)}
                   className={
-                    row +
+                    trashRow +
                     ' min-h-[50px] border-t py-2 hover:bg-blue-50/60 dark:hover:bg-muted ' +
                     (active ? 'bg-blue-50 dark:bg-blue-950' : '')
                   }
