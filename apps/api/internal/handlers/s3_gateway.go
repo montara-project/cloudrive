@@ -439,6 +439,7 @@ func (h *s3GatewayHandler) Drive(c fiber.Ctx) error {
 		entries = entries[:limit]
 	}
 
+	h.markEmpty(ctx, wsID, entries)
 	meta := dtos.ListMeta(total, q.Offset, limit)
 	meta["failed_accounts"] = result.failed
 	meta["truncated_accounts"] = result.truncated

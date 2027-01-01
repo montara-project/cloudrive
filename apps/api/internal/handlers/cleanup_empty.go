@@ -64,6 +64,7 @@ func (h *s3GatewayHandler) cleanupPools(c fiber.Ctx) error {
 }
 
 type emptyRequest struct {
+	Descendants int64 `json:"empty_descendant_count"`
 	cleanupRef
 	Version string    `json:"version"`
 	PoolID  uuid.UUID `json:"pool_id"`
@@ -71,20 +72,37 @@ type emptyRequest struct {
 	Confirm bool      `json:"confirm"`
 }
 
-// Each confirmed folder has its own response and transaction.
+// Accept the live pool dialog and indexed batches. Each folder has its own transaction.
 func (h *s3GatewayHandler) cleanupEmptyAction(c fiber.Ctx) error {
 	o, err := h.cleanupAccess(c)
 	if err != nil {
 		return err
 	}
-	var r emptyRequest
-	if len(c.Body()) > 4096 || c.Bind().Body(&r) != nil || !r.Confirm || r.Action != "hide" && r.Action != "trash" || !poolFolderID.MatchString(r.FileID) || r.FileID == "root" || r.Version == "" || (r.AccountID == uuid.Nil && (r.Action == "trash" || r.PoolID == uuid.Nil)) {
+	var r struct {
+		emptyRequest
+		Items []emptyRequest `json:"items"`
+	}
+	if len(c.Body()) > 65536 || c.Bind().Body(&r) != nil || !r.Confirm || r.Action != "hide" && r.Action != "trash" {
 		return apperr.New(apperr.KindBadRequest, "Confirm a folder and action")
 	}
-	ctx, cancel := context.WithTimeout(c.Context(), poolGoogleTimeout)
+	if r.Items != nil {
+		return h.emptyBatch(c, o, r.Action, r.Items)
+	}
+	if !poolFolderID.MatchString(r.FileID) || r.FileID == "root" || r.Version == "" || (r.AccountID == uuid.Nil && (r.Action == "trash" || r.PoolID == uuid.Nil)) {
+		return apperr.New(apperr.KindBadRequest, "Confirm a folder and action")
+	}
+	if err := h.changeEmpty(c.Context(), o, r.emptyRequest); err != nil {
+		return err
+	}
+	return dtos.OK(c, cleanupResult{cleanupRef: r.cleanupRef, OK: true})
+}
+
+func (h *s3GatewayHandler) changeEmpty(parent context.Context, o cleanupOwner, r emptyRequest) error {
+	ctx, cancel := context.WithTimeout(parent, poolGoogleTimeout)
 	defer cancel()
 	ph := poolHandler{app: h.app}
 	var file connectors.CleanupFile
+	var err error
 	var src connectors.CleanupSource
 	var epoch uuid.UUID
 	if r.Action == "trash" {
@@ -172,7 +190,7 @@ func (h *s3GatewayHandler) cleanupEmptyAction(c fiber.Ctx) error {
 	if file.Trashed {
 		h.recordCleanup(ctx, o.ws, r.cleanupRef, file, false)
 	}
-	return dtos.OK(c, cleanupResult{cleanupRef: r.cleanupRef, OK: true})
+	return nil
 }
 
 // A hidden folder can return to detection without creating a pool.

@@ -99,7 +99,9 @@ func (h *s3GatewayHandler) driveMetadata(c fiber.Ctx, ws uuid.UUID) error {
 		meta["breadcrumbs"] = page.Breadcrumbs
 		meta["file"] = page.File
 	}
-	return dtos.List(c, metadataEntries(page, a), meta)
+	entries := metadataEntries(page, a)
+	h.markEmpty(ctx, ws, entries)
+	return dtos.List(c, entries, meta)
 }
 
 func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []DriveEntry {
@@ -122,6 +124,7 @@ func metadataEntries(page connectors.MetadataPage, a models.StorageAccount) []Dr
 // DriveEntry is one folder or file at a prefix inside a provider account's
 // drive, the shape the My Drive browser renders per row.
 type DriveEntry struct {
+	EmptySubtree     bool      `json:"empty_subtree,omitempty"`
 	Source           string    `json:"source,omitempty"`
 	DriveID          string    `json:"drive_id,omitempty"`
 	DriveName        string    `json:"drive_name,omitempty"`

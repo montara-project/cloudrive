@@ -28,7 +28,7 @@ import {
 import type { PoolFile } from '@/lib/api/models/pools'
 
 import FileIcon from '../dashboard/file-icon'
-import { GoogleAccount } from '../drive/shared-controls'
+import { EmptyBadge, GoogleAccount } from '../drive/shared-controls'
 import { poolDriveUrl, poolPreviewFormat } from './pool-model'
 import { poolTime } from './pool-time'
 
@@ -127,6 +127,7 @@ export function FileRow({
           <span className="truncate" title={file.name}>
             {file.name}
           </span>
+          {file.is_folder && file.empty_subtree && <EmptyBadge />}
         </button>
       </div>
       <div className="flex min-w-0 items-center gap-2 font-bold" title={owner}>

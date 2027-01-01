@@ -27,6 +27,7 @@ export type FolderContents = {
   can_trash: boolean
 }
 export type CleanupItem = {
+  empty_descendant_count?: number
   pool_id?: string
   pool_name?: string
   account_id: string
@@ -74,6 +75,7 @@ export type CleanupPage<T> = {
   metadata: { next_cursor: string; partial: boolean; direct?: { files: number; size: number } }
 }
 export type CleanupTarget = {
+  empty_descendant_count?: number
   pool_id?: string
   account_id: string
   file_id: string
@@ -81,6 +83,7 @@ export type CleanupTarget = {
   keep?: CleanupKeep
 }
 export type CleanupResult = {
+  name?: string
   account_id: string
   file_id: string
   ok: boolean

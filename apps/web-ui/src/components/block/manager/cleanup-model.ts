@@ -37,6 +37,9 @@ export const reasons: Record<string, string> = {
   in_pool: 'Used by a virtual drive.',
 }
 
+export const emptyLabel = (n: number) =>
+  n ? `${n} empty subfolder${n === 1 ? '' : 's'} · 0 files` : 'Empty'
+
 export const itemKey = (item: { account_id: string; file_id: string; key?: string | null }) =>
   `${item.account_id}/${item.file_id || item.key}`
 
@@ -121,22 +124,26 @@ export async function runBatches(
   progress: (done: number) => void = () => undefined
 ) {
   const results: CleanupResult[] = []
+  const processed = new Set<string>()
+  const pending = (item: CleanupTarget) => !processed.has(itemKey(item))
   const fail = (items: CleanupTarget[], code: string, error: string) =>
     results.push(
       ...items.map(({ account_id, file_id }) => ({ account_id, file_id, ok: false, code, error }))
     )
   for (let i = 0; i < targets.length; i += 25) {
-    const batch = targets.slice(i, i + 25)
+    const batch = targets.slice(i, i + 25).filter(pending)
+    if (!batch.length) continue
     try {
       const reply = new Map((await send(batch)).map((result) => [itemKey(result), result]))
-      for (const target of batch) {
-        const result = reply.get(itemKey(target))
-        if (result) results.push(result)
-        else fail([target], 'unverified', 'No result returned. Reload before trying again.')
+      // A tree response also covers selected descendants on later pages.
+      for (const [key, result] of reply) {
+        processed.add(key)
+        results.push(result)
       }
+      fail(batch.filter(pending), 'unverified', 'No result returned. Reload before trying again.')
     } catch (error) {
       fail(batch, 'unverified', `${message(error)} Reload before trying again.`)
-      fail(targets.slice(i + 25), 'not_sent', 'Not attempted.')
+      fail(targets.slice(i + 25).filter(pending), 'not_sent', 'Not attempted.')
       break
     }
     progress(Math.min(i + 25, targets.length))

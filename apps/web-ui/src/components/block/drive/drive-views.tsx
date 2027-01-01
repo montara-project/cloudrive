@@ -30,6 +30,7 @@ import { Access, FileInfo } from './drive-access'
 import { DriveMenu, type useDriveActions } from './drive-actions'
 import { canSelect } from './drive-display'
 import { readHref } from './google-read-link'
+import { EmptyBadge } from './shared-controls'
 import { ShortcutIcon } from './shortcut-icon'
 import StarToggle from './star-toggle'
 import { starredId } from './starred-store'
@@ -77,7 +78,7 @@ type DriveEntriesViewProps = {
   select: (id: string) => void
   sort: SortOrder
   changeSort: (field: SortField) => void
-  /** Scroll container for the rows; the header stays outside it. */
+  /** Row scroll container excludes the header. */
   ref?: Ref<HTMLDivElement>
   children?: ReactNode
 } & (
@@ -266,6 +267,7 @@ function Entry({
             >
               {name}
             </p>
+            {entry.empty_subtree && <EmptyBadge />}
             {!options.openReadEntry && (!entry.read_only || entry.shortcut) && !entry.unlinked && (
               <span className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-aria-pressed:opacity-100 max-md:opacity-100!">
                 <StarToggle

@@ -100,8 +100,9 @@ func (h *s3GatewayHandler) cleanupVerify(ctx context.Context, ws uuid.UUID, item
 			var err error
 			if i.Kind == "folder" {
 				var folder connectors.FolderContents
-				folder, err = src.CleanupContents(ctx, i.FileID, true)
-				keep[n] = folder.Files+folder.Folders == 0 && folder.Version == i.Version
+				nested := i.EmptyDescendants != nil && *i.EmptyDescendants > 0
+				folder, err = src.CleanupContents(ctx, i.FileID, !nested)
+				keep[n] = folder.Files == 0 && (folder.Folders > 0) == nested && int64(folder.Folders) <= i.rank && folder.Version == i.Version
 				i.Actions = []string{"hide"}
 				if folder.CanTrash && !i.poolBlocked {
 					i.Actions = append(i.Actions, "trash")

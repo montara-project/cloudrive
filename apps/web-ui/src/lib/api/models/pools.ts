@@ -152,6 +152,7 @@ export type PoolDiscovery = {
 export type PoolFileSort = 'name' | 'modified' | 'uploaded'
 
 export type PoolFile = {
+  empty_subtree?: boolean | null
   id: string
   name: string
   mime_type: string

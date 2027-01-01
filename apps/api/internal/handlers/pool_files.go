@@ -237,7 +237,7 @@ func (h *poolHandler) Files(c fiber.Ctx) error {
 	err = h.tx(ctx, ws, user, func(tx *sql.Tx) error {
 		// Access counts only through members proven usable by this request
 		// that are still connected when the page is read.
-		if err := tx.QueryRowContext(ctx, `WITH usable AS (
+		if err := tx.QueryRowContext(ctx, `WITH RECURSIVE usable AS (
  SELECT m.account_id FROM storage_pool_members m JOIN storage_accounts a ON a.id=m.account_id JOIN providers p ON p.id=a.provider_id
  WHERE m.pool_id=$1 AND m.account_id=ANY($3::uuid[]) AND m.status IN ('ok','read_only') AND a.workspace_id=$6 AND `+activeCategoryAccount+poolRoot+`
  ), visible AS (
@@ -250,12 +250,15 @@ func (h *poolHandler) Files(c fiber.Ctx) error {
  ), page AS (
  SELECT *,row_number() OVER (ORDER BY is_folder DESC,`+order+`lower(name),name,file_id) AS n FROM visible
  ORDER BY n LIMIT $4 OFFSET $5
- )
+ ), roots AS (
+ SELECT o.account_id,v.file_id FROM page v JOIN storage_pool_members o ON o.pool_id=v.pool_id AND o.permission_id=v.owner_permission_id
+ JOIN usable USING(account_id) WHERE v.is_folder
+ )`+emptyTrees+`
  SELECT (SELECT count(*) FROM visible),coalesce((SELECT jsonb_agg(jsonb_build_object(
- 'id',v.file_id,'name',v.name,'mime_type',v.mime_type,'is_folder',v.is_folder,'size_bytes',v.size_bytes,'parent_id',v.parent_id,'modified_at',v.modified_at,'uploaded_at',v.uploaded_at,
+ 'empty_subtree',e.descendants>=0,'id',v.file_id,'name',v.name,'mime_type',v.mime_type,'is_folder',v.is_folder,'size_bytes',v.size_bytes,'parent_id',v.parent_id,'modified_at',v.modified_at,'uploaded_at',v.uploaded_at,
  'owner',CASE WHEN v.owner_name<>'' OR v.owner_email<>'' OR o.account_id IS NOT NULL THEN jsonb_build_object('name',v.owner_name,'email',v.owner_email,'account_id',o.account_id) END,
  'can_download',v.download,'account_ids',v.accounts) ORDER BY v.n)
- FROM page v LEFT JOIN storage_pool_members o ON o.pool_id=v.pool_id AND o.permission_id=v.owner_permission_id),'[]'::jsonb)`,
+ FROM page v LEFT JOIN storage_pool_members o ON o.pool_id=v.pool_id AND o.permission_id=v.owner_permission_id LEFT JOIN empties e ON e.account_id=o.account_id AND e.file_id=v.file_id),'[]'::jsonb)`,
 			id, folder, usable, limit, offset, ws).Scan(&total, &data); err != nil {
 			return err
 		}

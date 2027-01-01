@@ -20,6 +20,17 @@ import { useState, type ReactNode } from 'react'
 
 import googleDrive from '@/assets/googleDrive.svg'
 
+export function EmptyBadge() {
+  return (
+    <span
+      title="No files in the last completed scan"
+      className="shrink-0 rounded bg-muted px-1.5 text-xs font-medium text-muted-foreground"
+    >
+      Empty
+    </span>
+  )
+}
+
 export function GoogleAccount({ name }: { name?: string }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2 wrap-anywhere">
