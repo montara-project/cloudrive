@@ -58,6 +58,7 @@ func (g poolGate) Candidates(ctx context.Context, ws, user, pool uuid.UUID, fold
 	// shortcut: a rate limit seen only on a subfolder is not stored by
 	// candidates, expose it there if uploads end early under heavy load.
 	view, err := loadPool(ctx, g.pools.app.DB, ws, pool)
+	out.Routing = view.Routing
 	out.Partial = slices.ContainsFunc(view.Members, poolMemberUnclear)
 	return out, err
 }

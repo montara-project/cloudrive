@@ -61,6 +61,8 @@ type handler struct {
 func Register(app *fiber.App, service *Service) {
 	h := &handler{service: service}
 
+	app.All(DavPath, h.webdav)
+	app.All(DavPath+"/*", h.webdav)
 	app.All("/", h.listBuckets)
 	app.All("/*", h.dispatch)
 }

@@ -68,6 +68,7 @@ export default function ProposalReview({
   const selected = eligible.filter(included)
   const groups = Array.from(new Set(selected.map((i) => i.destination_account_id)))
   const delta = totalSize(selected)
+  const archive = proposal.kind === 'archive'
   const row =
     'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-3 px-5 @3xl:grid-cols-[1rem_minmax(0,2.3fr)_1fr_1fr_0.8fr_5rem]'
   return (
@@ -79,7 +80,7 @@ export default function ProposalReview({
       >
         <strong className="text-lg font-extrabold wrap-anywhere">
           {moves.length && !shares.length
-            ? 'Move ' +
+            ? (archive ? 'Archive ' : 'Move ') +
               formatBytes(delta) +
               ' to ' +
               (groups.length === 1 ? moves[0].destination_name : count(groups.length, 'account'))
@@ -92,6 +93,13 @@ export default function ProposalReview({
           {proposal.origin === 'schedule' ? 'Scheduled' : 'Created'} {when(proposal.created_at)}
         </span>
       </button>
+      {archive && (
+        <p className="px-5 pb-4 text-muted-foreground">
+          {count(proposal.matched_files, 'file')} ({formatBytes(proposal.matched_bytes)}) in{' '}
+          {proposal.source_name} match the rule. This preview lists {items.length} that can move.
+          Shared files stay where they are.
+        </p>
+      )}
       <div className="flex flex-col items-center gap-3 px-5 pb-5 @2xl:flex-row">
         <Projection
           name={proposal.source_name}
@@ -109,6 +117,7 @@ export default function ProposalReview({
             return (
               <Projection
                 key={dest}
+                slug={group[0].destination_provider}
                 name={group[0].destination_name}
                 used={account?.used_bytes ?? null}
                 total={account?.total_bytes ?? null}
@@ -189,7 +198,7 @@ export default function ProposalReview({
                 {day(item.modified_at)}
               </span>
               <span className="flex items-center gap-2 truncate @max-3xl:hidden">
-                <ProviderLogo slug="google_drive" />
+                <ProviderLogo slug={item.destination_provider ?? 'google_drive'} />
                 {item.destination_name}
               </span>
               <span className="@max-3xl:hidden">{action}</span>
@@ -273,9 +282,9 @@ export default function ProposalReview({
       )}
       {confirming && (
         <ConfirmDialog
-          title={`Move ${count(moves.length, 'file')}?`}
+          title={`${archive ? 'Archive' : 'Move'} ${count(moves.length, 'file')}?`}
           description={`${formatBytes(totalSize(moves))} will leave ${proposal.source_name}.`}
-          confirmText="Approve move"
+          confirmText={archive ? 'Approve archive' : 'Approve move'}
           pending={approve.isPending}
           disabled={!moves.length}
           close={() => {
@@ -327,11 +336,13 @@ export default function ProposalReview({
 }
 
 function Projection({
+  slug,
   name,
   used,
   total,
   change,
 }: {
+  slug?: string | null
   name: string
   used: number | null
   total: number | null
@@ -344,7 +355,7 @@ function Projection({
   return (
     <div className="w-full min-w-0 flex-1 space-y-2 rounded-xl bg-muted/50 p-4">
       <div className="flex items-center gap-2">
-        <ProviderLogo slug="google_drive" />
+        <ProviderLogo slug={slug ?? 'google_drive'} />
         <strong className="mr-auto truncate text-base">{name}</strong>
         {before !== null && next !== null && (
           <>
@@ -375,7 +386,8 @@ function Projection({
       )}
       <div className="flex flex-wrap justify-between text-[13px] text-muted-foreground">
         <span>
-          {formatBytes(used)} → {formatBytes(after)} of {formatBytes(total)}
+          {used !== null && `${formatBytes(used)} → ${formatBytes(after)}`}
+          {!!total && ` of ${formatBytes(total)}`}
         </span>
         <strong
           className={

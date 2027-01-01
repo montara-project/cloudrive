@@ -1,7 +1,13 @@
 import { formatBytes } from '@cloudrive/shared/lib'
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@cloudrive/shared/ui'
-import { IconFile, IconSortDescending } from '@tabler/icons-react'
-import { IconFolder } from '@tabler/icons-react'
+import {
+  Input,
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@cloudrive/shared/ui'
+import { IconFile, IconFolder, IconSearch, IconSortDescending } from '@tabler/icons-react'
 
 import type { DriveEntry } from '@/lib/api/services/types/s3'
 
@@ -33,6 +39,37 @@ export function summary(entries: DriveEntry[], size = false) {
   ]
     .filter(Boolean)
     .join(' and ')
+}
+
+/** Google reports no size for folders, so their contents are named instead of guessed. */
+export function reclaimable(entries: DriveEntry[]) {
+  const folders = entries.some((e) => e.type === 'folder')
+  const bytes = entries.reduce((sum, e) => sum + (e.type === 'file' ? e.size : 0), 0)
+  return formatBytes(bytes) + ' reclaimable' + (folders ? ' plus folder contents' : '')
+}
+
+export function Search({
+  label,
+  onChange,
+  value,
+}: {
+  label: string
+  onChange: (v: string) => void
+  value: string
+}) {
+  return (
+    <div className="relative flex min-w-0 flex-1 items-center">
+      <IconSearch size={17} className="absolute left-3 text-muted-foreground" />
+      <Input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        className="h-10 rounded-[10px] pl-10 shadow-none border-border"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  )
 }
 
 export function TrashSelect({

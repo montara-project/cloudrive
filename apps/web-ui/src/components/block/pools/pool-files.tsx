@@ -20,15 +20,18 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 
+import type { NewCollectionItem } from '@/lib/api/models/collection'
 import type { Pool, PoolFile, PoolFileSort } from '@/lib/api/models/pools'
 
 import { PageEmpty, PageLoading } from '@/components/block/common/page-status'
 import { distinctLabels } from '@/components/layout/account-labels'
+import { poolItem } from '@/lib/api/models/collection'
 import { poolQueries, usePoolFileMutations } from '@/lib/api/queries/pools'
 import { poolServices } from '@/lib/api/services/pools'
 
 import type { PoolTarget } from './pool-queue'
 
+import { AddToCollection } from '../collections/add-to-collection'
 import { Choice, primaryButton } from '../drive/shared-controls'
 import { ConnectionDialog } from '../storage/connection-dialog'
 import { usePoolSelection } from './pool-batch'
@@ -60,6 +63,7 @@ type FileDialogState =
   | { kind: 'preview'; file: PoolFile }
   | { kind: 'batch'; action: 'move' | 'trash'; files: PoolFile[] }
   | { kind: 'links' }
+  | { kind: 'collect'; item: NewCollectionItem }
 
 const sorts = new Map<string, string>([
   ['name', 'Name'],
@@ -294,25 +298,29 @@ export function PoolFiles({
             <span className="text-right">Size</span>
           </div>
           <ul className="divide-y">
-            {files.map((file) => (
-              <FileRow
-                key={file.id}
-                file={file}
-                showUploaded={sort === 'uploaded'}
-                names={names}
-                emails={emails}
-                downloading={downloadingId === file.id}
-                canWrite={uploadable}
-                selected={selection.has(file.id)}
-                onSelect={(range) => selection.toggle(file.id, range)}
-                open={() => open(file.id)}
-                onPreview={() => setDialog({ kind: 'preview', file })}
-                onDownload={() => void downloadFile(file)}
-                onRename={() => setDialog({ kind: 'rename', file })}
-                onMove={() => setDialog({ kind: 'move', file })}
-                onTrash={() => setDialog({ kind: 'trash', file })}
-              />
-            ))}
+            {files.map((file) => {
+              const item = poolItem(file)
+              return (
+                <FileRow
+                  key={file.id}
+                  file={file}
+                  showUploaded={sort === 'uploaded'}
+                  names={names}
+                  emails={emails}
+                  downloading={downloadingId === file.id}
+                  canWrite={uploadable}
+                  selected={selection.has(file.id)}
+                  onSelect={(range) => selection.toggle(file.id, range)}
+                  open={() => open(file.id)}
+                  onPreview={() => setDialog({ kind: 'preview', file })}
+                  onDownload={() => void downloadFile(file)}
+                  onRename={() => setDialog({ kind: 'rename', file })}
+                  onMove={() => setDialog({ kind: 'move', file })}
+                  onTrash={() => setDialog({ kind: 'trash', file })}
+                  onCollect={item && (() => setDialog({ kind: 'collect', item }))}
+                />
+              )
+            })}
           </ul>
           <div className="flex items-center justify-between min-h-12 border-t px-4 text-muted-foreground">
             {files.length} {files.length === 1 ? 'item' : 'items'} shown
@@ -395,6 +403,9 @@ export function PoolFiles({
           canCreate={uploadable}
           close={() => setDialog(undefined)}
         />
+      )}
+      {dialog?.kind === 'collect' && (
+        <AddToCollection wsId={wsId} item={dialog.item} close={() => setDialog(undefined)} />
       )}
       {dialog?.kind === 'preview' && (
         <PoolPreview

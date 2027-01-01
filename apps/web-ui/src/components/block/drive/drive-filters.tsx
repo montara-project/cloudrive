@@ -84,7 +84,7 @@ const checkedRowStyle =
   'data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary data-[state=checked]:focus:bg-primary/20'
 const selectedRowStyle = 'bg-primary/10 text-primary focus:bg-primary/20 focus:text-primary'
 
-function Multi({
+export function Multi({
   label,
   options,
   value,

@@ -29,6 +29,14 @@ export type PoolMember = PoolCapacity & {
   checked_at: string | null
 }
 
+/** Where new files go first. Accounts without room are skipped. */
+export type PoolRouting = {
+  strategy: 'most_free' | 'priority' | 'size_route'
+  account_ids: string[]
+  min_size_bytes: number
+  file_types: string[]
+}
+
 export type Pool = {
   id: string
   name: string
@@ -38,6 +46,7 @@ export type Pool = {
   owner_account_id: string
   health: 'healthy' | 'degraded' | 'unavailable' | 'unchecked'
   capacity: PoolCapacity & { known_accounts: number; unknown_accounts: number }
+  upload_routing: PoolRouting
   members: PoolMember[]
 }
 

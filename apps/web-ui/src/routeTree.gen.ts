@@ -21,6 +21,7 @@ import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
 import { Route as PreviewIndexRouteImport } from './routes/preview/index'
 import { Route as SignInIndexRouteImport } from './routes/sign-in/index'
 import { Route as dashboardCategoriesIndexRouteImport } from './routes/(dashboard)/categories/index'
+import { Route as dashboardCollectionsIndexRouteImport } from './routes/(dashboard)/collections/index'
 import { Route as dashboardDashboardIndexRouteImport } from './routes/(dashboard)/dashboard/index'
 import { Route as dashboardDriveIndexRouteImport } from './routes/(dashboard)/drive/index'
 import { Route as dashboardOrganizationsIndexRouteImport } from './routes/(dashboard)/organizations/index'
@@ -111,6 +112,12 @@ const dashboardCategoriesIndexRoute =
   dashboardCategoriesIndexRouteImport.update({
     id: '/categories/',
     path: '/categories/',
+    getParentRoute: () => dashboardRouteRoute,
+  } as any)
+const dashboardCollectionsIndexRoute =
+  dashboardCollectionsIndexRouteImport.update({
+    id: '/collections/',
+    path: '/collections/',
     getParentRoute: () => dashboardRouteRoute,
   } as any)
 const dashboardDashboardIndexRoute = dashboardDashboardIndexRouteImport.update({
@@ -309,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/categories/': typeof dashboardCategoriesIndexRoute
+  '/collections/': typeof dashboardCollectionsIndexRoute
   '/dashboard/': typeof dashboardDashboardIndexRoute
   '/drive/': typeof dashboardDriveIndexRoute
   '/organizations/': typeof dashboardOrganizationsIndexRoute
@@ -352,6 +360,7 @@ export interface FileRoutesByTo {
   '/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/categories': typeof dashboardCategoriesIndexRoute
+  '/collections': typeof dashboardCollectionsIndexRoute
   '/dashboard': typeof dashboardDashboardIndexRoute
   '/drive': typeof dashboardDriveIndexRoute
   '/organizations': typeof dashboardOrganizationsIndexRoute
@@ -398,6 +407,7 @@ export interface FileRoutesById {
   '/(dashboard)/settings/workspaces': typeof dashboardSettingsWorkspacesRoute
   '/(dashboard)/workspaces/$wsId': typeof dashboardWorkspacesWsIdRoute
   '/(dashboard)/categories/': typeof dashboardCategoriesIndexRoute
+  '/(dashboard)/collections/': typeof dashboardCollectionsIndexRoute
   '/(dashboard)/dashboard/': typeof dashboardDashboardIndexRoute
   '/(dashboard)/drive/': typeof dashboardDriveIndexRoute
   '/(dashboard)/organizations/': typeof dashboardOrganizationsIndexRoute
@@ -444,6 +454,7 @@ export interface FileRouteTypes {
     | '/settings/workspaces'
     | '/workspaces/$wsId'
     | '/categories/'
+    | '/collections/'
     | '/dashboard/'
     | '/drive/'
     | '/organizations/'
@@ -487,6 +498,7 @@ export interface FileRouteTypes {
     | '/settings/workspaces'
     | '/workspaces/$wsId'
     | '/categories'
+    | '/collections'
     | '/dashboard'
     | '/drive'
     | '/organizations'
@@ -532,6 +544,7 @@ export interface FileRouteTypes {
     | '/(dashboard)/settings/workspaces'
     | '/(dashboard)/workspaces/$wsId'
     | '/(dashboard)/categories/'
+    | '/(dashboard)/collections/'
     | '/(dashboard)/dashboard/'
     | '/(dashboard)/drive/'
     | '/(dashboard)/organizations/'
@@ -650,6 +663,13 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/categories/'
       preLoaderRoute: typeof dashboardCategoriesIndexRouteImport
+      parentRoute: typeof dashboardRouteRoute
+    }
+    '/(dashboard)/collections/': {
+      id: '/(dashboard)/collections/'
+      path: '/collections'
+      fullPath: '/collections/'
+      preLoaderRoute: typeof dashboardCollectionsIndexRouteImport
       parentRoute: typeof dashboardRouteRoute
     }
     '/(dashboard)/dashboard/': {
@@ -921,6 +941,7 @@ interface dashboardRouteRouteChildren {
   dashboardOrganizationsOrgIdRoute: typeof dashboardOrganizationsOrgIdRoute
   dashboardWorkspacesWsIdRoute: typeof dashboardWorkspacesWsIdRoute
   dashboardCategoriesIndexRoute: typeof dashboardCategoriesIndexRoute
+  dashboardCollectionsIndexRoute: typeof dashboardCollectionsIndexRoute
   dashboardDashboardIndexRoute: typeof dashboardDashboardIndexRoute
   dashboardDriveIndexRoute: typeof dashboardDriveIndexRoute
   dashboardOrganizationsIndexRoute: typeof dashboardOrganizationsIndexRoute
@@ -942,6 +963,7 @@ const dashboardRouteRouteChildren: dashboardRouteRouteChildren = {
   dashboardOrganizationsOrgIdRoute: dashboardOrganizationsOrgIdRoute,
   dashboardWorkspacesWsIdRoute: dashboardWorkspacesWsIdRoute,
   dashboardCategoriesIndexRoute: dashboardCategoriesIndexRoute,
+  dashboardCollectionsIndexRoute: dashboardCollectionsIndexRoute,
   dashboardDashboardIndexRoute: dashboardDashboardIndexRoute,
   dashboardDriveIndexRoute: dashboardDriveIndexRoute,
   dashboardOrganizationsIndexRoute: dashboardOrganizationsIndexRoute,

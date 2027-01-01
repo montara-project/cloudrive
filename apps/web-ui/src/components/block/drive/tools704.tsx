@@ -22,6 +22,8 @@ type Props = {
   wsId: string
   entry: Pick<DriveEntry, 'account_id' | 'id' | 'name'>
   editable: boolean
+  /** Shows only the versions of a file in Trash. */
+  trashed?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -39,7 +41,7 @@ export function Tools704(props: Props) {
         <div className="scrollbar-seamless min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-5 sm:px-6 sm:pt-6">
           <DialogHeader className="mb-4 pe-10 text-start">
             <DialogTitle className="text-[22px] font-black tracking-tight sm:text-2xl">
-              Google Drive tools
+              {props.trashed ? 'Revisions' : 'Google Drive tools'}
             </DialogTitle>
             <DialogDescription className="break-all text-[15px] font-semibold text-[#526781] dark:text-muted-foreground">
               {props.entry.name}
@@ -72,9 +74,9 @@ const editors = new Map([
     { title: 'Slides', path: 'presentation', formats: ['pptx'] },
   ],
 ])
-function Details({ wsId, entry, editable }: Props) {
+function Details({ wsId, entry, editable, trashed }: Props) {
   const api = queries704(wsId, entry.account_id)
-  const item = useQuery(api.item(entry.id))
+  const item = useQuery(api.item({ id: entry.id, trashed: trashed ? 'true' : undefined }))
   const download = useMutation(api.download(entry.id))
   const [tab, setTab] = useState<'activity' | 'revisions'>()
   if (item.isPending) return <BusyLabel>Checking Google Drive permissions…</BusyLabel>
@@ -92,6 +94,12 @@ function Details({ wsId, entry, editable }: Props) {
     ? 'https://docs.google.com/' + editor.path + '/d/' + id + '/edit'
     : 'https://drive.google.com/open?id=' + id
   const canRead = file.capabilities.canReadRevisions && !file.mimeType.endsWith('.folder')
+  if (trashed)
+    return canRead ? (
+      <History wsId={wsId} api={api} file={file} tab="revisions" editable={false} trashed />
+    ) : (
+      <p>Google Drive doesn’t provide versions of this file.</p>
+    )
   function save(format: string) {
     download.mutate(format, {
       onSuccess: (blob) => {
@@ -177,14 +185,18 @@ function History({
   file,
   tab,
   editable,
+  trashed,
 }: {
   wsId: string
   api: ReturnType<typeof queries704>
   file: ToolFile
   tab: 'activity' | 'revisions'
   editable: boolean
+  trashed?: boolean
 }) {
-  const history = useInfiniteQuery(api.pages(tab, { id: file.id }))
+  const history = useInfiniteQuery(
+    api.pages(tab, trashed ? { id: file.id, trashed: 'true' } : { id: file.id })
+  )
   const restore = useMutation(api.restore(file.id))
   const client = useQueryClient()
   const active = useQuery(api.active(file.id))
@@ -235,9 +247,11 @@ function History({
       )}
       {tab === 'revisions' && (
         <p className="text-muted-foreground">
-          {native
-            ? 'Use version history in the Google editor to restore native files.'
-            : 'Restore a matching file type as a new copy or, when available, as the current version.'}{' '}
+          {trashed
+            ? 'Restore the file from Trash before you restore an older version.'
+            : native
+              ? 'Use version history in the Google editor to restore native files.'
+              : 'Restore a matching file type as a new copy or, when available, as the current version.'}{' '}
           Google may omit older versions.
         </p>
       )}

@@ -10,6 +10,7 @@ import { queries } from '@/lib/api/queries'
 import GatewayHeader from '../s3/gateway-header'
 import S3Anatomy from './s3-anatomy'
 import S3KeysCard from './s3-keys'
+import S3WebDav from './s3-webdav'
 
 export default function S3GatewayContent() {
   const { workspace, wsId, orgId, isLoading } = useWorkspaceContext()
@@ -79,6 +80,7 @@ export default function S3GatewayContent() {
             <S3Anatomy endpoint={endpoint} region={region} bucket={buckets.data?.data[0]?.name} />
           )}
         </section>
+        {endpoint && <S3WebDav endpoint={endpoint} />}
         <S3KeysCard key={wsId} wsId={wsId} workspace={name} canManage={canManage} />
       </div>
     </div>

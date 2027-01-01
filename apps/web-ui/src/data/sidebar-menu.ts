@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Settings,
   Star,
+  Tags,
   Trash2,
   Users,
 } from 'lucide-react'
@@ -63,6 +64,14 @@ export const NAV_FILES: NavMainItem[] = [
     title: 'Starred',
     url: '/starred',
     icon: Star as unknown as NavMainItem['icon'],
+    isActive: false,
+    scope: 'workspace',
+    items: [],
+  },
+  {
+    title: 'Collections',
+    url: '/collections',
+    icon: Tags as unknown as NavMainItem['icon'],
     isActive: false,
     scope: 'workspace',
     items: [],

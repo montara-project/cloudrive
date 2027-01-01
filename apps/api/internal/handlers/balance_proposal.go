@@ -15,19 +15,23 @@ import (
 )
 
 type balanceProposal struct {
-	ID         uuid.UUID     `json:"id"`
-	Source     uuid.UUID     `json:"source_account_id"`
-	SourceName string        `json:"source_name"`
-	Origin     string        `json:"origin"`
-	State      string        `json:"state"`
-	Used       int64         `json:"used_bytes"`
-	Total      int64         `json:"total_bytes"`
-	Target     int64         `json:"target_bytes"`
-	Estimated  int64         `json:"estimated_bytes"`
-	CreatedAt  time.Time     `json:"created_at"`
-	ExpiresAt  time.Time     `json:"expires_at"`
-	DecidedAt  *time.Time    `json:"decided_at"`
-	Items      []balanceItem `json:"items,omitempty"`
+	ID         uuid.UUID `json:"id"`
+	Source     uuid.UUID `json:"source_account_id"`
+	SourceName string    `json:"source_name"`
+	Origin     string    `json:"origin"`
+	State      string    `json:"state"`
+	Used       int64     `json:"used_bytes"`
+	Total      int64     `json:"total_bytes"`
+	Target     int64     `json:"target_bytes"`
+	Estimated  int64     `json:"estimated_bytes"`
+	Kind       string    `json:"kind"`
+	// Index totals of the rule, also beyond the files in this proposal.
+	Matched      int64         `json:"matched_files"`
+	MatchedBytes int64         `json:"matched_bytes"`
+	CreatedAt    time.Time     `json:"created_at"`
+	ExpiresAt    time.Time     `json:"expires_at"`
+	DecidedAt    *time.Time    `json:"decided_at"`
+	Items        []balanceItem `json:"items,omitempty"`
 }
 
 type balanceItem struct {
@@ -39,6 +43,7 @@ type balanceItem struct {
 	Shared          bool       `json:"shared"`
 	Destination     *uuid.UUID `json:"destination_account_id"`
 	DestinationName *string    `json:"destination_name"`
+	Provider        *string    `json:"destination_provider"`
 	Method          string     `json:"method"`
 	SameFolder      bool       `json:"same_folder"`
 	State           string     `json:"state"`
@@ -51,7 +56,7 @@ const balanceName = `COALESCE(NULLIF(a.account_email,''),a.display_name)`
 func loadProposals(ctx context.Context, q poolExec, ws uuid.UUID, id, before *uuid.UUID, limit int) ([]balanceProposal, error) {
 	rows, err := q.QueryContext(ctx, `SELECT p.id,p.source_account_id,`+balanceName+`,p.origin,
  CASE WHEN p.state='open' AND p.expires_at<=now() THEN 'expired' ELSE p.state END,
- p.used_bytes,p.total_bytes,p.target_bytes,p.estimated_bytes,p.created_at,p.expires_at,p.decided_at
+ p.used_bytes,p.total_bytes,p.target_bytes,p.estimated_bytes,p.kind,p.matched_files,p.matched_bytes,p.created_at,p.expires_at,p.decided_at
  FROM balance_proposals p JOIN storage_accounts a ON a.id=p.source_account_id
  WHERE p.workspace_id=$1 AND ($2::uuid IS NULL OR p.id=$2) AND ($3::uuid IS NULL OR p.id<$3) ORDER BY p.id DESC LIMIT $4`, ws, id, before, limit)
 	if err != nil {
@@ -61,7 +66,7 @@ func loadProposals(ctx context.Context, q poolExec, ws uuid.UUID, id, before *uu
 	out := []balanceProposal{}
 	for rows.Next() {
 		var p balanceProposal
-		if err := rows.Scan(&p.ID, &p.Source, &p.SourceName, &p.Origin, &p.State, &p.Used, &p.Total, &p.Target, &p.Estimated, &p.CreatedAt, &p.ExpiresAt, &p.DecidedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Source, &p.SourceName, &p.Origin, &p.State, &p.Used, &p.Total, &p.Target, &p.Estimated, &p.Kind, &p.Matched, &p.MatchedBytes, &p.CreatedAt, &p.ExpiresAt, &p.DecidedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -79,7 +84,8 @@ func loadProposal(ctx context.Context, q poolExec, ws, id uuid.UUID) (balancePro
 	}
 	p := list[0]
 	rows, err := q.QueryContext(ctx, `SELECT i.id,i.file_id,i.name,i.size_bytes,i.modified_at,i.shared,i.destination_account_id,`+balanceName+`,
- i.method,i.folder_id<>'',i.state,i.reason,i.job_id FROM balance_items i LEFT JOIN storage_accounts a ON a.id=i.destination_account_id
+ v.slug,i.method,i.folder_id<>'',i.state,i.reason,i.job_id FROM balance_items i LEFT JOIN storage_accounts a ON a.id=i.destination_account_id
+ LEFT JOIN providers v ON v.id=a.provider_id
  WHERE i.proposal_id=$1 ORDER BY i.id`, id)
 	if err != nil {
 		return p, err
@@ -88,7 +94,7 @@ func loadProposal(ctx context.Context, q poolExec, ws, id uuid.UUID) (balancePro
 	for rows.Next() {
 		var i balanceItem
 		if err := rows.Scan(&i.ID, &i.FileID, &i.Name, &i.Size, &i.ModifiedAt, &i.Shared, &i.Destination, &i.DestinationName,
-			&i.Method, &i.SameFolder, &i.State, &i.Reason, &i.Job); err != nil {
+			&i.Provider, &i.Method, &i.SameFolder, &i.State, &i.Reason, &i.Job); err != nil {
 			return p, err
 		}
 		p.Items = append(p.Items, i)

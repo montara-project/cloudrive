@@ -201,7 +201,8 @@ function Rules({ wsId }: { wsId: string }) {
         <div>
           <h2 className="text-xl font-extrabold">Rebalance rules</h2>
           <p className="mt-1 text-muted-foreground">
-            Scheduled checks suggest files to move. Nothing moves without your approval.
+            Scheduled checks suggest files to balance or archive. Nothing moves without your
+            approval.
           </p>
         </div>
         <span className="flex items-center gap-2 text-muted-foreground">
@@ -245,13 +246,16 @@ function Rules({ wsId }: { wsId: string }) {
               </span>
               <div>
                 <strong>
-                  {p.trigger_percent}% → {p.target_percent}%
+                  {p.archive_target_account_id
+                    ? `Archive to ${p.archive_target_name}`
+                    : `${p.trigger_percent}% → ${p.target_percent}%`}
                 </strong>
                 <p className="text-[13px] text-muted-foreground">Every {p.interval_hours} hours</p>
               </div>
               <div className="@max-4xl:col-span-full">
                 <strong>
                   Files over {formatBytes(p.min_size_bytes)} · Unchanged for {p.min_age_days} days
+                  {p.archive_types.length > 0 && ` · ${p.archive_types.join(', ')}`}
                 </strong>
                 <p title={when(p.last_run_at)} className="text-[13px] text-muted-foreground">
                   {p.last_result && (lastResults[p.last_result] ?? 'No result available') + ' · '}

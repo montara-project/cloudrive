@@ -41,6 +41,7 @@ type poolUploadGate interface {
 type poolUploadTargets struct {
 	Folder   string
 	Accounts []poolUploadAccount
+	Routing  poolRouting
 	// Partial means some members could not be checked now, so an empty or
 	// full list is not a final answer.
 	Partial bool

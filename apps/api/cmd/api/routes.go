@@ -194,6 +194,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	registerPoolStats(v1, app)
 	registerPools(v1, app)
 	registerPoolUploads(v1, app)
+	h.Collection.Register(v1, m.Authorization)
 	h.S3Gateway.RegisterCapacity(v1, m.Authorization)
 	h.S3Gateway.RegisterCleanup(v1, m.Authorization)
 	h.S3Gateway.RegisterTransfer(v1, m.Authorization)

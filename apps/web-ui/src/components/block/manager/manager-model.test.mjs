@@ -197,12 +197,43 @@ test('policy forms round-trip and reject a target above the start level', () => 
     max_items: 50,
     destination_account_ids: [],
     shared_files: 'ownership',
+    archive_target_account_id: null,
+    archive_types: [],
   }
   const form = policyForm(policy)
   expect(policyBody(form)).toEqual(policy)
   expect(PolicyFormSchema.safeParse(form).success).toBe(true)
   for (const change of [{ target_percent: '80' }, { interval_hours: '5' }, { max_items: '1.5' }])
     expect(PolicyFormSchema.safeParse({ ...form, ...change }).success).toBe(false)
+})
+
+test('an archive rule needs a target and drops its types when it balances again', () => {
+  const form = policyForm({
+    interval_hours: 24,
+    trigger_percent: 80,
+    target_percent: 70,
+    min_size_bytes: 1048576,
+    min_age_days: 180,
+    max_items: 50,
+    enabled: true,
+    destination_account_ids: [],
+    shared_files: 'skip',
+    archive_target_account_id: 'cold',
+    archive_types: ['mp4', 'image/*'],
+  })
+  expect(form).toMatchObject({ archive: true, archive_types: 'mp4, image/*' })
+  expect(policyBody({ ...form, archive_types: ' .MP4;zip mp4,' }).archive_types).toEqual([
+    'mp4',
+    'zip',
+  ])
+  expect(policyBody({ ...form, archive: false })).toMatchObject({
+    archive_target_account_id: null,
+    archive_types: [],
+  })
+  const valid = (change) => PolicyFormSchema.safeParse({ ...form, ...change }).success
+  expect(valid({})).toBe(true)
+  expect(valid({ archive_target_account_id: '' })).toBe(false)
+  expect(valid({ archive_types: 'a_b' })).toBe(false)
 })
 
 test('only open proposals offer files, grouped by destination in requests of 25', () => {

@@ -86,7 +86,10 @@ export default function Confirmation({
       for (const key of [
         ['drive', ws],
         ['s3/recent-files', ws],
-        ['storage/accounts/quota', first.account_id],
+        ...[...new Set(entries.map((e) => e.account_id))].map((id) => [
+          'storage/accounts/quota',
+          id,
+        ]),
       ])
         void client.invalidateQueries({ queryKey: key })
       if (!mounted.current) return

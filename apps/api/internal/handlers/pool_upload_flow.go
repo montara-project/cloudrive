@@ -44,7 +44,7 @@ func (h *poolUploads) finish(ctx context.Context, u *poolUpload, state, reason s
 // sent on a new session, so every start failure is safe to fail over.
 func (h *poolUploads) place(ctx context.Context, u *poolUpload, targets poolUploadTargets, checked time.Time) error {
 	for {
-		a, err := h.reserve(ctx, u, targets.Accounts, checked)
+		a, err := h.reserve(ctx, u, targets, checked)
 		if err != nil {
 			return err
 		}
