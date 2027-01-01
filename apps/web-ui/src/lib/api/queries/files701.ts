@@ -1,4 +1,8 @@
+import type { QueryClient } from '@tanstack/react-query'
+
 import { infiniteQueryOptions, mutationOptions } from '@tanstack/react-query'
+
+import type { DriveEntry } from '../services/types/s3'
 
 import { children701, change701, type Change701 } from '../services/files701'
 
@@ -19,3 +23,33 @@ export const changeQuery701 = (ws: string) =>
       change701(ws, account, body),
     retry: false,
   })
+
+export function fileChange(
+  file: DriveEntry,
+  action: Change701['action'],
+  folder?: { id: string; prefix: string },
+  name?: string
+) {
+  return {
+    account: file.account_id,
+    body: {
+      action,
+      id: file.id,
+      key: (file.prefix ?? '') + file.name,
+      parent_id: file.parent_id,
+      name,
+      folder_id: folder?.id,
+      destination: folder?.prefix.replace(/\/$/, ''),
+      confirm: ['move', 'delete', 'trash'].includes(action) ? file.id : undefined,
+    },
+  }
+}
+
+export function refreshFiles(client: QueryClient, ws: string, entries: DriveEntry[]) {
+  for (const queryKey of [
+    ['drive', ws],
+    ['s3/recent-files', ws],
+    ...[...new Set(entries.map((e) => e.account_id))].map((id) => ['storage/accounts/quota', id]),
+  ])
+    void client.invalidateQueries({ queryKey })
+}

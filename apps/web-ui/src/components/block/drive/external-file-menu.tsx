@@ -7,7 +7,7 @@ import {
   Spinner,
 } from '@cloudrive/shared/ui'
 import { IconDots, IconDownload } from '@tabler/icons-react'
-import { lazy, Suspense, useImperativeHandle, useState, type Ref } from 'react'
+import { useImperativeHandle, type Ref } from 'react'
 
 import type { CategoryEntry } from '@/lib/api/services/types/s3'
 
@@ -16,10 +16,6 @@ import { googleFileLink } from '@/lib/category-sources'
 import type { MenuHandle, useDriveActions } from './drive-actions'
 
 import { format, readKey } from './preview-format'
-
-const DrivePreview = lazy(() =>
-  import('./drive-preview').then(({ DrivePreview }) => ({ default: DrivePreview }))
-)
 
 /** Read actions for a shared file. It is read by Google ID and never offers a change. */
 export function ExternalFileMenu({
@@ -33,9 +29,9 @@ export function ExternalFileMenu({
   actions: ReturnType<typeof useDriveActions>
   quick: boolean
 }) {
-  const [preview, setPreview] = useState(false)
-  useImperativeHandle(ref, () => ({ preview: () => setPreview(true) }))
-  const { busy, pendingAction, run, wsId } = actions
+  const preview = () => actions.openPreview({ entry: file, entries: [file] })
+  useImperativeHandle(ref, () => ({ preview }))
+  const { busy, pendingAction, run } = actions
   const key = readKey(file.name)
   const { filename } = format(file)
   const label = filename === file.name ? 'Download' : 'Download PDF'
@@ -79,7 +75,7 @@ export function ExternalFileMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setPreview(true)}>Preview</DropdownMenuItem>
+          <DropdownMenuItem onSelect={preview}>Preview</DropdownMenuItem>
           <DropdownMenuItem onSelect={download}>{label}</DropdownMenuItem>
           <DropdownMenuItem asChild>
             <a href={googleFileLink(file)} target="_blank" rel="noopener noreferrer">
@@ -88,21 +84,6 @@ export function ExternalFileMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {preview && (
-        <Suspense fallback={null}>
-          <DrivePreview
-            byAccount={actions.byAccount}
-            pendingAction={pendingAction}
-            entry={file}
-            entries={[]}
-            wsId={wsId}
-            prefix=""
-            readPath={file.id}
-            close={() => setPreview(false)}
-            run={run}
-          />
-        </Suspense>
-      )}
     </>
   )
 }

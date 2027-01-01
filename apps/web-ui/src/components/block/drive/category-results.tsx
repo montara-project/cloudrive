@@ -32,6 +32,7 @@ import type { MenuHandle, useDriveActions } from './drive-actions'
 import type { SortOrder, SortField } from './drive-display'
 
 import FileIcon from '../dashboard/file-icon'
+import { usePoolSelection } from '../pools/pool-batch'
 import { formatRelTime } from '../settings/s3-parts'
 import { initialsFor } from '../settings/workspaces-parts'
 import { CategoryThumbnail } from './category-thumbnail'
@@ -41,6 +42,7 @@ import { DriveMenu } from './drive-actions'
 import { categoryDay, externalReadable } from './drive-display'
 import { ExternalFileMenu } from './external-file-menu'
 import { Files701Panel } from './files701'
+import { PreviewHost, GalleryBatch } from './preview-host'
 import { PoolBadges } from './virtual-drives'
 
 type Props = {
@@ -383,7 +385,7 @@ export function CategoryResults({
   children,
 }: Props) {
   const [hidden, setHidden] = useState(new Set<string>())
-  if (!files.length) return children
+
   const remote = source && source !== 'my_drive'
   const emails = new Map(
     source === 'unlinked' ? actions.accounts.map((a) => [a.id, a.account_email] as const) : []
@@ -404,6 +406,23 @@ export function CategoryResults({
   const editable = new Set(available)
   const enabled = (file: CategoryEntry) =>
     editable.has(file) || (actions.byAccount.has(file.account_id) && externalReadable(file))
+  const ordered = tiles
+    ? [...files.filter(enabled), ...files.filter((file) => !enabled(file))]
+    : files
+  const selection = usePoolSelection(ordered, actions.wsId, (file) => entryKey(file))
+  const tools = (
+    <div key="preview-tools" className="contents">
+      <PreviewHost actions={actions} selection={selection} />
+      <GalleryBatch actions={actions} selection={selection} />
+    </div>
+  )
+  if (!files.length)
+    return (
+      <>
+        {children}
+        {tools}
+      </>
+    )
   const item = (file: CategoryEntry) => (
     <CategoryItem
       key={entryKey(file)}
@@ -421,8 +440,15 @@ export function CategoryResults({
   if (tiles)
     return (
       <>
-        <CategoryTiles files={files} available={available} enabled={enabled} actions={actions} />
+        <CategoryTiles
+          files={ordered}
+          selection={selection}
+          available={ordered.filter(enabled)}
+          enabled={enabled}
+          actions={actions}
+        />
         {children}
+        {tools}
         <Files701Panel files={actions.files} />
       </>
     )
@@ -548,6 +574,7 @@ export function CategoryResults({
           )}
         </div>
       )}
+      {tools}
       <Files701Panel files={actions.files} />
     </>
   )

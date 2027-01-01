@@ -1,7 +1,7 @@
 import { SimpleDialog } from '@cloudrive/shared/block'
 import { BusyLabel, Button } from '@cloudrive/shared/ui'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import type { Pool, PoolFile } from '@/lib/api/models/pools'
 
@@ -27,17 +27,14 @@ export function PoolBatchDialog({ wsId, pool, action, sourceFolderId, files, clo
   const moving = action === 'move'
   const { refresh } = usePoolFileMutations(wsId, pool.id)
   const [destination, setDestination] = useState(pool.folder_id)
-  const [results, setResults] = useState<BatchResult[]>()
-  const [pending, setPending] = useState(0)
-  const failed = results?.filter((result) => result.error) ?? []
-  const done = (results?.length ?? 0) - failed.length
-
-  const start = async (batch: PoolFile[]) => {
-    setPending(batch.length)
-    setResults((old) => old?.filter((result) => !result.error) ?? [])
-    await runBatch(
-      batch,
-      (file) =>
+  return (
+    <BatchDialog
+      files={files}
+      moving={moving}
+      close={close}
+      refresh={refresh}
+      disabled={moving && destination === sourceFolderId}
+      run={(file) =>
         moving
           ? poolServices.moveFile(wsId, pool.id, file.id, {
               folder_id: sourceFolderId,
@@ -46,12 +43,57 @@ export function PoolBatchDialog({ wsId, pool, action, sourceFolderId, files, clo
           : poolServices.trashFile(wsId, pool.id, file.id, {
               folder_id: sourceFolderId,
               confirm: file.id,
-            }),
-      (result) => {
-        setResults((old) => [...(old ?? []), result])
-        setPending((count) => count - 1)
+            })
       }
-    )
+    >
+      {moving && (
+        <Destination
+          wsId={wsId}
+          pool={pool}
+          folderId={destination}
+          open={setDestination}
+          exclude={files.map((file) => file.id)}
+        />
+      )}
+    </BatchDialog>
+  )
+}
+
+export function BatchDialog<T extends { id: string; name: string }>({
+  files,
+  moving,
+  close,
+  refresh,
+  disabled,
+  run,
+  children,
+  collection,
+  description,
+  itemKey,
+}: {
+  files: T[]
+  moving?: boolean
+  close: () => void
+  refresh: () => void
+  disabled?: boolean
+  run: (file: T) => Promise<unknown>
+  children?: ReactNode
+  collection?: string
+  description?: string
+  itemKey?: (file: T) => string
+}) {
+  const [results, setResults] = useState<BatchResult<T>[]>()
+  const [pending, setPending] = useState(0)
+  const failed = results?.filter((result) => result.error) ?? []
+  const done = (results?.length ?? 0) - failed.length
+
+  const start = async (batch: T[]) => {
+    setPending(batch.length)
+    setResults((old) => old?.filter((result) => !result.error) ?? [])
+    await runBatch(batch, run, (result) => {
+      setResults((old) => [...(old ?? []), result])
+      setPending((count) => count - 1)
+    })
     refresh()
   }
 
@@ -61,19 +103,24 @@ export function PoolBatchDialog({ wsId, pool, action, sourceFolderId, files, clo
       onOpenChange={(open) => !open && !pending && close()}
       title={
         results
-          ? moving
-            ? 'Move items'
-            : 'Move items to Trash'
-          : moving
-            ? `Move ${items(files.length)}`
-            : `Move ${items(files.length)} to Trash?`
+          ? collection
+            ? 'Add to collection'
+            : moving
+              ? 'Move items'
+              : 'Move items to Trash'
+          : collection
+            ? `Add ${items(files.length)} to ${collection}?`
+            : moving
+              ? `Move ${items(files.length)}`
+              : `Move ${items(files.length)} to Trash?`
       }
       description={
         results
           ? undefined
-          : moving
-            ? 'Choose a destination folder inside this virtual drive.'
-            : 'This moves the items to Google Drive Trash. You can restore them from Google Drive.'
+          : (description ??
+            (moving
+              ? 'Choose a destination folder inside this virtual drive.'
+              : 'This moves the items to Google Drive Trash. You can restore them from Google Drive.'))
       }
       size="md"
     >
@@ -84,25 +131,25 @@ export function PoolBatchDialog({ wsId, pool, action, sourceFolderId, files, clo
               {pending ? (
                 <BusyLabel>{`${results.length} of ${results.length + pending} finished…`}</BusyLabel>
               ) : (
-                `${items(done)} moved${moving ? '' : ' to Trash'}` +
+                `${items(done)} ${collection ? 'added' : 'moved'}${moving || collection ? '' : ' to Trash'}` +
                 (failed.length ? `, ${failed.length} failed` : '')
               )}
             </p>
             <Items
+              itemKey={itemKey}
               results={[...failed, ...results.filter((result) => !result.error)]}
               label="Results"
             />
           </>
-        ) : moving ? (
-          <Destination
-            wsId={wsId}
-            pool={pool}
-            folderId={destination}
-            open={setDestination}
-            exclude={files.map((file) => file.id)}
-          />
+        ) : children ? (
+          children
         ) : (
-          <Items results={files.map((file) => ({ file }))} label="Items to trash" plain />
+          <Items
+            itemKey={itemKey}
+            results={files.map((file) => ({ file }))}
+            label={collection ? 'Items to add' : moving ? 'Items to move' : 'Items to trash'}
+            plain
+          />
         )}
         <div className="flex flex-wrap justify-end gap-2.5 pt-1">
           <Button
@@ -117,16 +164,16 @@ export function PoolBatchDialog({ wsId, pool, action, sourceFolderId, files, clo
           {!results ? (
             <Button
               type="button"
-              variant={moving ? 'primary' : 'destructive'}
+              variant={moving || collection ? 'primary' : 'destructive'}
               className={
                 pill +
                 ' font-extrabold' +
                 (moving ? ' bg-[#0078D4] text-white hover:bg-[#0069BF]' : '')
               }
-              disabled={moving && destination === sourceFolderId}
+              disabled={disabled}
               onClick={() => void start(files)}
             >
-              {moving ? 'Move here' : 'Move to Trash'}
+              {collection ? 'Add to collection' : moving ? 'Move here' : 'Move to Trash'}
             </Button>
           ) : (
             failed.length > 0 && (
@@ -162,12 +209,14 @@ function Destination({ wsId, pool, folderId, exclude, open }: DestinationProps) 
   )
 }
 
-function Items({
+function Items<T extends { id: string; name: string }>({
+  itemKey,
   results,
   label,
   plain,
 }: {
-  results: BatchResult[]
+  itemKey?: (file: T) => string
+  results: BatchResult<T>[]
   label: string
   plain?: boolean
 }) {
@@ -177,7 +226,7 @@ function Items({
       className="scrollbar-seamless max-h-60 divide-y overflow-y-auto rounded-xl border text-sm"
     >
       {results.map(({ file, error }) => (
-        <li key={file.id} className="flex items-start gap-2.5 px-3 py-2">
+        <li key={itemKey?.(file) ?? file.id} className="flex items-start gap-2.5 px-3 py-2">
           {!plain &&
             (error ? (
               <IconAlertTriangle

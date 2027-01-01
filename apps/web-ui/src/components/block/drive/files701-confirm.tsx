@@ -6,7 +6,12 @@ import { isAxiosError } from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { changeQuery701, childrenQuery701 } from '@/lib/api/queries/files701'
+import {
+  fileChange,
+  refreshFiles,
+  changeQuery701,
+  childrenQuery701,
+} from '@/lib/api/queries/files701'
 
 import { titles, type Directory, type State, type Request701 } from './files701'
 import { TrashDialog, type TrashAccount } from './trash-dialog'
@@ -22,10 +27,14 @@ export default function Confirmation({
   files,
   request,
   clearSelection,
+  pickFolder,
+  onSuccess,
 }: {
   trashAccount?: TrashAccount
   files: State
   request: Request701
+  onSuccess?: () => void
+  pickFolder?: (folder: Directory) => void
   clearSelection?: () => void
 }) {
   const { action, entries, target } = request
@@ -55,6 +64,7 @@ export default function Confirmation({
   const form = useAppForm({
     defaultValues: { name: first.name },
     onSubmit: async ({ value }) => {
+      if (pickFolder) return pickFolder(folder)
       if (running.current) return
       running.current = true
       const errors = new Map<number, string>()
@@ -62,19 +72,14 @@ export default function Confirmation({
         if (!mounted.current) break
         setProgress(index + 1)
         try {
-          await mutation.mutateAsync({
-            account: item.account_id,
-            body: {
+          await mutation.mutateAsync(
+            fileChange(
+              item,
               action,
-              id: item.id,
-              key: (item.prefix ?? '') + item.name,
-              parent_id: item.parent_id,
-              name: action === 'rename' ? value.name : undefined,
-              folder_id: destination ? folder.id : undefined,
-              destination: destination ? folder.prefix.replace(/\/$/, '') : undefined,
-              confirm: ['move', 'delete', 'trash'].includes(action) ? item.id : undefined,
-            },
-          })
+              destination ? folder : undefined,
+              action === 'rename' ? value.name : undefined
+            )
+          )
         } catch (error) {
           const reason =
             isAxiosError(error) && typeof error.response?.data?.message === 'string'
@@ -83,20 +88,13 @@ export default function Confirmation({
           errors.set(index, reason || 'Result unknown')
         }
       }
-      for (const key of [
-        ['drive', ws],
-        ['s3/recent-files', ws],
-        ...[...new Set(entries.map((e) => e.account_id))].map((id) => [
-          'storage/accounts/quota',
-          id,
-        ]),
-      ])
-        void client.invalidateQueries({ queryKey: key })
+      refreshFiles(client, ws, entries)
       if (!mounted.current) return
       if (target) files.clear()
       clearSelection?.()
       if (errors.size) setFailures(errors)
       else {
+        onSuccess?.()
         toast.success(title + ' completed (' + entries.length + ')')
         files.close()
       }
@@ -254,6 +252,8 @@ export default function Confirmation({
                 <BusyLabel>
                   Processing {progress} / {entries.length}
                 </BusyLabel>
+              ) : pickFolder ? (
+                'Review move'
               ) : (
                 title
               )}

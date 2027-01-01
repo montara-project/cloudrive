@@ -29,6 +29,7 @@ import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 import type { MenuHandle, useDriveActions } from './drive-actions'
 import type { RecentEntry, RecentFilters } from './recent-display'
 
+import { PreviewList } from '../drive/preview-host'
 import { formatRelTime } from '../settings/s3-parts'
 import { CategoryThumbnail } from './category-thumbnail'
 import { FileInfo } from './drive-access'
@@ -351,6 +352,7 @@ export function RecentResults({
       className={grid ? 'space-y-3' : 'rounded-2xl border'}
       style={{ '--columns': widths } as CSSProperties}
     >
+      <PreviewList actions={actions} files={entries} />
       <Files701Panel files={actions.files} />
       {!grid && (
         <div

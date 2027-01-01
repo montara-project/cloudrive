@@ -16,16 +16,20 @@ import { collectionQueries, useCollectionMutations } from '@/lib/api/queries/col
 export function AddToCollection({
   wsId,
   item,
+  pick,
   close,
 }: {
   wsId: string
-  item: NewCollectionItem
   close: () => void
-}) {
+} & (
+  | { item: NewCollectionItem; pick?: never }
+  | { item: string; pick: (id: string, name: string) => void }
+)) {
   const list = useQuery(collectionQueries.list(wsId))
   const { create, addItem } = useCollectionMutations(wsId)
   const busy = create.isPending || addItem.isPending
   async function add(id: string, name: string) {
+    if (typeof item === 'string') return pick?.(id, name)
     await addItem.mutateAsync({ id, item })
     toast.success(`Added to ${name}`)
     close()
@@ -52,7 +56,7 @@ export function AddToCollection({
       description="Collections group files from any account. The file stays where it is."
     >
       <div className="flex flex-col gap-4">
-        <p className="font-medium wrap-anywhere">{item.name}</p>
+        <p className="font-medium wrap-anywhere">{typeof item === 'string' ? item : item.name}</p>
         {list.isPending ? (
           <PageLoading label="Loading collections…" size="section" />
         ) : list.isError ? (

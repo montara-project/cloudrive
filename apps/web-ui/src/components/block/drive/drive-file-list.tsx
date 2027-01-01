@@ -11,6 +11,7 @@ import { AccountIdentity } from '@/components/layout/account-identity'
 import { listingLabels } from '@/components/layout/account-labels'
 import { useWorkspaceContext } from '@/hooks/use-workspace-context'
 
+import { PreviewList } from '../drive/preview-host'
 import { DriveMenu, useDriveActions } from './drive-actions'
 import { DriveRowsSkeleton } from './drive-views'
 import { Files701Panel } from './files701'
@@ -103,6 +104,7 @@ export default function DriveFileList({
   const entries = files.flatMap((f) => (f.entry ? [f.entry] : []))
   return (
     <div className="@container">
+      <PreviewList actions={actions} files={entries} />
       <Files701Panel files={actions.files} />
       <div className="min-w-0 text-sm">
         <div className="flex items-center gap-3 sticky top-0 z-10 rounded-t-lg border-b bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">

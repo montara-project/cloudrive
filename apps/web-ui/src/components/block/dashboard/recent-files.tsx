@@ -14,6 +14,7 @@ import { entryKey, type DriveEntry } from '@/lib/api/services/types/s3'
 
 import { DriveMenu, useDriveActions, validName, type MenuHandle } from '../drive/drive-actions'
 import { GoogleReadLink } from '../drive/google-read-link'
+import { PreviewList } from '../drive/preview-host'
 import { ShortcutIcon } from '../drive/shortcut-icon'
 import FileIcon from './file-icon'
 
@@ -52,6 +53,7 @@ export default function RecentFiles() {
 
   return (
     <section className="@container flex min-w-0 flex-col rounded-xl border bg-card">
+      <PreviewList actions={actions} files={files} />
       <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3 md:px-5">
         <div className="min-w-0">
           <h2 className="font-extrabold text-foreground">Recent files</h2>

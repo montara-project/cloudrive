@@ -405,33 +405,33 @@ export default function CategoriesContent() {
                 </p>
               )}
 
-              {empty ? (
-                <NoMatches
-                  title={title}
-                  docs={!!docs}
-                  description={photos ? 'photos or videos' : docs ? 'documents' : 'files'}
-                  account={names.get(accounts)}
-                  term={term}
-                  clearFilters={
-                    term || accounts || providers || source || pool_id || category !== section
-                      ? clearFilters
-                      : undefined
-                  }
-                  switchSection={() => choose(docs ? 'gallery' : 'documents')}
-                />
-              ) : (
-                <CategoryResults
-                  source={source}
-                  key={context}
-                  files={files}
-                  actions={actions}
-                  showPools={virtualDrives.visible}
-                  grid={view === 'grid'}
-                  tiles={photos && view === 'tiles'}
-                  timeline={!!photos && sort.field === 'modified'}
-                  sort={sort}
-                  changeSort={changeSort}
-                >
+              <CategoryResults
+                source={source}
+                key={context}
+                files={files}
+                actions={actions}
+                showPools={virtualDrives.visible}
+                grid={view === 'grid'}
+                tiles={photos && view === 'tiles'}
+                timeline={!!photos && sort.field === 'modified'}
+                sort={sort}
+                changeSort={changeSort}
+              >
+                {empty ? (
+                  <NoMatches
+                    title={title}
+                    docs={!!docs}
+                    description={photos ? 'photos or videos' : docs ? 'documents' : 'files'}
+                    account={names.get(accounts)}
+                    term={term}
+                    clearFilters={
+                      term || accounts || providers || source || pool_id || category !== section
+                        ? clearFilters
+                        : undefined
+                    }
+                    switchSection={() => choose(docs ? 'gallery' : 'documents')}
+                  />
+                ) : (
                   <div
                     role="status"
                     className="flex flex-wrap items-center justify-center gap-2 py-2.5 text-sm empty:hidden"
@@ -463,8 +463,8 @@ export default function CategoriesContent() {
                       />
                     )}
                   </div>
-                </CategoryResults>
-              )}
+                )}
+              </CategoryResults>
             </>
           )}
         </>

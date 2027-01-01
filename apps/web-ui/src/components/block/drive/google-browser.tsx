@@ -262,6 +262,7 @@ function ReadFolder({
               <DrivePreview
                 wsId={wsId}
                 entry={file}
+                targets={actions.targets}
                 pendingAction={actions.pendingAction}
                 entries={[]}
                 prefix=""

@@ -32,6 +32,7 @@ import { DrivePagination } from './drive-pagination'
 import { DriveViewToggle, useDriveDisplay } from './drive-view-toggle'
 import { DriveEntries, DriveRowsSkeleton } from './drive-views'
 import { Files701Toolbar, uniqueEntries701 } from './files701'
+import { PreviewHost } from './preview-host'
 import { Transfer702 } from './transfer702'
 import { useVirtualDrives, VirtualDrivesSection } from './virtual-drives'
 
@@ -308,6 +309,13 @@ export default function DriveContent() {
     !pages.some((p) => p.metadata.partial)
   return (
     <div className="relative min-h-0 min-w-0 flex-1 font-nunito text-[#14243C] dark:text-foreground lg:mx-6 lg:mt-1 lg:-mb-1">
+      <PreviewHost
+        actions={actions}
+        selection={{
+          has: (id) => checked.has(id),
+          toggle: (id) => setSelection({ context, ids: selectRange([id], '', id, checked) }),
+        }}
+      />
       <div className="@container/toolbar absolute inset-0 flex flex-col gap-3 overflow-y-auto text-sm [--muted-foreground:#465f7c] [--primary:#0078d4] dark:[--muted-foreground:#d1dbea] dark:[--primary:#9addff]">
         {first ? (
           <FirstConnection key={wsId} wsId={wsId} />
