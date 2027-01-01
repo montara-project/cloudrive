@@ -3,6 +3,7 @@ package s3gateway
 import (
 	"context"
 	"encoding/base64"
+	"encoding/xml"
 	"io"
 	"maps"
 	"net/http/httptest"
@@ -59,11 +60,14 @@ func TestWebDAVPool(t *testing.T) {
 	Register(app, &Service{Repos: repos, Pool: func(context.Context, *models.S3Bucket, uuid.UUID) (connectors.Connector, error) {
 		return flatPool{pool}, nil
 	}})
-	do := func(method, path, body string, status int) string {
+	do := func(method, path, body string, status int, headers ...string) string {
 		t.Helper()
 		req := httptest.NewRequest(method, DavPath+"/team"+path, strings.NewReader(body))
 		req.SetBasicAuth(id, secret)
 		req.Header.Set("Depth", "1")
+		for i := 0; i < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
 		res, err := app.Test(req)
 		if err != nil {
 			t.Fatal(err)
@@ -95,7 +99,25 @@ func TestWebDAVPool(t *testing.T) {
 		t.Fatal(pool.files)
 	}
 	do("DELETE", "/new", "", 403)
+	for _, name := range []string{"If", "If-Match", "If-None-Match", "If-Unmodified-Since"} {
+		do("DELETE", "/new/f", "", 501, name, `"old"`)
+	}
+	if pool.files["dav/new/f"] != "data" {
+		t.Fatal("a conditional delete removed the file")
+	}
 	do("DELETE", "/new/f", "", 204)
+
+	do("HEAD", "", "", 200)
+	do("HEAD", "/", "", 200)
+	do("HEAD", "/a/", "", 200)
+	do("HEAD", "/nope/", "", 404)
+	do("HEAD", "/a.txt/", "", 404)
+
+	ask := func(n int) string {
+		return `<propfind xmlns="DAV:"><prop>` + strings.Repeat("<getetag/>", n) + `</prop></propfind>`
+	}
+	do("PROPFIND", "/a", ask(davMaxProps), 207)
+	do("PROPFIND", "/a", ask(davMaxProps+1), 400)
 	pool.err = connectors.ErrPoolStorageFull
 	do("PUT", "/new/f", "data", 507)
 
@@ -103,5 +125,17 @@ func TestWebDAVPool(t *testing.T) {
 	req := httptest.NewRequest("PROPFIND", "/team", nil)
 	if res, err := app.Test(req); err != nil || res.StatusCode != 403 {
 		t.Fatal(res.StatusCode, err)
+	}
+}
+
+func TestWebDAVMultistatusLimit(t *testing.T) {
+	entries := slices.Repeat([]davEntry{{name: "a&b", href: "/a%26b"}}, 50)
+	q := davQuery{names: []xml.Name{{Space: "x:", Local: strings.Repeat("n", 1000)}}}
+	body, err := multistatus(entries, q, 1<<20)
+	if err != nil || xml.Unmarshal(body, new(struct{})) != nil || strings.Count(string(body), "<D:response>") != 50 {
+		t.Fatal(err, string(body))
+	}
+	if body, err = multistatus(entries, q, 10000); err != errDavTooLarge || body != nil {
+		t.Fatal(err, len(body))
 	}
 }

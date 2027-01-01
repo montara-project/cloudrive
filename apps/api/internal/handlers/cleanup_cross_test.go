@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"crypto/md5"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -57,18 +59,24 @@ func TestCleanupKeepRecommendation(t *testing.T) {
 
 func TestCleanupCrossProvider(t *testing.T) {
 	f := setupCleanup(t)
-	const sum = "0123456789abcdef0123456789abcdef"
+	content := strings.Repeat("a", 1000)
+	sum, sha := fmt.Sprintf("%x", md5.Sum([]byte(content))), fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
 	for _, id := range []string{"copyA", "copyB", "copyC"} {
-		f.drive.files[id].md5, f.drive.files[id].shared = sum, false
+		f.drive.files[id].md5, f.drive.files[id].sha, f.drive.files[id].shared = sum, sha, false
 	}
-	etag, status := sum, 200
+	etag, status, body, modified := sum, 200, content, time.Now().UTC()
+	onRead := func() {}
 	var asked string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = r.Method + " " + r.URL.Path
 		w.Header().Set("ETag", `"`+etag+`"`)
-		w.Header().Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
+		w.Header().Set("Last-Modified", modified.Format(http.TimeFormat))
 		w.Header().Set("Content-Length", "1000")
 		w.WriteHeader(status)
+		if r.Method == http.MethodGet && status == 200 {
+			fmt.Fprint(w, body)
+			onRead()
+		}
 	}))
 	defer server.Close()
 	s3 := uuid.New()
@@ -120,6 +128,22 @@ func TestCleanupCrossProvider(t *testing.T) {
 	refused("missing object", g.Keep)
 	status = 200
 	refused("unknown object", cleanupRef{s3, "nope"})
+	// Size and ETag match in all of these, only the bytes or the time differ.
+	body = strings.Repeat("b", 1000)
+	refused("other content", g.Keep)
+	body = content[:999]
+	refused("short content", g.Keep)
+	body = content
+	f.drive.files["copyA"].sha = strings.Repeat("0", 64)
+	f.call("POST", "/scan", map[string]any{"start": true}, 200, nil)
+	copyA = f.list("large&min_bytes=1000")["copyA"]
+	refused("other SHA-256", g.Keep)
+	f.drive.files["copyA"].sha = sha
+	f.call("POST", "/scan", map[string]any{"start": true}, 200, nil)
+	copyA = f.list("large&min_bytes=1000")["copyA"]
+	onRead = func() { modified = modified.Add(time.Minute) }
+	refused("replaced after it was read", g.Keep)
+	onRead = func() {}
 	if r := f.act("trash", "duplicate", copyA, &g.Keep); !r.OK || f.drive.wrote() != "trash copyA" || asked != "HEAD /bucket/old/a.txt" {
 		t.Fatal(r, asked)
 	}

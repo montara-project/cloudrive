@@ -1,7 +1,9 @@
 package s3gateway
 
 import (
+	"bytes"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -17,13 +19,8 @@ type davEntry struct {
 	obj        connectors.Object
 }
 
-type davMultistatus struct {
-	XMLName   xml.Name      `xml:"D:multistatus"`
-	NS        string        `xml:"xmlns:D,attr"`
-	Responses []davResponse `xml:"D:response"`
-}
-
 type davResponse struct {
+	XMLName  xml.Name      `xml:"D:response"`
 	Href     string        `xml:"D:href"`
 	Propstat []davPropstat `xml:"D:propstat"`
 }
@@ -66,11 +63,32 @@ func parsePropfind(body io.Reader) (q davQuery, err error) {
 	if err := xml.Unmarshal(raw, &req); err != nil {
 		return q, err
 	}
+	if len(req.Prop.Items) > davMaxProps {
+		return q, errors.New("too many properties")
+	}
 	q.namesOnly = req.Names != nil
 	for _, item := range req.Prop.Items {
 		q.names = append(q.names, item.XMLName)
 	}
 	return q, nil
+}
+
+// multistatus encodes one entry at a time, so that a large answer stops at the
+// limit instead of being built first.
+func multistatus(entries []davEntry, q davQuery, limit int) ([]byte, error) {
+	var out bytes.Buffer
+	out.WriteString(xml.Header + `<D:multistatus xmlns:D="` + davNS + `">`)
+	enc := xml.NewEncoder(&out)
+	for _, e := range entries {
+		if err := enc.Encode(e.response(q)); err != nil {
+			return nil, err
+		}
+		if out.Len() > limit {
+			return nil, errDavTooLarge
+		}
+	}
+	out.WriteString("</D:multistatus>")
+	return out.Bytes(), nil
 }
 
 func (e davEntry) props() []davProp {

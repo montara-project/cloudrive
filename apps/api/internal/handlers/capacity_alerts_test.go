@@ -97,7 +97,8 @@ func TestCapacityAlertsPostgres(t *testing.T) {
 	upload(&f.owner, "failed", "provider_error", "9 days") // too old
 	upload(&f.owner, "failed", "provider_error", "3 hours")
 	f.exec("INSERT INTO category_scans(account_id,revision,generation,indexed,failure,partial) VALUES($1,1,gen_random_uuid(),false,'quota',false)", f.owner)
-	f.exec("INSERT INTO category_history(account_id,workspace_id,action,reason) VALUES($1,$2,'failed','quota')", f.owner, f.ws)
+	// Failures before the last complete scan are solved.
+	f.exec("INSERT INTO category_history(account_id,workspace_id,action,reason) VALUES($1,$2,'failed','quota'),($1,$2,'warning','quota'),($1,$2,'indexed',''),($1,$2,'failed','quota')", f.owner, f.ws)
 	got = list(f.ws)
 	if len(got) != 2 || got["account:"+f.solo.String()].State != "expired" {
 		t.Fatalf("a single failure is not repeated: %+v", got)

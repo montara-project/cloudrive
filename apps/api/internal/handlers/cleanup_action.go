@@ -2,8 +2,12 @@ package handlers
 
 import (
 	"context"
+	"crypto/md5"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"io"
 	"log/slog"
 	"slices"
 	"time"
@@ -181,7 +185,10 @@ func (h *s3GatewayHandler) cleanupKeep(ctx context.Context, o cleanupOwner, src 
 	if target.MD5 == "" || target.Size == nil {
 		return nil, nil, errCleanupKeep
 	}
-	inspect, err := h.cleanupKept(ctx, o.ws, *i.Keep)
+	inspect, err := h.cleanupKept(ctx, o.ws, *i.Keep, target)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, nil, err
+	}
 	if err != nil {
 		return nil, nil, errCleanupKeep
 	}
@@ -206,8 +213,8 @@ func (h *s3GatewayHandler) cleanupKeep(ctx context.Context, o cleanupOwner, src 
 }
 
 // cleanupKept returns a live read of the copy to keep. An S3 copy is named by
-// its index key and has no SHA-256.
-func (h *s3GatewayHandler) cleanupKept(ctx context.Context, ws uuid.UUID, ref cleanupRef) (func(context.Context) (connectors.CleanupFile, error), error) {
+// its index key. Its content is read once here, later reads must find it unchanged.
+func (h *s3GatewayHandler) cleanupKept(ctx context.Context, ws uuid.UUID, ref cleanupRef, target connectors.CleanupFile) (func(context.Context) (connectors.CleanupFile, error), error) {
 	accounts, err := h.app.Repositories.StorageAccount.DriveAccounts(ctx, ws, &ref.AccountID)
 	if err != nil {
 		return nil, err
@@ -221,10 +228,40 @@ func (h *s3GatewayHandler) cleanupKept(ctx context.Context, ws uuid.UUID, ref cl
 		return nil, err
 	}
 	conn, err := h.driveConnector(ctx, accounts[0])
+	if err != nil {
+		return nil, err
+	}
+	proof, err := cleanupProof(ctx, conn, path, target)
 	return func(ctx context.Context) (connectors.CleanupFile, error) {
 		obj, err := conn.StatObject(ctx, path)
-		return connectors.CleanupFile{ID: ref.FileID, Name: path, Size: &obj.Size, MD5: objectMD5("s3_compatible", obj.ETag)}, err
+		if err == nil && (obj.ETag != proof.ETag || !obj.LastModified.Equal(proof.LastModified)) {
+			err = errCleanupKeep
+		}
+		return connectors.CleanupFile{ID: ref.FileID, Name: path, Size: &obj.Size, MD5: target.MD5}, err
 	}, err
+}
+
+// cleanupProof hashes the bytes of an S3 object: an ETag only looks like a
+// checksum. The ETags of multipart and encrypted objects never match.
+func cleanupProof(ctx context.Context, conn connectors.Connector, path string, target connectors.CleanupFile) (connectors.Object, error) {
+	body, obj, err := conn.GetObject(ctx, path)
+	if err != nil {
+		return obj, err
+	}
+	defer body.Close()
+	if obj.Size != *target.Size || objectMD5("s3_compatible", obj.ETag) != target.MD5 {
+		return obj, errCleanupKeep
+	}
+	sum, sha := md5.New(), sha256.New()
+	// shortcut: fails if the read outlasts the deadline, use stored SHA-256 checksums if large copies matter.
+	n, err := io.Copy(io.MultiWriter(sum, sha), body)
+	if err != nil {
+		return obj, err
+	}
+	if n != obj.Size || hex.EncodeToString(sum.Sum(nil)) != target.MD5 || target.SHA256 != "" && hex.EncodeToString(sha.Sum(nil)) != target.SHA256 {
+		return obj, errCleanupKeep
+	}
+	return obj, nil
 }
 
 // recordCleanup brings the stored row in line with what Google returned. The

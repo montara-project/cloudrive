@@ -71,7 +71,7 @@ func quotaAlerts(list []capacityView, now time.Time) []capacityAlert {
 }
 
 // failureAlerts lists lost connections, and syncs and smart uploads that
-// failed at least twice in a week without a success since.
+// failed at least twice in a week, counted from the last success.
 func failureAlerts(ctx context.Context, q poolExec, ws uuid.UUID) ([]capacityAlert, error) {
 	rows, err := q.QueryContext(ctx, `SELECT 'account',id,status,'',1,updated_at FROM storage_accounts
  WHERE workspace_id=$1 AND deleted_at IS NULL AND status<>'active'
@@ -79,7 +79,8 @@ UNION ALL
 SELECT 'sync',a.id,m.status,m.reason,h.n,h.at FROM storage_accounts a JOIN providers p ON p.id=a.provider_id
  JOIN category_monitor m ON m.account_id=a.id
  CROSS JOIN LATERAL (SELECT count(*) AS n,max(created_at) AS at FROM category_history
-  WHERE account_id=a.id AND action IN ('failed','warning') AND created_at>now()-interval '7 days') h
+  WHERE account_id=a.id AND action IN ('failed','warning') AND created_at>now()-interval '7 days'
+   AND id>coalesce((SELECT max(id) FROM category_history WHERE account_id=a.id AND action='indexed'),0)) h
  WHERE a.workspace_id=$1 AND `+activeCategoryAccount+` AND NOT a.category_paused AND m.status IN ('failed','warning') AND h.n>1
 UNION ALL
 SELECT 'upload',u.account_id,'failed',u.reason,count(*),max(u.finished_at) FROM storage_pool_uploads u

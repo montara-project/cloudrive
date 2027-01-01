@@ -31,6 +31,8 @@ const (
 	davTimeout     = 2 * time.Minute
 	// shortcut: a larger folder answers 507, stream the response if that is too low.
 	davMaxEntries = 20000
+	davMaxProps   = 100      // names one PROPFIND may ask for, repeated for every entry
+	davMaxBytes   = 32 << 20 // size of one PROPFIND answer
 )
 
 // Methods are the HTTP methods that the gateway app has to accept.
@@ -136,6 +138,9 @@ func (h *handler) webdav(c fiber.Ctx) error {
 			return h.getObject(c, credential, t.bucket, t.rawKey())
 		}
 		if c.Method() == http.MethodHead {
+			if _, err := h.davEntries(c, credential, t, false); err != nil {
+				return h.sendError(c, err)
+			}
 			return c.Status(fiber.StatusOK).Send(nil)
 		}
 	case http.MethodPut, methodMkcol, http.MethodDelete:
@@ -210,6 +215,10 @@ func find(ctx context.Context, conn connectors.Connector, key string) (obj conne
 }
 
 func (h *handler) davWrite(c fiber.Ctx, credential *models.S3Credential, t davTarget) error {
+	// Delete checks no conditions, and ignoring one can lose a newer version.
+	if c.Method() == http.MethodDelete && slices.ContainsFunc([]string{"If", "If-Match", "If-None-Match", "If-Unmodified-Since"}, func(name string) bool { return c.Get(name) != "" }) {
+		return h.sendError(c, errNotImplemented)
+	}
 	conn, bucket, err := h.connectorFor(c.Context(), credential, t.bucket)
 	if err != nil {
 		return h.sendError(c, err)
@@ -290,11 +299,12 @@ func (h *handler) propfind(c fiber.Ctx, credential *models.S3Credential, t davTa
 	if err != nil {
 		return h.sendError(c, err)
 	}
-	out := davMultistatus{NS: davNS, Responses: make([]davResponse, 0, len(entries))}
-	for _, e := range entries {
-		out.Responses = append(out.Responses, e.response(want))
+	body, err := multistatus(entries, want, davMaxBytes)
+	if err != nil {
+		return h.sendError(c, err)
 	}
-	return h.sendXML(c, fiber.StatusMultiStatus, out)
+	c.Set("Content-Type", "application/xml")
+	return c.Status(fiber.StatusMultiStatus).Send(body)
 }
 
 // davEntries is the requested resource, followed by its children.
