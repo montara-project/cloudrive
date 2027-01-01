@@ -86,8 +86,8 @@ export const poolServices = {
     (await api.get<Data<Pool>>(base(wsId, `/${id}`), { signal })).data.data,
   refresh: async (wsId: string, id: string) =>
     (await api.post<Data<Pool>>(base(wsId, `/${id}/refresh`))).data.data,
-  auto: async (wsId: string) =>
-    (await api.post<Data<PoolAutoResult>>(base(wsId, '/auto'))).data.data,
+  auto: async (wsId: string, include_empty: string[] = []) =>
+    (await api.post<Data<PoolAutoResult>>(base(wsId, '/auto'), { include_empty })).data.data,
   disabled: async (wsId: string, signal: AbortSignal) =>
     (await api.get<Data<PoolDisabled[]>>(base(wsId, '/disabled'), { signal })).data.data,
   create: async (wsId: string, body: CreatePoolDto) =>

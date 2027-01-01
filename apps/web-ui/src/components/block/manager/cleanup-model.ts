@@ -20,7 +20,10 @@ export const categories = {
     help: 'Files you own that are in no folder you can open. They still use space.',
   },
   shortcut: { label: 'Broken shortcuts', help: 'Shortcuts to files that are gone or in Trash.' },
-  empty: { label: 'Empty folders', help: 'Folders with nothing inside.' },
+  empty: {
+    label: 'Empty folders',
+    help: 'Select empty folders or pools to hide them from Cloudrive or move them to Google Drive Trash.',
+  },
   trash: { label: 'Trash', help: 'Trashed files use space until they are permanently deleted.' },
   folders: { label: 'Folder sizes', help: 'See which folders use the most space.' },
 } as const

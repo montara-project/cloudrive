@@ -99,7 +99,13 @@ func (h *s3GatewayHandler) cleanupVerify(ctx context.Context, ws uuid.UUID, item
 			defer func() { <-slots }()
 			var err error
 			if i.Kind == "folder" {
-				keep[n], err = src.CleanupEmpty(ctx, i.FileID)
+				var folder connectors.FolderContents
+				folder, err = src.CleanupContents(ctx, i.FileID, true)
+				keep[n] = folder.Files+folder.Folders == 0 && folder.Version == i.Version
+				i.Actions = []string{"hide"}
+				if folder.CanTrash && !i.poolBlocked {
+					i.Actions = append(i.Actions, "trash")
+				}
 			} else {
 				i.Reason, err = src.CleanupBroken(ctx, i.FileID)
 				keep[n] = i.Reason != ""

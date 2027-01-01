@@ -418,12 +418,21 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
 		if err := lockPoolFolder(ctx, tx, ws, folderID); err != nil {
 			return err
 		}
-		if err := lockPool(ctx, tx, ws, id); err != nil {
-			return err
-		}
-		// Retire abandoned sessions even if no subsequent upload triggers cleanup.
-		// Updating first locks out a concurrent resume. A live lease always wins.
-		if _, err := tx.ExecContext(ctx, `WITH expired AS (
+		return disablePool(ctx, tx, ws, user, id, folderID)
+	})
+	if err != nil {
+		return err
+	}
+	return dtos.OK(c, fiber.Map{"id": id})
+}
+
+func disablePool(ctx context.Context, tx *sql.Tx, ws, user, id uuid.UUID, folderID string) error {
+	if err := lockPool(ctx, tx, ws, id); err != nil {
+		return err
+	}
+	// Retire abandoned sessions even if no subsequent upload triggers cleanup.
+	// Updating first locks out a concurrent resume. A live lease always wins.
+	if _, err := tx.ExecContext(ctx, `WITH expired AS (
  UPDATE storage_pool_uploads SET state='failed',reason=CASE WHEN final_md5='' THEN 'expired' ELSE 'unconfirmed' END
  WHERE pool_id=$1 AND state='uploading' AND lease_until<now() AND updated_at<now()-interval '24 hours'
  RETURNING id,pool_id,user_id,account_id,reason,name,size
@@ -431,45 +440,45 @@ func (h *poolHandler) Delete(c fiber.Ctx) error {
  INSERT INTO storage_pool_history(workspace_id,pool_id,pool_name,account_id,actor_id,action,reason,upload_id,file_name,size_bytes)
  SELECT p.workspace_id,p.id,p.name,e.account_id,e.user_id,'upload_failed',e.reason,e.id,e.name,e.size
  FROM expired e JOIN storage_pools p ON p.id=e.pool_id`, id); err != nil {
-			return err
-		}
-		// Google could still finish these files after their session row is gone.
-		var uploading bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM storage_pool_uploads WHERE pool_id=$1 AND state='uploading')`, id).Scan(&uploading); err != nil {
-			return err
-		}
-		if uploading {
-			return apperr.New(apperr.KindConflict, "Finish or cancel the active uploads in this pool first")
-		}
-		var bucket string
-		err := tx.QueryRowContext(ctx, `SELECT name FROM s3_buckets WHERE shared_pool_id=$1 LIMIT 1`, id).Scan(&bucket)
-		if err == nil {
-			return apperr.New(apperr.KindConflict, "The S3 bucket %s still uses this pool. Remove that bucket first.", bucket)
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		var lockedFolderID, name string
-		if err := tx.QueryRowContext(ctx, `SELECT folder_id,name FROM storage_pools WHERE id=$1 AND workspace_id=$2`, id, ws).Scan(&lockedFolderID, &name); err != nil {
-			return err
-		}
-		if lockedFolderID != folderID {
-			return errPoolChanged
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO storage_pool_disabled(workspace_id,folder_id,name,disabled_by,disabled_at)
- VALUES($1,$2,$3,$4,now())
- ON CONFLICT (workspace_id,folder_id) DO UPDATE SET name=EXCLUDED.name,disabled_by=EXCLUDED.disabled_by,disabled_at=now()`,
-			ws, lockedFolderID, name, user); err != nil {
-			return err
-		}
-		if err := recordPoolEvent(ctx, tx, poolEvent{Workspace: ws, Pool: id, Actor: user, Action: "deleted"}); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM storage_pools WHERE id=$1`, id)
-		return err
-	})
-	if err != nil {
 		return err
 	}
-	return dtos.OK(c, fiber.Map{"id": id})
+	// Google could still finish these files after their session row is gone.
+	var uploading bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM storage_pool_uploads WHERE pool_id=$1 AND state='uploading')`, id).Scan(&uploading); err != nil {
+		return err
+	}
+	if uploading {
+		return apperr.New(apperr.KindConflict, "Finish or cancel the active uploads in this pool first")
+	}
+	var bucket string
+	err := tx.QueryRowContext(ctx, `SELECT name FROM s3_buckets WHERE shared_pool_id=$1 LIMIT 1`, id).Scan(&bucket)
+	if err == nil {
+		return apperr.New(apperr.KindConflict, "The S3 bucket %s still uses this pool. Remove that bucket first.", bucket)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	var lockedFolderID, name string
+	if err := tx.QueryRowContext(ctx, `SELECT folder_id,name FROM storage_pools WHERE id=$1 AND workspace_id=$2`, id, ws).Scan(&lockedFolderID, &name); err != nil {
+		return err
+	}
+	if lockedFolderID != folderID {
+		return errPoolChanged
+	}
+	if err := hideFolder(ctx, tx, ws, user, folderID, name); err != nil {
+		return err
+	}
+	if err := recordPoolEvent(ctx, tx, poolEvent{Workspace: ws, Pool: id, Actor: user, Action: "deleted"}); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM storage_pools WHERE id=$1`, id)
+	return err
+}
+
+func hideFolder(ctx context.Context, tx *sql.Tx, ws, user uuid.UUID, folderID, name string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO storage_pool_disabled(workspace_id,folder_id,name,disabled_by,disabled_at)
+ VALUES($1,$2,$3,$4,now())
+ ON CONFLICT (workspace_id,folder_id) DO UPDATE SET name=EXCLUDED.name,disabled_by=EXCLUDED.disabled_by,disabled_at=now()`,
+		ws, folderID, name, user)
+	return err
 }

@@ -37,8 +37,8 @@ var cleanupCategories = map[string]struct{ where, local, rank string }{
 	"orphaned": {"NOT trashed AND parent_id=''", "", "quota_bytes"},
 	"trash":    {"trashed", "", "quota_bytes"},
 	"shortcut": {`NOT trashed AND mime_type='` + cleanupShortcutMime + `' AND NOT EXISTS(SELECT FROM cleanup_items t WHERE t.account_id=owned.account_id AND t.file_id=owned.target_id AND NOT t.trashed)`, "", "quota_bytes"},
-	"empty": {`NOT trashed AND mime_type='` + cleanupFolderMime + `' AND NOT EXISTS(SELECT FROM cleanup_items t WHERE t.account_id=owned.account_id AND t.parent_id=owned.file_id)
- AND NOT EXISTS(SELECT FROM storage_pools sp WHERE sp.folder_id=owned.file_id)`, "", "quota_bytes"},
+	"empty": {`NOT trashed AND mime_type='` + cleanupFolderMime + `' AND NOT EXISTS(SELECT FROM cleanup_items t WHERE t.account_id=owned.account_id AND t.parent_id=owned.file_id AND NOT t.trashed)
+ AND NOT EXISTS(SELECT FROM storage_pool_disabled d WHERE d.workspace_id=$1 AND d.folder_id=owned.file_id)`, "", "quota_bytes"},
 }
 
 var cleanupLocal = `(SELECT f.account_id,f.object_key,f.entry,s.label,s.slug,(f.entry->>'size')::bigint AS size,(f.entry->>'last_modified')::timestamptz AS modified_at
@@ -102,6 +102,9 @@ func cleanupCopies(ctx context.Context, tx *sql.Tx, ws uuid.UUID, account uuid.N
 }
 
 type cleanupItem struct {
+	PoolID   *uuid.UUID `json:"pool_id,omitempty"`
+	PoolName string     `json:"pool_name,omitempty"`
+
 	AccountID    uuid.UUID `json:"account_id"`
 	AccountName  string    `json:"account_name"`
 	ProviderSlug string    `json:"provider_slug"`
@@ -122,9 +125,10 @@ type cleanupItem struct {
 	Actions      []string  `json:"actions"`
 	Reason       string    `json:"reason"`
 
-	rank int64
-	key  string
-	md5  string
+	poolBlocked bool
+	rank        int64
+	key         string
+	md5         string
 }
 
 // allow lists what the server would accept, before the live recheck.
@@ -148,13 +152,15 @@ func (i *cleanupItem) allow(explicit, poolRoot bool) {
 // only complete when every folder up to the root is owned and stored.
 const cleanupRows = ` SELECT i.account_id,i.label,i.slug,i.file_id,i.name,i.mime_type,i.quota_bytes,i.modified_at,i.created_at,i.shared,i.trashed,i.explicitly_trashed,i.version,i.rank,
  EXISTS(SELECT FROM storage_pool_files f JOIN storage_pools sp ON sp.id=f.pool_id WHERE f.file_id=i.file_id AND sp.workspace_id=$1),
- EXISTS(SELECT FROM storage_pools sp WHERE sp.folder_id=i.file_id),
+ pool.id,coalesce(pool.name,''),
+ EXISTS(SELECT FROM storage_pools sp WHERE sp.folder_id=i.file_id AND sp.workspace_id<>$1)
+ OR (pool.id IS NOT NULL AND NOT EXISTS(SELECT FROM storage_pool_members m WHERE m.pool_id=pool.id AND m.account_id=i.account_id AND m.role='owner' AND m.status='ok')),
  EXISTS(SELECT FROM public_links k WHERE k.workspace_id=$1 AND k.file_id=i.file_id AND k.revoked_at IS NULL AND k.expires_at>now()),
  (WITH RECURSIVE up(parent,path,depth) AS (SELECT i.parent_id,i.name,0
   UNION ALL SELECT d.parent_id,d.name||'/'||up.path,depth+1 FROM up JOIN cleanup_items d ON d.account_id=i.account_id AND d.file_id=up.parent
   WHERE depth<100 AND up.parent<>i.root_id AND strpos(d.name,'/')=0)
   SELECT path FROM up WHERE parent=i.root_id AND NOT i.trashed AND strpos(i.name,'/')=0 LIMIT 1)
- FROM page i ORDER BY i.rank DESC,i.account_id,i.file_id`
+ FROM page i LEFT JOIN storage_pools pool ON pool.workspace_id=$1 AND pool.folder_id=i.file_id ORDER BY i.rank DESC,i.account_id,i.file_id`
 
 func scanCleanupItems(rows *sql.Rows) ([]cleanupItem, error) {
 	defer rows.Close()
@@ -162,16 +168,16 @@ func scanCleanupItems(rows *sql.Rows) ([]cleanupItem, error) {
 	for rows.Next() {
 		var i cleanupItem
 		var size int64
-		var shared, explicit, poolRoot bool
+		var shared, explicit bool
 		owned := true
-		if err := rows.Scan(&i.AccountID, &i.AccountName, &i.ProviderSlug, &i.FileID, &i.Name, &i.MimeType, &size, &i.ModifiedAt, &i.CreatedAt, &shared, &i.Trashed, &explicit, &i.Version, &i.rank, &i.InPool, &poolRoot, &i.PublicLink, &i.Key); err != nil {
+		if err := rows.Scan(&i.AccountID, &i.AccountName, &i.ProviderSlug, &i.FileID, &i.Name, &i.MimeType, &size, &i.ModifiedAt, &i.CreatedAt, &shared, &i.Trashed, &explicit, &i.Version, &i.rank, &i.InPool, &i.PoolID, &i.PoolName, &i.poolBlocked, &i.PublicLink, &i.Key); err != nil {
 			return nil, err
 		}
 		i.Size, i.Shared, i.Owned, i.key, i.Kind = &size, &shared, &owned, i.FileID, "file"
 		if i.MimeType == cleanupFolderMime {
 			i.Kind = "folder"
 		}
-		i.allow(explicit, poolRoot)
+		i.allow(explicit, i.PoolID != nil || i.poolBlocked)
 		items = append(items, i)
 	}
 	return items, rows.Err()

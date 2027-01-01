@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { usePoolAccess } from '@/hooks/use-pool-access'
-import { poolKey } from '@/lib/api/queries/pools'
+import { poolKey, poolContentsKey } from '@/lib/api/queries/pools'
 import { virtualPoolKey } from '@/lib/api/queries/virtual-pools'
 import { poolUploadApi } from '@/lib/api/services/pools'
 import { virtualPoolServices } from '@/lib/api/services/virtual-pools'
@@ -37,6 +37,7 @@ export function PoolUploadProvider({ children }: { children: ReactNode }) {
           if (status === 403) void client.invalidateQueries({ queryKey: ['organizations/members'] })
           for (const queryKey of [
             poolKey(wsId, poolId),
+            poolContentsKey(wsId),
             ['drive', wsId],
             ['s3/recent-files', wsId],
           ])

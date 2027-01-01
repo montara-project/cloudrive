@@ -22,6 +22,7 @@ const SUGGESTIONS_STALE_MS = 5 * 60 * 1000
 export const poolKey = (wsId: string, id?: string) =>
   id ? (['pools', wsId, id] as const) : (['pools', wsId] as const)
 export const poolSuggestionsKey = (wsId: string) => ['pool-suggestions', wsId] as const
+export const poolContentsKey = (wsId: string) => [...poolKey(wsId), 'contents'] as const
 export const poolDisabledKey = (wsId: string) => [...poolKey(wsId), 'disabled'] as const
 
 // Access can be revoked at any time, so pool data is refetched on every visit
@@ -169,6 +170,7 @@ export function usePoolMutations(wsId: string, id = '') {
 export function usePoolFileMutations(wsId: string, poolId: string) {
   const client = useQueryClient()
   const invalidate = () => {
+    void client.invalidateQueries({ queryKey: poolContentsKey(wsId) })
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'files'] })
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'distribution'] })
     void client.invalidateQueries({ queryKey: [...poolKey(wsId, poolId), 'history'] })
