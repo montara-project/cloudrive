@@ -337,3 +337,22 @@ test('reserve preview uses the default, linked reserves and pending writes', () 
   })
   expect(reservePreview({ ...account, available_bytes: null }, [], form)).toBeUndefined()
 })
+
+test('expanded subfolders keep their result and are not sent again on later pages', async () => {
+  const targets = Array.from({ length: 26 }, (_, i) => file(String(i)))
+  let calls = 0
+  const results = await runBatches(
+    targets,
+    async (batch) => {
+      calls++
+      return [
+        { ...targets[25], ok: false, error: 'Not empty' },
+        ...batch.map((item) => ({ ...item, ok: true })),
+      ]
+    },
+    String
+  )
+  expect(calls).toBe(1)
+  expect(results).toHaveLength(26)
+  expect(results[0].error).toBe('Not empty')
+})

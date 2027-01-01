@@ -279,6 +279,7 @@ func (h *s3GatewayHandler) DriveSearch(c fiber.Ctx) error {
 	})
 	meta := mergeSearchIndex(&result, accounts, index)
 	entries := result.entries
+	h.markEmpty(c.Context(), ws, entries)
 	sort.Slice(entries, func(i, j int) bool {
 		a, b := entries[i], entries[j]
 		if !a.LastModified.Equal(b.LastModified) {

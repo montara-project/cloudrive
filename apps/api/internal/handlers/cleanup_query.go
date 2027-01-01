@@ -18,7 +18,7 @@ const cleanupShortcutMime = "application/vnd.google-apps.shortcut"
 
 // owned holds each Google file once, even when two connected accounts are the
 // same Google user. $1 is the workspace, $2 an optional account.
-var cleanupOwned = `WITH scope AS MATERIALIZED (
+var cleanupOwned = `WITH RECURSIVE scope AS MATERIALIZED (
  SELECT a.id,COALESCE(NULLIF(a.account_email,''),a.display_name) AS label,p.slug,s.root_id,s.account_id IS NOT NULL AS scanned
  FROM storage_accounts a JOIN providers p ON p.id=a.provider_id
  LEFT JOIN cleanup_scans s ON s.account_id=a.id AND s.epoch=a.category_epoch AND p.slug='google_drive'
@@ -37,8 +37,7 @@ var cleanupCategories = map[string]struct{ where, local, rank string }{
 	"orphaned": {"NOT trashed AND parent_id=''", "", "quota_bytes"},
 	"trash":    {"trashed", "", "quota_bytes"},
 	"shortcut": {`NOT trashed AND mime_type='` + cleanupShortcutMime + `' AND NOT EXISTS(SELECT FROM cleanup_items t WHERE t.account_id=owned.account_id AND t.file_id=owned.target_id AND NOT t.trashed)`, "", "quota_bytes"},
-	"empty": {`NOT trashed AND mime_type='` + cleanupFolderMime + `' AND NOT EXISTS(SELECT FROM cleanup_items t WHERE t.account_id=owned.account_id AND t.parent_id=owned.file_id AND NOT t.trashed)
- AND NOT EXISTS(SELECT FROM storage_pool_disabled d WHERE d.workspace_id=$1 AND d.folder_id=owned.file_id)`, "", "quota_bytes"},
+	"empty":    {`NOT EXISTS(SELECT FROM storage_pool_disabled d WHERE d.workspace_id=$1 AND d.folder_id=owned.file_id)`, "", "descendants"},
 }
 
 var cleanupLocal = `(SELECT f.account_id,f.object_key,f.entry,s.label,s.slug,(f.entry->>'size')::bigint AS size,(f.entry->>'last_modified')::timestamptz AS modified_at
@@ -102,8 +101,9 @@ func cleanupCopies(ctx context.Context, tx *sql.Tx, ws uuid.UUID, account uuid.N
 }
 
 type cleanupItem struct {
-	PoolID   *uuid.UUID `json:"pool_id,omitempty"`
-	PoolName string     `json:"pool_name,omitempty"`
+	EmptyDescendants *int64     `json:"empty_descendant_count,omitempty"`
+	PoolID           *uuid.UUID `json:"pool_id,omitempty"`
+	PoolName         string     `json:"pool_name,omitempty"`
 
 	AccountID    uuid.UUID `json:"account_id"`
 	AccountName  string    `json:"account_name"`
@@ -186,13 +186,18 @@ func scanCleanupItems(rows *sql.Rows) ([]cleanupItem, error) {
 func cleanupList(ctx context.Context, tx *sql.Tx, ws uuid.UUID, category string, f cleanupFilter) ([]cleanupItem, error) {
 	kind := cleanupCategories[category]
 	at := f.cursor
-	rows, err := tx.QueryContext(ctx, cleanupOwned+`, page AS (SELECT * FROM (SELECT owned.*,`+kind.rank+` AS rank FROM owned WHERE $3::bigint IS NOT NULL AND $4::timestamptz IS NOT NULL AND `+kind.where+`) r
+	rows, err := tx.QueryContext(ctx, cleanupCandidates(category)+`, page AS (SELECT * FROM (SELECT owned.*,`+kind.rank+` AS rank FROM owned`+cleanupJoin(category)+` WHERE $3::bigint IS NOT NULL AND $4::timestamptz IS NOT NULL AND `+kind.where+`) r
  WHERE NOT $5::bool OR rank<$6::bigint OR rank=$6 AND (account_id,file_id)>($7::uuid,$8::text COLLATE "C") ORDER BY rank DESC,account_id,file_id LIMIT $9)`+cleanupRows,
 		ws, f.account, f.minSize, f.before, at.Set, at.Rank, at.Account, at.Key, f.limit+1)
 	if err != nil {
 		return nil, err
 	}
 	items, err := scanCleanupItems(rows)
+	if category == "empty" {
+		for n := range items {
+			items[n].EmptyDescendants = new(items[n].rank)
+		}
+	}
 	if err != nil || kind.local == "" {
 		return items, err
 	}
@@ -233,7 +238,7 @@ func scanCleanupLocal(rows *sql.Rows) ([]cleanupItem, error) {
 
 func cleanupTotals(ctx context.Context, tx *sql.Tx, ws uuid.UUID, f cleanupFilter, add func(uuid.UUID, string, cleanupCount)) error {
 	for name, kind := range cleanupCategories {
-		query := cleanupOwned + ` SELECT account_id,count(*),coalesce(sum(quota_bytes),0) FROM owned WHERE $3::bigint IS NOT NULL AND $4::timestamptz IS NOT NULL AND ` + kind.where + ` GROUP BY 1`
+		query := cleanupCandidates(name) + ` SELECT account_id,count(*),coalesce(sum(quota_bytes),0) FROM owned` + cleanupJoin(name) + ` WHERE $3::bigint IS NOT NULL AND $4::timestamptz IS NOT NULL AND ` + kind.where + ` GROUP BY 1`
 		if kind.local != "" {
 			query += ` UNION ALL SELECT account_id,count(*),coalesce(sum(size),0) FROM ` + cleanupLocal + ` WHERE ` + kind.local + ` GROUP BY 1`
 		}

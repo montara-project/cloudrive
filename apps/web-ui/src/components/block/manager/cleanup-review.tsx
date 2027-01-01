@@ -15,12 +15,13 @@ import { cleanupKey } from '@/lib/api/queries/manager-cleanup'
 import { poolKey, poolSuggestionsKey } from '@/lib/api/queries/pools'
 import { managerCleanup } from '@/lib/api/services/manager-cleanup'
 
-import { itemKey, runBatches } from './cleanup-model'
+import { emptyLabel, itemKey, runBatches } from './cleanup-model'
 import { ConfirmDialog } from './confirm-dialog'
 import { count } from './parts'
 
 type ReviewItem = Pick<
   CleanupItem,
+  | 'empty_descendant_count'
   | 'pool_id'
   | 'pool_name'
   | 'name'
@@ -87,6 +88,7 @@ export default function CleanupReview({
     mutationFn: () =>
       runBatches(
         reviewed.map(({ item, keep }) => ({
+          empty_descendant_count: item.empty_descendant_count,
           pool_id: item.pool_id,
           account_id: item.account_id,
           file_id: item.file_id,
@@ -95,6 +97,8 @@ export default function CleanupReview({
         })),
         async (batch) => {
           if (action === 'hide' || (action === 'trash' && category === 'empty')) {
+            if (batch.every((target) => target.empty_descendant_count != null))
+              return managerCleanup.emptyBatch(wsId, action, batch)
             const replies: CleanupResult[] = []
             for (const target of batch) {
               try {
@@ -166,7 +170,10 @@ export default function CleanupReview({
               <ul className="scrollbar-seamless max-h-60 divide-y overflow-y-auto rounded-[11px] border border-border">
                 {(category === 'empty' ? results : failed).map((result) => (
                   <li key={itemKey(result)} className="p-2 wrap-anywhere">
-                    <p className="font-medium">{names.get(itemKey(result))}</p>
+                    <p className="font-medium">
+                      {names.get(itemKey(result)) ??
+                        [result.name, result.file_id].filter(Boolean).join(' · ')}
+                    </p>
                     <p className="text-xs">
                       {result.ok ? copy.done : result.error || 'The change was not made.'}
                     </p>
@@ -204,6 +211,12 @@ export default function CleanupReview({
         {count(items.length, 'item')},{' '}
         {formatBytes(items.reduce((sum, item) => sum + (item.size ?? 0), 0))}
       </p>
+      {items.some((item) => item.empty_descendant_count) && (
+        <p>
+          Includes all indexed empty subfolders, deepest first. A failed check skips the parent
+          folders.
+        </p>
+      )}
       {(action === 'trash' || action === 'delete') && exposed > 0 && (
         <p role="alert">{count(exposed, 'item')} shared with other people, who will lose access.</p>
       )}
@@ -215,8 +228,10 @@ export default function CleanupReview({
           <li key={itemKey(item)} className="p-2">
             <p className="font-medium wrap-anywhere">{display(item)}</p>
             <p className="text-xs text-muted-foreground wrap-anywhere">
-              {item.kind === 'folder' ? 'Empty folder' : formatBytes(item.size)} ·{' '}
-              {item.account_name}
+              {item.kind === 'folder'
+                ? emptyLabel(item.empty_descendant_count ?? 0)
+                : formatBytes(item.size)}{' '}
+              · {item.account_name}
               {item.key && ` · ${item.key}`}
             </p>
           </li>
