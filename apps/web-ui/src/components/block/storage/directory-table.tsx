@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { Button, Checkbox } from '@cloudrive/shared/ui'
+import { Button, Checkbox, Popover, PopoverContent, PopoverTrigger } from '@cloudrive/shared/ui'
 import {
   IconKey,
   IconAlertTriangle,
@@ -23,7 +23,7 @@ const badges = {
   healthy: ['Healthy', IconCircleCheck, 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'],
 } as const
 const grid =
-  'grid items-center gap-x-3 px-4 @3xl:gap-x-2 @5xl:gap-x-4 grid-cols-[1rem_minmax(0,1fr)_auto] @3xl:grid-cols-[1rem_minmax(0,2fr)_minmax(6.75rem,1fr)_minmax(7rem,1.2fr)_minmax(0,.85fr)_7.5rem_6rem_calc(2*var(--action-size)+4px)]'
+  'grid items-center gap-x-3 px-4 @3xl:gap-x-2 @5xl:gap-x-4 grid-cols-[1rem_minmax(0,1fr)_auto] @3xl:grid-cols-[1rem_minmax(0,2.4fr)_minmax(6.75rem,1fr)_minmax(7rem,1.2fr)_3rem_7.5rem_6rem_calc(2*var(--action-size)+4px)]'
 const headers = [
   ['display_name', 'Account'],
   ['provider', 'Provider'],
@@ -109,7 +109,6 @@ export function DirectoryTable({
           const [text, Icon, color] = badges[status]
           const picked = selected.has(a.id)
           const group = groupName(r, view.group)
-          const pools = r.pools.map((p) => p.name).join(', ') || '—'
           const email = a.account_email?.trim().toLowerCase()
           const duplicate =
             email &&
@@ -168,13 +167,35 @@ export function DirectoryTable({
                 <div className="min-w-0 col-start-2 col-span-2 @min-[22rem]:col-span-1 @min-[22rem]:col-start-2 @3xl:col-start-auto tabular-nums text-[13px]">
                   <Usage row={r} />
                 </div>
-                <span
-                  className="truncate col-start-2 col-span-2 @min-[22rem]:col-span-1 @min-[22rem]:col-start-3 @min-[22rem]:max-w-32 @3xl:max-w-none @3xl:col-start-auto"
-                  title={pools}
-                >
+                <div className="col-start-2 col-span-2 @min-[22rem]:col-span-1 @min-[22rem]:col-start-3 @3xl:col-start-auto">
                   <span className="@3xl:hidden">Pool · </span>
-                  {pools}
-                </span>
+                  {r.pools.length ? (
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="min-w-7 rounded-full bg-primary/10 px-2 py-1 text-xs font-bold tabular-nums text-primary cursor-pointer hover:bg-primary/20"
+                          title={r.pools.map((pool) => pool.name).join(', ')}
+                          aria-label={`Show pools for ${name} (${r.pools.length})`}
+                        >
+                          {r.pools.length}
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        aria-label={`Pools for ${name}`}
+                        className="max-w-[calc(100vw-2rem)] p-3"
+                      >
+                        <ul className="max-h-60 overflow-y-auto space-y-1 text-sm wrap-anywhere">
+                          {r.pools.map((pool) => (
+                            <li key={pool.id}>{pool.name}</li>
+                          ))}
+                        </ul>
+                      </PopoverContent>
+                    </Popover>
+                  ) : (
+                    '—'
+                  )}
+                </div>
                 <button
                   onClick={() => open(a.id)}
                   className={
@@ -212,7 +233,7 @@ export function DirectoryTable({
         <Button
           size="icon"
           variant="outline"
-          className="core-action shadow-none"
+          className="size-[30px] max-sm:size-9 shadow-none"
           aria-label="Previous page"
           disabled={!page}
           onClick={() => go(page - 1)}
@@ -222,7 +243,7 @@ export function DirectoryTable({
         <Button
           size="icon"
           variant="outline"
-          className="core-action shadow-none"
+          className="size-[30px] max-sm:size-9 shadow-none"
           aria-label="Next page"
           disabled={page + 1 >= pages}
           onClick={() => go(page + 1)}
