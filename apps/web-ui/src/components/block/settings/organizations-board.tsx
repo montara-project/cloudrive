@@ -36,8 +36,13 @@ function Board({ organization }: { organization: Models.Organization }) {
   const members = useQuery(queries.organizations.members.all(orgId))
   const rows = (members.data?.data ?? [])
     .map((m) =>
-      user && m.user_id === user.id && !m.display_name
-        ? { ...m, display_name: [user.first_name, user.last_name].filter(Boolean).join(' ') }
+      user && m.user_id === user.id && (!m.display_name || !m.email)
+        ? {
+            ...m,
+            display_name:
+              m.display_name || [user.first_name, user.last_name].filter(Boolean).join(' '),
+            email: m.email || user.email,
+          }
         : m
     )
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))

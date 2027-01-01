@@ -77,12 +77,12 @@ const inviteStyle =
 const heading =
   'hidden min-h-[44px] bg-[#f6f9fc] text-[14px] font-extrabold text-muted-foreground @3xl:grid dark:bg-muted'
 
-async function copyId(id: string) {
+async function copyEmail(email: string) {
   try {
-    await navigator.clipboard.writeText(id)
-    toast.success('User ID copied')
+    await navigator.clipboard.writeText(email)
+    toast.success('Email copied')
   } catch {
-    toast.error('Could not copy. Select the user ID and copy it manually.')
+    toast.error('Could not copy. Select the email and copy it manually.')
   }
 }
 
@@ -104,14 +104,14 @@ export default function OrganizationDirectory(props: Props) {
   const pages = Math.ceil(total / pageSize)
   const current = Math.max(0, Math.min(page, pages - 1))
   const rows = matches.slice(current * pageSize, (current + 1) * pageSize)
-  const searchLabel = invites ? 'Search by email' : 'Search by name or user ID'
+  const searchLabel = invites ? 'Search by email' : 'Search by name or email'
   const filterLabel = invites ? 'All statuses' : 'All roles'
   const reset = () => {
     setFilter('all')
     setQ('')
     setPage(0)
   }
-  const revoking = target && 'email' in target
+  const revoking = target && 'expires_at' in target
   return (
     <section aria-label={invites ? 'Organization invitations' : 'Organization members'}>
       <div className="mb-[18px] flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:border-b">
@@ -219,7 +219,7 @@ export default function OrganizationDirectory(props: Props) {
           <div aria-hidden className={cn(invites ? inviteStyle : memberStyle, heading)}>
             {(invites
               ? ['Email', 'Role', 'Status', 'Invited', 'Expires']
-              : ['Member', 'User ID', 'Organization role', 'Joined']
+              : ['Member', 'Email', 'Organization role', 'Joined']
             ).map((label) => (
               <span key={label}>{label}</span>
             ))}
@@ -244,7 +244,7 @@ export default function OrganizationDirectory(props: Props) {
             </PageEmpty>
           )}
           {rows.map((item, index) => {
-            if ('email' in item) {
+            if ('expires_at' in item) {
               const status = invitationStatus(item)
               const pending = status === 'pending'
               const Icon = pending ? Clock : status === 'accepted' ? CheckCircle : Ban
@@ -296,6 +296,7 @@ export default function OrganizationDirectory(props: Props) {
             const owner = item.role === 'owner'
             const editable = manage && !owner
             const name = item.display_name?.trim() || 'Organization member'
+            const email = item.email?.trim() || ''
             const initials = name
               .split(/\s+/)
               .slice(0, 2)
@@ -322,18 +323,20 @@ export default function OrganizationDirectory(props: Props) {
                   )}
                 </div>
                 <div className="col-span-full flex min-w-0 items-center gap-2 pr-3 text-muted-foreground @3xl:col-auto">
-                  <span title={item.user_id} className="min-w-0 select-all @3xl:truncate">
-                    {item.user_id}
+                  <span title={email || undefined} className="min-w-0 select-all @3xl:truncate">
+                    {email || '—'}
                   </span>
-                  <button
-                    type="button"
-                    title="Copy user ID"
-                    aria-label={'Copy user ID for ' + name}
-                    onClick={() => void copyId(item.user_id)}
-                    className="grid size-9 shrink-0 place-items-center rounded-md text-primary hover:bg-[#e4f2ff] focus-visible:bg-[#e4f2ff] @3xl:size-7 dark:hover:bg-primary/10 @3xl:[@media(hover:hover)]:opacity-0 @3xl:[@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100!"
-                  >
-                    <Copy size={15} />
-                  </button>
+                  {email && (
+                    <button
+                      type="button"
+                      title="Copy email"
+                      aria-label={'Copy email for ' + name}
+                      onClick={() => void copyEmail(email)}
+                      className="grid size-9 shrink-0 place-items-center rounded-md text-primary hover:bg-[#e4f2ff] focus-visible:bg-[#e4f2ff] @3xl:size-7 dark:hover:bg-primary/10 @3xl:[@media(hover:hover)]:opacity-0 @3xl:[@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100!"
+                    >
+                      <Copy size={15} />
+                    </button>
+                  )}
                 </div>
                 {editable ? (
                   <Select
@@ -386,9 +389,9 @@ export default function OrganizationDirectory(props: Props) {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="rounded-xl p-1.5 font-nunito">
-                      <DropdownMenuItem onClick={() => void copyId(item.user_id)}>
+                      <DropdownMenuItem disabled={!email} onClick={() => void copyEmail(email)}>
                         <Copy />
-                        Copy user ID
+                        Copy email
                       </DropdownMenuItem>
                       <DropdownMenuItem variant="destructive" onClick={() => setTarget(item)}>
                         <UserMinus />
@@ -448,7 +451,7 @@ export default function OrganizationDirectory(props: Props) {
             revoking
               ? 'Revoke the invitation for ' + target.email + '?'
               : 'Remove ' +
-                (target.display_name || target.user_id) +
+                (target.display_name || target.email || target.user_id) +
                 ' from the organization? The S3 access keys they made stop working.'
           }
           confirmText={revoking ? 'Revoke' : 'Remove'}

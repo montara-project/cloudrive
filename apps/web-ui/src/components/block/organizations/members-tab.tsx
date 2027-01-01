@@ -43,11 +43,11 @@ export default function MembersTab({ orgId }: { orgId: string }) {
   const columns = useMemo<ColumnType[]>(() => {
     return [
       {
-        accessorKey: 'user_id',
-        header: 'User',
-        cell: (info) => {
-          const value = info.getValue() as string
-          return <span className="font-mono text-xs">{value}</span>
+        accessorKey: 'email',
+        header: 'Email',
+        cell: ({ row }) => {
+          const m = row.original
+          return <span>{m.email || m.display_name || '—'}</span>
         },
       },
       {

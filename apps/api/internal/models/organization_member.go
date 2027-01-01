@@ -14,6 +14,7 @@ type OrganizationMember struct {
 	OrganizationID uuid.UUID `db:"organization_id" json:"organization_id"`
 	UserID         uuid.UUID `db:"user_id" json:"user_id"`
 	DisplayName    string    `db:"display_name" json:"display_name,omitempty"`
+	Email          string    `db:"email" json:"email,omitempty"`
 	Role           string    `db:"role" json:"role"`
 	CreatedAt      time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt      time.Time `db:"updated_at" json:"updated_at"`
