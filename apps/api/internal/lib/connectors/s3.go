@@ -447,7 +447,11 @@ func (c *s3Connector) CreateMultipartUpload(ctx context.Context, key, contentTyp
 }
 
 func (c *s3Connector) UploadPart(ctx context.Context, key, uploadID string, partNumber int, r io.Reader, size int64) (string, error) {
-	part, err := c.core.PutObjectPart(ctx, c.bucket, c.fullKey(key), uploadID, partNumber, r, size, minio.PutObjectPartOptions{})
+	return c.uploadPart(ctx, key, uploadID, partNumber, r, size, minio.PutObjectPartOptions{})
+}
+
+func (c *s3Connector) uploadPart(ctx context.Context, key, uploadID string, partNumber int, r io.Reader, size int64, opts minio.PutObjectPartOptions) (string, error) {
+	part, err := c.core.PutObjectPart(ctx, c.bucket, c.fullKey(key), uploadID, partNumber, r, size, opts)
 	if err != nil {
 		return "", (err)
 	}
@@ -456,12 +460,16 @@ func (c *s3Connector) UploadPart(ctx context.Context, key, uploadID string, part
 }
 
 func (c *s3Connector) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []CompletedPart) (Object, error) {
+	return c.completeParts(ctx, key, uploadID, parts, minio.PutObjectOptions{})
+}
+
+func (c *s3Connector) completeParts(ctx context.Context, key, uploadID string, parts []CompletedPart, opts minio.PutObjectOptions) (Object, error) {
 	complete := make([]minio.CompletePart, 0, len(parts))
 	for _, p := range parts {
 		complete = append(complete, minio.CompletePart{PartNumber: p.PartNumber, ETag: p.ETag})
 	}
 
-	info, err := c.core.CompleteMultipartUpload(ctx, c.bucket, c.fullKey(key), uploadID, complete, minio.PutObjectOptions{})
+	info, err := c.core.CompleteMultipartUpload(ctx, c.bucket, c.fullKey(key), uploadID, complete, opts)
 	if err != nil {
 		return Object{}, (err)
 	}

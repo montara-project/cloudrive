@@ -28,7 +28,7 @@ function status(job: Job, keepBoth: boolean) {
     case 'sending':
       return job.sent === job.file.size
         ? 'Sent · awaiting provider'
-        : `${Math.floor((100 * job.sent) / job.file.size)}% sent`
+        : `${Math.floor((100 * job.sent) / job.file.size)}% sent${job.pace ? ` · ${job.pace}` : ''}`
   }
 }
 

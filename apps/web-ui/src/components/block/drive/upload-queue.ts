@@ -3,6 +3,8 @@ import { isAxiosError } from 'axios'
 
 import type { DriveAction } from '@/lib/api/services/types/s3'
 
+import { paceLabel, SpeedMeter } from '../pools/pool-rate'
+
 export type Destination = {
   id: string
   name: string
@@ -33,6 +35,7 @@ export type Job = {
     | 'skipped'
   canReplace?: boolean
   reason?: string
+  pace?: string
 }
 
 export function pending(job: Job) {
@@ -46,7 +49,9 @@ export class UploadQueue {
   private tail = Promise.resolve()
   private notify: (jobs: Job[]) => void
   private describe: (error: unknown) => string
-  constructor(notify: (jobs: Job[]) => void, describe = uploadFailure) {
+  private resumable: boolean
+  constructor(notify: (jobs: Job[]) => void, describe = uploadFailure, resumable = false) {
+    this.resumable = resumable
     this.notify = notify
     this.describe = describe
   }
@@ -80,7 +85,7 @@ export class UploadQueue {
         key: prefix + file.name,
         controller: new AbortController(),
         sent: 0,
-        state: file.size > 64 * 1024 * 1024 ? 'oversize' : 'queued',
+        state: !this.resumable && file.size > 64 * 1024 * 1024 ? 'oversize' : 'queued',
       }
       this.jobs.push(job)
       if (pending(job)) this.enqueue(job, send)
@@ -106,6 +111,8 @@ export class UploadQueue {
     if (choice === 'retry' ? !['failed', 'canceled'].includes(job.state) : job.state !== 'conflict')
       return
     if (choice === 'replace' && !job.canReplace) return
+    if (this.resumable && job.state === 'canceled') job.id = crypto.randomUUID()
+    job.pace = undefined
     job.canReplace = false
     job.controller = new AbortController()
     job.state = 'queued'
@@ -131,6 +138,9 @@ export class UploadQueue {
       controller: { signal },
     } = job
     if (signal.aborted || job.state !== 'queued') return
+    const meter = new SpeedMeter()
+    meter.reset()
+    let last = Date.now()
     job.state = 'sending'
     this.update()
     try {
@@ -148,6 +158,12 @@ export class UploadQueue {
         },
         onProgress: (loaded) => {
           if (job.state !== 'sending') return
+          if (this.resumable) {
+            const now = Date.now()
+            if (loaded > job.sent) meter.add(loaded - job.sent, now - last, now)
+            last = now
+            job.pace = paceLabel(meter.rate(now), file.size - loaded)
+          }
           job.sent = loaded
           this.update()
         },

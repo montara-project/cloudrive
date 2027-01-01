@@ -217,6 +217,7 @@ func routes(r *fiber.App, app *app.Application, allowOrigins []string) {
 	v1.Get("/workspaces/:wsId/drive/:accountId/media-url", m.Authorization, h.S3Gateway.DriveMediaURL)
 	v1.Get("/workspaces/:wsId/drive/:accountId/media", handlers.MediaAuthorization(app.Config.App.Secret), h.S3Gateway.DriveAction("download"))
 	v1.Put("/workspaces/:wsId/drive/:accountId/upload", m.Authorization, h.S3Gateway.DriveAction("upload"))
+	h.S3Gateway.RegisterDriveUploads(r, v1, m.Authorization)
 	v1.Post("/workspaces/:wsId/drive/:accountId/folder", m.Authorization, h.S3Gateway.DriveAction("folder"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/rename", m.Authorization, h.S3Gateway.DriveAction("rename"))
 	v1.Patch("/workspaces/:wsId/drive/:accountId/move", m.Authorization, h.S3Gateway.DriveAction("move"))
