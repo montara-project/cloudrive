@@ -3,6 +3,57 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.
 
 
+## [0.10.0](https://github.com/montara-project/cloudrive/compare/v0.9.0...v0.10.0) (2027-01-01)
+
+### Features
+
+* add webdav access and file collections ([5923288](https://github.com/montara-project/cloudrive/commit/5923288f83a19b81604645acc1bab7603df630cb))
+* **auth:** add DISABLE_MAGIC_LINK to turn off magic-link sign-in ([db4315b](https://github.com/montara-project/cloudrive/commit/db4315bb8137790648b6d6052aff64361f96d7b2))
+* cache pool media checks, preview Virtual Drives files and match account health links ([f776fce](https://github.com/montara-project/cloudrive/commit/f776fce793048bb5ce4380eac917ef134dc6a6ac))
+* **cleanup:** detect and safely process nested empty folders ([30c425b](https://github.com/montara-project/cloudrive/commit/30c425bd279610bde7e9b26daa957ace79821c9a))
+* **connect:** let other apps ask users for a storage bucket ([249d331](https://github.com/montara-project/cloudrive/commit/249d331b9dbd6c84c137a49521eaae4b4ac8e2aa))
+* **deploy:** run the Dokploy compose file from the GHCR images ([2130767](https://github.com/montara-project/cloudrive/commit/21307672b93e7d4f56045f24bffb1ad7bcda9046))
+* **drive:** add a tiles view to the category gallery with cached thumbnails ([0e65a4b](https://github.com/montara-project/cloudrive/commit/0e65a4b5e43d5c2e165c1969f8d59bfa8cd38cdb))
+* **drive:** preview and download read-only shared files in categories ([7f206a5](https://github.com/montara-project/cloudrive/commit/7f206a58fc9761c14e1f200fe9611bcc260c28d2))
+* **drive:** resume direct uploads across Google Drive, S3, B2 and local storage ([8b5ee68](https://github.com/montara-project/cloudrive/commit/8b5ee683ea0052c9935cebc59a9d2f148574f5ef))
+* **manager:** match duplicates across providers and add upload controls ([fe3e43f](https://github.com/montara-project/cloudrive/commit/fe3e43fef73eacece8b5f84d46088cb71bc4f110))
+* **manager:** open transfers from storage usage and project capacity ([a39e121](https://github.com/montara-project/cloudrive/commit/a39e1214b4f942fa138f2cf73df50ceaffe7acb8))
+* **manager:** upload nested folders to drives and storage pools ([874ec20](https://github.com/montara-project/cloudrive/commit/874ec206e51abe541604cef5b4aa6e6ad958ded0))
+* **members:** show member email in organization and workspace directories ([50eb04e](https://github.com/montara-project/cloudrive/commit/50eb04ed7a652ee5d0601ca4225fa3301118049c))
+* **pools:** adapt upload chunks between 1 and 8 MiB ([ac46c47](https://github.com/montara-project/cloudrive/commit/ac46c47ca986df9da462d7e3a7dd6b1e960e3dfe))
+* **pools:** add batch move and trash, link guards and upload links ([41f18a8](https://github.com/montara-project/cloudrive/commit/41f18a8d7a2c18882143e4042ce61ab26fa71a54))
+* **pools:** add upload routing and archive rules ([b4dce25](https://github.com/montara-project/cloudrive/commit/b4dce254ee5de5198cb14eb0f8e540b8b4163da9))
+* **pools:** add uploaded_at from finished_at and Latest uploaded sort ([4108b12](https://github.com/montara-project/cloudrive/commit/4108b12e6135afbaf1a7f47f262a83906823db87))
+* **pools:** filter empty folders and separate hiding from Google Drive Trash ([c8154b5](https://github.com/montara-project/cloudrive/commit/c8154b547247ea8ce9eeb8b2d3e71ad8dc2746b8))
+* **pools:** pace large uploads and recover them after a reload ([a0e056b](https://github.com/montara-project/cloudrive/commit/a0e056bb74e5852725a3d4c69f3ac053ec9c562c))
+* **pools:** parallelize uploads, throttle progress, cap rows and add bulk controls ([2622249](https://github.com/montara-project/cloudrive/commit/26222491dfe3709d503370b71a228f245762e212))
+* **pools:** share a Drive folder and add a connected account ([8eadcf7](https://github.com/montara-project/cloudrive/commit/8eadcf72ac58ebc1751727ac5a6cbf630b9b3719))
+* **preview:** signed media URLs, header cache, compact pagination and Home links ([c272a6d](https://github.com/montara-project/cloudrive/commit/c272a6d00f11c73ece12043966c491a94d5b60a3))
+* **search:** answer global search from the category index ([3559964](https://github.com/montara-project/cloudrive/commit/355996468f6abeca6ba0cdf2217222f4b568f599))
+* **storage:** add account alerts and one Trash for all accounts ([4eb3b35](https://github.com/montara-project/cloudrive/commit/4eb3b350625bfbbcba9faee771af1f7597e705c7))
+* **storage:** style the connection confirmation page ([21e9d27](https://github.com/montara-project/cloudrive/commit/21e9d27fb49abd2a41a7abc896d8127093a92b76))
+* **virtual-pools:** resume browser uploads through multipart sessions ([cea4a57](https://github.com/montara-project/cloudrive/commit/cea4a571c3561965d7c185b2c67cbb8311f180f5))
+* **web-ui:** add preview triage and retryable gallery batch actions ([126186d](https://github.com/montara-project/cloudrive/commit/126186d9402ffe02f82997c35f9578292e2417bc))
+* **web-ui:** separate virtual drives from the All Files table ([af1196e](https://github.com/montara-project/cloudrive/commit/af1196edc62459dba92ed1898f37b3c7b6c81910))
+
+### Bug Fixes
+
+* **api:** close review findings in webdav, cleanup and alerts ([4a24fad](https://github.com/montara-project/cloudrive/commit/4a24fad7d7ed5ccef5297ffaa34610974953fd04))
+* **api:** keep account emails inline on OAuth confirmation ([b869f52](https://github.com/montara-project/cloudrive/commit/b869f520d1eb648c2d2c695fbf3325ff739306eb))
+* **connect:** stop old keys of lost members and block no innocent users ([6855029](https://github.com/montara-project/cloudrive/commit/6855029c8677bea341081d354dcb495785f1bb80))
+* **drive:** isolate polling, diagnose rejected watches and batch indexed search ([fbf289a](https://github.com/montara-project/cloudrive/commit/fbf289aaab4e1b71ba7243e27dd559056ac570dc))
+* **pools:** close review gaps in search, uploads and share links ([e86d938](https://github.com/montara-project/cloudrive/commit/e86d93855a8a0d90d4a849dfd974fd6d626b5ca4))
+* **pools:** resume uploads only on a full content match ([05952dd](https://github.com/montara-project/cloudrive/commit/05952dd4ce7aaf779460f5987bfc598372b63c43))
+* **recent:** deduplicate Google Drive files, show uploader and pool badges ([9e16e18](https://github.com/montara-project/cloudrive/commit/9e16e181a718ef20d0cb2cd8dd6a9cc62ad4e30f))
+* **web-ui:** align accounts in compact desktop rows ([6b8a2ef](https://github.com/montara-project/cloudrive/commit/6b8a2ef47a9a6a68902615b232bc78e94582e930))
+* **web-ui:** align Collections page UI with current design ([d1205b2](https://github.com/montara-project/cloudrive/commit/d1205b250b50dbbac37ad16a0e37c0a864e01912))
+* **web-ui:** clarify pooled storage in the trend drawer ([d1041cb](https://github.com/montara-project/cloudrive/commit/d1041cbd5275ed5cf71bcc32bd9941b17ac264d6))
+* **web-ui:** compact Accounts filters, pool memberships and pagination ([f5cb81a](https://github.com/montara-project/cloudrive/commit/f5cb81acdbb8cff781201793d5abdd9bf69c522d))
+* **web-ui:** compact storage pool actions and virtual drive navigation ([8248a0b](https://github.com/montara-project/cloudrive/commit/8248a0bdfdba7da46993c18d42c9c5a4bc4b246e))
+* **web-ui:** give file names more room in the All Files list ([9ad11a0](https://github.com/montara-project/cloudrive/commit/9ad11a0e0e6f1bb5711997fc2f1f547536ee188f))
+* **web-ui:** keep pagination arrows compact across display densities ([5fbb6ce](https://github.com/montara-project/cloudrive/commit/5fbb6ce371078dd2d886a46b81981c6e562d3884))
+* **web-ui:** match Trash page skeleton loading to table layout ([3c26356](https://github.com/montara-project/cloudrive/commit/3c26356a7d4ecfe3aa791edb0b4d9e4f657f6b92))
+
 ## [0.9.0](https://github.com/montara-project/cloudrive/compare/v0.8.0...v0.9.0) (2026-12-31)
 
 ### ⚠ BREAKING CHANGES
