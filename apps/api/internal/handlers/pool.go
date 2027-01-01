@@ -78,6 +78,7 @@ type poolRequest struct {
 	Folder  string       `json:"folder"`
 	Owner   uuid.UUID    `json:"owner_account_id"`
 	Members *[]uuid.UUID `json:"member_account_ids"`
+	Routing *poolRouting `json:"upload_routing"`
 }
 
 func parsePoolRequest(c fiber.Ctx) (poolRequest, error) {
@@ -98,6 +99,13 @@ func parsePoolRequest(c fiber.Ctx) (poolRequest, error) {
 			return req, apperr.New(apperr.KindBadRequest, "Choose fewer than %d valid accounts", poolMaxMembers)
 		}
 		*req.Members = ids
+	}
+	if req.Routing != nil {
+		routing, err := req.Routing.clean()
+		if err != nil {
+			return req, err
+		}
+		req.Routing = &routing
 	}
 	return req, nil
 }
@@ -281,7 +289,7 @@ func (h *poolHandler) Update(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if req.Name == nil && req.Members == nil {
+	if req.Name == nil && req.Members == nil && req.Routing == nil {
 		return apperr.New(apperr.KindBadRequest, "Nothing to update")
 	}
 	ctx, cancel := context.WithTimeout(c.Context(), poolTimeout)
@@ -333,6 +341,11 @@ func (h *poolHandler) Update(c fiber.Ctx) error {
 		}
 		if req.Members != nil {
 			if err := replacePoolMembers(ctx, tx, ws, user, id, members, checks); err != nil {
+				return err
+			}
+		}
+		if req.Routing != nil {
+			if err := savePoolRouting(ctx, tx, ws, user, id, *req.Routing); err != nil {
 				return err
 			}
 		}

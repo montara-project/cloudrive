@@ -23,6 +23,7 @@ import {
   poolHeading,
   poolOutline,
 } from './pool-parts'
+import { PoolRoutingSection } from './pool-routing'
 
 const columns =
   '@min-[52rem]:grid-cols-[minmax(0,1.5fr)_0.75fr_minmax(120px,0.85fr)_1.2fr_0.7fr_0.9fr] gap-x-2.5 @min-[62rem]:gap-x-4'
@@ -134,6 +135,7 @@ export function PoolOverview({ wsId, pool }: { wsId: string; pool: Pool }) {
         </section>
         <PoolDistributionCard wsId={wsId} pool={pool} filesReady={filesReady} colors={colors} />
       </div>
+      <PoolRoutingSection wsId={wsId} pool={pool} />
       <section className="space-y-3.5">
         <div className="flex flex-wrap gap-2 justify-between items-center">
           <h2 className={poolHeading}>Accounts</h2>

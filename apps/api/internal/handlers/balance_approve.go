@@ -230,7 +230,7 @@ func (b *balanceHandler) submit(ctx context.Context, caller uuid.UUID, run balan
 // recheck compares each file and destination with what was proposed and sets
 // step.reason when the file must not move.
 func (b *balanceHandler) recheck(ctx context.Context, run balanceRun, steps []balanceStep) error {
-	accounts, err := b.pools.accounts(ctx, run.ws)
+	accounts, err := b.pools.accountsFrom(ctx, run.ws, balanceAccountSources)
 	if err != nil {
 		return err
 	}
@@ -326,8 +326,11 @@ func (b *balanceHandler) destination(ctx context.Context, run balanceRun, a *poo
 	if err != nil {
 		return nil, 0, balanceReason(err)
 	}
-	if !room.Known || room.Identity != identity {
+	if !room.Known && !a.cold() || room.Identity != identity {
 		return nil, 0, "destination_changed"
+	}
+	if a.cold() {
+		return nil, room.space(), "" // the transfer proves access before it copies
 	}
 	pending, err := pendingOffers(ctx, b.pools.app.DB, identity)
 	if err != nil {

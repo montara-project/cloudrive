@@ -1,5 +1,7 @@
 import z from 'zod'
 
+import { fileTypesField, parseFileTypes } from './file-types'
+
 export const MIB = 1024 * 1024
 
 export type BalancePolicyBody = {
@@ -12,6 +14,9 @@ export type BalancePolicyBody = {
   max_items: number
   destination_account_ids: string[]
   shared_files: 'ownership' | 'copy' | 'skip'
+  /** Set for an archive rule, which ignores the levels, destinations and shared files. */
+  archive_target_account_id: string | null
+  archive_types: string[]
 }
 export type BalancePolicy = BalancePolicyBody & {
   account_id: string
@@ -20,6 +25,7 @@ export type BalancePolicy = BalancePolicyBody & {
   next_run_at: string | null
   last_run_at: string | null
   last_result: string
+  archive_target_name: string | null
   updated_at: string | null
 }
 export type ProposalItem = {
@@ -31,6 +37,7 @@ export type ProposalItem = {
   shared: boolean
   destination_account_id: string
   destination_name: string
+  destination_provider: string | null
   method: 'transfer' | 'ownership'
   same_folder: boolean
   state: 'proposed' | 'submitting' | 'submitted' | 'skipped'
@@ -47,6 +54,10 @@ export type Proposal = {
   total_bytes: number | null
   target_bytes: number | null
   estimated_bytes: number
+  kind: 'balance' | 'archive'
+  /** Index totals of the rule. They can exceed the files in this proposal. */
+  matched_files: number
+  matched_bytes: number
   created_at: string
   expires_at: string
   decided_at: string | null
@@ -106,6 +117,13 @@ export const PolicyFormSchema = z
     max_items: wholeNumber('Files per proposal', 1, 100),
     destination_account_ids: z.array(z.string()),
     shared_files: z.enum(['ownership', 'copy', 'skip']),
+    archive: z.boolean(),
+    archive_target_account_id: z.string(),
+    archive_types: fileTypesField,
+  })
+  .refine((value) => !value.archive || value.archive_target_account_id, {
+    path: ['archive_target_account_id'],
+    message: 'Choose where to archive the files',
   })
   .refine((value) => Number(value.target_percent) < Number(value.trigger_percent), {
     path: ['target_percent'],
@@ -123,6 +141,9 @@ export const policyForm = (policy: BalancePolicyBody): PolicyForm => ({
   max_items: String(policy.max_items),
   destination_account_ids: policy.destination_account_ids,
   shared_files: policy.shared_files,
+  archive: policy.archive_target_account_id !== null,
+  archive_target_account_id: policy.archive_target_account_id ?? '',
+  archive_types: policy.archive_types.join(', '),
 })
 
 export const policyBody = (form: PolicyForm): BalancePolicyBody => ({
@@ -135,4 +156,6 @@ export const policyBody = (form: PolicyForm): BalancePolicyBody => ({
   max_items: Number(form.max_items),
   destination_account_ids: form.destination_account_ids,
   shared_files: form.shared_files,
+  archive_target_account_id: form.archive ? form.archive_target_account_id : null,
+  archive_types: form.archive ? parseFileTypes(form.archive_types) : [],
 })

@@ -146,10 +146,10 @@ func lockPoolUploads(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// reserve assigns the account with the most unreserved space. checked is the
+// reserve assigns the account that the pool's routing picks. checked is the
 // database time before the quotas were read: files finished since then are
 // not yet part of the reported usage. It returns nil when nothing fits.
-func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, list []poolUploadAccount, checked time.Time) (*poolUploadAccount, error) {
+func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, targets poolUploadTargets, checked time.Time) (*poolUploadAccount, error) {
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -162,7 +162,7 @@ func (h *poolUploads) reserve(ctx context.Context, u *poolUpload, list []poolUpl
 	if err != nil {
 		return nil, err
 	}
-	best := pickPoolAccount(list, u.Tried, reserved, u.Size)
+	best := targets.Routing.pick(targets.Accounts, u, reserved)
 	if best == nil {
 		return nil, nil
 	}
