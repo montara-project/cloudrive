@@ -46,10 +46,10 @@ export function Navbar() {
             Sign in
           </a>
           <a
-            href="/#waitlist"
+            href="https://app.cloudrive.us.ci"
             className="inline-flex h-[38px] items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#106ebe]"
           >
-            Get early access
+            Get access
             <ArrowRightIcon className="size-4" />
           </a>
         </div>
@@ -89,11 +89,11 @@ export function Navbar() {
                 Sign in
               </a>
               <a
-                href="/#waitlist"
+                href="https://app.cloudrive.us.ci"
                 onClick={() => setOpen(false)}
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#106ebe]"
               >
-                Get early access
+                Get access
                 <ArrowRightIcon className="size-4" />
               </a>
             </li>

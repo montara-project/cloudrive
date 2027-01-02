@@ -1,12 +1,11 @@
 import type { ProviderPreset } from '@/lib/api/dtos/provider-presets'
 import type { Models } from '@/lib/api/models'
 
-import b2 from '@/assets/backblaze.webp'
-import cloudgate from '@/assets/cloudgate.png'
-import mega from '@/assets/mega.webp'
-import pcloud from '@/assets/pcloud.png'
-import protonDrive from '@/assets/proton-drive.png'
-import terabox from '@/assets/terabox.webp'
+import b2 from '@/assets/backblaze.svg'
+import mega from '@/assets/mega.svg'
+import pcloud from '@/assets/pcloud.svg'
+import protonDrive from '@/assets/proton.svg'
+import terabox from '@/assets/terabox.jpg'
 
 import { cloudDrives } from '../storage/cloud-drives'
 import { connectionProviders } from '../storage/connection-providers'
@@ -18,7 +17,6 @@ export const extras: ProviderPreset[] = [
 export const logos = {
   proton_drive: protonDrive,
   pcloud,
-  cloudgate,
   mega,
   terabox,
   b2,

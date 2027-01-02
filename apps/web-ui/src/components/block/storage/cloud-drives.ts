@@ -31,14 +31,6 @@ export const cloudDrives: CloudDrive[] = [
     note: 'Authorize pCloud in rclone and choose the data region for your account.',
   },
   {
-    kind: 'cloudgate',
-    name: 'CloudGate',
-    website: 'https://www.cloudgate-app.com/',
-    transports: ['smb', 'local'],
-    method: 'Externally synced folder',
-    note: 'Cloudrive cannot sign in to CloudGate. A downloaded copy stays local unless you arrange a separate sync.',
-  },
-  {
     kind: 'mega',
     name: 'MEGA',
     website: 'https://mega.io/',

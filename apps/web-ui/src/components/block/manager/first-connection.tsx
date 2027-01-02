@@ -62,7 +62,9 @@ export function FirstConnection({
       <div className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-3 text-[13px] font-semibold text-muted-foreground">
         {Array.from(connectionProviders)
           .filter(
-            ([slug]) => tab !== 'transfers' || slug === 'google_drive' || slug === 's3_compatible'
+            ([slug]) =>
+              slug !== 'local' &&
+              (tab !== 'transfers' || slug === 'google_drive' || slug === 's3_compatible')
           )
           .map(([slug, provider]) => (
             <span key={slug} className="flex items-center gap-2">

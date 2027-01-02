@@ -1,5 +1,5 @@
 export type ProviderPreset = {
-  kind: 'b2' | 'mega' | 'terabox' | 'proton_drive' | 'pcloud' | 'cloudgate' | 's3'
+  kind: 'b2' | 'mega' | 'terabox' | 'proton_drive' | 'pcloud' | 's3'
   name: string
   endpoint?: string
   region?: string

@@ -20,7 +20,7 @@ func TestProviderPresetEndpoint(t *testing.T) {
 
 func TestCloudProviderPresets(t *testing.T) {
 	for kind, name := range map[string]string{
-		"proton_drive": "Proton Drive", "pcloud": "pCloud", "cloudgate": "CloudGate",
+		"proton_drive": "Proton Drive", "pcloud": "pCloud",
 		"mega": "MEGA", "terabox": "TeraBox",
 	} {
 		p := providerPreset{Kind: kind, Name: "ignored"}

@@ -25,7 +25,7 @@ type providerPreset struct {
 
 var presetNames = map[string]string{
 	"b2": "Backblaze B2", "mega": "MEGA", "terabox": "TeraBox",
-	"proton_drive": "Proton Drive", "pcloud": "pCloud", "cloudgate": "CloudGate",
+	"proton_drive": "Proton Drive", "pcloud": "pCloud",
 }
 var regionName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
 
