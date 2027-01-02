@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file. Versions follow the git tags (`v*`); Docker images (api, web) are published to ghcr.io and main-web/docs are deployed to Cloudflare Workers with the same version.
 
 
+## [0.11.0](https://github.com/montara-project/cloudrive/compare/v0.10.0...v0.11.0) (2027-01-02)
+
+### Features
+
+* **landing:** align providers and FAQ, point CTAs to app ([4f6f5fa](https://github.com/montara-project/cloudrive/commit/4f6f5fa8aba2f165f3a943fe35fd36b51a16c2c5))
+
 ## [0.10.0](https://github.com/montara-project/cloudrive/compare/v0.9.0...v0.10.0) (2027-01-01)
 
 ### Features
