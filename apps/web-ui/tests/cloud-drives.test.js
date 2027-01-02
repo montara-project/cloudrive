@@ -22,16 +22,12 @@ test('only active, permitted transports and workspace presets appear', () => {
   expect(choices.map((o) => o.id)).toEqual([
     'proton_drive:s3_compatible',
     'pcloud:s3_compatible',
-    'cloudgate:smb',
     'mega:s3_compatible',
     'terabox:smb',
   ])
   expect(cloudOptions(providers, [])).toEqual([])
   expect(cloudOptions([{ ...providers[0], is_active: false }], cloudDrives)).toEqual([])
-  expect(cloudOptions([providers[2]], cloudDrives).map((o) => o.id)).toEqual([
-    'cloudgate:local',
-    'terabox:local',
-  ])
+  expect(cloudOptions([providers[2]], cloudDrives).map((o) => o.id)).toEqual(['terabox:local'])
 })
 
 test('cloud metadata follows the chosen connector and does not expose credentials', () => {

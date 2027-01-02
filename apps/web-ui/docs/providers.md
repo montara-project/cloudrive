@@ -2,13 +2,12 @@
 
 An organization owner or admin can open **Settings → Storage → Providers → Add provider**, select one or more services, and choose **Add provider**. Each choice is scoped to the current workspace. Adding a provider saves no credentials. Use **Connect** or **Link folder** to set up access.
 
-| Service                                     | How Cloudrive reaches the files                                                                                                                                                                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Proton Drive](https://proton.me/drive)     | [rclone protondrive](https://rclone.org/protondrive/) through the S3 gateway below. The backend is in beta.                                                                                       |
-| [pCloud](https://www.pcloud.com/)           | [rclone pCloud](https://rclone.org/pcloud/) through the gateway. Select the correct data region when authorizing the remote.                                                                      |
-| [MEGA](https://mega.io/)                    | Use [rclone MEGA](https://rclone.org/mega/) for ordinary Cloud Drive files. For [MEGA S4](https://github.com/meganz/s4-specs), enter the S4 bucket, endpoint, region and S4 access keys directly. |
-| [TeraBox](https://www.terabox.com/)         | An externally synced or exported folder via SMB or Local. Direct sign-in would require [developer integration](https://www.terabox.com/integrations).                                             |
-| [CloudGate](https://www.cloudgate-app.com/) | An externally maintained folder via SMB or Local. Cloudrive has no direct CloudGate sign-in or sync.                                                                                              |
+| Service                                 | How Cloudrive reaches the files                                                                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Proton Drive](https://proton.me/drive) | [rclone protondrive](https://rclone.org/protondrive/) through the S3 gateway below. The backend is in beta.                                                                                       |
+| [pCloud](https://www.pcloud.com/)       | [rclone pCloud](https://rclone.org/pcloud/) through the gateway. Select the correct data region when authorizing the remote.                                                                      |
+| [MEGA](https://mega.io/)                | Use [rclone MEGA](https://rclone.org/mega/) for ordinary Cloud Drive files. For [MEGA S4](https://github.com/meganz/s4-specs), enter the S4 bucket, endpoint, region and S4 access keys directly. |
+| [TeraBox](https://www.terabox.com/)     | An externally synced or exported folder via SMB or Local. Direct sign-in would require [developer integration](https://www.terabox.com/integrations).                                             |
 
 ## Run a private rclone gateway
 

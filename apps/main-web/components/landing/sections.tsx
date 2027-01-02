@@ -4,10 +4,20 @@ import { Reveal } from '@cloudrive/shared/block/reveal'
 
 import {
   ArrowRightIcon,
+  BackblazeMark,
   CheckCircleIcon,
   CheckIcon,
+  DropboxMark,
+  GoogleDriveMark,
+  LocalMark,
   LockSmallIcon,
+  MegaMark,
+  NetworkShareMark,
+  OneDriveMark,
+  PCloudMark,
   PlayIcon,
+  ProtonMark,
+  S3Mark,
   SearchIcon,
 } from '@/components/landing/icons'
 import { DOCS_URL } from '@/lib/constants/site'
@@ -52,14 +62,77 @@ function SectionHeading({
   )
 }
 
-const PROVIDER_DOTS = [
-  { name: 'Google Drive', color: '#1a73e8', files: '42,318' },
-  { name: 'Dropbox', color: '#9b7bff', files: '12,904' },
-  { name: 'OneDrive', color: '#f0a90e', files: '8,211' },
-  { name: 'Amazon S3', color: '#e17100', files: '155,501' },
-  { name: 'Box', color: '#0f766e', files: '3,120' },
-  { name: 'iCloud Drive', color: '#64748b', files: '1,846' },
-] as const
+// One catalogue for the ghost tabs, merge curves, source list, and result rows.
+const heroProviders: {
+  name: string
+  color: string
+  files: string
+  x: number
+  y: number
+  rot: number
+  initial?: string
+  Mark?: typeof GoogleDriveMark
+}[] = [
+  {
+    name: 'Google Drive',
+    color: '#1a73e8',
+    files: '42,318',
+    x: -2,
+    y: 8,
+    rot: -3,
+    Mark: GoogleDriveMark,
+  },
+  { name: 'Dropbox', color: '#0061ff', files: '12,904', x: 205, y: 2, rot: 2, Mark: DropboxMark },
+  {
+    name: 'OneDrive',
+    color: '#0364b8',
+    files: '8,211',
+    x: 409,
+    y: 8,
+    rot: -1.5,
+    Mark: OneDriveMark,
+  },
+  {
+    name: 'S3 compatible',
+    color: '#7aa116',
+    files: '155,501',
+    x: 614,
+    y: 0,
+    rot: 2.5,
+    Mark: S3Mark,
+  },
+  {
+    name: 'Proton Drive',
+    color: '#6d4aff',
+    files: '3,120',
+    x: 818,
+    y: 8,
+    rot: -2,
+    Mark: ProtonMark,
+  },
+  {
+    name: 'SMB / Network share',
+    color: '#7254c6',
+    files: '1,846',
+    x: 1024,
+    y: -1,
+    rot: 3,
+    Mark: NetworkShareMark,
+  },
+]
+
+function HeroProviderIcon({ name, className = '' }: { name: string; className?: string }) {
+  const provider = heroProviders.find((p) => p.name === name)
+  if (provider?.Mark) return <provider.Mark className={className} />
+  return (
+    <span
+      className={`flex items-center justify-center rounded-[3px] bg-[#e8eef5] text-[9px] font-extrabold text-primary ${className}`}
+      aria-hidden="true"
+    >
+      {provider?.initial}
+    </span>
+  )
+}
 
 const heroResults = [
   {
@@ -73,15 +146,15 @@ const heroResults = [
   {
     name: 'Q3-Roadmap-v2.key',
     source: 'Dropbox',
-    color: '#9b7bff',
+    color: '#0061ff',
     size: '18 MB',
     when: 'Edited yesterday',
     active: false,
   },
   {
     name: 'roadmap-assets/',
-    source: 'Amazon S3',
-    color: '#e17100',
+    source: 'S3 compatible',
+    color: '#7aa116',
     size: '1.1 GB',
     when: 'Added 3d ago',
     active: false,
@@ -89,46 +162,37 @@ const heroResults = [
   {
     name: 'Roadmap review.mp4',
     source: 'OneDrive',
-    color: '#f0a90e',
+    color: '#0364b8',
     size: '640 MB',
     when: 'Added last week',
     active: false,
   },
   {
     name: 'Roadmap-2027.xlsx',
-    source: 'Box',
-    color: '#0f766e',
+    source: 'Proton Drive',
+    color: '#6d4aff',
     size: '96 KB',
     when: 'Edited 5d ago',
     active: false,
   },
   {
     name: 'roadmap-offsite.jpg',
-    source: 'iCloud Drive',
-    color: '#64748b',
+    source: 'SMB / Network share',
+    color: '#7254c6',
     size: '3.8 MB',
     when: 'Added 2 weeks ago',
     active: false,
   },
 ] as const
 
-const MERGE_CURVES: Array<{ d: string; color: string }> = [
-  { d: 'M89 54 C89 120 560 150 596 158', color: '#1a73e8' },
-  { d: 'M294 54 C294 125 565 148 598 158', color: '#9b7bff' },
-  { d: 'M498 54 C498 120 580 145 599 158', color: '#f0a90e' },
-  { d: 'M702 54 C702 120 620 145 601 158', color: '#e17100' },
-  { d: 'M906 54 C906 125 635 148 602 158', color: '#0f766e' },
-  { d: 'M1112 54 C1112 120 640 150 604 158', color: '#64748b' },
+const MERGE_CURVE_PATHS = [
+  'M89 54 C89 120 560 150 596 158',
+  'M294 54 C294 125 565 148 598 158',
+  'M498 54 C498 120 580 145 599 158',
+  'M702 54 C702 120 620 145 601 158',
+  'M906 54 C906 125 635 148 602 158',
+  'M1112 54 C1112 120 640 150 604 158',
 ]
-
-const GHOST_TABS = [
-  { name: 'Google Drive', color: '#1a73e8', x: -2, y: 8, rot: -3 },
-  { name: 'Dropbox', color: '#9b7bff', x: 205, y: 2, rot: 2 },
-  { name: 'OneDrive', color: '#f0a90e', x: 409, y: 8, rot: -1.5 },
-  { name: 'Amazon S3', color: '#e17100', x: 614, y: 0, rot: 2.5 },
-  { name: 'Box', color: '#0f766e', x: 818, y: 8, rot: -2 },
-  { name: 'iCloud Drive', color: '#64748b', x: 1024, y: -1, rot: 3 },
-] as const
 
 export function Hero() {
   return (
@@ -160,10 +224,10 @@ export function Hero() {
           <Reveal delayMs={240}>
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <a
-                href="#waitlist"
+                href="https://app.cloudrive.us.ci"
                 className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-[22px] text-base font-semibold text-white transition-colors duration-200 hover:bg-[#106ebe] sm:w-auto"
               >
-                Get early access
+                Get access
                 <ArrowRightIcon className="size-[15px]" />
               </a>
               <a
@@ -189,12 +253,12 @@ export function Hero() {
                 preserveAspectRatio="none"
                 className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
               >
-                {MERGE_CURVES.map((c) => (
+                {heroProviders.map((p, i) => (
                   <path
-                    key={c.color}
-                    d={c.d}
+                    key={p.name}
+                    d={MERGE_CURVE_PATHS[i]}
                     fill="none"
-                    stroke={c.color}
+                    stroke={p.color}
                     strokeWidth="2.5"
                     strokeDasharray="1 6"
                     strokeLinecap="round"
@@ -202,16 +266,13 @@ export function Hero() {
                   />
                 ))}
               </svg>
-              {GHOST_TABS.map((g) => (
+              {heroProviders.map((g) => (
                 <div
                   key={g.name}
                   className="absolute flex h-[51px] w-[178px] items-center gap-2 rounded-t-[10px] rounded-b border border-border bg-white px-3 shadow-[0_10px_24px_-16px_rgba(15,23,43,0.35)]"
                   style={{ left: g.x, top: g.y, transform: `rotate(${g.rot}deg)` }}
                 >
-                  <span
-                    className="size-3.5 shrink-0 rounded"
-                    style={{ backgroundColor: g.color }}
-                  />
+                  <HeroProviderIcon name={g.name} className="size-5 shrink-0" />
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className="block truncate text-[12.5px] font-bold text-foreground">
                       {g.name}
@@ -270,16 +331,12 @@ export function Hero() {
                     SOURCES
                   </p>
                   <ul className="mt-2 space-y-1">
-                    {PROVIDER_DOTS.map((p) => (
+                    {heroProviders.map((p) => (
                       <li
                         key={p.name}
                         className="flex h-[34px] items-center gap-2.5 rounded-lg px-2 text-[13px]"
                       >
-                        <span
-                          className="size-3 shrink-0 rounded-[3px]"
-                          style={{ backgroundColor: p.color }}
-                          aria-hidden="true"
-                        />
+                        <HeroProviderIcon name={p.name} className="size-4 shrink-0" />
                         <span className="flex-1 truncate font-semibold text-foreground">
                           {p.name}
                         </span>
@@ -328,12 +385,8 @@ export function Hero() {
                         <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
                           {r.name}
                         </span>
-                        <span className="hidden w-[130px] shrink-0 items-center gap-1.5 md:flex">
-                          <span
-                            className="size-2 shrink-0 rounded-[2px]"
-                            style={{ backgroundColor: r.color }}
-                            aria-hidden="true"
-                          />
+                        <span className="hidden w-[170px] shrink-0 items-center gap-1.5 md:flex">
+                          <HeroProviderIcon name={r.source} className="size-[18px] shrink-0" />
                           <span className="truncate text-xs font-semibold text-[#475569]">
                             {r.source}
                           </span>
@@ -353,27 +406,7 @@ export function Hero() {
           </div>
         </Reveal>
       </div>
-      <TrustStrip />
     </section>
-  )
-}
-
-const trustedBy = ['Nimbus Labs', 'Pixelbay', 'Quantify', 'Hexaform', 'Dataship']
-
-function TrustStrip() {
-  return (
-    <div className="border-t border-border/70 bg-white/60">
-      <div className={`${shell} flex flex-wrap items-center justify-center gap-x-12 gap-y-3 py-7`}>
-        <p className="font-mono text-[11.5px] font-bold tracking-[0.14em] text-[#94a3b8] uppercase">
-          Trusted by teams at
-        </p>
-        {trustedBy.map((name) => (
-          <span key={name} className="text-xl font-extrabold whitespace-nowrap text-[#94a3b8]">
-            {name}
-          </span>
-        ))}
-      </div>
-    </div>
   )
 }
 
@@ -733,16 +766,12 @@ const steps = [
       <>
         <p className="font-mono text-[11px] font-bold tracking-wider text-[#62748e]">6 TABS OPEN</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          {PROVIDER_DOTS.map((p) => (
+          {heroProviders.map((p) => (
             <span
               key={p.name}
               className="flex h-[30px] items-center gap-1.5 rounded-t-lg rounded-b-[3px] bg-white px-2.5 text-[11.5px] font-bold text-foreground shadow-sm"
             >
-              <span
-                className="size-2.5 shrink-0 rounded-[3px]"
-                style={{ backgroundColor: p.color }}
-                aria-hidden="true"
-              />
+              <HeroProviderIcon name={p.name} className="size-3.5 shrink-0" />
               <span className="truncate">{p.name}</span>
             </span>
           ))}
@@ -844,19 +873,29 @@ export function HowItWorks() {
 
 /* ================= Integrations + Stats ================= */
 
-const integrations = [
-  { name: 'Google Drive', sub: 'Docs, Sheets, shared drives', initial: 'G', bg: '#1a73e8' },
-  { name: 'Dropbox', sub: 'Business & personal', initial: 'D', bg: '#9b7bff' },
-  { name: 'OneDrive', sub: 'Personal & for Business', initial: 'O', bg: '#f0a90e' },
-  { name: 'Amazon S3', sub: 'Any bucket, any region', initial: 'A', bg: '#e17100' },
-  { name: 'SharePoint', sub: 'Sites & document libraries', initial: 'S', bg: '#0e7490' },
-  { name: 'Box', sub: 'Enterprise & Business', initial: 'B', bg: '#0f766e' },
-  { name: 'iCloud Drive', sub: 'Personal drive', initial: 'i', bg: '#64748b' },
-  { name: 'WebDAV / FTP', sub: 'Self-hosted servers', initial: 'W', bg: '#334155' },
+// Mirrors the web-ui provider catalogue. See docs/integrations.md.
+const integrations: {
+  name: string
+  sub: string
+  initial?: string
+  img?: string
+  Mark?: typeof GoogleDriveMark
+}[] = [
+  { name: 'Google Drive', sub: 'Sign in with Google', Mark: GoogleDriveMark },
+  { name: 'OneDrive', sub: 'Sign in with Microsoft', Mark: OneDriveMark },
+  { name: 'Dropbox', sub: 'Sign in with Dropbox', Mark: DropboxMark },
+  { name: 'Proton Drive', sub: 'rclone S3 gateway', Mark: ProtonMark },
+  { name: 'pCloud', sub: 'rclone S3 gateway', Mark: PCloudMark },
+  { name: 'MEGA', sub: 'rclone or MEGA S4', Mark: MegaMark },
+  { name: 'TeraBox', sub: 'Externally synced folder', img: '/static/providers/terabox.jpg' },
+  { name: 'Backblaze B2', sub: 'S3-compatible storage', Mark: BackblazeMark },
+  { name: 'S3 compatible', sub: 'Bucket and access keys', Mark: S3Mark },
+  { name: 'SMB / Network share', sub: 'SMB username and password', Mark: NetworkShareMark },
+  { name: 'Local', sub: 'Local folder', Mark: LocalMark },
 ]
 
 const stats = [
-  { value: '12+', label: 'Cloud providers' },
+  { value: '11+', label: 'Cloud providers' },
   { value: '2.1B', label: 'Files centered' },
   { value: '40k', label: 'Teams on board' },
   { value: '99.99%', label: 'Uptime SLA' },
@@ -887,13 +926,30 @@ export function Integrations() {
           {integrations.map((p, i) => (
             <Reveal key={p.name} delayMs={(i % 4) * 60}>
               <li className="flex h-[76px] items-center gap-3.5 rounded-xl border border-border bg-white px-[18px] shadow-sm">
-                <span
-                  className="flex size-9 shrink-0 items-center justify-center rounded-lg text-base font-extrabold text-white"
-                  style={{ backgroundColor: p.bg }}
-                  aria-hidden="true"
-                >
-                  {p.initial}
-                </span>
+                {p.Mark ? (
+                  <span
+                    className="flex size-9 shrink-0 items-center justify-center"
+                    aria-hidden="true"
+                  >
+                    <p.Mark className="size-6" />
+                  </span>
+                ) : p.img ? (
+                  <img
+                    src={p.img}
+                    alt=""
+                    width={24}
+                    height={24}
+                    className="size-6 shrink-0 rounded-[5px] object-cover"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e8eef5] text-base font-extrabold text-primary"
+                    aria-hidden="true"
+                  >
+                    {p.initial}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-extrabold text-foreground">
                     {p.name}
@@ -1111,6 +1167,7 @@ const plans = [
       'Community support',
     ],
     cta: 'Start for free',
+    ctaHref: '#waitlist',
     ctaDark: false,
   },
   {
@@ -1133,7 +1190,8 @@ const plans = [
       'Desktop & mobile apps',
       'Everything in Free',
     ],
-    cta: 'Get early access',
+    cta: 'Get access',
+    ctaHref: 'https://app.cloudrive.us.ci',
     ctaDark: true,
   },
   {
@@ -1157,6 +1215,7 @@ const plans = [
       'Shared team drive',
     ],
     cta: 'Talk to sales',
+    ctaHref: '#waitlist',
     ctaDark: false,
   },
 ]
@@ -1286,7 +1345,7 @@ export function Pricing() {
                 </ul>
 
                 <a
-                  href="#waitlist"
+                  href={plan.ctaHref}
                   className={`mt-8 inline-flex h-[50px] items-center justify-center rounded-full text-base font-black transition-colors duration-200 ${
                     plan.ctaDark
                       ? 'bg-primary text-white hover:bg-[#106ebe]'
@@ -1313,13 +1372,13 @@ export function Faq() {
     <section id="faq" className="scroll-mt-[72px] bg-white">
       <div className={`${shell} py-16 sm:py-[88px]`}>
         <Reveal className="max-w-[760px]">
-          <Eyebrow>FAQ — Search Results</Eyebrow>
+          <Eyebrow>FAQ — Topics &amp; Search</Eyebrow>
           <h2 className="mt-3 text-[32px] leading-[1.1] font-extrabold tracking-tight text-foreground sm:text-[46px]">
             Questions,
             <span className="block">answered</span>
           </h2>
           <p className="mt-3 max-w-[640px] text-base leading-relaxed text-[#62748e] sm:text-lg sm:leading-[1.5]">
-            Every question is a search. Cloudrive returns one answer — no tab-hopping to find it.
+            Browse by topic, or search every answer at once — no tab-hopping to find it.
           </p>
         </Reveal>
         <Reveal delayMs={120} className="mt-7">

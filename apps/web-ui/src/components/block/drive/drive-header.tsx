@@ -52,12 +52,14 @@ export function FirstConnection({ wsId, categories }: { wsId: string; categories
           <ConnectAccountButton className="mt-3" />
         </ConnectionDialog>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 font-bold text-muted-foreground">
-          {Array.from(connectionProviders.values(), ({ src, name }) => (
-            <span key={name} className="inline-flex items-center gap-2">
-              <img src={src} alt="" width={25} height={25} />
-              {name}
-            </span>
-          ))}
+          {Array.from(connectionProviders)
+            .filter(([slug]) => slug !== 'local')
+            .map(([, { src, name }]) => (
+              <span key={name} className="inline-flex items-center gap-2">
+                <img src={src} alt="" width={25} height={25} />
+                {name}
+              </span>
+            ))}
         </div>
       </div>
     </>
